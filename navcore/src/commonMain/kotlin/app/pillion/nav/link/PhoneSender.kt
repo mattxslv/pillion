@@ -29,7 +29,7 @@ data class SenderConfig(
 
 /**
  * Phone side of NaviLite, event-driven. A faithful port of the streaming logic in Pillion's iOS
- * `SampleHandler` (handshake, 2-frame ACK window, adaptive quality → detail controller, ACK timeout
+ * `SampleHandler` (handshake, 2-frame ACK window, adaptive quality -> detail controller, ACK timeout
  * and 5 s dead-link watchdog), plus native guidance frames. Platform-free: bytes in, bytes out, and
  * an injected JPEG encoder.
  */
@@ -126,7 +126,7 @@ class PhoneSender(
                 val (w, h) = dashSizeFor(ccuPartNumber)
                 dashWidth = w; dashHeight = h
                 for ((s, t, pl) in SETUP_BURST) send(s, t, pl)
-                log("phone: CCU $ccuPartNumber → ${w}x$h, streaming")
+                log("phone: CCU $ccuPartNumber -> ${w}x$h, streaming")
                 lastAck = now; frameDirty = true; navInfoDirty = true
                 setState(PhoneState.STREAMING, now)
             }
@@ -221,7 +221,7 @@ class PhoneSender(
             Triple(ServiceType.APP_SETTING, PDT_VALUE, byteArrayOf(1, 0)),
         )
 
-        /** Mirrors composeApp `NaviLiteDisplay.forCcuPartNumber` (XMAX/NMAX CCU → 480×234). */
+        /** Mirrors composeApp `NaviLiteDisplay.forCcuPartNumber` (XMAX/NMAX CCU -> 480×234). */
         fun dashSizeFor(partNumber: String): Pair<Int, Int> =
             if (partNumber.startsWith("006-B3952")) 480 to 234 else 480 to 240
     }
