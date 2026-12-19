@@ -2,8 +2,11 @@ name: Offline map pack
 
 # Builds the phone's offline map (OpenStreetMap, Geofabrik Philippines extract) and stores it on the
 # `mapdata` branch of this fork (one commit, force-pushed, so history never grows). The app downloads it
-# from raw.githubusercontent.com. Run by hand (Actions tab › Offline map pack › Run workflow) to refresh.
+# from raw.githubusercontent.com. Runs when the builder changes (or by hand, once this file is on the default branch).
 on:
+  push:
+    branches: [feature/nmax-native-navigation]
+    paths: ["tools/mappack/**", ".github/workflows/mappack.yml"]
   workflow_dispatch:
     inputs:
       bbox:
@@ -30,15 +33,15 @@ jobs:
         run: curl -sSfL -A "PillionNMAX-mappack/1.0 (personal)" -o ph.osm.pbf https://download.geofabrik.de/asia/philippines-latest.osm.pbf && ls -la ph.osm.pbf
       - name: Cut the area
         run: |
-          IFS=, read S W N E <<< "${{ inputs.bbox }}"
+          IFS=, read S W N E <<< "${{ inputs.bbox || '14.20,120.85,14.90,121.25' }}"
           osmium extract -b "$W,$S,$E,$N" --strategy=complete_ways ph.osm.pbf -o area.osm.pbf --overwrite
           ls -la area.osm.pbf
       - name: Build pack
-        run: python3 tools/mappack/build_mappack.py area.osm.pbf out --bbox "${{ inputs.bbox }}" --name "${{ inputs.name }}" && cat out/manifest.json && ls -la out
+        run: python3 tools/mappack/build_mappack.py area.osm.pbf out --bbox "${{ inputs.bbox || '14.20,120.85,14.90,121.25' }}" --name "${{ inputs.name || 'Metro Manila' }}" && cat out/manifest.json && ls -la out
       - name: Publish to the mapdata branch
         run: |
           cd out
           git init -q -b mapdata
           git -c user.name="mappack bot" -c user.email=mappack@localhost add .
-          git -c user.name="mappack bot" -c user.email=mappack@localhost commit -q -m "Offline map pack ${{ inputs.name }} ($(date -u +%F)), © OpenStreetMap contributors (ODbL)"
+          git -c user.name="mappack bot" -c user.email=mappack@localhost commit -q -m "Offline map pack ${{ inputs.name || 'Metro Manila' }} ($(date -u +%F)), © OpenStreetMap contributors (ODbL)"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" mapdata
