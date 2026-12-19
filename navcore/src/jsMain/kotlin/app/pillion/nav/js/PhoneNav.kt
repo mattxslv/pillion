@@ -251,7 +251,7 @@ class PhoneNav {
                 // Show the options on the dash; zoom +/- switches, starts by itself after 10 s.
                 preview = routes; previewSel = 0; previewFrom = from; previewQuery = query.trim()
                 previewDeadline = Date.now() + 10_000
-                say("${routes.size} route${if (routes.size > 1) "s" else ""} to ${name.substringBefore(",")} — choose, or it starts in 10 s")
+                say("${routes.size} route${if (routes.size > 1) "s" else ""} to ${name.substringBefore(",")} — choose, then Go / Start")
             }
         }
     }
@@ -330,13 +330,12 @@ class PhoneNav {
         val themeObj = if (theme == "night") DashTheme.NIGHT else DashTheme.DAY
         val pv = preview
         if (pv != null) {
-            val left = ((previewDeadline - Date.now()) / 1000).toInt()
-            if (left < 0) { startPreview() } else {
+            run {
                 val labels = pv.map { minutesText(it) }
                 val sel = pv[previewSel]
                 val eta = Date(nowMs + (sel.durationS ?: 0.0) * 1000)
                 val title = if (pv.size > 1) "${pv.size} routes to ${targetName.substringBefore(",")}" else "Route to ${targetName.substringBefore(",")}"
-                val sub = (if (pv.size > 1) "Zoom +/\u2212 to switch \u00b7 " else "") + "starts in ${left + 1} s"
+                val sub = (if (pv.size > 1) "Zoom +/\u2212 to switch \u00b7 " else "") + "Go / Start to begin"
                 renderer!!.renderPreview(c, pv, previewSel, labels, lastPos ?: previewFrom, lastHeading ?: 0.0, themeObj, title, sub,
                     listOf(minutesText(sel) to themeObj.accent, " \u00b7 ${(sel.length / 100).toInt() / 10.0} km \u00b7 ${hhmm(eta)}" to themeObj.barSubText),
                     nowMs.toLong())
