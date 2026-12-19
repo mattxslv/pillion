@@ -158,14 +158,32 @@ class PhoneNav {
         val pv = preview
         // Double-press zoom + (within 0.45 s): the bike may only have zoom +/-, so this is the "OK" key.
         // In route choice it starts the route; otherwise it changes the view (2D, 3D, 3D satellite, satellite).
+        //   double +  → satellite (already satellite: toggle 3D)
+        //   double −  → plain map (already map: toggle 3D)
+        // In route choice: double + starts the route, double − cancels the choice.
         val now = Date.now()
         if (name == "zoomIn" && now - lastZoomIn < 450) {
             lastZoomIn = 0.0
             if (pv != null) { selectRoute(1); startPreview() }                   // undo the first press, start
-            else { r?.zoomOut(); r?.cycleView(); r?.showViewToast() }
+            else if (r != null) {
+                r.zoomOut()                                                       // undo the first press
+                if (!r.satellite) r.satellite = true else r.tilt = !r.tilt
+                r.overview = false; r.showViewToast()
+            }
+            return status
+        }
+        if (name == "zoomOut" && now - lastZoomOut < 450) {
+            lastZoomOut = 0.0
+            if (pv != null) { preview = null; say("route choice cancelled"); freeRide(); r?.showToast("Route choice cancelled") }
+            else if (r != null) {
+                r.zoomIn()                                                        // undo the first press
+                if (r.satellite) r.satellite = false else r.tilt = !r.tilt
+                r.overview = false; r.showViewToast()
+            }
             return status
         }
         if (name == "zoomIn") lastZoomIn = now
+        if (name == "zoomOut") lastZoomOut = now
         when (name) {
             "zoomIn" -> if (pv != null) selectRoute(-1) else r?.zoomIn()
             "zoomOut" -> if (pv != null) selectRoute(1) else r?.zoomOut()
@@ -184,6 +202,7 @@ class PhoneNav {
     }
 
     private var lastZoomIn = 0.0
+    private var lastZoomOut = 0.0
     /** Parked test while searching / choosing: stand still at the start with a steady (simulated) fix. */
     private var parked = false
 
