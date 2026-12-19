@@ -91,6 +91,11 @@ class DashRenderer(private val network: RoadNetwork?) {
     var satellite = false
     /** 3-D "look ahead" camera: the map is tilted so you see much further up the road. */
     var tilt = false
+    /**
+     * Height of the dash's own dark road bar over the bottom of our picture (NMAX 006-B3952: y 186-234, drawn
+     * by the dash on top of the frame and not removable). Our cards, badge and labels stay above it.
+     */
+    var dashBarH = 48f
     /** Esri World Imagery (no key; attribution shown). {z}/{y}/{x} are substituted. */
     var tileUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
     /** Plain background map for zoomed-out views (Esri Canvas, matches day/night), and its place-name layer. */
@@ -185,7 +190,7 @@ class DashRenderer(private val network: RoadNetwork?) {
         var tMpp = autoMpp(sc.speedMps, sc.routes.isNotEmpty(), sc.distToNext) * 1.4.pow(-zoomStep)
         var tOffX = 0.0; var tOffY = 0.0
         var tTilt = if (tilt) 1.0 else 0.0
-        var tAnchor = h * (if (tilt) 0.64f else if (fullScreen) 0.62f else 0.70f)
+        var tAnchor = (h - dashBarH) * (if (tilt) 0.64f else if (fullScreen) 0.56f else 0.66f)
         var tAnchorX = mapX + mapW / 2
         if ((overview || sc.preview) && sc.routes.isNotEmpty()) {
             // Fit the rider + what is left of the route(s) between the cards. Try north-up and "trip runs
@@ -203,7 +208,7 @@ class DashRenderer(private val network: RoadNetwork?) {
             val dest = pts.last()
             val across = (Geo.toDeg(atan2(dest.x, dest.y)) - 90.0 + 360.0) % 360.0
             // (+26 px at the top leaves room for the destination pin, which is drawn above its point.)
-            val bottom = h - 50f
+            val bottom = h - dashBarH - 50f
             val areas = if (cardRight <= 0f) listOf(floatArrayOf(mapX + 16f, 30f, mapX + mapW - 16f, bottom))
                 else listOf(floatArrayOf(mapX + 16f, cardBottom + 26f, mapX + mapW - 16f, bottom),
                             floatArrayOf(cardRight + 12f, 30f, mapX + mapW - 12f, bottom))
@@ -279,7 +284,7 @@ class DashRenderer(private val network: RoadNetwork?) {
         card(c, 8f, 8f, cw, 50f, 14f, t.panelBg)
         c.text(c.fit(title, 16f, true, cw - 24f), 22f, 29f, 16f, t.panelText, true)
         c.text(c.fit(subtitle, 12f, false, cw - 24f), 22f, 47f, 12f, t.panelSubText, false)
-        if (summary.isNotEmpty()) pill(c, w, h, t, summary)
+        if (summary.isNotEmpty()) pill(c, w, h - dashBarH, t, summary)
         fullScreen = wasFull
         drawToast(c, t)
     }
@@ -424,7 +429,7 @@ class DashRenderer(private val network: RoadNetwork?) {
             checkBadge(c, x + 30f, 36f, 15f, t)
             c.text("You\u2019ve arrived", x + 56f, 31f, 18f, t.panelText, true)
             c.text(c.fit(if (side.isEmpty()) name else "$name \u00b7 $side", 13f, false, cw - 66f), x + 56f, 51f, 13f, t.panelSubText, false)
-            pill(c, w, h, t, listOf(distText(r.length) to t.barText, " trip \u00b7 ${clock.clock}" to t.barSubText))
+            pill(c, w, h - dashBarH, t, listOf(distText(r.length) to t.barText, " trip \u00b7 ${clock.clock}" to t.barSubText))
         } else if (r != null && m != null) {
             val cw = 212f; val ch = 68f
             card(c, 8f, 8f, cw, ch, 14f, t.panelBg)
@@ -443,10 +448,10 @@ class DashRenderer(private val network: RoadNetwork?) {
                 thenChip(c, 8f, 8f + ch + 6f, 120f, f, f.along - m.along, t, 0x00000000)
             }
             val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
-            pill(c, w, h, t, listOf(formatMinutes(mins) to t.accent, " \u00b7 ${distText(s.remainingM)} \u00b7 ${clock.eta}" to t.barSubText))
+            pill(c, w, h - dashBarH, t, listOf(formatMinutes(mins) to t.accent, " \u00b7 ${distText(s.remainingM)} \u00b7 ${clock.eta}" to t.barSubText))
         } else {
             // Map only (no destination): just the clock; the road name chip sits above it.
-            pill(c, w, h, t, listOf(clock.clock to t.barText))
+            pill(c, w, h - dashBarH, t, listOf(clock.clock to t.barText))
         }
     }
 
@@ -651,14 +656,14 @@ class DashRenderer(private val network: RoadNetwork?) {
             val street = sc.street
             if (street.isNotBlank() && sc.status != NavStatus.ARRIVED) {
                 val tw = minOf(c.textWidth(street, 12f, true) + 22f, mapW - 140f)
-                val chipY = if (fullScreen) h - 66f else h - 32f
+                val chipY = if (fullScreen) h - dashBarH - 66f else h - dashBarH - 32f
                 val mx = mapX + mapW / 2
                 card(c, mx - tw / 2, chipY, tw, 22f, 11f, 0xE6202124.toInt())
                 c.text(c.fit(street, 12f, true, tw - 16f), mx, chipY + 15.5f, 12f, 0xFFFFFFFF.toInt(), true, TextAlign.CENTER)
             }
 
             // Speed badge (bottom-left of map); number+unit centred as a group.
-            val bx = mapX + 32f; val by = h - 32f
+            val bx = mapX + mapW - 32f; val by = h - dashBarH - 30f
             c.fillCircle(bx, by + 2f, 24f, 0x2E000000)
             c.fillCircle(bx, by, 24f, t.barBg)
             c.strokeCircle(bx, by, 23f, 1.5f, t.roadCasing)
@@ -880,9 +885,11 @@ class DashRenderer(private val network: RoadNetwork?) {
         val placed = ArrayList<FloatArray>()
         if (fullScreen) {
             if (cardRight > 0f) placed += floatArrayOf(0f, 0f, cardRight + 4f, cardBottom + 4f)
-            placed += floatArrayOf(mapX + mapW / 2 - 130f, h - 72f, mapX + mapW / 2 + 130f, h)
+            placed += floatArrayOf(mapX + mapW / 2 - 130f, h - dashBarH - 72f, mapX + mapW / 2 + 130f, h)
         }
-        placed += floatArrayOf(mapX, h - 60f, mapX + 64f, h)                     // speed badge
+        placed += floatArrayOf(mapX + mapW - 64f, h - dashBarH - 60f, mapX + mapW, h)   // speed badge
+        placed += floatArrayOf(mapX, h - dashBarH, mapX + mapW, h)                       // dash road bar
+        placed += floatArrayOf(mapX, 64f, mapX + 56f, 152f)                              // dash +/- buttons
         placed += floatArrayOf(riderX - 20f, riderY - 24f, riderX + 20f, riderY + 20f)
         fun free(b: FloatArray) = placed.none { it[0] < b[2] && b[0] < it[2] && it[1] < b[3] && b[1] < it[3] }
         val l0 = mapX + 12f; val t0 = 8f; val r0 = mapX + mapW - 12f; val b0 = h - 8f

@@ -129,6 +129,8 @@ final class ScriptEngine {
     /// Navigation state as JSON (for bug reports).
     func debugState() -> String { nav?.invokeMethod("debugState", withArguments: [])?.toString() ?? "{\"script\":\"not loaded\"}" }
     var navStatus: String { nav?.forProperty("status")?.toString() ?? "" }
+    /// Dash text strip: true = current road name, false = blank (script property `stripText`).
+    func setStripRoadName(_ on: Bool) { nav?.setValue(on ? NSNull() : " ", forProperty: "stripText") }
     func setTheme(_ t: String) { nav?.setValue(t, forProperty: "theme") }
     func setLayout(full: Bool) { nav?.setValue(full ? "full" : "panel", forProperty: "layout") }
     /// Handlebar/app command: zoomIn, zoomOut, overview, satellite, start, stop, home, work.

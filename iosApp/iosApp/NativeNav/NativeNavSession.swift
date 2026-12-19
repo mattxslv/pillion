@@ -53,19 +53,30 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             BugReport.shared.exportAndShare(note: note, state: state)
         }
     }
-    /// Current road name on the dash's own strip (NaviLite svc 3, with nav status svc 2). Script modes only.
-    /// The dash draws its own +/- zoom icons once it gets a zoom-level frame (svc 14) in the setup burst.
-    /// Off = don't send it (EXPERIMENTAL: unverified that every dash shows the map without it).
-    @Published var dashZoomIcons = UserDefaults.standard.object(forKey: "nativenav.dashZoomIcons") as? Bool ?? false {
-        didSet { UserDefaults.standard.set(dashZoomIcons, forKey: "nativenav.dashZoomIcons") }
+    // Dash overlays. Evidence: the LinkCard dash UI source (github.com/gillwei7/XMAX_RT1172,
+    // EmbeddedWizard/GeneratedCode/Navigation.c) and maxdash's NMAX Tech MAX bike tests.
+    //  - The +/- buttons are hidden while the shown frame's image type is 1 (junction view, "JCV").
+    //  - The dark road bar is always drawn; svc 3 only sets its text (a single space blanks it).
+    //  - The zoom switches are forwarded only after a zoom-level frame (svc 14), re-armed by one after each press.
+    /// Dash's own text strip under the map (svc 3): 0 = blank (a space), 1 = current road name,
+    /// 2 = original (send nothing: the dash shows "Road").
+    @Published var stripMode = UserDefaults.standard.object(forKey: "nativenav.stripMode") as? Int ?? 0 {
+        didSet { UserDefaults.standard.set(stripMode, forKey: "nativenav.stripMode") }
     }
+    /// EXPERIMENTAL: send map frames as image type 1 (junction view) so the dash hides its +/- buttons.
+    /// The dash only forwards the zoom switches while those buttons are visible, so they probably stop working.
+    @Published var hideZoomButtons = UserDefaults.standard.object(forKey: "nativenav.hideZoom") as? Bool ?? false {
+        didSet { UserDefaults.standard.set(hideZoomButtons, forKey: "nativenav.hideZoom") }
+    }
+    var roadStrip: Bool { stripMode == 1 }
+    /// svc 3 payload for the blank / original strip modes (road-name mode starts blank, then the script fills it).
+    private var stripPayload: [UInt8] { stripMode == 2 ? [] : [0x20] }
+    /// Zoom-level frame (svc 14): current 7 of max 26, no label. Arms the dash's zoom switches.
+    private static let zoomLevelFrame: [UInt8] = [0x07, 0x1A, 0x00, 0x00]
     /// "Test dash on PC": IP of a PC running tools/dashemu (run-fake-dash.cmd). Set = connect to it over
     /// Wi-Fi instead of the bike; empty = the bike (default). Takes effect on the next connection attempt.
     @Published var pcDash = UserDefaults.standard.string(forKey: "nativenav.pcDash") ?? "" {
         didSet { UserDefaults.standard.set(pcDash.trimmingCharacters(in: .whitespaces), forKey: "nativenav.pcDash") }
-    }
-    @Published var roadStrip = UserDefaults.standard.object(forKey: "nativenav.roadStrip2") as? Bool ?? false {
-        didSet { UserDefaults.standard.set(roadStrip, forKey: "nativenav.roadStrip2") }
     }
     /// Saved places for the bike's Home / Office commands.
     @Published var home = UserDefaults.standard.string(forKey: "nativenav.home") ?? "" {
@@ -385,11 +396,10 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         navLog("CCU \(ccu) — dash \(Int(dash.width))x\(Int(dash.height))")
         let setup: [(UInt8, UInt8, [UInt8])] = [
             (2, 0, [0, 0]), (31, 0, [1, 0]), (10, 0, [0, 0]), (11, 0, [0, 0]), (13, 0, [1, 0]), (12, 0, [0, 0]),
-            (14, 1, NaviLite.hexB("07190600302e32206d69")), (3, 1, []), (17, 1, NaviLite.hexB("00000000036d7068")),
+            (14, 1, Self.zoomLevelFrame), (3, 1, stripPayload), (17, 1, NaviLite.hexB("00000000036d7068")),
             (13, 0, [1, 0]), (12, 0, [1, 0])]
-        let zoomIcons = UserDefaults.standard.object(forKey: "nativenav.dashZoomIcons") as? Bool ?? false
-        for (s, p, pl) in setup where zoomIcons || s != 14 { conn.write(NaviLite.frame(6, s, p, pl)) }
-        navLog("auth + setup done (dash zoom icons \(zoomIcons ? "on" : "off"))")
+        for (s, p, pl) in setup { conn.write(NaviLite.frame(6, s, p, pl)) }
+        navLog("auth + setup done (strip mode \(stripMode), hide +/- \(hideZoomButtons))")
     }
 
     /// Stop-and-wait, paced by the dash's IMAGE_ACK, capped at 15 fps (Bluetooth + dash decoding set the real rate).
@@ -397,6 +407,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         guard let conn = conn else { return }
         var lastReport = Date()
         var lastInfo = Date.distantPast
+        var lastBlank = Date.distantPast
         var consecutiveTimeouts = 0
         while running {
             if conn.isClosed { navLog("link closed"); return }
@@ -415,14 +426,24 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             let isPoc = currentMode == .poc
             lock.lock(); let rs = isPoc ? "test frame" : renderStatus; lock.unlock()
             BugReport.shared.record(jpg, status: rs)
-            var pl: [UInt8] = [3, UInt8(seq & 0xff), UInt8((seq >> 8) & 0xff)]; pl.append(contentsOf: jpg); seq = (seq + 1) & 0xffff
+            // Image type 3 = plain map; 1 = junction view (the dash hides its +/- buttons for it).
+            let imageType: UInt8 = hideZoomButtons ? 1 : 3
+            var pl: [UInt8] = [imageType, UInt8(seq & 0xff), UInt8((seq >> 8) & 0xff)]; pl.append(contentsOf: jpg); seq = (seq + 1) & 0xffff
             conn.write(NaviLite.frame(6, 0, 1, pl))
             frames += 1
             let scripted = currentMode != .poc && engine.isReady
+            if stripMode == 0 && t0.timeIntervalSince(lastBlank) >= 5 {
+                // Blank strip: re-sent now and then (the dash forgets the text whenever it pauses the stream).
+                lastBlank = t0
+                conn.write(NaviLite.frame(6, 3, 1, [0x20]))
+            }
             if (sendNativeInfo || (scripted && roadStrip)) && t0.timeIntervalSince(lastInfo) >= 1 {
                 lastInfo = t0
                 if scripted {
-                    let frames = engine.queue.sync { engine.nativeFrames(nowMs: t0.timeIntervalSince1970 * 1000) }
+                    let frames = engine.queue.sync { () -> [[UInt8]] in
+                        engine.setStripRoadName(true)
+                        return engine.nativeFrames(nowMs: t0.timeIntervalSince1970 * 1000)
+                    }
                     // Road strip only: nav status (svc 2) + road name (svc 3). Byte 6 of a frame is its service id.
                     for f in frames where sendNativeInfo || (f.count > 6 && (f[6] == 2 || f[6] == 3)) { conn.write(f) }
                 } else { sendNativeFrames(conn, now: t0) }
@@ -482,6 +503,15 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         // moment in the log, to find it later in a bug report.
         let known: Set<Int> = [55, 56, 65, 69, 70]
         navLog("dash -> phone svc=\(f.svc) payload=\(hex)" + (name.map { " -> \($0)" } ?? (known.contains(f.svc) ? "" : "  <<< BUG MARK")))
+        if f.svc == 51 || f.svc == 52 {
+            // Re-arm the dash's zoom switches, or only the first press of the session reaches us.
+            conn?.write(NaviLite.frame(6, 14, 1, Self.zoomLevelFrame))
+        } else if f.svc == 55 {
+            // The dash (re)starts the picture: it forgot the strip text and zoom state, so send them again.
+            conn?.write(NaviLite.frame(6, 13, 0, [1, 0]))
+            conn?.write(NaviLite.frame(6, 14, 1, Self.zoomLevelFrame))
+            conn?.write(NaviLite.frame(6, 3, 1, stripPayload))
+        }
         if let n = name, currentMode != .poc { command(n) }
     }
 

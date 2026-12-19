@@ -41,8 +41,14 @@ struct NativeNavPanel: View {
                 .pickerStyle(.segmented)
                 Toggle("Night theme", isOn: $session.night)
                 Toggle("Full screen map (no left panel)", isOn: $session.fullMap)
-                Toggle("Road name on the dash strip", isOn: $session.roadStrip)
-                Toggle("Dash's own +/− icons (reconnect to apply)", isOn: $session.dashZoomIcons)
+                // Dash overlays (EXPERIMENTAL, see NativeNavSession).
+                Picker("Dash text strip", selection: $session.stripMode) {
+                    Text("Blank").tag(0); Text("Road name").tag(1); Text("Original").tag(2)
+                }
+                .pickerStyle(.segmented)
+                Toggle("Hide dash +/− buttons (experimental: zoom switches may stop working)", isOn: $session.hideZoomButtons)
+                Text("The dark strip is drawn by the dash and can't be removed; Blank only clears its text. Strip changes apply on reconnect; the +/− setting applies at once.")
+                    .font(.caption2).foregroundColor(.secondary)
                 Toggle("Also send native dash guidance (svc 1–4)", isOn: $nativeInfo)
                     .onChange(of: nativeInfo) { session.sendNativeInfo = $0 }
 
