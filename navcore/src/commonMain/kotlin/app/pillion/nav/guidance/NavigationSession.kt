@@ -1,0 +1,186 @@
+package app.pillion.nav.guidance
+
+import app.pillion.nav.geo.Geo
+import app.pillion.nav.geo.LatLng
+import app.pillion.nav.route.Maneuver
+import app.pillion.nav.route.Route
+import app.pillion.nav.route.RouteProvider
+import kotlin.math.abs
+import kotlin.math.max
+
+/** One location update (from Core Location on iOS, or the GPS simulator). */
+data class GpsFix(
+    val timeMs: Long,
+    val position: LatLng,
+    val speedMps: Double,
+    /** Course over ground; null when unknown (stationary / no course). */
+    val headingDeg: Double?,
+    val accuracyM: Double = 5.0,
+)
+
+enum class NavStatus { IDLE, NAVIGATING, OFF_ROUTE, REROUTING, ARRIVED, GPS_LOST }
+
+/** Everything the dash UI and NaviLite nav payloads need for one frame. Immutable snapshot. */
+data class NavState(
+    val status: NavStatus,
+    val timeMs: Long,
+    val position: LatLng?,
+    /** Position snapped to the route (equal to [position] when off-route or idle). */
+    val displayPosition: LatLng?,
+    val headingDeg: Double,
+    val speedMps: Double,
+    val route: Route?,
+    val along: Double,
+    val nextManeuver: Maneuver?,
+    val followingManeuver: Maneuver?,
+    val distanceToNextM: Double,
+    val remainingM: Double,
+    val remainingS: Double,
+    val currentStreet: String,
+    val offRouteM: Double,
+    val gpsAgeMs: Long,
+    val rerouteCount: Int,
+    val lastEvent: String,
+)
+
+data class NavConfig(
+    val offRouteMinM: Double = 35.0,
+    val offRouteFixes: Int = 3,
+    val wrongWayDeg: Double = 120.0,
+    val rerouteCooldownMs: Long = 4000,
+    val arriveM: Double = 20.0,
+    val gpsTimeoutMs: Long = 3000,
+    /** Dead-reckon along the route for this long after GPS loss (tunnels, flyovers). */
+    val deadReckonMaxMs: Long = 15000,
+    val fallbackSpeedMps: Double = 30 / 3.6,
+)
+
+/**
+ * The guidance engine: route matching, maneuver progress, ETA, off-route detection and automatic
+ * rerouting. Pure logic: time only advances through [onFix]/[tick], so it is fully deterministic in
+ * tests and identical in the simulator and (later) on the phone.
+ */
+class NavigationSession(
+    private val router: RouteProvider,
+    private val config: NavConfig = NavConfig(),
+    private val log: (String) -> Unit = {},
+) {
+    var route: Route? = null
+        private set
+    var destination: LatLng? = null
+        private set
+
+    private var along = 0.0
+    private var lastFix: GpsFix? = null
+    private var offCount = 0
+    private var lastOffset = 0.0
+    private var lastRerouteMs = Long.MIN_VALUE / 2
+    private var rerouteCount = 0
+    private var arrived = false
+    private var lastEvent = ""
+    private var lastTick = 0L
+
+    fun start(route: Route) {
+        this.route = route
+        destination = route.destination
+        along = 0.0; offCount = 0; arrived = false; lastOffset = 0.0
+        event("route started (${route.source}, ${(route.length / 100).toInt() / 10.0} km, ${route.maneuvers.size} maneuvers)")
+    }
+
+    fun stop() {
+        route = null; destination = null; event("navigation stopped")
+    }
+
+    fun onFix(fix: GpsFix) {
+        val prev = lastFix
+        lastFix = fix
+        lastTick = max(lastTick, fix.timeMs)
+        val r = route ?: return
+        if (arrived) return
+        val dt = if (prev != null) (fix.timeMs - prev.timeMs).coerceIn(0, 10_000) / 1000.0 else 1.0
+        // Monotonic search window: a bit behind (GPS jitter) to plausibly far ahead.
+        val ahead = 60.0 + max(fix.speedMps, 15.0) * max(dt, 1.0) * 3
+        val proj = r.polyline.project(fix.position, along - 40.0, along + ahead)
+        lastOffset = proj.offset
+        val routeBearing = r.polyline.bearingAt(proj.along)
+        val wrongWay = fix.headingDeg != null && fix.speedMps > 3.0 &&
+            abs(Geo.angleDiff(routeBearing, fix.headingDeg)) > config.wrongWayDeg
+        val threshold = max(config.offRouteMinM, fix.accuracyM * 1.5)
+        if (proj.offset > threshold || wrongWay) {
+            offCount++
+            if (offCount >= config.offRouteFixes) tryReroute(fix, if (wrongWay) "wrong direction" else "off route ${proj.offset.toInt()} m")
+        } else {
+            offCount = 0
+            along = max(along, proj.along)
+            if (r.length - along <= config.arriveM) {
+                arrived = true; event("arrived")
+            }
+        }
+    }
+
+    /** Advance the clock without a fix (detects GPS loss; dead-reckons along the route). */
+    fun tick(nowMs: Long) {
+        val f = lastFix ?: return
+        val r = route ?: return
+        val age = nowMs - f.timeMs
+        if (age > config.gpsTimeoutMs && age < config.deadReckonMaxMs && !arrived && offCount == 0) {
+            val dt = (nowMs - max(lastTick, f.timeMs)) / 1000.0
+            if (dt > 0) along = (along + f.speedMps * dt).coerceAtMost(r.length)
+        }
+        lastTick = max(lastTick, nowMs)
+    }
+
+    private fun tryReroute(fix: GpsFix, why: String) {
+        val dest = destination ?: return
+        if (fix.timeMs - lastRerouteMs < config.rerouteCooldownMs) return
+        lastRerouteMs = fix.timeMs
+        event("$why — rerouting")
+        val next = router.route(fix.position, dest, fix.headingDeg)
+        if (next == null) { event("reroute failed (no route)"); return }
+        rerouteCount++
+        route = next
+        along = next.polyline.project(fix.position, 0.0, 200.0).along
+        offCount = 0
+        event("rerouted #$rerouteCount (${next.source}, ${(next.length / 100).toInt() / 10.0} km)")
+    }
+
+    private fun event(s: String) { lastEvent = s; log(s) }
+
+    fun state(nowMs: Long = lastTick): NavState {
+        val f = lastFix
+        val r = route
+        val gpsAge = if (f == null) Long.MAX_VALUE else nowMs - f.timeMs
+        val gpsLost = f == null || gpsAge > config.gpsTimeoutMs
+        if (r == null) {
+            return NavState(
+                if (gpsLost) NavStatus.GPS_LOST else NavStatus.IDLE, nowMs, f?.position, f?.position,
+                f?.headingDeg ?: 0.0, f?.speedMps ?: 0.0, null, 0.0, null, null, 0.0, 0.0, 0.0, "", 0.0,
+                gpsAge, rerouteCount, lastEvent,
+            )
+        }
+        val idx = r.nextManeuverIndex(along)
+        val next = r.maneuvers.getOrNull(idx)
+        val following = r.maneuvers.getOrNull(idx + 1)
+        val current = r.maneuvers.lastOrNull { it.along <= along + 1.0 }
+        val remaining = max(0.0, r.length - along)
+        val remainingS = when {
+            r.durationS != null && r.length > 0 -> r.durationS * remaining / r.length
+            else -> remaining / config.fallbackSpeedMps
+        }
+        val onRoute = offCount == 0
+        val status = when {
+            arrived -> NavStatus.ARRIVED
+            gpsLost -> NavStatus.GPS_LOST
+            !onRoute -> NavStatus.OFF_ROUTE
+            else -> NavStatus.NAVIGATING
+        }
+        val snapped = if (onRoute) r.polyline.pointAt(along) else f?.position
+        val heading = if (onRoute && (f?.speedMps ?: 0.0) < 1.0 || f?.headingDeg == null || gpsLost) r.polyline.bearingAt(along) else f.headingDeg
+        return NavState(
+            status, nowMs, f?.position, snapped, heading, f?.speedMps ?: 0.0, r, along, next, following,
+            max(0.0, (next?.along ?: r.length) - along), remaining, remainingS,
+            current?.street?.takeIf { it.isNotEmpty() } ?: next?.street ?: "",
+            lastOffset, gpsAge, rerouteCount, lastEvent,
+        )
+    }
+}

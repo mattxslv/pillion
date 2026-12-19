@@ -1,0 +1,30 @@
+// navcore — the platform-free native-navigation engine (geo, routing, guidance, dash rendering
+// model, NaviLite nav payloads, link simulation). Pure Kotlin: no Android/iOS/AWT dependencies in
+// commonMain, so the same engine can run in the Windows simulator (jvm) and later in the iOS app.
+plugins {
+    alias(libs.plugins.kotlinMultiplatform)
+}
+
+kotlin {
+    jvm()
+    // iOS targets keep commonMain honest (no JVM APIs). They only compile on macOS; on Windows/Linux
+    // Gradle skips them with a warning.
+    iosArm64()
+    iosSimulatorArm64()
+
+    sourceSets {
+        commonMain {
+            // Reuse Pillion's real NaviLite codec/auth/CRC byte-for-byte instead of a third copy.
+            // TODO(ios-integration): move app/pillion/protocol into navcore and make composeApp depend
+            // on navcore; until then composeApp must NOT depend on navcore (duplicate classes).
+            kotlin.srcDir("../composeApp/src/commonMain/kotlin/app/pillion/protocol")
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
+        jvmMain {
+            // Offline OSM/Valhalla fixtures (Quezon City test route), loaded from the classpath.
+            resources.srcDir("fixtures")
+        }
+    }
+}

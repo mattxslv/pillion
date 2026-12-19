@@ -18,3 +18,6 @@ dependencyResolutionManagement {
 
 include(":composeApp")
 include(":androidApp")
+// Native navigation (NMAX fork): platform-free engine + desktop simulator.
+include(":navcore")
+include(":navsim")

@@ -1,0 +1,66 @@
+package app.pillion.nav.route
+
+import app.pillion.nav.geo.LatLng
+import app.pillion.nav.geo.Polyline
+
+/**
+ * Maneuver categories the engine and dash UI understand. Each maps to the native NaviLite
+ * `TurnArrowIconType` ordinal (docs/PROTOCOL.md "Turn Arrow Icon Ordinals") so the same value can
+ * drive both our rendered arrow and the dash's own icon in NEXT_TURN_DIST_UPDATE.
+ */
+enum class ManeuverType(val naviLiteIcon: Int, val label: String) {
+    DEPART(9, "Depart"),
+    CONTINUE(8, "Continue"),
+    SLIGHT_LEFT(6, "Bear left"),
+    SLIGHT_RIGHT(7, "Bear right"),
+    KEEP_LEFT(6, "Keep left"),
+    KEEP_RIGHT(7, "Keep right"),
+    LEFT(34, "Turn left"),
+    RIGHT(35, "Turn right"),
+    SHARP_LEFT(32, "Sharp left"),
+    SHARP_RIGHT(33, "Sharp right"),
+    UTURN_LEFT(36, "U-turn"),
+    UTURN_RIGHT(37, "U-turn"),
+    EXIT_LEFT(10, "Exit left"),
+    EXIT_RIGHT(11, "Exit right"),
+    ROUNDABOUT(14, "Roundabout"),
+    ROUNDABOUT_EXIT(14, "Exit roundabout"),
+    FERRY(13, "Ferry"),
+    ARRIVE(0, "Arrive"),
+    ARRIVE_LEFT(1, "Arrive"),
+    ARRIVE_RIGHT(2, "Arrive"),
+    ;
+
+    val isArrival get() = this == ARRIVE || this == ARRIVE_LEFT || this == ARRIVE_RIGHT
+}
+
+/**
+ * A guidance point on a route.
+ * @param along distance from the route start, metres.
+ * @param roundaboutExit 1-based exit number when known (roundabout entries), else 0.
+ */
+data class Maneuver(
+    val along: Double,
+    val type: ManeuverType,
+    val street: String,
+    val instruction: String,
+    val roundaboutExit: Int = 0,
+)
+
+/** A computed route: geometry + ordered maneuvers (first = depart, last = arrival). */
+class Route(
+    val polyline: Polyline,
+    val maneuvers: List<Maneuver>,
+    /** Router's duration estimate in seconds, if it gave one (used for ETA before speed data exists). */
+    val durationS: Double? = null,
+    val source: String = "unknown",
+) {
+    val length: Double get() = polyline.length
+    val destination: LatLng get() = polyline.points.last()
+
+    /** Index of the first maneuver strictly ahead of [along] (+[epsilon]); last index if none. */
+    fun nextManeuverIndex(along: Double, epsilon: Double = 1.0): Int {
+        val i = maneuvers.indexOfFirst { it.along > along + epsilon }
+        return if (i < 0) maneuvers.lastIndex else i
+    }
+}
