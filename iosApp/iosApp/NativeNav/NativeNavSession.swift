@@ -330,7 +330,9 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             let t0 = Date()
             guard let img = produceImage(now: t0), let jpg = jpeg(img) else { navLog("render failed"); Thread.sleep(forTimeInterval: 0.5); continue }
             publishPreview(img)
-            lock.lock(); let rs = currentMode == .poc ? "test frame" : renderStatus; lock.unlock()
+            // currentMode takes the lock itself (NSLock is not re-entrant): read it before locking.
+            let isPoc = currentMode == .poc
+            lock.lock(); let rs = isPoc ? "test frame" : renderStatus; lock.unlock()
             BugReport.shared.record(jpg, status: rs)
             var pl: [UInt8] = [3, UInt8(seq & 0xff), UInt8((seq >> 8) & 0xff)]; pl.append(contentsOf: jpg); seq = (seq + 1) & 0xffff
             conn.write(NaviLite.frame(6, 0, 1, pl))
