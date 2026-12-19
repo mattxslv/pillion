@@ -438,6 +438,12 @@ class PhoneNav {
         val now = Date.now()
         if (onlineBusy || now - lastOnlineRerouteMs < 8000) return
         onlineBusy = true; lastOnlineRerouteMs = now
+        // A stop from Google that the rider has already passed by (now closer to the destination than the
+        // stop is) is dropped instead of sending them back to it.
+        val g = app.pillion.nav.geo.Geo
+        while (viaPoints.isNotEmpty() && g.distance(from, dest) < g.distance(viaPoints[0], dest) - 150) {
+            NavHost.log("nav: skipping a passed stop"); viaPoints.removeAt(0)
+        }
         Online.route(from, dest, heading, viaPoints.toList()) { route, msg ->
             onlineBusy = false
             if (route == null) { NavHost.log("nav: online reroute failed: $msg"); return@route }
