@@ -15,6 +15,7 @@ import app.pillion.nav.render.RenderClock
 import app.pillion.nav.render.TextAlign
 import app.pillion.nav.route.GraphRouter
 import app.pillion.nav.route.Route
+import app.pillion.nav.route.RouteProvider
 import app.pillion.nav.route.ValhallaFixture
 import app.pillion.nav.sim.GpsSimConfig
 import app.pillion.nav.sim.GpsSimulator
@@ -28,6 +29,8 @@ external object NavHost {
     fun submit(cmds: dynamic, strs: dynamic)
     fun textWidth(s: String, size: Double, bold: Boolean): Double
     fun log(s: String)
+    /** Async HTTP GET; cb(body or null, httpStatus) runs later on the script queue. */
+    fun fetch(url: String, cb: (String?, Int) -> Unit)
 }
 
 /** Records [DashCanvas] calls into a flat number array + string table for [NavHost.submit]. */
@@ -81,20 +84,91 @@ class PhoneNav {
     private var canvas: JsCanvas? = null
     private var lastFrameMs = -1.0
     private var liveT0 = -1.0
+    private var graph: GraphRouter? = null
+    private var lastPos: LatLng? = null
+    private var lastHeading: Double? = null
+    private var target: LatLng? = null
+    private var targetName = ""
+    private var simulateOnline = false
+    private var onlineBusy = false
+    private var lastOnlineRerouteMs = -1e12
     var theme: String = "day"
+    /** Human-readable progress of the online destination flow (shown in the app panel). */
+    var status: String = "idle"
+        private set
 
     /** Load map + route fixtures (text formats from tools/fixtures). Returns a summary line. */
     fun load(roadsText: String, routeText: String): String {
         val r = RoadNetwork.parse(roadsText)
         val route = ValhallaFixture.parse(routeText)
-        roads = r; baseRoute = route; renderer = DashRenderer(r)
+        roads = r; baseRoute = route; renderer = DashRenderer(r); graph = GraphRouter(r)
         return "navcore loaded: ${r.ways.size} roads, route ${(route.length / 100).toInt() / 10.0} km"
     }
 
-    private fun newSession(): NavigationSession {
-        val r = roads ?: error("call load() first")
-        return NavigationSession(GraphRouter(r), log = { NavHost.log(it) }).also { it.start(baseRoute!!); followed = baseRoute }
+    private fun newSession(route: Route = baseRoute!!): NavigationSession {
+        // Reroute: instant offline answer from the corridor map, refined by an online request.
+        val provider = RouteProvider { from, to, h ->
+            if (target != null) requestOnlineReroute(from, h)
+            graph?.route(from, to, h)
+        }
+        return NavigationSession(provider, log = { NavHost.log(it) }).also { it.start(route); followed = route }
     }
+
+    private fun say(s: String) { status = s; NavHost.log("nav: $s") }
+
+    /**
+     * Navigate to [query] (place name/address, or "lat,lon") from ([lat],[lon]) or the last GPS fix.
+     * [simulate] = ride the route on simulated GPS (parked test). Progress goes to [status].
+     */
+    fun navigateTo(query: String, lat: Double, lon: Double, simulate: Boolean) {
+        val from = if (!lat.isNaN() && !lon.isNaN()) LatLng(lat, lon) else lastPos
+        if (from == null) { say("no GPS position yet"); return }
+        simulateOnline = simulate
+        say("searching \"$query\"…")
+        Online.search(query, from) { pos, name ->
+            if (pos == null) { say(name); return@search }
+            target = pos; targetName = name
+            say("routing to $name…")
+            Online.route(from, pos, lastHeading) { route, msg ->
+                if (route == null) { say(msg); return@route }
+                startOnlineRoute(route, firstStart = true)
+            }
+        }
+    }
+
+    private fun startOnlineRoute(route: Route, firstStart: Boolean) {
+        val km = (route.length / 100).toInt() / 10.0
+        if (firstStart) {
+            nav = newSession(route)
+            if (simulateOnline) {
+                demo = GpsSimulator(route.polyline, roads, GpsSimConfig(cruiseKmh = 40.0)); lastFrameMs = -1.0
+            } else { demo = null; liveT0 = -1.0 }
+        } else {
+            nav?.start(route); followed = null // demo follows on next frame
+        }
+        say("${if (firstStart) "route" else "rerouted"}: $km km to $targetName — downloading map…")
+        Online.corridor(route, 300) { net, msg ->
+            if (net == null) { say("$km km to $targetName ($msg; no map, guidance still works)"); return@corridor }
+            roads = net; renderer = DashRenderer(net); graph = GraphRouter(net)
+            demo?.let { /* keep simulating on the old network snapshot; path follows the route */ }
+            say("navigating: $km km to $targetName (${net.ways.size} roads)")
+        }
+    }
+
+    private fun requestOnlineReroute(from: LatLng, heading: Double?) {
+        val dest = target ?: return
+        val now = Date.now()
+        if (onlineBusy || now - lastOnlineRerouteMs < 8000) return
+        onlineBusy = true; lastOnlineRerouteMs = now
+        Online.route(from, dest, heading) { route, msg ->
+            onlineBusy = false
+            if (route == null) { NavHost.log("nav: online reroute failed: $msg"); return@route }
+            startOnlineRoute(route, firstStart = false)
+        }
+    }
+
+    /** Cancel the online destination and go back to the built-in test route. */
+    fun clearDestination() { target = null; say("idle") }
 
     /** Simulated ride along the test route (for parked bike tests). */
     fun startDemo(cruiseKmh: Double) {
@@ -104,9 +178,16 @@ class PhoneNav {
     }
 
     /** Real GPS: fixes arrive through [onLocation]. Navigates the test route if you are near it. */
-    fun startLive() { nav = newSession(); demo = null; liveT0 = -1.0 }
+    fun startLive() {
+        target = null
+        nav = newSession(); demo = null; liveT0 = -1.0
+        // If we are nowhere near the test route, wait for a destination instead of "off route".
+        lastPos?.let { p -> if (app.pillion.nav.geo.Geo.distance(p, baseRoute!!.polyline.points.first()) > 5000) { nav = null; say("set a destination") } }
+    }
 
     fun onLocation(timeMs: Double, lat: Double, lon: Double, speedMps: Double, courseDeg: Double, accuracyM: Double) {
+        lastPos = LatLng(lat, lon)
+        if (courseDeg >= 0 && speedMps > 2) lastHeading = courseDeg
         if (demo != null) return
         if (liveT0 < 0) liveT0 = timeMs
         nav?.onFix(GpsFix((timeMs - liveT0).toLong(), LatLng(lat, lon), speedMps.coerceAtLeast(0.0),
@@ -118,8 +199,15 @@ class PhoneNav {
 
     /** Render one frame into the host canvas. Returns a short status line for logs. */
     fun frame(nowMs: Double, width: Int, height: Int): String {
-        val n = nav ?: return "not started"
         val c = canvas?.takeIf { it.width == width && it.height == height } ?: JsCanvas(width, height).also { canvas = it }
+        val n = nav ?: run {
+            val dark = theme == "night"
+            c.fillRect(0f, 0f, width.toFloat(), height.toFloat(), if (dark) 0xFF101418.toInt() else 0xFFE8ECEF.toInt())
+            c.text("PILLION NAV", width / 2f, height / 2f - 14, 26f, 0xFF2E7DF6.toInt(), true, TextAlign.CENTER)
+            c.text(status.take(60), width / 2f, height / 2f + 22, 16f, if (dark) -1 else 0xFF202020.toInt(), false, TextAlign.CENTER)
+            c.flush()
+            return status
+        }
         val sim = demo
         val t: Long
         if (sim != null) {

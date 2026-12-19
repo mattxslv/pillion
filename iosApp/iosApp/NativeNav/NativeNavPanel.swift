@@ -23,6 +23,7 @@ struct NativeNavPanel: View {
     @ObservedObject private var session = NativeNavSession.shared
     @State private var nativeInfo = false
     @State private var scriptBase = ScriptEngine.shared.baseURL
+    @AppStorage("nativenav.destination") private var destination = ""
 
     var body: some View {
         ScrollView {
@@ -39,7 +40,21 @@ struct NativeNavPanel: View {
                 Toggle("Also send native dash guidance (svc 1–4)", isOn: $nativeInfo)
                     .onChange(of: nativeInfo) { session.sendNativeInfo = $0 }
 
-                // What the dash is (or would be) receiving.
+                // Online destination: Nominatim search → Valhalla motorcycle route → OSM corridor map.
+                HStack {
+                    TextField("Destination (place, address or lat,lon)", text: $destination)
+                        .textFieldStyle(.roundedBorder).autocapitalization(.none).disableAutocorrection(true)
+                    Button("Go") { session.navigate(to: destination) }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!session.running || destination.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                Text(session.mode == .live ? "Live GPS: guides you there for real." : "Demo/Test: simulates the ride from where you are (parked test).")
+                    .font(.caption2).foregroundColor(.secondary)
+                if !session.navStatus.isEmpty {
+                    Text(session.navStatus).font(.caption.monospaced())
+                }
+
+                                // What the dash is (or would be) receiving.
                 Group {
                     if let img = session.preview {
                         Image(uiImage: img).resizable().interpolation(.none).aspectRatio(contentMode: .fit)

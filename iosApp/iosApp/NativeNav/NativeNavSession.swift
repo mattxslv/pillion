@@ -31,6 +31,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published private(set) var status = "idle"
     @Published private(set) var preview: UIImage?
     @Published private(set) var scriptInfo = "script not loaded"
+    @Published private(set) var navStatus = ""
     /// What to draw: the fixed PoC test frame, or the hot-reloadable navcore.js (demo ride / live GPS).
     @Published var mode: Mode = .poc { didSet { if running { applyMode() } } }
     @Published var night = false { didSet { let t = night ? "night" : "day"; engine.queue.async { self.engine.setTheme(t) } } }
@@ -95,6 +96,16 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         engine.queue.async { self.engine.load(fetch: true); self.publishScriptInfo(); self.applyModeOnQueue(m, n) }
     }
 
+    /// Online destination (search → Valhalla route → corridor map), all inside navcore.js.
+    /// Demo mode simulates the ride from the current position (parked test).
+    func navigate(to q: String) {
+        lock.lock(); let l = loc; lock.unlock()
+        let lat = l?.coordinate.latitude ?? .nan, lon = l?.coordinate.longitude ?? .nan
+        let sim = mode != .live
+        if mode == .poc { mode = .demo }
+        engine.queue.async { self.engine.navigateTo(q, lat: lat, lon: lon, simulate: sim) }
+    }
+
     func deviate() { engine.queue.async { navLog(self.engine.deviate() ? "demo: wrong turn" : "demo: no side road ahead") } }
 
     private func publishScriptInfo() { let i = engine.info; DispatchQueue.main.async { self.scriptInfo = i } }
@@ -123,7 +134,10 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             lock.lock(); let fixes = pendingFixes; pendingFixes.removeAll(); lock.unlock()
             let img: CGImage? = engine.queue.sync {
                 for f in fixes { engine.onLocation(f) }
-                return engine.render(width: w, height: h, nowMs: now.timeIntervalSince1970 * 1000).0
+                let r = engine.render(width: w, height: h, nowMs: now.timeIntervalSince1970 * 1000).0
+                let ns = engine.navStatus
+                DispatchQueue.main.async { if self.navStatus != ns { self.navStatus = ns } }
+                return r
             }
             if img != nil { return img }
         }

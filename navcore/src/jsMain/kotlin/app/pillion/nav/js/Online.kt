@@ -1,0 +1,157 @@
+package app.pillion.nav.js
+
+import app.pillion.nav.geo.Geo
+import app.pillion.nav.geo.LatLng
+import app.pillion.nav.geo.Polyline
+import app.pillion.nav.map.RoadClass
+import app.pillion.nav.map.RoadNetwork
+import app.pillion.nav.map.Way
+import app.pillion.nav.route.Maneuver
+import app.pillion.nav.route.Route
+import app.pillion.nav.route.ValhallaFixture
+
+/**
+ * Free, key-less OpenStreetMap services (no paid APIs; see docs/PHONE_SCRIPT.md for usage policies):
+ *  - Nominatim: place search (max 1 request/s, identifying User-Agent set by the Swift host)
+ *  - Valhalla (FOSSGIS public server): motorcycle routing
+ *  - Overpass: road data along the route corridor (for drawing the map and offline rerouting)
+ * Requests go through [NavHost.fetch] (async, Swift URLSession); callbacks run on the script queue.
+ */
+object Online {
+    var nominatim = "https://nominatim.openstreetmap.org/"
+    var valhalla = "https://valhalla1.openstreetmap.de/"
+    /** Tried in order (public Overpass servers are often busy). */
+    var overpass = listOf("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter")
+
+    private val DRIVABLE = "motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|" +
+        "motorway_link|trunk_link|primary_link|secondary_link|tertiary_link"
+
+    private fun enc(s: String): String = js("encodeURIComponent")(s) as String
+
+    /** "14.65,121.04" → LatLng, else null. */
+    fun parseLatLng(q: String): LatLng? {
+        val p = q.split(',').map { it.trim().toDoubleOrNull() }
+        return if (p.size == 2 && p[0] != null && p[1] != null && p[0]!! in -90.0..90.0) LatLng(p[0]!!, p[1]!!) else null
+    }
+
+    /** Best match for [query], biased to ~50 km around [near]. cb(position, displayName) or cb(null, error). */
+    fun search(query: String, near: LatLng?, cb: (LatLng?, String) -> Unit) {
+        parseLatLng(query)?.let { cb(it, query); return }
+        var url = "${nominatim}search?format=jsonv2&limit=1&q=${enc(query)}"
+        if (near != null) {
+            val d = 0.5
+            url += "&viewbox=${near.lon - d},${near.lat + d},${near.lon + d},${near.lat - d}"
+        }
+        NavHost.fetch(url) { body, code ->
+            if (body == null || code != 200) { cb(null, "search failed (HTTP $code)"); return@fetch }
+            val arr = JSON.parse<dynamic>(body)
+            if (arr.length == 0) { cb(null, "no place found for \"$query\""); return@fetch }
+            val r = arr[0]
+            cb(LatLng((r.lat as String).toDouble(), (r.lon as String).toDouble()), (r.display_name as String).split(", ").take(2).joinToString(", "))
+        }
+    }
+
+    /** Motorcycle route. cb(route, msg). */
+    fun route(from: LatLng, to: LatLng, headingDeg: Double?, cb: (Route?, String) -> Unit) {
+        val h = if (headingDeg != null) ""","heading":${headingDeg.toInt()},"heading_tolerance":60""" else ""
+        val req = """{"locations":[{"lat":${from.lat},"lon":${from.lon}$h},{"lat":${to.lat},"lon":${to.lon}}],""" +
+            """"costing":"motorcycle","directions_options":{"units":"kilometers"}}"""
+        NavHost.fetch("${valhalla}route?json=${enc(req)}") { body, code ->
+            if (body == null) { cb(null, "routing failed (no connection)"); return@fetch }
+            val j = JSON.parse<dynamic>(body)
+            if (code != 200 || j.trip == undefined) { cb(null, "routing failed: ${j.error ?: "HTTP $code"}"); return@fetch }
+            cb(parseValhalla(j), "ok")
+        }
+    }
+
+    fun parseValhalla(j: dynamic): Route {
+        val leg = j.trip.legs[0]
+        val poly = Polyline(decodePolyline6(leg.shape as String))
+        val ms = ArrayList<Maneuver>()
+        val arr = leg.maneuvers
+        for (i in 0 until (arr.length as Int)) {
+            val m = arr[i]
+            val idx = (m.begin_shape_index as Int).coerceIn(0, poly.points.lastIndex)
+            val names = m.street_names
+            val street = if (names != undefined && names.length > 0) names[0] as String else ""
+            val exit = if (m.roundabout_exit_count != undefined) m.roundabout_exit_count as Int else 0
+            ms += Maneuver(poly.cumulative[idx], ValhallaFixture.mapType(m.type as Int), street, m.instruction as String, exit)
+        }
+        return Route(poly, ms, durationS = (j.trip.summary.time as Number).toDouble(), source = "valhalla")
+    }
+
+    /** Roads within [radiusM] of [route] (corridor), for the map and offline rerouting. */
+    fun corridor(route: Route, radiusM: Int, cb: (RoadNetwork?, String) -> Unit) {
+        val pts = route.polyline.points
+        val step = maxOf(120.0, route.length / 180)
+        val samples = ArrayList<LatLng>()
+        var last: LatLng? = null
+        for (p in pts) if (last == null || Geo.distance(last, p) >= step) { samples += p; last = p }
+        if (samples.last() != pts.last()) samples += pts.last()
+        val coords = samples.joinToString(",") { "${(it.lat * 1e5).toInt() / 1e5},${(it.lon * 1e5).toInt() / 1e5}" }
+        val q = "[out:json][timeout:40];way(around:$radiusM,$coords)[\"highway\"~\"^($DRIVABLE)$\"];(._;>;);out body qt;"
+        fun attempt(i: Int) {
+            NavHost.fetch("${overpass[i]}?data=${enc(q)}") { body, code ->
+                if (body == null || code != 200) {
+                    NavHost.log("nav: map server ${i + 1} failed (HTTP $code)")
+                    if (i + 1 < overpass.size) attempt(i + 1) else cb(null, "map download failed (HTTP $code)")
+                    return@fetch
+                }
+                try { cb(parseOverpass(JSON.parse(body)), "ok") } catch (e: Throwable) { cb(null, "map parse failed: ${e.message}") }
+            }
+        }
+        attempt(0)
+    }
+
+    fun parseOverpass(j: dynamic): RoadNetwork? {
+        val els = j.elements
+        val nodeIdx = HashMap<Double, Int>()
+        val raw = HashMap<Double, LatLng>()
+        val n = els.length as Int
+        for (i in 0 until n) { val e = els[i]; if (e.type == "node") raw[(e.id as Number).toDouble()] = LatLng(e.lat as Double, e.lon as Double) }
+        val nodes = ArrayList<LatLng>()
+        val ways = ArrayList<Way>()
+        for (i in 0 until n) {
+            val e = els[i]
+            if (e.type != "way") continue
+            val t = e.tags
+            val hw = t.highway as String? ?: continue
+            val ow = (t.oneway as String?) ?: "no"
+            val rb = t.junction == "roundabout" || t.junction == "circular"
+            var oneway = if (ow == "yes" || ow == "true" || ow == "1") 1 else if (ow == "-1") -1 else 0
+            if (rb && oneway == 0) oneway = 1
+            val ms = ((t.maxspeed as String?) ?: "0").split(' ')[0].toIntOrNull() ?: 0
+            val name = ((t.name as String?) ?: (t.ref as String?) ?: "").replace("|", "/")
+            val ids = ArrayList<Int>()
+            val wn = e.nodes
+            for (k in 0 until (wn.length as Int)) {
+                val id = (wn[k] as Number).toDouble()
+                val p = raw[id] ?: continue
+                ids += nodeIdx.getOrPut(id) { nodes += p; nodes.size - 1 }
+            }
+            if (ids.size >= 2) ways += Way(RoadClass.fromOsm(hw), oneway, ms, rb, name, ids.toIntArray())
+        }
+        return if (nodes.isEmpty() || ways.isEmpty()) null else RoadNetwork(nodes, ways)
+    }
+
+    fun decodePolyline6(s: String): List<LatLng> {
+        val out = ArrayList<LatLng>()
+        var i = 0; var lat = 0L; var lon = 0L
+        while (i < s.length) {
+            for (which in 0..1) {
+                var shift = 0; var result = 0L
+                while (true) {
+                    val b = s[i++].code - 63
+                    result = result or ((b and 0x1f).toLong() shl shift)
+                    shift += 5
+                    if (b < 0x20) break
+                }
+                val d = if (result and 1L != 0L) (result shr 1).inv() else result shr 1
+                if (which == 0) lat += d else lon += d
+            }
+            out += LatLng(lat / 1e6, lon / 1e6)
+        }
+        return out
+    }
+}

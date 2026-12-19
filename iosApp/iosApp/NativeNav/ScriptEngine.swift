@@ -69,6 +69,24 @@ final class ScriptEngine {
         host.setObject(submit, forKeyedSubscript: "submit" as NSString)
         host.setObject(textWidth, forKeyedSubscript: "textWidth" as NSString)
         host.setObject(log, forKeyedSubscript: "log" as NSString)
+        // Async GET for the online services (search/routing/map). The callback runs on `queue`.
+        let vm = c.virtualMachine!   // not the context: avoids a context→block→context retain cycle
+        let fetch: @convention(block) (String, JSValue) -> Void = { [weak self] urlString, cb in
+            guard let self = self, let url = URL(string: urlString) else { cb.call(withArguments: [NSNull(), 0]); return }
+            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45)
+            req.setValue("PillionNMAX/0.1 (personal navigation test)", forHTTPHeaderField: "User-Agent")
+            let managed = JSManagedValue(value: cb)
+            vm.addManagedReference(managed, withOwner: self)
+            URLSession.shared.dataTask(with: req) { d, r, _ in
+                let code = (r as? HTTPURLResponse)?.statusCode ?? 0
+                let body: Any = d.flatMap { String(data: $0, encoding: .utf8) } ?? NSNull()
+                self.queue.async {
+                    managed?.value?.call(withArguments: [body, code])
+                    vm.removeManagedReference(managed, withOwner: self)
+                }
+            }.resume()
+        }
+        host.setObject(fetch, forKeyedSubscript: "fetch" as NSString)
         c.setObject(host, forKeyedSubscript: "NavHost" as NSString)
         c.evaluateScript("var console = { log: function(s){ NavHost.log(String(s)); }, warn: function(s){ NavHost.log('WARN ' + s); }, error: function(s){ NavHost.log('ERROR ' + s); } };")
         c.evaluateScript(js)
@@ -86,6 +104,10 @@ final class ScriptEngine {
 
     func startDemo(kmh: Double) { nav?.invokeMethod("startDemo", withArguments: [kmh]) }
     func startLive() { nav?.invokeMethod("startLive", withArguments: []) }
+    func navigateTo(_ q: String, lat: Double, lon: Double, simulate: Bool) {
+        nav?.invokeMethod("navigateTo", withArguments: [q, lat, lon, simulate])
+    }
+    var navStatus: String { nav?.forProperty("status")?.toString() ?? "" }
     func setTheme(_ t: String) { nav?.setValue(t, forProperty: "theme") }
     func deviate() -> Bool { nav?.invokeMethod("deviate", withArguments: [])?.toBool() ?? false }
 
