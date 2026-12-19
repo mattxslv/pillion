@@ -25,6 +25,8 @@ struct NativeNavPanel: View {
     @State private var scriptBase = ScriptEngine.shared.baseURL
     @AppStorage("nativenav.destination") private var destination = ""
     @State private var bugNote = ""
+    @State private var mapStatus = ""
+    private let mapTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         ScrollView {
@@ -58,7 +60,19 @@ struct NativeNavPanel: View {
                     Text(session.navStatus).font(.caption.monospaced())
                 }
 
-                                // Bug report: everything needed to see what went wrong, no photos needed.
+                // Offline map: OpenStreetMap pack stored on the phone (the script does the work).
+                Text("Offline map").font(.headline)
+                Text(mapStatus.isEmpty ? "Checking…" : mapStatus).font(.caption.monospaced())
+                HStack {
+                    Button("Download / update map") { Self.onScript { $0.downloadMap() } }
+                        .buttonStyle(.borderedProminent)
+                    Button("Delete") { Self.onScript { $0.deleteMap() } }
+                        .buttonStyle(.bordered)
+                }
+                Text("Downloads once over Wi-Fi; afterwards the map works with no signal. Keep the app open while it downloads.")
+                    .font(.caption2).foregroundColor(.secondary)
+
+                // Bug report: everything needed to see what went wrong, no photos needed.
                 Text("Report a bug").font(.headline)
                 TextField("What went wrong? (optional)", text: $bugNote)
                     .textFieldStyle(.roundedBorder)
@@ -137,6 +151,21 @@ struct NativeNavPanel: View {
                     .font(.caption2).foregroundColor(.secondary)
             }
             .padding(20)
+        }
+        .onReceive(mapTimer) { _ in
+            Self.onScript { e in
+                let s = e.mapStatus
+                DispatchQueue.main.async { if mapStatus != s { mapStatus = s } }
+            }
+        }
+    }
+
+    /// Runs on the script queue, loading the script first if the session has not started yet.
+    private static func onScript(_ body: @escaping (ScriptEngine) -> Void) {
+        let e = ScriptEngine.shared
+        e.queue.async {
+            if !e.isReady { e.load(fetch: false) }
+            body(e)
         }
     }
 }

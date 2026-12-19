@@ -1,0 +1,235 @@
+package app.pillion.nav.js
+
+import app.pillion.nav.geo.LatLng
+import app.pillion.nav.map.MapArea
+import app.pillion.nav.map.RoadClass
+import app.pillion.nav.map.RoadNetwork
+import app.pillion.nav.map.Way
+import kotlin.math.floor
+
+/**
+ * Offline map pack (OpenStreetMap, built by tools/mappack/build_mappack.py, stored on the `mapdata` branch).
+ * Downloaded once into the app's maps folder through the host file functions; afterwards the roads, buildings,
+ * parks and water around the rider are read cell by cell from the phone, with no network.
+ *
+ * Needs an app build with NavHost.readChunk/download (older builds simply keep using the online map).
+ */
+object OfflineMap {
+    var baseUrl = "https://raw.githubusercontent.com/mattxslv/pillion/mapdata/"
+    private const val MANIFEST = "manifest.json"
+    private const val INDEX = "index.txt"
+    private fun local(remote: String) = "map-$remote"
+
+    class Entry(val part: Int, val offset: Double, val length: Double)
+
+    private var index: dynamic = null            // JS Map "latCell,lonCell" -> Entry
+    private var parts: List<String> = emptyList()
+    private var compressed = true
+    private var cellDeg = 0.01
+    var name = ""; private set
+    var ready = false; private set
+    var status = ""; private set
+    private var downloading = false
+    private var remoteInfo = ""                  // "Metro Manila, 120 MB (built 2026-12-19)" once fetched
+
+    fun supported(): Boolean = js("typeof NavHost.readChunk === 'function' && typeof NavHost.download === 'function'") as Boolean
+
+    private fun readText(file: String): String? {
+        val size = NavHost.fileSize(file)
+        if (size <= 0) return null
+        return NavHost.readChunk(file, 0.0, size, false)
+    }
+
+    /** Open the downloaded pack (if complete). Returns true when the offline map is usable. */
+    fun open(): Boolean {
+        ready = false
+        if (!supported()) { status = "Needs the new app build (offline map not supported by this one)"; return false }
+        val mText = readText(local(MANIFEST)) ?: run { status = notDownloaded(); return false }
+        val m = try { JSON.parse<dynamic>(mText) } catch (e: Throwable) { status = "Map files damaged: download again"; return false }
+        val ps = ArrayList<String>()
+        val pa = m.parts
+        for (i in 0 until (pa.length as Int)) {
+            val f = pa[i].file as String
+            if (NavHost.fileSize(local(f)) != (pa[i].size as Number).toDouble()) {
+                status = "Map download incomplete: tap Download to finish"; return false
+            }
+            ps += local(f)
+        }
+        val idx = readText(local(INDEX)) ?: run { status = "Map download incomplete: tap Download to finish"; return false }
+        val map: dynamic = js("new Map()")
+        for (line in idx.split('\n')) {
+            val f = line.split(' ')
+            if (f.size < 5) continue
+            map.set("${f[0]},${f[1]}", Entry(f[2].toInt(), f[3].toDouble(), f[4].toDouble()))
+        }
+        index = map; parts = ps
+        compressed = m.compressed != false
+        cellDeg = (m.cellDeg as? Number)?.toDouble() ?: 0.01
+        name = (m.name as? String) ?: "Offline map"
+        val mb = ((m.totalBytes as Number).toDouble() / 1e6).toInt()
+        status = "$name on phone ($mb MB, OpenStreetMap ${m.built}) — works with no signal"
+        ready = true
+        NavHost.log("nav: offline map ready: $status, ${map.size} cells")
+        return true
+    }
+
+    private fun notDownloaded() = "Not downloaded" + (if (remoteInfo.isNotEmpty()) ": $remoteInfo" else " (tap Download)")
+
+    /** Fetch the remote manifest just to show the size before downloading. */
+    fun peekRemote() {
+        if (remoteInfo.isNotEmpty() || ready || downloading || !supported()) return
+        remoteInfo = "…"
+        NavHost.fetch(baseUrl + "manifest.json") { body, code ->
+            remoteInfo = try {
+                val m = JSON.parse<dynamic>(body!!)
+                "${m.name}, ${((m.totalBytes as Number).toDouble() / 1e6).toInt()} MB (built ${m.built})"
+            } catch (e: Throwable) { "map not available yet (HTTP $code)" }
+            if (!ready && !downloading) status = notDownloaded()
+        }
+    }
+
+    /** Download (or finish / update) the pack: manifest, index, then each part not already complete. */
+    fun download(onReady: () -> Unit) {
+        if (!supported()) { status = "Needs the new app build"; return }
+        if (downloading) return
+        downloading = true
+        status = "Checking the map server…"
+        NavHost.download(baseUrl + "manifest.json", local(MANIFEST) + ".new") { done, _, err ->
+            if (!done) return@download
+            if (err != null) { downloading = false; status = "Download failed: $err"; return@download }
+            val m = try { JSON.parse<dynamic>(readText(local(MANIFEST) + ".new")!!) } catch (e: Throwable) {
+                downloading = false; status = "Map server gave a bad file"; return@download
+            }
+            val total = (m.totalBytes as Number).toDouble()
+            val todo = ArrayList<Pair<String, Double>>()
+            todo += (m.index.file as String) to (m.index.size as Number).toDouble()
+            val pa = m.parts
+            for (i in 0 until (pa.length as Int)) todo += (pa[i].file as String) to (pa[i].size as Number).toDouble()
+            // A rebuilt pack replaces everything; otherwise parts already complete are kept (resume).
+            val oldBuilt = try { JSON.parse<dynamic>(readText(local(MANIFEST))!!).built as String } catch (e: Throwable) { "" }
+            val fresh = oldBuilt != (m.built as String)
+            var have = 0.0
+            fun next(i: Int) {
+                if (i >= todo.size) {
+                    // Commit: the manifest goes last, so a half-finished download is never opened.
+                    val text = readText(local(MANIFEST) + ".new")
+                    NavHost.deleteFile(local(MANIFEST) + ".new")
+                    if (text == null) { downloading = false; status = "Download failed"; return }
+                    NavHost.download(baseUrl + "manifest.json", local(MANIFEST)) { d2, _, e2 ->
+                        if (!d2) return@download
+                        downloading = false
+                        if (e2 != null) { status = "Download failed: $e2"; return@download }
+                        if (open()) onReady()
+                    }
+                    return
+                }
+                val (file, size) = todo[i]
+                if (!fresh && NavHost.fileSize(local(file)) == size) { have += size; next(i + 1); return }
+                NavHost.download(baseUrl + file, local(file)) { d, bytes, e ->
+                    if (!d) { status = "Downloading map ${((have + bytes) / 1e6).toInt()} / ${(total / 1e6).toInt()} MB…"; return@download }
+                    if (e != null) { downloading = false; status = "Download failed ($file): $e — tap Download to resume"; return@download }
+                    have += size; next(i + 1)
+                }
+            }
+            ready = false
+            next(0)
+        }
+    }
+
+    fun delete() {
+        val m = readText(local(MANIFEST))
+        val names = ArrayList(listOf(local(MANIFEST), local(INDEX), local(MANIFEST) + ".new"))
+        try { val pa = JSON.parse<dynamic>(m!!).parts; for (i in 0 until (pa.length as Int)) names += local(pa[i].file as String) } catch (e: Throwable) {}
+        for (i in 0..20) names += local("part$i.bin")
+        for (n in names) if (NavHost.fileSize(n) >= 0) NavHost.deleteFile(n)
+        ready = false; index = null; remoteInfo = ""
+        status = "Deleted. " + notDownloaded()
+    }
+
+    fun cellOf(p: LatLng): String = "${floor(p.lat / cellDeg).toInt()},${floor(p.lon / cellDeg).toInt()}"
+    fun covers(p: LatLng): Boolean = ready && index.has(cellOf(p)) as Boolean
+
+    /** Roads, buildings, parks and water of the cells within [ring] cells of [center], merged (all at once). */
+    fun network(center: LatLng, ring: Int = 1): RoadNetwork? {
+        val l = Loader(center, ring)
+        while (!l.step()) {}
+        return l.result
+    }
+
+    /**
+     * Reads the cells around [center] one per [step] call, so a slow phone spreads the work over several
+     * frames instead of freezing the dash. [result] is set once [step] returns true.
+     */
+    class Loader(center: LatLng, ring: Int = 1) {
+        private val ca = floor(center.lat / cellDeg).toInt()
+        private val cb = floor(center.lon / cellDeg).toInt()
+        // Centre cell first, then its neighbours.
+        private val todo = (-ring..ring).flatMap { a -> (-ring..ring).map { b -> a to b } }
+            .sortedBy { maxOf(kotlin.math.abs(it.first), kotlin.math.abs(it.second)) }.toMutableList()
+        private val nodes = ArrayList<LatLng>()
+        private val nodeIdx: dynamic = js("new Map()")
+        private val seen: dynamic = js("new Set()")
+        private val ways = ArrayList<Way>()
+        private val areas = ArrayList<MapArea>()
+        private var ms = 0.0
+        var result: RoadNetwork? = null; private set
+
+        fun step(): Boolean {
+            if (todo.isEmpty()) return true
+            val t0 = kotlin.js.Date.now()
+            val (da, db) = todo.removeAt(0)
+            readCell(ca + da, cb + db)
+            ms += kotlin.js.Date.now() - t0
+            if (todo.isNotEmpty()) return false
+            if (nodes.isNotEmpty() && ways.isNotEmpty()) {
+                result = RoadNetwork(nodes, ways, areas)
+                NavHost.log("nav: offline map ${ways.size} roads, ${areas.size} areas, ${ms.toInt()} ms reading")
+            }
+            return true
+        }
+
+        private fun readCell(a: Int, b: Int) {
+            if (!ready) return
+            val e = index.get("$a,$b") as Entry? ?: return
+            val text = NavHost.readChunk(parts[e.part], e.offset, e.length, compressed) ?: return
+            for (line in text.split('\n')) {
+                if (line.length < 4) continue
+                if (line[0] == 'W') {
+                    val bar = line.indexOf('|')
+                    val head = line.substring(0, bar).split(' ', limit = 7)
+                    val key = "w" + head[1]
+                    if (seen.has(key) as Boolean) continue
+                    seen.add(key)
+                    val ids = ArrayList<Int>()
+                    var la = 0; var lo = 0
+                    for ((k, c) in line.substring(bar + 1).split(' ').withIndex()) {
+                        val comma = c.indexOf(',')
+                        val a = c.substring(0, comma).toInt(); val b = c.substring(comma + 1).toInt()
+                        if (k == 0) { la = a; lo = b } else { la += a; lo += b }
+                        val nk = "$la,$lo"
+                        var ni = nodeIdx.get(nk)
+                        if (ni == undefined) { ni = nodes.size; nodeIdx.set(nk, ni); nodes += LatLng(la / 1e6, lo / 1e6) }
+                        ids += ni as Int
+                    }
+                    if (ids.size >= 2) ways += Way(RoadClass.fromOsm(head[2]), head[3].toInt(), head[4].toInt(), head[5] == "1",
+                        head.getOrElse(6) { "" }, ids.toIntArray())
+                } else if (line[0] == 'A') {
+                    val f = line.split(' ')
+                    val key = "a" + f[1]
+                    if (seen.has(key) as Boolean) continue
+                    seen.add(key)
+                    val n = f.size - 3
+                    val lat = DoubleArray(n); val lon = DoubleArray(n)
+                    var la = 0; var lo = 0
+                    for (k in 0 until n) {
+                        val c = f[k + 3]; val comma = c.indexOf(',')
+                        val a = c.substring(0, comma).toInt(); val b = c.substring(comma + 1).toInt()
+                        if (k == 0) { la = a; lo = b } else { la += a; lo += b }
+                        lat[k] = la / 1e6; lon[k] = lo / 1e6
+                    }
+                    areas += MapArea(f[2].toInt(), lat, lon)
+                }
+            }
+        }
+    }
+}

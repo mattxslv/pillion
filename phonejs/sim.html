@@ -52,6 +52,7 @@
  Speed <input id="kmh" size="3" value="40"> km/h &nbsp; Sim speed
  <select id="mult"><option>1</option><option>2</option><option selected>4</option><option>8</option></select>x
 </div>
+<div class="row">Offline map <button class="s" id="mapdl">Download (in this page)</button> <span id="mapst"></span></div>
 <div id="status">loading…</div>
 <div id="log"></div>
 <script>
@@ -73,7 +74,35 @@ globalThis.NavHost = {
   fetch(url, cb) {
     fetch(url).then(async r => cb(await r.text(), r.status)).catch(e => { log('fetch error ' + e); cb(null, 0); });
   },
+  // Offline map files, kept in memory for this page (the phone keeps them on disk). Compressed cells are
+  // unpacked when a part finishes downloading, because the browser has no synchronous inflate.
+  fileSize(n) { return mapFiles.has(n) ? mapFiles.get(n).byteLength : -1; },
+  deleteFile(n) { return mapFiles.delete(n); },
+  readChunk(n, off, len, inflate) {
+    if (inflate) return mapCells.get(n + ':' + off) ?? null;
+    const b = mapFiles.get(n); return b ? new TextDecoder().decode(new Uint8Array(b, off, len)) : null;
+  },
+  download(url, name, cb) {
+    fetch(url).then(async r => {
+      if (r.status !== 200) return cb(true, 0, 'HTTP ' + r.status);
+      const total = +r.headers.get('content-length') || 0, reader = r.body.getReader(), chunks = []; let got = 0;
+      for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; cb(false, got, null); }
+      const buf = new Uint8Array(got); let o = 0; for (const c of chunks) { buf.set(c, o); o += c.length; }
+      mapFiles.set(name, buf.buffer);
+      const idx = mapFiles.get('map-index.txt');
+      if (/part\d+\.bin$/.test(name) && idx) {
+        const part = +name.match(/part(\d+)/)[1];
+        for (const line of new TextDecoder().decode(idx).split('\n')) {
+          const f = line.split(' '); if (f.length < 5 || +f[2] !== part) continue;
+          const blob = new Blob([buf.subarray(+f[3], +f[3] + +f[4])]);
+          mapCells.set(name + ':' + f[3], await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))).text());
+        }
+      }
+      cb(true, got, null);
+    }).catch(e => cb(true, 0, String(e)));
+  },
 };
+const mapFiles = new Map(), mapCells = new Map();
 
 // Tile cache (the Swift host does the same with URLSession + CGImage).
 const tiles = new Map();
@@ -142,6 +171,8 @@ function stopLive() {
   liveTimer = null; liveWatch = null;
 }
 function feedLive() { if (livePos) nav.onLocation(simT, livePos.lat, livePos.lon, livePos.speed, livePos.heading, livePos.acc); }
+$('mapdl').onclick = () => nav.downloadMap();
+setInterval(() => { if (nav) $('mapst').textContent = nav.mapStatus; }, 500);
 $('livemap').onclick = () => {
   stopLive();
   const [la, lo] = startPos();

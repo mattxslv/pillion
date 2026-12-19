@@ -29,6 +29,8 @@ checks = [
     ("Shared Google Maps place received", has(r"shared place:")),
     ("Dash's big road-name strip off by default (no svc 3)", len(rep["road_names"]) == 0),
     ("Shared plus code decoded (no search needed)", has(r"routing to CYA Industries")),
+    ("Offline map downloaded and opened", has(r"offline map ready")),
+    ("Map drawn from the offline map (no download needed)", has(r"offline map \d+ roads")),
 ]
 ok = all(v for _, v in checks)
 lines = [f"## Simulator test: {'PASSED' if ok else 'FAILED'}", ""]

@@ -102,6 +102,7 @@ final class ScriptEngine {
             }.resume()
         }
         host.setObject(resolve, forKeyedSubscript: "resolve" as NSString)
+        installFileHost(host)
         c.setObject(host, forKeyedSubscript: "NavHost" as NSString)
         c.evaluateScript("var console = { log: function(s){ NavHost.log(String(s)); }, warn: function(s){ NavHost.log('WARN ' + s); }, error: function(s){ NavHost.log('ERROR ' + s); } };")
         c.evaluateScript(js)
@@ -323,6 +324,96 @@ final class ScriptEngine {
         _ = sem.wait(timeout: .now() + 12)
         return out
     }
+}
+
+// MARK: - Files for the script (offline map pack)
+// Generic on purpose: the script decides what to download and how to read it, so map format changes
+// arrive with "Reload script" instead of a new app build.
+extension ScriptEngine {
+    /// Application Support/maps: kept across launches, excluded from iCloud backup.
+    static var mapsDir: URL {
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("maps")
+        if !FileManager.default.fileExists(atPath: d.path) {
+            try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+            var u = d; var v = URLResourceValues(); v.isExcludedFromBackup = true; try? u.setResourceValues(v)
+        }
+        return d
+    }
+
+    /// Only plain file names inside mapsDir (no paths).
+    static func mapFile(_ name: String) -> URL? {
+        guard !name.isEmpty, name.count < 100, !name.hasPrefix("."),
+              name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) }) else { return nil }
+        return mapsDir.appendingPathComponent(name)
+    }
+
+    static func mapFileSize(_ name: String) -> Double {
+        guard let u = mapFile(name), let a = try? FileManager.default.attributesOfItem(atPath: u.path),
+              let s = a[.size] as? NSNumber else { return -1 }
+        return s.doubleValue
+    }
+
+    fileprivate func installFileHost(_ host: JSValue) {
+        let fileSize: @convention(block) (String) -> Double = { Self.mapFileSize($0) }
+        let deleteFile: @convention(block) (String) -> Bool = { name in
+            guard let u = Self.mapFile(name) else { return false }
+            return (try? FileManager.default.removeItem(at: u)) != nil
+        }
+        // readChunk(name, offset, length, inflate) -> UTF-8 text or null. inflate = raw DEFLATE blob.
+        let readChunk: @convention(block) (String, Double, Double, Bool) -> Any = { name, off, len, inflate in
+            guard let u = Self.mapFile(name), off >= 0, len > 0, len < 64_000_000,
+                  let h = try? FileHandle(forReadingFrom: u) else { return NSNull() }
+            defer { try? h.close() }
+            do {
+                try h.seek(toOffset: UInt64(off))
+                guard let d = try h.read(upToCount: Int(len)), d.count == Int(len) else { return NSNull() }
+                let out: Data = try (inflate ? (d as NSData).decompressed(using: .zlib) as Data : d)
+                return String(data: out, encoding: .utf8) ?? NSNull()
+            } catch { return NSNull() }
+        }
+        // download(url, name, cb(done, bytes, error)): progress calls (done = false) about twice a second,
+        // then one final call. The file only appears under `name` when complete.
+        let download: @convention(block) (String, String, JSValue) -> Void = { [weak self] urlString, name, cb in
+            guard let self = self, let url = URL(string: urlString), let dst = Self.mapFile(name) else {
+                cb.call(withArguments: [true, 0, "bad URL or file name"]); return
+            }
+            let id = self.hold(cb)
+            var finished = false
+            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
+            req.setValue("PillionNMAX/0.1 (personal navigation test)", forHTTPHeaderField: "User-Agent")
+            let task = URLSession.shared.downloadTask(with: req) { tmp, r, err in
+                let code = (r as? HTTPURLResponse)?.statusCode ?? 0
+                var msg: String?
+                if let tmp = tmp, code == 200 {
+                    try? FileManager.default.removeItem(at: dst)
+                    do { try FileManager.default.moveItem(at: tmp, to: dst) } catch { msg = "save failed: \(error.localizedDescription)" }
+                } else { msg = err?.localizedDescription ?? "HTTP \(code)" }
+                let size = Self.mapFileSize(name)
+                self.queue.async {
+                    finished = true
+                    self.release(id)?.call(withArguments: [true, max(size, 0), msg ?? NSNull()])
+                }
+            }
+            task.resume()
+            func tick() {
+                self.queue.asyncAfter(deadline: .now() + 0.5) {
+                    guard !finished else { return }
+                    self.pending[id]?.call(withArguments: [false, Double(task.countOfBytesReceived), NSNull()])
+                    tick()
+                }
+            }
+            tick()
+        }
+        host.setObject(fileSize, forKeyedSubscript: "fileSize" as NSString)
+        host.setObject(deleteFile, forKeyedSubscript: "deleteFile" as NSString)
+        host.setObject(readChunk, forKeyedSubscript: "readChunk" as NSString)
+        host.setObject(download, forKeyedSubscript: "download" as NSString)
+    }
+
+    // Offline map controls for the app panel (implemented in the script). Call on `queue`.
+    func downloadMap() { nav?.invokeMethod("downloadMap", withArguments: []) }
+    func deleteMap() { nav?.invokeMethod("deleteMap", withArguments: []) }
+    var mapStatus: String { nav?.forProperty("mapStatus")?.toString().replacingOccurrences(of: "undefined", with: "") ?? "" }
 }
 
 /// Plain values copied off a CLLocation on the main thread, safe to hand to the script queue.

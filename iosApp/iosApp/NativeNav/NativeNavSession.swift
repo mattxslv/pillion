@@ -122,6 +122,11 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         navLog("AUTOTEST start")
         mode = .demo
         start()
+        // Offline map: real download from the mapdata branch, then the demo ride reads it from disk.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+            navLog("AUTOTEST map download")
+            ScriptEngine.shared.queue.async { ScriptEngine.shared.downloadMap() }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 50) { navLog("AUTOTEST search"); self.navigate(to: "SM North EDSA") }
     }
     #endif

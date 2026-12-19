@@ -33,6 +33,13 @@ external object NavHost {
     fun fetch(url: String, cb: (String?, Int) -> Unit)
     /** Follow redirects (e.g. maps.app.goo.gl short links); cb(final URL or null) on the script queue. */
     fun resolve(url: String, cb: (String?) -> Unit)
+    // Files in the app's maps folder (newer app builds only; check OfflineMap.supported()).
+    fun fileSize(name: String): Double
+    fun deleteFile(name: String): Boolean
+    /** Bytes [offset, offset+length) of a file as UTF-8 text; [inflate] = raw DEFLATE blob. Null on error. */
+    fun readChunk(name: String, offset: Double, length: Double, inflate: Boolean): String?
+    /** Download to a file; cb(done, bytesSoFar, error) with progress calls (done = false) about twice a second. */
+    fun download(url: String, name: String, cb: (Boolean, Double, String?) -> Unit)
 }
 
 /** Records [DashCanvas] calls into a flat number array + string table for [NavHost.submit]. */
@@ -127,6 +134,7 @@ class PhoneNav {
         val r = RoadNetwork.parse(roadsText)
         val route = ValhallaFixture.parse(routeText)
         roads = r; baseRoute = route; renderer = DashRenderer(r); graph = GraphRouter(r)
+        try { OfflineMap.open() } catch (e: Throwable) { NavHost.log("nav: offline map: ${e.message}") }
         return "navcore loaded: ${r.ways.size} roads, route ${(route.length / 100).toInt() / 10.0} km"
     }
 
@@ -140,6 +148,27 @@ class PhoneNav {
     }
 
     private fun say(s: String) { status = s; NavHost.log("nav: $s") }
+
+    /** Offline map state for the app panel. */
+    val mapStatus: String get() { OfflineMap.peekRemote(); return OfflineMap.status }
+    fun downloadMap() { OfflineMap.download { offlineCell = ""; NavHost.log("nav: offline map downloaded") } }
+    fun deleteMap() { OfflineMap.delete(); offlineCell = "" }
+
+    /** Cell the offline map was last loaded around ("" = not loaded). Reloaded when the rider enters another cell. */
+    private var offlineCell = ""
+    private var offlineLoader: OfflineMap.Loader? = null
+    /** True while the offline map covers [pos] (the online map download is then skipped). */
+    private fun ensureOfflineMap(pos: LatLng): Boolean {
+        if (!OfflineMap.covers(pos)) { offlineLoader = null; return false }
+        val cell = OfflineMap.cellOf(pos)
+        if (cell != offlineCell) { offlineCell = cell; offlineLoader = OfflineMap.Loader(pos) }
+        val l = offlineLoader ?: return true
+        // One cell per frame; the current map stays on screen until the new area is complete.
+        try {
+            if (l.step()) { offlineLoader = null; l.result?.let { useNetwork(it) } }
+        } catch (e: Throwable) { offlineLoader = null; NavHost.log("nav: offline map read failed: ${e.message}") }
+        return true
+    }
 
     /** Swap the map data, keeping zoom / overview / satellite choices. */
     private fun useNetwork(net: RoadNetwork) {
@@ -393,6 +422,9 @@ class PhoneNav {
         } else {
             nav?.start(route); followed = null // demo follows on next frame
         }
+        if (lastPos?.let { OfflineMap.covers(it) } == true) {
+            say("navigating: $km km to $targetName (offline map)"); return
+        }
         say("${if (firstStart) "route" else "rerouted"}: $km km to $targetName — downloading map…")
         Online.corridor(route, 300) { net, msg ->
             if (net == null) { say("$km km to $targetName ($msg; no map, guidance still works)"); return@corridor }
@@ -496,7 +528,7 @@ class PhoneNav {
         }
         n.tick(t)
         val s = n.state(t)
-        if (s.route == null) lastPos?.let { ensureAreaMap(it) }
+        lastPos?.let { if (!ensureOfflineMap(it) && s.route == null) ensureAreaMap(it) }
         val now = Date(nowMs)
         val eta = Date(nowMs + s.remainingS * 1000)
         renderer!!.fullScreen = layout == "full"
