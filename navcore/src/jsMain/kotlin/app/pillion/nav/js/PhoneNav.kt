@@ -582,10 +582,22 @@ class PhoneNav {
     }
 
     /** Native guidance frames (svc 2/3/4/1) as hex strings, so the host can write them as-is. */
+    /**
+     * What the dash's own text strip under the map shows (sent only when the app's "Road name on the dash
+     * strip" switch is on). null = the current road name; otherwise this text. Default: blank. With nothing
+     * sent the dash shows its placeholder "▲ Road".
+     */
+    var stripText: String? = " "
+
     fun nativeFramesHex(nowMs: Double): Array<String> {
         val s = nav?.state() ?: return emptyArray()
         val eta = etaMinutes(nowMs).coerceAtLeast(0)
-        return NavInfoPayloads.framesFor(s, eta).map { b -> b.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') } }.toTypedArray()
+        val txt = stripText
+        val frames = if (txt == null) NavInfoPayloads.framesFor(s, eta) else listOf(
+            NavInfoPayloads.frame(NavInfoPayloads.SVC_NAV_STATUS, app.pillion.protocol.PDT_VALUE, NavInfoPayloads.navStatus(true)),
+            NavInfoPayloads.frame(NavInfoPayloads.SVC_ROAD, app.pillion.protocol.PDT_POINTER, NavInfoPayloads.roadName(txt)),
+        )
+        return frames.map { b -> b.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') } }.toTypedArray()
     }
 
     private fun minutesText(r: Route): String {
