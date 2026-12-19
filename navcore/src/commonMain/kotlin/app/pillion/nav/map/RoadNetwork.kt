@@ -6,6 +6,10 @@ import app.pillion.nav.geo.XY
 
 /** Road class, ordered by drawing priority (low → high). */
 enum class RoadClass(val defaultKmh: Double, val drawRank: Int) {
+    /** Footpaths and pedestrian streets: drawn on the map, never routed. */
+    PATH(5.0, -2),
+    /** Service roads, alleys, driveways, tracks. */
+    SERVICE(15.0, -1),
     LIVING(10.0, 0), RESIDENTIAL(25.0, 1), UNCLASSIFIED(30.0, 1), LINK(35.0, 2),
     TERTIARY(35.0, 3), SECONDARY(40.0, 4), PRIMARY(45.0, 5), TRUNK(60.0, 6), MOTORWAY(80.0, 7);
 
@@ -19,6 +23,8 @@ enum class RoadClass(val defaultKmh: Double, val drawRank: Int) {
             highway == "tertiary" -> TERTIARY
             highway == "unclassified" -> UNCLASSIFIED
             highway == "living_street" -> LIVING
+            highway == "service" || highway == "track" -> SERVICE
+            highway in setOf("pedestrian", "footway", "path", "steps", "cycleway", "bridleway") -> PATH
             else -> RESIDENTIAL
         }
     }
@@ -36,6 +42,11 @@ class Way(
     val speedKmh: Double get() = if (maxKmh > 0) maxKmh.toDouble() else roadClass.defaultKmh
 }
 
+/** Background shape drawn under the roads (building, park, water). Closed ring of points. */
+class MapArea(val kind: Int, val lat: DoubleArray, val lon: DoubleArray) {
+    companion object { const val BUILDING = 0; const val PARK = 1; const val WATER = 2 }
+}
+
 /** A directed graph edge between two node indices along one way segment. */
 class Edge(val from: Int, val to: Int, val way: Int, val length: Double)
 
@@ -43,7 +54,7 @@ class Edge(val from: Int, val to: Int, val way: Int, val length: Double)
  * The offline road graph used by the simulator's router and the dash map renderer. Loaded from the
  * compact OSM fixture written by `tools/fixtures/build_fixtures.py`.
  */
-class RoadNetwork(val nodes: List<LatLng>, val ways: List<Way>) {
+class RoadNetwork(val nodes: List<LatLng>, val ways: List<Way>, val areas: List<MapArea> = emptyList()) {
     val projection = LocalProjection(
         LatLng(nodes.sumOf { it.lat } / nodes.size, nodes.sumOf { it.lon } / nodes.size),
     )
@@ -57,6 +68,7 @@ class RoadNetwork(val nodes: List<LatLng>, val ways: List<Way>) {
 
     init {
         ways.forEachIndexed { wi, w ->
+            if (w.roadClass == RoadClass.PATH) return@forEachIndexed     // drawn only: no routing, no junctions
             val seen = HashSet<Int>()
             for (k in 0 until w.nodes.size - 1) {
                 val a = w.nodes[k]

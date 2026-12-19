@@ -19,4 +19,7 @@ application {
 
 tasks.test {
     systemProperty("navsim.outDir", layout.buildDirectory.dir("smoke").get().asFile.absolutePath)
+    // Map style check: gradlew :navsim:test --tests "*MapLookTest*" -Dmaplook.in=<fixture> [-Dmaplook.at=lat,lon]
+    for (k in listOf("maplook.in", "maplook.at", "maplook.heading", "maplook.out")) System.getProperty(k)?.let { systemProperty(k, it) }
+    outputs.upToDateWhen { System.getProperty("maplook.in") == null }
 }

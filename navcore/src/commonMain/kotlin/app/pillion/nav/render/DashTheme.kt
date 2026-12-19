@@ -27,14 +27,20 @@ data class DashTheme(
     val okBg: Int,
     /** Google-style green for the trip time. */
     val accent: Int = 0xFF188038.toInt(),
+    val building: Int = 0xFFE8E9ED.toInt(),
+    val park: Int = 0xFFCDEBD3.toInt(),
+    val water: Int = 0xFFA6D3F5.toInt(),
+    val roadPath: Int = 0xFFDCE2EA.toInt(),
+    val label: Int = 0xFF5D7087.toInt(),
+    val labelHalo: Int = 0xEEF8F7F7.toInt(),
 ) {
-    fun roadFill(c: RoadClass) = if (c.drawRank >= 4) roadMajor else roadMinor
+    fun roadFill(c: RoadClass) = if (c == RoadClass.PATH) roadPath else if (c.drawRank >= 4) roadMajor else roadMinor
 
     companion object {
         val DAY = DashTheme(
             "day",
-            mapBg = 0xFFE8EAED.toInt(), roadMinor = 0xFFFFFFFF.toInt(), roadMajor = 0xFFFFF3C4.toInt(),
-            roadCasing = 0xFFB8BCC4.toInt(), routeTraveled = 0xFF9AA0A6.toInt(), route = 0xFF1A73E8.toInt(),
+            mapBg = 0xFFF8F7F7.toInt(), roadMinor = 0xFFCAD8E5.toInt(), roadMajor = 0xFFBBCADB.toInt(),
+            roadCasing = 0xFFC2D0DE.toInt(), routeTraveled = 0xFF9AA0A6.toInt(), route = 0xFF1A73E8.toInt(),
             routeCasing = 0xFF0B4FB3.toInt(), maneuverArrow = 0xFFFFFFFF.toInt(), maneuverArrowCasing = 0xFF0B3D91.toInt(),
             rider = 0xFF1A73E8.toInt(), riderOutline = 0xFFFFFFFF.toInt(),
             panelBg = 0xFF0F6B3A.toInt(), panelText = 0xFFFFFFFF.toInt(), panelSubText = 0xFFCDEBD9.toInt(),
@@ -51,6 +57,8 @@ data class DashTheme(
             barBg = 0xFF111418.toInt(), barText = 0xFFE8EAED.toInt(), barSubText = 0xFF9AA0A6.toInt(),
             warnBg = 0xFFB3261E.toInt(), warnText = 0xFFFFFFFF.toInt(), okBg = 0xFF0B3D22.toInt(),
             accent = 0xFF81C995.toInt(),
+            building = 0xFF262B31.toInt(), park = 0xFF1F2E25.toInt(), water = 0xFF17283D.toInt(),
+            roadPath = 0xFF2C323A.toInt(), label = 0xFFDADCE0.toInt(), labelHalo = 0xFF1B1F24.toInt(),
         )
     }
 }

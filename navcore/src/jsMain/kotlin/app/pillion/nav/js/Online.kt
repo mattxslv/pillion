@@ -3,6 +3,7 @@ package app.pillion.nav.js
 import app.pillion.nav.geo.Geo
 import app.pillion.nav.geo.LatLng
 import app.pillion.nav.geo.Polyline
+import app.pillion.nav.map.MapArea
 import app.pillion.nav.map.RoadClass
 import app.pillion.nav.map.RoadNetwork
 import app.pillion.nav.map.Way
@@ -26,6 +27,7 @@ object Online {
 
     private val DRIVABLE = "motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|" +
         "motorway_link|trunk_link|primary_link|secondary_link|tertiary_link"
+    private const val MINOR = "service|track|pedestrian|footway|path|steps|cycleway"
 
     private fun enc(s: String): String = js("encodeURIComponent")(s) as String
 
@@ -181,7 +183,16 @@ object Online {
 
     private fun roadsAround(samples: List<LatLng>, radiusM: Int, cb: (RoadNetwork?, String) -> Unit) {
         val coords = samples.joinToString(",") { "${(it.lat * 1e5).toInt() / 1e5},${(it.lon * 1e5).toInt() / 1e5}" }
-        val q = "[out:json][timeout:40];way(around:$radiusM,$coords)[\"highway\"~\"^($DRIVABLE)$\"];(._;>;);out body qt;"
+        // Roads (incl. alleys and footpaths for the map; footpaths are never routed), plus buildings, parks and
+        // water closer in. Ways with tags first, then their points without tags (smaller answer).
+        val b = minOf(radiusM, 700)
+        val q = "[out:json][timeout:60];(" +
+            "way(around:$radiusM,$coords)[\"highway\"~\"^($DRIVABLE|$MINOR)$\"][\"footway\"!~\"^(sidewalk|crossing)$\"][\"area\"!=\"yes\"];" +
+            "way(around:$b,$coords)[\"building\"];" +
+            "way(around:$b,$coords)[\"leisure\"~\"^(park|garden|pitch|playground|golf_course)$\"];" +
+            "way(around:$b,$coords)[\"landuse\"~\"^(grass|recreation_ground|cemetery|forest|meadow)$\"];" +
+            "way(around:$b,$coords)[\"natural\"~\"^(water|wood)$\"];" +
+            ");out body qt;>;out skel qt;"
         fun attempt(i: Int) {
             NavHost.fetch("${overpass[i]}?data=${enc(q)}") { body, code ->
                 if (body == null || code != 200) {
@@ -207,11 +218,23 @@ object Online {
         for (i in 0 until n) { val e = els[i]; if (e.type == "node") raw[(e.id as Number).toDouble()] = LatLng(e.lat as Double, e.lon as Double) }
         val nodes = ArrayList<LatLng>()
         val ways = ArrayList<Way>()
+        val areas = ArrayList<MapArea>()
         for (i in 0 until n) {
             val e = els[i]
             if (e.type != "way") continue
-            val t = e.tags
-            val hw = t.highway as String? ?: continue
+            val t = e.tags ?: continue
+            val hw = t.highway as String?
+            if (hw == null) {
+                val kind = when {
+                    t.building != undefined -> MapArea.BUILDING
+                    t.natural == "water" -> MapArea.WATER
+                    else -> MapArea.PARK
+                }
+                val wn = e.nodes
+                val pts = (0 until (wn.length as Int)).mapNotNull { raw[(wn[it] as Number).toDouble()] }
+                if (pts.size >= 3) areas += MapArea(kind, DoubleArray(pts.size) { pts[it].lat }, DoubleArray(pts.size) { pts[it].lon })
+                continue
+            }
             val ow = (t.oneway as String?) ?: "no"
             val rb = t.junction == "roundabout" || t.junction == "circular"
             var oneway = if (ow == "yes" || ow == "true" || ow == "1") 1 else if (ow == "-1") -1 else 0
@@ -227,7 +250,7 @@ object Online {
             }
             if (ids.size >= 2) ways += Way(RoadClass.fromOsm(hw), oneway, ms, rb, name, ids.toIntArray())
         }
-        return if (nodes.isEmpty() || ways.isEmpty()) null else RoadNetwork(nodes, ways)
+        return if (nodes.isEmpty() || ways.isEmpty()) null else RoadNetwork(nodes, ways, areas)
     }
 
     fun decodePolyline6(s: String): List<LatLng> {

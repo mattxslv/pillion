@@ -6,6 +6,7 @@ import app.pillion.nav.geo.XY
 import app.pillion.nav.guidance.NavState
 import app.pillion.nav.guidance.NavStatus
 import app.pillion.nav.link.NavInfoPayloads
+import app.pillion.nav.map.MapArea
 import app.pillion.nav.map.RoadClass
 import app.pillion.nav.map.RoadNetwork
 import app.pillion.nav.route.Maneuver
@@ -59,6 +60,19 @@ class DashRenderer(private val network: RoadNetwork?) {
         }
         floatArrayOf(x0, y0, x1, y1)
     } ?: emptyList()
+    // Background shapes (buildings, parks, water) in map metres, with bounding boxes for culling.
+    private val areaXY: List<FloatArray> = network?.areas?.map { a ->
+        FloatArray(a.lat.size * 2).also { f ->
+            for (k in a.lat.indices) { val p = network.projection.toXY(LatLng(a.lat[k], a.lon[k])); f[2 * k] = p.x.toFloat(); f[2 * k + 1] = p.y.toFloat() }
+        }
+    } ?: emptyList()
+    private val areaBoxes: List<FloatArray> = areaXY.map { f ->
+        var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
+        for (k in 0 until f.size / 2) { x0 = min(x0, f[2 * k]); x1 = max(x1, f[2 * k]); y0 = min(y0, f[2 * k + 1]); y1 = max(y1, f[2 * k + 1]) }
+        floatArrayOf(x0, y0, x1, y1)
+    }
+    // Parks and water first, buildings on top.
+    private val areaOrder: List<Int> = network?.areas?.indices?.sortedBy { if (network.areas[it].kind == MapArea.BUILDING) 1 else 0 } ?: emptyList()
     private val drawOrder: List<Int> = network?.ways?.indices?.sortedBy { network.ways[it].roadClass.drawRank } ?: emptyList()
 
     private var cachedRoute: Route? = null
@@ -77,9 +91,6 @@ class DashRenderer(private val network: RoadNetwork?) {
     var satellite = false
     /** 3-D "look ahead" camera: the map is tilted so you see much further up the road. */
     var tilt = false
-    /** Ready-made detailed street map (Esri World Street Map) instead of our own drawn roads. */
-    var streetMap = false
-    var streetUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
     /** Esri World Imagery (no key; attribution shown). {z}/{y}/{x} are substituted. */
     var tileUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
     /** Plain background map for zoomed-out views (Esri Canvas, matches day/night), and its place-name layer. */
@@ -106,21 +117,19 @@ class DashRenderer(private val network: RoadNetwork?) {
         showToast(zoomLabel(), kind = ToastKind.ZOOM)
     }
     fun toggleOverview() { overview = !overview; showToast(zoomLabel(), kind = ToastKind.ZOOM) }
-    fun toggleSatellite() { satellite = !satellite; if (satellite) streetMap = false }
+    fun toggleSatellite() { satellite = !satellite }
     fun toggleTilt() { tilt = !tilt; if (tilt) overview = false }
-    /** One button for the bike: 2D map → 3D map → street map → 3D satellite → 2D satellite → … */
+    /** One button for the bike: 2D map → 3D map → 3D satellite → 2D satellite → … */
     fun cycleView() {
         when {
-            streetMap -> { streetMap = false; satellite = true; tilt = true }
             !satellite && !tilt -> tilt = true
-            !satellite && tilt -> { streetMap = true; tilt = false }
+            !satellite && tilt -> satellite = true
             satellite && tilt -> tilt = false
             else -> satellite = false
         }
         overview = false
     }
-    private fun viewLabel() = if (streetMap) "Street map" + (if (tilt) " · 3D" else " · 2D")
-        else (if (satellite) "Satellite" else "Map") + (if (tilt) " · 3D look ahead" else " · 2D")
+    private fun viewLabel() = (if (satellite) "Satellite" else "Map") + (if (tilt) " · 3D look ahead" else " · 2D")
     enum class ToastKind { INFO, ZOOM, VIEW, ERROR }
     private var toastKind = ToastKind.INFO
     private var toastStart = 0L
@@ -497,19 +506,13 @@ class DashRenderer(private val network: RoadNetwork?) {
         val night = t.name == "night"
         // Zoomed far out (overview / route choice) our own road data only covers a corridor, so a plain
         // background map with place names fills the rest. Also used when no road data is loaded at all.
-        val street = streetMap && !sat
-        val baseMap = !sat && !street && (mpp > 4.0 || network == null)
+        val baseMap = !sat && (mpp > 4.0 || network == null)
 
         if (sat) {
             // Dark base so loading tiles never flash white; a coarse layer fills in while the sharp one loads.
             c.fillRect(mapX, 0f, mapW, h, 0xFF2E3530.toInt())
             drawTiles(c, projection, ctrX, ctrY, mpp, radius.toDouble(), mapX, mapW, h, ::sx, ::sy, coarse = true, url = tileUrl)
             drawTiles(c, projection, ctrX, ctrY, mpp, radius.toDouble(), mapX, mapW, h, ::sx, ::sy, coarse = false, url = tileUrl)
-        } else if (street) {
-            // Light base so loading tiles never flash dark; coarse layer first, sharp one on top.
-            c.fillRect(mapX, 0f, mapW, h, 0xFFF2EFE9.toInt())
-            drawTiles(c, projection, ctrX, ctrY, mpp, radius.toDouble(), mapX, mapW, h, ::sx, ::sy, coarse = true, url = streetUrl)
-            drawTiles(c, projection, ctrX, ctrY, mpp, radius.toDouble(), mapX, mapW, h, ::sx, ::sy, coarse = false, url = streetUrl)
         } else if (baseMap) {
             val u = if (night) baseUrlNight else baseUrlDay
             drawTiles(c, projection, ctrX, ctrY, mpp, radius.toDouble(), mapX, mapW, h, ::sx, ::sy, coarse = true, url = u)
@@ -524,7 +527,21 @@ class DashRenderer(private val network: RoadNetwork?) {
         // Satellite: translucent roads only (hybrid look; also the fallback while tiles load).
         val net = network
         var visible: List<Int> = emptyList()
-        if (net != null && !baseMap && !street) {
+        if (net != null && !baseMap && !sat && areaXY.isNotEmpty()) {
+            var budget = 1200
+            for (i in areaOrder) {
+                val b = areaBoxes[i]
+                if (b[2] < ctrX - radius || b[0] > ctrX + radius || b[3] < ctrY - radius || b[1] > ctrY + radius) continue
+                val a = net.areas[i]
+                if (a.kind == MapArea.BUILDING && (mpp > 3.0 || max(b[2] - b[0], b[3] - b[1]) / mpp < 1.5)) continue
+                if (budget-- <= 0) break
+                val f = areaXY[i]
+                val n = min(f.size / 2, bufX.size)
+                for (k in 0 until n) { val p = XY(f[2 * k].toDouble(), f[2 * k + 1].toDouble()); bufX[k] = sx(p); bufY[k] = sy(p) }
+                c.fillPolygon(bufX, bufY, n, when (a.kind) { MapArea.PARK -> t.park; MapArea.WATER -> t.water; else -> t.building })
+            }
+        }
+        if (net != null && !baseMap) {
             visible = drawOrder.filter { i ->
                 val b = wayBoxes[i]
                 b[2] >= ctrX - radius && b[0] <= ctrX + radius && b[3] >= ctrY - radius && b[1] <= ctrY + radius
@@ -534,7 +551,7 @@ class DashRenderer(private val network: RoadNetwork?) {
                 val width = roadWidth(w.roadClass, mpp)
                 val n = min(w.nodes.size, bufX.size)
                 for (k in 0 until n) { val p = net.xy[w.nodes[k]]; bufX[k] = sx(p); bufY[k] = sy(p) }
-                if (pass == 0) c.polyline(bufX, bufY, n, width + 2f, t.roadCasing)
+                if (pass == 0) { if (w.roadClass != RoadClass.PATH) c.polyline(bufX, bufY, n, width + 1.5f, t.roadCasing) }
                 else if (sat) c.polyline(bufX, bufY, n, max(1.5f, width * 0.6f), if (w.roadClass.drawRank >= 4) 0x99FFE082.toInt() else 0x66FFFFFF)
                 else c.polyline(bufX, bufY, n, width, t.roadFill(w.roadClass))
             }
@@ -586,7 +603,7 @@ class DashRenderer(private val network: RoadNetwork?) {
 
         // Street names along the roads.
         val riderX = sx(me); val riderY = sy(me)
-        if (net != null && !street) drawLabels(c, net, visible, t, sat, mpp, mapX, mapW, h, riderX, riderY, ::sx, ::sy)
+        if (net != null) drawLabels(c, net, visible, t, sat, mpp, mapX, mapW, h, riderX, riderY, ::sx, ::sy)
 
         // Route time chips (preview), each placed where its route is furthest from the others.
         val chipBoxes = ArrayList<FloatArray>()
@@ -650,7 +667,6 @@ class DashRenderer(private val network: RoadNetwork?) {
         }
 
         if (baseMap) c.text("© Esri", mapX + mapW - 6f, h - 4f, 8f, if (night) 0xCCFFFFFF.toInt() else 0xCC000000.toInt(), false, TextAlign.RIGHT)
-        if (street) c.text("© Esri, OpenStreetMap", mapX + mapW - 6f, h - 4f, 8f, 0xCC000000.toInt(), false, TextAlign.RIGHT)
         if (sat) c.text("Imagery © Esri", mapX + mapW - 6f, h - 4f, 8f, 0xCCFFFFFF.toInt(), false, TextAlign.RIGHT)
 
         // Status banner on top of the map.
@@ -854,8 +870,8 @@ class DashRenderer(private val network: RoadNetwork?) {
         mapX: Float, mapW: Float, h: Float, riderX: Float, riderY: Float, sx: (XY) -> Float, sy: (XY) -> Float,
     ) {
         val size = 11f
-        val color = if (sat) 0xFFFFFFFF.toInt() else if (t.name == "night") 0xFFDADCE0.toInt() else 0xFF3C4043.toInt()
-        val halo = if (sat) 0xD0000000.toInt() else if (t.name == "night") 0xFF1B1F24.toInt() else 0xEEFFFFFF.toInt()
+        val color = if (sat) 0xFFFFFFFF.toInt() else t.label
+        val halo = if (sat) 0xD0000000.toInt() else t.labelHalo
         val dt = ((camT - labelT).coerceIn(0L, 500L)) / 1000f
         labelT = camT
         val fade = dt / 0.3f
@@ -1008,9 +1024,12 @@ class DashRenderer(private val network: RoadNetwork?) {
             RoadClass.SECONDARY -> 11.0
             RoadClass.TERTIARY -> 9.0
             RoadClass.LINK -> 7.0
+            RoadClass.SERVICE -> 4.5
+            RoadClass.PATH -> 2.5
             else -> 6.0
         }
-        return (metres / mpp).toFloat().coerceIn(2.5f, 14f)
+        val minPx = when (rc) { RoadClass.PATH -> 1.5f; RoadClass.SERVICE -> 2f; else -> 2.5f }
+        return (metres / mpp).toFloat().coerceIn(minPx, 14f)
     }
 
     private fun drawRider(c: DashCanvas, x: Float, y: Float, t: DashTheme, lost: Boolean, angleDeg: Double = 0.0) {
