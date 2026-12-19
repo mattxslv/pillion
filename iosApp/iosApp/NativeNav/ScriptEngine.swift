@@ -83,7 +83,10 @@ final class ScriptEngine {
             URLSession.shared.dataTask(with: req) { d, r, _ in
                 let code = (r as? HTTPURLResponse)?.statusCode ?? 0
                 let body: Any = d.flatMap { String(data: $0, encoding: .utf8) } ?? NSNull()
-                self.queue.async { self.release(id)?.call(withArguments: [body, code]) }
+                self.queue.async {
+                    let cb = self.release(id)
+                    self.timed("fetch callback \(url.host ?? "")") { cb?.call(withArguments: [body, code]) }
+                }
             }.resume()
         }
         host.setObject(fetch, forKeyedSubscript: "fetch" as NSString)
@@ -117,10 +120,10 @@ final class ScriptEngine {
     func startDemo(kmh: Double) { nav?.invokeMethod("startDemo", withArguments: [kmh]) }
     func startLive() { nav?.invokeMethod("startLive", withArguments: []) }
     func navigateTo(_ q: String, lat: Double, lon: Double, simulate: Bool) {
-        nav?.invokeMethod("navigateTo", withArguments: [q, lat, lon, simulate])
+        timed("navigateTo") { nav?.invokeMethod("navigateTo", withArguments: [q, lat, lon, simulate]) }
     }
     func navigateShared(_ text: String, lat: Double, lon: Double, simulate: Bool) {
-        nav?.invokeMethod("navigateShared", withArguments: [text, lat, lon, simulate])
+        timed("navigateShared") { nav?.invokeMethod("navigateShared", withArguments: [text, lat, lon, simulate]) }
     }
     /// Navigation state as JSON (for bug reports).
     func debugState() -> String { nav?.invokeMethod("debugState", withArguments: [])?.toString() ?? "{\"script\":\"not loaded\"}" }
@@ -128,7 +131,9 @@ final class ScriptEngine {
     func setTheme(_ t: String) { nav?.setValue(t, forProperty: "theme") }
     func setLayout(full: Bool) { nav?.setValue(full ? "full" : "panel", forProperty: "layout") }
     /// Handlebar/app command: zoomIn, zoomOut, overview, satellite, start, stop, home, work.
-    @discardableResult func command(_ name: String) -> String { nav?.invokeMethod("command", withArguments: [name])?.toString() ?? "" }
+    @discardableResult func command(_ name: String) -> String {
+        timed("command \(name)") { nav?.invokeMethod("command", withArguments: [name]) }?.toString() ?? ""
+    }
     func setPlaces(home: String, work: String) {
         nav?.setValue(home, forProperty: "homeQuery"); nav?.setValue(work, forProperty: "workQuery")
     }
@@ -183,9 +188,27 @@ final class ScriptEngine {
     }
 
     /// Renders one frame (CPU, CoreGraphics) and returns it, plus the engine's status line.
+    /// Last frame's timings in ms (script / CoreGraphics drawing / draw-op count), for slow-frame logs.
+    private(set) var lastJsMs = 0.0, lastDrawMs = 0.0, lastOps = 0
+
+    /// Times a JS call and logs it when slow (> 250 ms), e.g. a search or a map download being parsed.
+    @discardableResult
+    private func timed(_ what: String, _ body: () -> JSValue?) -> JSValue? {
+        let t0 = CFAbsoluteTimeGetCurrent()
+        let r = body()
+        let ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000
+        if ms > 250 { navLog("SLOW JS \(what): \(Int(ms)) ms") }
+        return r
+    }
+
     func render(width: Int, height: Int, nowMs: Double) -> (CGImage?, String) {
         guard let n = nav else { return (nil, "no script") }
+        let t0 = CFAbsoluteTimeGetCurrent()
         let status = n.invokeMethod("frame", withArguments: [nowMs, width, height])?.toString() ?? "?"
+        let t1 = CFAbsoluteTimeGetCurrent()
+        defer {
+            lastJsMs = (t1 - t0) * 1000; lastDrawMs = (CFAbsoluteTimeGetCurrent() - t1) * 1000; lastOps = cmds.count
+        }
         guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return (nil, status) }

@@ -34,7 +34,7 @@ lines = [f"## Simulator test: {'PASSED' if ok else 'FAILED'}", ""]
 lines += [f"- {'✅' if v else '❌'} {name}" for name, v in checks]
 lines += ["", f"frames {rep['frames']} · {rep['fps']} fps · avg {rep['avg_frame_kb']} KB · longest gap {rep['longest_gap_s']} s"
           f" (at {rep['longest_gap_at_s']} s) · road names {rep['road_names'][:5]}"]
-blocked = [l for l in log.splitlines() if "MAIN THREAD BLOCKED" in l or "JS exception" in l][:10]
+blocked = [l for l in log.splitlines() if any(k in l for k in ("MAIN THREAD BLOCKED", "JS exception", "SLOW FRAME", "SLOW JS"))][:15]
 if blocked:
     lines += ["", "```", *blocked, "```"]
 text = "\n".join(lines)

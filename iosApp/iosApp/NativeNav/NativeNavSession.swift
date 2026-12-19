@@ -380,7 +380,15 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         while running {
             if conn.isClosed { navLog("link closed"); return }
             let t0 = Date()
-            guard let img = produceImage(now: t0), let jpg = jpeg(img) else { navLog("render failed"); Thread.sleep(forTimeInterval: 0.5); continue }
+            guard let img = produceImage(now: t0) else { navLog("render failed"); Thread.sleep(forTimeInterval: 0.5); continue }
+            let tRender = Date()
+            guard let jpg = jpeg(img) else { navLog("jpeg failed"); Thread.sleep(forTimeInterval: 0.5); continue }
+            let renderMs = tRender.timeIntervalSince(t0) * 1000, jpegMs = Date().timeIntervalSince(tRender) * 1000
+            if renderMs + jpegMs > 400 {
+                // Where a slow frame's time went: waiting for the script queue, the script, drawing, JPEG.
+                let js = engine.lastJsMs, dr = engine.lastDrawMs, ops = engine.lastOps
+                navLog("SLOW FRAME \(Int(renderMs + jpegMs)) ms: render \(Int(renderMs)) (script \(Int(js)), draw \(Int(dr)), ops \(ops), queue wait \(Int(max(0, renderMs - js - dr)))) jpeg \(Int(jpegMs)) (\(jpg.count / 1024) KB)")
+            }
             publishPreview(img)
             // currentMode takes the lock itself (NSLock is not re-entrant): read it before locking.
             let isPoc = currentMode == .poc
