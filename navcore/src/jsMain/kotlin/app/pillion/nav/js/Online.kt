@@ -137,7 +137,10 @@ object Online {
         val h = if (headingDeg != null) ""","heading":${headingDeg.toInt()},"heading_tolerance":60""" else ""
         val alt = if (alternates > 0) ""","alternates":$alternates""" else ""
         val req = """{"locations":[{"lat":${from.lat},"lon":${from.lon}$h},{"lat":${to.lat},"lon":${to.lon}}],""" +
-            """"costing":"motorcycle"$alt,"directions_options":{"units":"kilometers"}}"""
+            // Philippine expressways (Skyway, NLEX, SLEX, ...) are closed to motorcycles under 400 cc (NMAX 155):
+            // without these options Valhalla happily routes onto the Skyway.
+            """"costing":"motorcycle","costing_options":{"motorcycle":{"use_highways":0,"use_tolls":0}}""" +
+            """$alt,"directions_options":{"units":"kilometers"}}"""
         NavHost.fetch("${valhalla}route?json=${enc(req)}") { body, code ->
             if (body == null) { cb(emptyList(), "routing failed (no connection)"); return@fetch }
             val j = JSON.parse<dynamic>(body)

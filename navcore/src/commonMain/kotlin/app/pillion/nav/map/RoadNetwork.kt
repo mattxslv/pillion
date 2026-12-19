@@ -68,7 +68,8 @@ class RoadNetwork(val nodes: List<LatLng>, val ways: List<Way>, val areas: List<
 
     init {
         ways.forEachIndexed { wi, w ->
-            if (w.roadClass == RoadClass.PATH) return@forEachIndexed     // drawn only: no routing, no junctions
+            // Drawn only (no routing, no junctions): footpaths, and expressways (closed to small motorcycles in PH).
+            if (w.roadClass == RoadClass.PATH || w.roadClass == RoadClass.MOTORWAY) return@forEachIndexed
             val seen = HashSet<Int>()
             for (k in 0 until w.nodes.size - 1) {
                 val a = w.nodes[k]
