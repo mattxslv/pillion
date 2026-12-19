@@ -34,10 +34,16 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Pillion connects to the NaviLite dash emulator on your local network during development.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Pillion uses your location to show navigation on the motorcycle dashboard.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Pillion keeps navigation running on the motorcycle dashboard while your phone is locked.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<!-- SDL keeps the iAP2 session alive while the app is backgrounded (the dash is foreground). -->
 		<string>external-accessory</string>
+		<!-- Native-nav mode: GPS while locked keeps the app running for dash streaming. -->
+		<string>location</string>
 	</array>
 	<key>UISupportedExternalAccessoryProtocols</key>
 	<array>

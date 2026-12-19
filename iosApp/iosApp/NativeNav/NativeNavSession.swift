@@ -1,0 +1,290 @@
+import Foundation
+import CoreLocation
+import CoreGraphics
+import ImageIO
+import UIKit
+import ExternalAccessory
+import os.log
+
+private let navOSLog = OSLog(subsystem: "app.pillion.nativenav", category: "poc")
+func navLog(_ s: String) {
+    os_log("%{public}@", log: navOSLog, type: .default, s)
+    DebugLog.append("NativeNav: \(s)")
+}
+
+/// Native-navigation proof of concept (no ReplayKit, no screen mirroring).
+///
+/// Runs in the MAIN APP, not the broadcast extension: Core Location (background mode `location`)
+/// keeps the process alive while locked, and the existing `external-accessory` background mode lets
+/// it keep its EASession to the Yamaha CCU. Frames are drawn with CoreGraphics and JPEG-encoded with
+/// ImageIO — CPU-only, because iOS forbids GPU/Metal work in the background.
+///
+/// Each frame shows GPS position, heading, speed and a ticking timestamp, so a parked test can see
+/// exactly when (if ever) updates stop after locking. Everything is logged to the shared debug log
+/// (Settings → Share debug log) with the app/lock state at that moment.
+final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDelegate {
+    static let shared = NativeNavSession()
+
+    @Published private(set) var running = false
+    @Published private(set) var status = "idle"
+    /// Also send native guidance frames (svc 2/3/4) to test whether the NMAX draws them itself.
+    var sendNativeInfo = false
+
+    private let lm = CLLocationManager()
+    private let lock = NSLock()
+    private var loc: CLLocation?            // guarded by lock
+    private var heading: Double = -1        // guarded by lock (compass, degrees)
+    private var appState = "foreground"     // guarded by lock
+    private var conn: DashConn?
+    private var dash = NaviLite.defaultDashSize
+    private var startedAt = Date()
+    private var sessions = 0, frames = 0, acks = 0, timeouts = 0
+    private var seq = 1
+    private var observers: [NSObjectProtocol] = []
+
+    // MARK: control (main thread)
+
+    func start() {
+        guard !running else { return }
+        running = true
+        startedAt = Date(); sessions = 0; frames = 0; acks = 0; timeouts = 0
+        DebugLog.rotate(header: "NativeNav PoC start — \(ProcessInfo.processInfo.operatingSystemVersionString)")
+        lm.delegate = self
+        lm.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+        lm.activityType = .otherNavigation
+        lm.pausesLocationUpdatesAutomatically = false
+        lm.allowsBackgroundLocationUpdates = true
+        lm.showsBackgroundLocationIndicator = true
+        lm.requestWhenInUseAuthorization()
+        lm.startUpdatingLocation()
+        if CLLocationManager.headingAvailable() { lm.startUpdatingHeading() }
+        observeAppState()
+        UIApplication.shared.isIdleTimerDisabled = false // we WANT the phone to lock for the test
+        setStatus("starting")
+        navLog("started; location auth=\(lm.authorizationStatus.rawValue)")
+        Thread.detachNewThread { [weak self] in self?.sessionLoop() }
+    }
+
+    func stop() {
+        guard running else { return }
+        running = false
+        lm.stopUpdatingLocation(); lm.stopUpdatingHeading()
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        observers.removeAll()
+        conn?.close()
+        setStatus("stopped")
+        navLog("stopped by user")
+    }
+
+    private func setStatus(_ s: String) { DispatchQueue.main.async { self.status = s } }
+
+    private func observeAppState() {
+        let nc = NotificationCenter.default
+        func on(_ name: Notification.Name, _ state: String) {
+            observers.append(nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self = self else { return }
+                self.lock.lock(); self.appState = state; self.lock.unlock()
+                navLog("app state -> \(state)")
+            })
+        }
+        on(UIApplication.didEnterBackgroundNotification, "background")
+        on(UIApplication.willEnterForegroundNotification, "foreground")
+        on(UIApplication.protectedDataWillBecomeUnavailableNotification, "LOCKED")
+        on(UIApplication.protectedDataDidBecomeAvailableNotification, "unlocked")
+    }
+
+    // MARK: CLLocationManagerDelegate
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let l = locations.last else { return }
+        lock.lock(); loc = l; lock.unlock()
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
+        lock.lock(); heading = newHeading.trueHeading >= 0 ? newHeading.trueHeading : newHeading.magneticHeading; lock.unlock()
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        navLog("location error: \(error.localizedDescription)")
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        navLog("location auth changed: \(manager.authorizationStatus.rawValue)")
+    }
+
+    // MARK: session loop (background thread) — same shape as SampleHandler.sessionLoop
+
+    private func sessionLoop() {
+        var waitingLogged = false
+        while running {
+            let accs = EAAccessoryManager.shared().connectedAccessories
+            var c: DashConn?
+            if accs.contains(where: { $0.protocolStrings.contains(BroadcastConfig.dashProtocol) }) { c = EAConn() }
+            #if DEBUG
+            if c == nil { c = TCPConn(host: BroadcastConfig.emulatorHost, port: BroadcastConfig.emulatorPort) }
+            #endif
+            guard let next = c else {
+                if !waitingLogged { waitingLogged = true; navLog("waiting for bike (\(accs.count) accessories)") }
+                setStatus("waiting for bike — dash in NAV mode, StreetCross closed, mirroring stopped")
+                Thread.sleep(forTimeInterval: 1)
+                continue
+            }
+            waitingLogged = false
+            next.logger = { navLog($0) }
+            conn = next
+            sessions += 1
+            seq = 1
+            do {
+                try next.connect()
+                try handshake()
+                setStatus("streaming to dash \(Int(dash.width))x\(Int(dash.height))")
+                pushLoop()
+            } catch {
+                navLog("session error: \((error as NSError).localizedDescription)")
+            }
+            next.close()
+            if running { setStatus("reconnecting…"); navLog("session ended — retrying in 1.5 s"); Thread.sleep(forTimeInterval: 1.5) }
+        }
+    }
+
+    private func handshake() throws {
+        guard let conn = conn else { return }
+        var f = try conn.readFrame(timeout: 12); while f.svc != 66 { f = try conn.readFrame(timeout: 12) }
+        conn.write(NaviLite.frame(6, 81, 0, [1, 0]))
+        conn.write(NaviLite.frame(6, 33, 1, NaviLite.hexB("1c07000100000000")))
+        f = try conn.readFrame(timeout: 12); while f.svc != 83 { f = try conn.readFrame(timeout: 12) }
+        conn.write(NaviLite.frame(6, 84, 1, NaviLite.secDataAckPayload(f.payload)))
+        let ccu = NaviLite.partNumber(f.payload)
+        dash = NaviLite.dashSize(ccuPartNumber: ccu)
+        navLog("CCU \(ccu) — dash \(Int(dash.width))x\(Int(dash.height))")
+        let setup: [(UInt8, UInt8, [UInt8])] = [
+            (2, 0, [0, 0]), (31, 0, [1, 0]), (10, 0, [0, 0]), (11, 0, [0, 0]), (13, 0, [1, 0]), (12, 0, [0, 0]),
+            (14, 1, NaviLite.hexB("07190600302e32206d69")), (3, 1, []), (17, 1, NaviLite.hexB("00000000036d7068")),
+            (13, 0, [1, 0]), (12, 0, [1, 0])]
+        for (s, p, pl) in setup { conn.write(NaviLite.frame(6, s, p, pl)) }
+        navLog("auth + setup done")
+    }
+
+    /// Stop-and-wait at ≤5 fps: plenty for a PoC, and easy on the battery/CPU budget in background.
+    private func pushLoop() {
+        guard let conn = conn else { return }
+        var lastReport = Date()
+        var lastInfo = Date.distantPast
+        var consecutiveTimeouts = 0
+        while running {
+            if conn.isClosed { navLog("link closed"); return }
+            let t0 = Date()
+            guard let jpg = renderFrame(now: t0) else { navLog("render failed"); Thread.sleep(forTimeInterval: 0.5); continue }
+            var pl: [UInt8] = [3, UInt8(seq & 0xff), UInt8((seq >> 8) & 0xff)]; pl.append(contentsOf: jpg); seq = (seq + 1) & 0xffff
+            conn.write(NaviLite.frame(6, 0, 1, pl))
+            frames += 1
+            if sendNativeInfo && t0.timeIntervalSince(lastInfo) >= 1 { lastInfo = t0; sendNativeFrames(conn, now: t0) }
+            if awaitAck(conn, timeout: 2) {
+                acks += 1; consecutiveTimeouts = 0
+            } else {
+                timeouts += 1; consecutiveTimeouts += 1
+                navLog("no IMAGE_ACK within 2 s (\(consecutiveTimeouts) in a row)")
+                if consecutiveTimeouts >= 3 { navLog("link presumed dead"); return }
+            }
+            if Date().timeIntervalSince(lastReport) >= 10 {
+                lastReport = Date()
+                lock.lock(); let st = appState; let l = loc; lock.unlock()
+                let age = l.map { String(format: "%.1fs", Date().timeIntervalSince($0.timestamp)) } ?? "none"
+                navLog("alive \(Int(Date().timeIntervalSince(startedAt)))s state=\(st) frames=\(frames) acks=\(acks) timeouts=\(timeouts) sessions=\(sessions) gpsAge=\(age) jpeg=\(jpg.count)B")
+            }
+            let spent = Date().timeIntervalSince(t0)
+            if spent < 0.2 { usleep(UInt32((0.2 - spent) * 1_000_000)) }
+        }
+    }
+
+    private func awaitAck(_ conn: DashConn, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while running {
+            let left = deadline.timeIntervalSinceNow
+            if left <= 0 { return false }
+            guard let f = try? conn.readFrame(timeout: left) else { return false }
+            if f.svc == 80 { return true }
+        }
+        return false
+    }
+
+    /// Native guidance test (svc 2 nav status, 3 road name, 4 next-turn). Layout per docs/PROTOCOL.md;
+    /// svc 4 string encoding is inferred (UInt8 length prefix) and UNVERIFIED on the NMAX.
+    private func sendNativeFrames(_ conn: DashConn, now: Date) {
+        let sec = Calendar.current.component(.second, from: now)
+        conn.write(NaviLite.frame(6, 2, 0, [1, 0]))
+        conn.write(NaviLite.frame(6, 3, 1, Array("PILLION TEST \(timeString(now))".utf8.prefix(64))))
+        var p: [UInt8] = [35]                                     // TURN_ARROW_TURN_R
+        let dist = Float(sec * 10)
+        withUnsafeBytes(of: dist.bitPattern.littleEndian) { p.append(contentsOf: $0) }
+        let unit = Array("m".utf8), road = Array("Test Street".utf8)
+        p.append(UInt8(unit.count)); p.append(contentsOf: unit)
+        p.append(UInt8(road.count)); p.append(contentsOf: road)
+        conn.write(NaviLite.frame(6, 4, 1, p))
+    }
+
+    // MARK: rendering (CPU only)
+
+    private let timeFmt: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; return f }()
+    private func timeString(_ d: Date) -> String { timeFmt.string(from: d) }
+
+    private func renderFrame(now: Date) -> [UInt8]? {
+        autoreleasepool {
+            let w = Int(dash.width), h = Int(dash.height)
+            guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+            ctx.translateBy(x: 0, y: CGFloat(h)); ctx.scaleBy(x: 1, y: -1) // UIKit (top-left) coordinates
+            UIGraphicsPushContext(ctx)
+            defer { UIGraphicsPopContext() }
+
+            lock.lock(); let l = loc; let hdg = heading; let st = appState; lock.unlock()
+            let panelW: CGFloat = 164
+            UIColor(red: 0.06, green: 0.42, blue: 0.23, alpha: 1).setFill()
+            UIRectFill(CGRect(x: 0, y: 0, width: panelW, height: CGFloat(h)))
+            UIColor(white: 0.1, alpha: 1).setFill()
+            UIRectFill(CGRect(x: panelW, y: 0, width: CGFloat(w) - panelW, height: CGFloat(h)))
+
+            // Heading arrow: GPS course when moving, else compass heading.
+            let course = (l?.course ?? -1) >= 0 && (l?.speed ?? 0) > 1 ? l!.course : hdg
+            if course >= 0 {
+                ctx.saveGState()
+                ctx.translateBy(x: panelW / 2, y: 70)
+                ctx.rotate(by: CGFloat(course * .pi / 180))
+                let p = UIBezierPath()
+                p.move(to: CGPoint(x: 0, y: -44)); p.addLine(to: CGPoint(x: 32, y: 36))
+                p.addLine(to: CGPoint(x: 0, y: 20)); p.addLine(to: CGPoint(x: -32, y: 36)); p.close()
+                UIColor.white.setFill(); p.fill()
+                ctx.restoreGState()
+            }
+            func text(_ s: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, bold: Bool = false, color: UIColor = .white) {
+                (s as NSString).draw(at: CGPoint(x: x, y: y), withAttributes: [
+                    .font: bold ? UIFont.boldSystemFont(ofSize: size) : UIFont.systemFont(ofSize: size),
+                    .foregroundColor: color])
+            }
+            text(course >= 0 ? String(format: "%03.0f°", course) : "---°", 44, 124, 30, bold: true)
+            text(String(format: "%.0f km/h", max(0, (l?.speed ?? 0) * 3.6)), 30, 166, 24, bold: true)
+            text("NATIVE NAV POC", 14, 206, 14, bold: true, color: UIColor(white: 0.85, alpha: 1))
+
+            let x = panelW + 14
+            text(timeString(now), x, 8, 52, bold: true)
+            let stColor: UIColor = st == "LOCKED" ? UIColor(red: 1, green: 0.85, blue: 0.3, alpha: 1) : UIColor(white: 0.8, alpha: 1)
+            text("phone: \(st)", x, 74, 20, bold: true, color: stColor)
+            if let l = l {
+                text(String(format: "%.5f, %.5f", l.coordinate.latitude, l.coordinate.longitude), x, 104, 20)
+                text(String(format: "±%.0f m   gps age %.1f s", l.horizontalAccuracy, now.timeIntervalSince(l.timestamp)), x, 132, 18)
+            } else {
+                text("waiting for GPS…", x, 104, 20)
+            }
+            text("frames \(frames)  acks \(acks)  t/o \(timeouts)", x, 166, 16, color: UIColor(white: 0.7, alpha: 1))
+            text("session #\(sessions)  up \(Int(now.timeIntervalSince(startedAt)))s", x, 190, 16, color: UIColor(white: 0.7, alpha: 1))
+
+            guard let img = ctx.makeImage() else { return nil }
+            let data = NSMutableData()
+            guard let dest = CGImageDestinationCreateWithData(data as CFMutableData, "public.jpeg" as CFString, 1, nil) else { return nil }
+            CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: 0.6] as CFDictionary)
+            guard CGImageDestinationFinalize(dest) else { return nil }
+            return [UInt8](data as Data)
+        }
+    }
+}

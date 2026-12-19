@@ -14,6 +14,9 @@ struct RootView: View {
                 .frame(width: 44, height: 44)
                 .position(x: -200, y: -200)   // kept in the hierarchy but off-screen
                 .allowsHitTesting(false)
+            NativeNavButton()   // native-nav proof of concept (no mirroring)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .padding(.top, 52).padding(.trailing, 12)
         }
     }
 }
