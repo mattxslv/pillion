@@ -60,9 +60,10 @@ class JsCanvas(override val width: Int, override val height: Int) : DashCanvas {
         widthCache.getOrPut("$bold|$sizePx|$s") { NavHost.textWidth(s, sizePx.toDouble(), bold).toFloat() }
     override fun clip(x: Float, y: Float, w: Float, h: Float) = push(8, x, y, w, h)
     override fun resetClip() = push(9)
-    override fun tile(url: String, srcX: Float, srcY: Float, srcW: Float, srcH: Float, a: Float, b: Float, c: Float, d: Float, e: Float, f: Float) {
+    override fun tile(url: String, u0: Float, v0: Float, u1: Float, v1: Float, u2: Float, v2: Float,
+                      a: Float, b: Float, c: Float, d: Float, e: Float, f: Float, quad: Boolean) {
         strs.push(url)
-        push(10, (strs.length as Int) - 1, srcX, srcY, srcW, srcH, a, b, c, d, e, f)
+        push(10, (strs.length as Int) - 1, if (quad) 1 else 0, u0, v0, u1, v1, u2, v2, a, b, c, d, e, f)
     }
     override fun textHalo(s: String, cx: Float, cy: Float, sizePx: Float, color: Int, bold: Boolean, angleRad: Float, halo: Int) {
         strs.push(s)
@@ -230,6 +231,12 @@ class PhoneNav {
         val from = if (!lat.isNaN() && !lon.isNaN()) LatLng(lat, lon) else lastPos
         if (from == null) { say("no GPS position yet"); return }
         preview = null
+        if (simulate) {
+            // Parked test: stand still at the start while searching (don't keep riding the old route).
+            demo = null; target = null; lastPos = from
+            freeRide()
+        }
+        renderer?.showToast("Searching…")
         simulateOnline = simulate
         say("searching \"$query\"…")
         Online.search(query, from) { pos, name ->

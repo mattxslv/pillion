@@ -28,11 +28,13 @@ interface DashCanvas {
     }
 
     /**
-     * Part ([srcX],[srcY],[srcW],[srcH], in tile pixels) of the raster map tile at [url] (256×256), placed with
-     * the affine transform x' = a·x + c·y + e, y' = b·x + d·y + f applied to tile pixel coordinates.
+     * Raster map tile at [url] (256×256), mapped to the screen with the affine transform
+     * x' = a·x + c·y + e, y' = b·x + d·y + f (tile pixel coordinates), clipped in tile space to the triangle
+     * (u0,v0)(u1,v1)(u2,v2) — or, when [quad], to the parallelogram with corners u0v0, u1v1, u2v2.
      * Hosts load tiles asynchronously and skip them until ready.
      */
-    fun tile(url: String, srcX: Float, srcY: Float, srcW: Float, srcH: Float, a: Float, b: Float, c: Float, d: Float, e: Float, f: Float) {}
+    fun tile(url: String, u0: Float, v0: Float, u1: Float, v1: Float, u2: Float, v2: Float,
+             a: Float, b: Float, c: Float, d: Float, e: Float, f: Float, quad: Boolean) {}
 }
 
 /** Shorten [s] with an ellipsis so it fits in [maxW] pixels. */

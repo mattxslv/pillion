@@ -224,14 +224,19 @@ final class ScriptEngine {
                 g.saveGState(); clipDepth += 1; g.clip(to: r)
             case 9: while clipDepth > 0 { g.restoreGState(); clipDepth -= 1 }
             case 10:
-                // Map tile piece: source rect (u v w h, tile px) of a 256x256 image, placed with affine (a b c d e f).
-                let idx = Int(num()); let u = num(), v = num(), uw = num(), vh = num()
+                // Map tile: 256x256 image with affine (a b c d e f), clipped in tile space to a triangle
+                // (u0v0 u1v1 u2v2) or, if quad, the parallelogram on those three corners.
+                let idx = Int(num()); let quad = num() != 0
+                let u0 = num(), v0 = num(), u1 = num(), v1 = num(), u2 = num(), v2 = num()
                 let a = num(), b = num(), cc = num(), d = num(), e = num(), f = num()
                 let url = (idx < strs.count ? strs[idx] as? String : nil) ?? ""
                 if let img = tileImage(url) {
                     g.saveGState()
                     g.concatenate(CGAffineTransform(a: a, b: b, c: cc, d: d, tx: e, ty: f))
-                    g.clip(to: CGRect(x: u - 0.6, y: v - 0.6, width: uw + 1.2, height: vh + 1.2))
+                    var pts = [CGPoint(x: u0, y: v0), CGPoint(x: u1, y: v1)]
+                    if quad { pts.append(CGPoint(x: u1 + u2 - u0, y: v1 + v2 - v0)) }
+                    pts.append(CGPoint(x: u2, y: v2))
+                    g.addLines(between: pts); g.closePath(); g.clip()
                     g.translateBy(x: 0, y: 256); g.scaleBy(x: 1, y: -1)   // CG draws images bottom-up
                     g.interpolationQuality = .medium
                     g.draw(img, in: CGRect(x: 0, y: 0, width: 256, height: 256))

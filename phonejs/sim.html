@@ -91,9 +91,10 @@ function draw() {   // same op codes as ScriptEngine.draw()
       g.font = font(b, z); g.fillStyle = col(cl); g.textBaseline = 'alphabetic'; g.textAlign = ['left', 'center', 'right'][al]; g.fillText(s, x, y); }
     else if (op === 8) { if (clip) { g.restore(); clip--; } const x = n(), y = n(), w = n(), h = n(); g.save(); clip++; g.beginPath(); g.rect(x, y, w, h); g.clip(); }
     else if (op === 9) { while (clip) { g.restore(); clip--; } }
-    else if (op === 10) { const url = strs[n()], u = n(), v = n(), uw = n(), vh = n(), a = n(), b = n(), c2 = n(), d = n(), e = n(), f = n();
-      const img = tile(url);
-      if (img) { g.save(); g.transform(a, b, c2, d, e, f); g.beginPath(); g.rect(u - 0.6, v - 0.6, uw + 1.2, vh + 1.2); g.clip();
+    else if (op === 10) { const url = strs[n()], quad = n(), u0 = n(), v0 = n(), u1 = n(), v1 = n(), u2 = n(), v2 = n();
+      const a = n(), b = n(), c2 = n(), d = n(), e = n(), f = n(); const img = tile(url);
+      if (img) { g.save(); g.transform(a, b, c2, d, e, f); g.beginPath(); g.moveTo(u0, v0); g.lineTo(u1, v1);
+        if (quad) g.lineTo(u1 + u2 - u0, v1 + v2 - v0); g.lineTo(u2, v2); g.closePath(); g.clip();
         g.drawImage(img, 0, 0, 256, 256); g.restore(); } }
     else if (op === 11) { const s = strs[n()] || '', x = n(), y = n(), z = n(), cl = n(), b = n(), ang = n(), halo = n();
       g.save(); g.translate(x, y); g.rotate(ang); g.font = font(b, z); g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -122,7 +123,7 @@ function tick() {
   const st = nav.frame(simT, 480, 234); draw();
   statusEl.textContent = nav.status + '  |  ' + st;
 }
-$('go').onclick = () => { const [la, lo] = startPos(); nav.startDemo(+$('kmh').value); nav.navigateTo($('dest').value, la, lo, true); };
+$('go').onclick = () => { const [la, lo] = startPos(); nav.navigateTo($('dest').value, la, lo, true); };
 $('demo').onclick = () => nav.startDemo(+$('kmh').value);
 $('mapdemo').onclick = () => nav.startMapDemo(+$('kmh').value);
 $('wrong').onclick = () => log(nav.deviate() ? 'wrong turn!' : 'no side road ahead');
