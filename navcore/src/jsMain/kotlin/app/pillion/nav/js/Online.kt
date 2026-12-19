@@ -60,6 +60,13 @@ object Online {
      */
     fun parseGoogleDirections(rawUrl: String): Directions? {
         val u = try { (js("decodeURIComponent")(rawUrl.replace("+", " ")) as String) } catch (e: Throwable) { rawUrl }
+        // Older style: maps.google.com/?saddr=…&daddr=<place or lat,lon>[+to:<next>]
+        Regex("[?&]daddr=([^&]+)").find(u)?.groupValues?.get(1)?.let { d ->
+            val places = d.split("+to:", " to:").map { it.trim() }.filter { it.isNotEmpty() }
+            val dest = places.lastOrNull() ?: return null
+            return Directions(places.dropLast(1).mapNotNull { parseLatLng(it) }, parseLatLng(dest),
+                if (parseLatLng(dest) == null) dest else "", u.contains("dirflg=") && u.contains("dirflg=2"))
+        }
         if (!u.contains("/maps/dir")) return null
         val num = "(-?\\d{1,3}\\.\\d+)"
         if (u.contains("api=1")) {
@@ -69,7 +76,9 @@ object Online {
             return Directions(stops, parseLatLng(dest), if (parseLatLng(dest) == null) dest else "", param("travelmode") == "two-wheeler")
         }
         val path = u.substringAfter("/maps/dir/").substringBefore("/@").substringBefore("/data=").substringBefore("?")
-        val segs = path.split('/').map { it.trim() }.filter { it.isNotEmpty() }
+        // "Your location" as the start leaves the first place empty (/maps/dir//Destination/...): keep its slot.
+        val all = path.split('/').map { it.trim() }
+        val segs = listOf(all.first()) + all.drop(1).filter { it.isNotEmpty() }
         if (segs.size < 2) return null
         val pairs = Regex("!1d$num!2d$num").findAll(u).map { LatLng(it.groupValues[2].toDouble(), it.groupValues[1].toDouble()) }.toMutableList()
         // Which path places need a coordinate pair from the data part (origin only if there are spare pairs).
