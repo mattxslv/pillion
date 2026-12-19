@@ -96,13 +96,13 @@ class DashRenderer(private val network: RoadNetwork?) {
 
     fun zoomIn() {
         if (overview) { overview = false; zoomStep = -3 } else zoomStep++
-        showToast(zoomLabel())
+        showToast(zoomLabel(), kind = ToastKind.ZOOM)
     }
     fun zoomOut() {
         if (!overview && zoomStep <= -3) overview = true else if (!overview) zoomStep--
-        showToast(zoomLabel())
+        showToast(zoomLabel(), kind = ToastKind.ZOOM)
     }
-    fun toggleOverview() { overview = !overview; showToast(zoomLabel()) }
+    fun toggleOverview() { overview = !overview; showToast(zoomLabel(), kind = ToastKind.ZOOM) }
     fun toggleSatellite() { satellite = !satellite }
     fun toggleTilt() { tilt = !tilt; if (tilt) overview = false }
     /** One button for the bike: 2D map → 3D map → 3D satellite → 2D satellite → … */
@@ -115,8 +115,17 @@ class DashRenderer(private val network: RoadNetwork?) {
         }
         overview = false
     }
-    private fun viewLabel() = (if (tilt) "3D " else "") + (if (satellite) "Satellite" else "Map")
-    fun showToast(s: String, ms: Long = 1800) { toast = s; toastUntil = wallMs() + ms }
+    private fun viewLabel() = (if (satellite) "Satellite" else "Map") + (if (tilt) " · 3D look ahead" else " · 2D")
+    enum class ToastKind { INFO, ZOOM, VIEW, ERROR }
+    private var toastKind = ToastKind.INFO
+    private var toastStart = 0L
+    fun showToast(s: String, ms: Long = 1800, kind: ToastKind = ToastKind.INFO) {
+        // Keep it on screen without re-animating when the same kind updates (e.g. pressing zoom repeatedly).
+        if (!(toastKind == kind && wallMs() < toastUntil)) toastStart = wallMs()
+        toast = s; toastKind = kind; toastUntil = wallMs() + ms
+    }
+    /** Show which view is active (2D/3D, map/satellite). */
+    fun showViewToast() = showToast(viewLabel(), kind = ToastKind.VIEW)
     private fun zoomLabel() = if (overview) "Route overview" else when {
         zoomStep > 0 -> "Zoom +$zoomStep"
         zoomStep < 0 -> "Zoom −${-zoomStep}"
@@ -287,13 +296,52 @@ class DashRenderer(private val network: RoadNetwork?) {
         }
     }
 
+    /**
+     * Status pill at the top of the map (right of the turn card): coloured badge + text, and for zoom a
+     * 7-step level indicator. Slides/fades in and out.
+     */
     private fun drawToast(c: DashCanvas, t: DashTheme) {
         drawBusy(c, t)
-        if (toast.isEmpty() || wallMs() > toastUntil) return
+        val now = wallMs()
+        if (toast.isEmpty() || now > toastUntil) return
+        val inA = ((now - toastStart) / 160f).coerceIn(0f, 1f)
+        val outA = ((toastUntil - now) / 260f).coerceIn(0f, 1f)
+        val a = min(inA, outA)
+        fun al(col: Int) = (col and 0x00FFFFFF) or ((((col ushr 24) and 0xFF) * a).toInt() shl 24)
         val w = c.width.toFloat()
-        val tw = c.textWidth(toast, 13f, true) + 24f
-        card(c, w - tw - 8f, 44f, tw, 26f, 13f, 0xE0202124.toInt())
-        c.text(toast, w - tw / 2 - 8f, 62f, 13f, 0xFFFFFFFF.toInt(), true, TextAlign.CENTER)
+        val night = t.name == "night"
+        val bg = if (night) 0xF0202124.toInt() else 0xF8FFFFFF.toInt()
+        val fg = if (night) 0xFFE8EAED.toInt() else 0xFF202124.toInt()
+        val badgeCol = when (toastKind) { ToastKind.ERROR -> t.warnBg; ToastKind.VIEW -> t.accent; else -> t.route }
+        val glyph = when (toastKind) {
+            ToastKind.ZOOM -> if (overview) "\u2922" else if (zoomStep >= 0) "+" else "\u2212"
+            ToastKind.VIEW -> if (tilt) "3D" else "2D"
+            ToastKind.ERROR -> "!"
+            ToastKind.INFO -> "i"
+        }
+        val text = toast
+        val textW = c.textWidth(text, 13f, true)
+        val dotsW = if (toastKind == ToastKind.ZOOM && !overview) 7 * 9f + 8f else 0f
+        val pw = 8f + 22f + 8f + textW + dotsW + 14f
+        val ph = 30f
+        val left = if (fullScreen && cardRight > 0f) cardRight + 8f else 8f
+        val x = (left + (w - left - pw) / 2).coerceAtLeast(left)
+        val y = 8f - (1f - inA) * 10f                                              // slides down as it appears
+        c.fillRoundRect(x, y + 2f, pw, ph, ph / 2, al(0x30000000))
+        c.fillRoundRect(x, y, pw, ph, ph / 2, al(bg))
+        val bx = x + 8f + 11f; val by = y + ph / 2
+        c.fillCircle(bx, by, 11f, al(badgeCol))
+        c.text(glyph, bx, by + 4f, if (glyph.length > 1) 9.5f else 13f, al(0xFFFFFFFF.toInt()), true, TextAlign.CENTER)
+        c.text(text, x + 38f, by + 4.5f, 13f, al(fg), true)
+        if (dotsW > 0f) {
+            val level = zoomStep + 3                                                  // 0..6
+            var dx = x + 38f + textW + 12f
+            for (i in 0 until 7) {
+                val on = i <= level
+                c.fillCircle(dx + 3f, by, if (i == level) 3.6f else 2.6f, al(if (on) t.route else if (night) 0xFF5F6368.toInt() else 0xFFDADCE0.toInt()))
+                dx += 9f
+            }
+        }
     }
 
     /** true = map fills the screen and guidance floats on cards (no left panel). */

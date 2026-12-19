@@ -162,7 +162,7 @@ class PhoneNav {
         if (name == "zoomIn" && now - lastZoomIn < 450) {
             lastZoomIn = 0.0
             if (pv != null) { selectRoute(1); startPreview() }                   // undo the first press, start
-            else { r?.zoomOut(); r?.cycleView() }
+            else { r?.zoomOut(); r?.cycleView(); r?.showViewToast() }
             return status
         }
         if (name == "zoomIn") lastZoomIn = now
@@ -170,9 +170,9 @@ class PhoneNav {
             "zoomIn" -> if (pv != null) selectRoute(-1) else r?.zoomIn()
             "zoomOut" -> if (pv != null) selectRoute(1) else r?.zoomOut()
             "overview" -> r?.toggleOverview()
-            "satellite" -> r?.toggleSatellite()
-            "tilt" -> r?.toggleTilt()
-            "view" -> r?.cycleView()
+            "satellite" -> { r?.toggleSatellite(); r?.showViewToast() }
+            "tilt" -> { r?.toggleTilt(); r?.showViewToast() }
+            "view" -> { r?.cycleView(); r?.showViewToast() }
             "map" -> { preview = null; target = null; freeRide(); r?.showToast("Map only") }
             "start" -> if (pv != null) startPreview() else r?.showToast("Nothing to start")
             "stop" -> if (pv != null) { preview = null; say("route choice cancelled"); freeRide() } else stopNavigation()
@@ -184,9 +184,13 @@ class PhoneNav {
     }
 
     private var lastZoomIn = 0.0
+    /** Parked test while searching / choosing: stand still at the start with a steady (simulated) fix. */
+    private var parked = false
 
     private fun busy(title: String?, sub: String = "") { renderer?.busyText = title; renderer?.busySub = sub }
-    private fun fail(msg: String) { busy(null); renderer?.showToast(msg.replaceFirstChar { it.uppercase() }, 4000) }
+    private fun fail(msg: String) {
+        busy(null); renderer?.showToast(msg.replaceFirstChar { it.uppercase() }, 4000, DashRenderer.ToastKind.ERROR)
+    }
 
     private fun selectRoute(d: Int) {
         val pv = preview ?: return
@@ -252,7 +256,7 @@ class PhoneNav {
         if (simulate) {
             // Parked test: stand still at the start while searching (don't keep riding the old route).
             demo = null; target = null; lastPos = from
-            freeRide()
+            freeRide(); parked = true
         }
         busy("Searching…", "“${query.trim()}”")
         simulateOnline = simulate
@@ -274,6 +278,7 @@ class PhoneNav {
     }
 
     private fun startOnlineRoute(route: Route, firstStart: Boolean) {
+        parked = false
         val km = (route.length / 100).toInt() / 10.0
         if (firstStart) {
             nav = newSession(route)
@@ -316,6 +321,7 @@ class PhoneNav {
     /** Real GPS: fixes arrive through [onLocation]. Navigates the test route if you are near it. */
     /** Real GPS, map only: follows you on the map until a destination is set. */
     fun startLive() {
+        parked = false
         target = null; preview = null
         freeRide(); say("map only — set a destination to navigate")
     }
@@ -380,6 +386,7 @@ class PhoneNav {
         } else {
             if (liveT0 < 0) liveT0 = nowMs          // start the clock (map-only / live)
             t = (nowMs - liveT0).toLong()
+            if (parked) lastPos?.let { n.onFix(GpsFix(t, it, 0.0, lastHeading, 5.0)) }
         }
         n.tick(t)
         val s = n.state(t)
