@@ -437,7 +437,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
 
     /// One finished frame (drawn + JPEG-encoded).
     private struct Prepared { let img: CGImage; let jpg: [UInt8]; let renderMs: Double; let jpegMs: Double; let at: Date }
-    private let renderQueue = DispatchQueue(label: "app.pillion.nativenav.render", qos: .userInitiated)
+    private let renderQueue = DispatchQueue(label: "app.pillion.nativenav.render", qos: .utility)   // below the UI thread
     private var jpegQuality = 0.5   // renderQueue only
 
     /// Draw and encode a frame. Call on renderQueue.
