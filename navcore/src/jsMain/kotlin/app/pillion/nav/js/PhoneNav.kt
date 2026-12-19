@@ -146,7 +146,7 @@ class PhoneNav {
         val old = renderer
         roads = net; graph = GraphRouter(net)
         renderer = DashRenderer(net).also { r ->
-            if (old != null) { r.busyText = old.busyText; r.busySub = old.busySub; r.zoomStep = old.zoomStep; r.overview = old.overview; r.satellite = old.satellite; r.tilt = old.tilt; r.tileUrl = old.tileUrl }
+            if (old != null) { r.busyText = old.busyText; r.busySub = old.busySub; r.zoomStep = old.zoomStep; r.overview = old.overview; r.satellite = old.satellite; r.streetMap = old.streetMap; r.tilt = old.tilt; r.tileUrl = old.tileUrl }
         }
     }
 
@@ -169,7 +169,7 @@ class PhoneNav {
             if (pv != null) { selectRoute(1); startPreview() }                   // undo the first press, start
             else if (r != null) {
                 r.zoomOut()                                                       // undo the first press
-                if (!r.satellite) r.satellite = true else r.tilt = !r.tilt
+                if (!r.satellite) { r.satellite = true; r.streetMap = false } else r.tilt = !r.tilt
                 r.overview = false; r.showViewToast()
             }
             return status
@@ -179,7 +179,10 @@ class PhoneNav {
             if (pv != null) { preview = null; say("route choice cancelled"); freeRide(); r?.showToast("Route choice cancelled") }
             else if (r != null) {
                 r.zoomIn()                                                        // undo the first press
-                if (r.satellite) r.satellite = false else r.tilt = !r.tilt
+                // satellite → street map → our map → (toggle 3D)
+                if (r.satellite) { r.satellite = false; r.streetMap = true }
+                else if (r.streetMap) r.streetMap = false
+                else r.tilt = !r.tilt
                 r.overview = false; r.showViewToast()
             }
             return status
