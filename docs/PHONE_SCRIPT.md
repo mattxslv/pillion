@@ -76,6 +76,7 @@ The preview in the panel shows exactly what is (or would be) sent to the dash.
 | Bike request (NaviLite svc) | Action |
 |---|---|
 | 51 zoom in / 52 zoom out | zoom (switch route in route choice) |
+| 51 twice within 0.45 s (double-press +) | change view (2D → 3D → 3D satellite → satellite); in route choice: start |
 | 50 skip next waypoint | cycle view: 2D map → 3D map → 3D satellite → satellite |
 | 48 start route from list | start the chosen route |
 | 49 stop route | stop navigation / cancel route choice |
@@ -85,3 +86,14 @@ The service ids come from Pillion's protocol notes. **Which of them the NMAX's h
 actually send is not verified.** The app logs every request the dash sends
 (`dash -> phone svc=…`), so a parked test with the switches shows the mapping. Every action is also a
 button in NAV TEST and in the browser simulator (`sim.html`, keys + - O S Enter Esc H W).
+
+### With only zoom +/-, middle and back
+
+The NMAX's left switch has zoom +, zoom −, a middle button and back. Zoom +/− are expected to reach the
+phone (svc 51/52). The middle and back buttons most likely drive the dash's own menus rather than the
+phone, which is unverified, so everything also works with zoom alone:
+
+- **+ / −**: zoom; keep pressing − for the route overview.
+- **Double-press +**: change view (2D → 3D → 3D satellite → satellite). In route choice it starts the route.
+- In route choice, **+ / −** switch between the routes.
+- If the dash's navigation menu offers Stop / Home / Office / Skip, those also work (49/53/54/50).

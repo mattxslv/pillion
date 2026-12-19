@@ -144,7 +144,7 @@ class PhoneNav {
         val old = renderer
         roads = net; graph = GraphRouter(net)
         renderer = DashRenderer(net).also { r ->
-            if (old != null) { r.zoomStep = old.zoomStep; r.overview = old.overview; r.satellite = old.satellite; r.tilt = old.tilt; r.tileUrl = old.tileUrl }
+            if (old != null) { r.busyText = old.busyText; r.busySub = old.busySub; r.zoomStep = old.zoomStep; r.overview = old.overview; r.satellite = old.satellite; r.tilt = old.tilt; r.tileUrl = old.tileUrl }
         }
     }
 
@@ -156,6 +156,16 @@ class PhoneNav {
     fun command(name: String): String {
         val r = renderer
         val pv = preview
+        // Double-press zoom + (within 0.45 s): the bike may only have zoom +/-, so this is the "OK" key.
+        // In route choice it starts the route; otherwise it changes the view (2D, 3D, 3D satellite, satellite).
+        val now = Date.now()
+        if (name == "zoomIn" && now - lastZoomIn < 450) {
+            lastZoomIn = 0.0
+            if (pv != null) { selectRoute(1); startPreview() }                   // undo the first press, start
+            else { r?.zoomOut(); r?.cycleView() }
+            return status
+        }
+        if (name == "zoomIn") lastZoomIn = now
         when (name) {
             "zoomIn" -> if (pv != null) selectRoute(-1) else r?.zoomIn()
             "zoomOut" -> if (pv != null) selectRoute(1) else r?.zoomOut()
@@ -172,6 +182,11 @@ class PhoneNav {
         }
         return status
     }
+
+    private var lastZoomIn = 0.0
+
+    private fun busy(title: String?, sub: String = "") { renderer?.busyText = title; renderer?.busySub = sub }
+    private fun fail(msg: String) { busy(null); renderer?.showToast(msg.replaceFirstChar { it.uppercase() }, 4000) }
 
     private fun selectRoute(d: Int) {
         val pv = preview ?: return
@@ -239,16 +254,18 @@ class PhoneNav {
             demo = null; target = null; lastPos = from
             freeRide()
         }
-        renderer?.showToast("Searching…")
+        busy("Searching…", "“${query.trim()}”")
         simulateOnline = simulate
         say("searching \"$query\"…")
         Online.search(query, from) { pos, name ->
-            if (pos == null) { say(name); return@search }
+            if (pos == null) { say(name); fail(name); return@search }
             target = pos; targetName = name
             say("routing to $name…")
+            busy("Finding routes…", name.substringBefore(","))
             Online.routes(from, pos, lastHeading, 2) { routes, msg ->
-                if (routes.isEmpty()) { say(msg); return@routes }
-                // Show the options on the dash; zoom +/- switches, starts by itself after 10 s.
+                if (routes.isEmpty()) { say(msg); fail(msg); return@routes }
+                busy(null)
+                // Show the options on the dash; zoom +/- switches; Go / Start (or double-press +) starts.
                 preview = routes; previewSel = 0; previewFrom = from; previewQuery = query.trim()
                 previewDeadline = Date.now() + 10_000
                 say("${routes.size} route${if (routes.size > 1) "s" else ""} to ${name.substringBefore(",")} — choose, then Go / Start")

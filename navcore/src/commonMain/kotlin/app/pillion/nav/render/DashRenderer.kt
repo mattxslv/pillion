@@ -86,7 +86,13 @@ class DashRenderer(private val network: RoadNetwork?) {
     var refUrlNight = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
 
     private var toast = ""
+    // Popups and the spinner run on a real clock: the map clock restarts when a new session begins.
+    private val clock0 = kotlin.time.TimeSource.Monotonic.markNow()
+    private fun wallMs() = clock0.elapsedNow().inWholeMilliseconds
     private var toastUntil = 0L
+    /** While set, a "working on it" card with a spinner is shown (search / routing). */
+    var busyText: String? = null
+    var busySub: String = ""
 
     fun zoomIn() {
         if (overview) { overview = false; zoomStep = -3 } else zoomStep++
@@ -97,7 +103,7 @@ class DashRenderer(private val network: RoadNetwork?) {
         showToast(zoomLabel())
     }
     fun toggleOverview() { overview = !overview; showToast(zoomLabel()) }
-    fun toggleSatellite() { satellite = !satellite; showToast(viewLabel()) }
+    fun toggleSatellite() { satellite = !satellite }
     fun toggleTilt() { tilt = !tilt; if (tilt) overview = false }
     /** One button for the bike: 2D map → 3D map → 3D satellite → 2D satellite → … */
     fun cycleView() {
@@ -108,10 +114,9 @@ class DashRenderer(private val network: RoadNetwork?) {
             else -> satellite = false
         }
         overview = false
-        showToast(viewLabel())
     }
     private fun viewLabel() = (if (tilt) "3D " else "") + (if (satellite) "Satellite" else "Map")
-    fun showToast(s: String) { toast = s; toastUntil = camT + 1800 }
+    fun showToast(s: String, ms: Long = 1800) { toast = s; toastUntil = wallMs() + ms }
     private fun zoomLabel() = if (overview) "Route overview" else when {
         zoomStep > 0 -> "Zoom +$zoomStep"
         zoomStep < 0 -> "Zoom −${-zoomStep}"
@@ -256,8 +261,35 @@ class DashRenderer(private val network: RoadNetwork?) {
         drawToast(c, t)
     }
 
+    /** Search / routing card: spinner + what is happening, centred over the map. */
+    private fun drawBusy(c: DashCanvas, t: DashTheme) {
+        val title = busyText ?: return
+        val w = c.width.toFloat(); val h = c.height.toFloat()
+        val cw = minOf(w - 40f, maxOf(c.textWidth(title, 16f, true), c.textWidth(busySub, 12f, false)) + 84f)
+        val ch = if (busySub.isEmpty()) 52f else 62f
+        val x = (w - cw) / 2; val y = (h - ch) / 2 - 10f
+        c.fillRect(0f, 0f, w, h, 0x40000000)                                       // dim the map
+        card(c, x, y, cw, ch, 16f, t.panelBg)
+        // Spinner: 8 dots, the bright one going round.
+        val sx0 = x + 32f; val sy0 = y + ch / 2
+        val step = ((wallMs() / 110) % 8).toInt()
+        for (i in 0 until 8) {
+            val a = i * PI / 4
+            val k = ((i - step + 8) % 8)
+            val alpha = (255 - k * 28).coerceAtLeast(50)
+            c.fillCircle(sx0 + (cos(a) * 11).toFloat(), sy0 + (sin(a) * 11).toFloat(), 3f, (alpha shl 24) or 0xFFFFFF)
+        }
+        val tx = x + 58f
+        if (busySub.isEmpty()) c.text(c.fit(title, 16f, true, cw - 70f), tx, sy0 + 6f, 16f, t.panelText, true)
+        else {
+            c.text(c.fit(title, 16f, true, cw - 70f), tx, sy0 - 2f, 16f, t.panelText, true)
+            c.text(c.fit(busySub, 12f, false, cw - 70f), tx, sy0 + 16f, 12f, t.panelSubText, false)
+        }
+    }
+
     private fun drawToast(c: DashCanvas, t: DashTheme) {
-        if (toast.isEmpty() || camT > toastUntil) return
+        drawBusy(c, t)
+        if (toast.isEmpty() || wallMs() > toastUntil) return
         val w = c.width.toFloat()
         val tw = c.textWidth(toast, 13f, true) + 24f
         card(c, w - tw - 8f, 44f, tw, 26f, 13f, 0xE0202124.toInt())
@@ -705,15 +737,50 @@ class DashRenderer(private val network: RoadNetwork?) {
         out
     }
 
-    /** A street name pinned to a straight piece of road (world coordinates), so it moves with the map. */
-    private class Label(val name: String, var a: XY, var b: XY, var alpha: Float, var shown: Boolean, var mx: Float, var my: Float)
+    /** A street name laid along a piece of road (world coordinates), so it moves and bends with the map. */
+    private class Label(val name: String, var pts: List<XY>, var alpha: Float, var shown: Boolean, var mx: Float, var my: Float)
     private val labels = LinkedHashMap<String, Label>()
     private var labelT = 0L
 
+    /** Screen polyline helper: points + cumulative lengths. */
+    private class SPath(val x: FloatArray, val y: FloatArray, val w: List<XY>) {
+        val cum = FloatArray(x.size).also { for (i in 1 until x.size) it[i] = it[i - 1] + hypot(x[i] - x[i - 1], y[i] - y[i - 1]) }
+        val length get() = cum.last()
+        fun seg(s: Float): Int { var i = 1; while (i < x.size - 1 && cum[i] < s) i++; return i }
+        fun at(s: Float): FloatArray {
+            val i = seg(s); val l = cum[i] - cum[i - 1]
+            val f = if (l > 0f) ((s - cum[i - 1]) / l).coerceIn(0f, 1f) else 0f
+            return floatArrayOf(x[i - 1] + (x[i] - x[i - 1]) * f, y[i - 1] + (y[i] - y[i - 1]) * f,
+                atan2(y[i] - y[i - 1], x[i] - x[i - 1]), f, i.toFloat())
+        }
+        fun worldAt(s: Float): XY {
+            val a = at(s); val i = a[4].toInt(); val f = a[3]
+            return XY(w[i - 1].x + (w[i].x - w[i - 1].x) * f, w[i - 1].y + (w[i].y - w[i - 1].y) * f)
+        }
+        /** World points of the stretch [s0, s1]. */
+        fun worldSlice(s0: Float, s1: Float): List<XY> {
+            val out = arrayListOf(worldAt(s0))
+            for (i in 1 until x.size - 1) if (cum[i] > s0 && cum[i] < s1) out += w[i]
+            out += worldAt(s1)
+            return out
+        }
+        /** Largest direction change between consecutive pieces inside [s0, s1] (radians). */
+        fun maxTurn(s0: Float, s1: Float): Double {
+            var prev = Double.NaN; var m = 0.0
+            for (i in 1 until x.size) {
+                if (cum[i] <= s0 || cum[i - 1] >= s1 || cum[i] - cum[i - 1] < 0.5f) continue
+                val a = atan2((y[i] - y[i - 1]).toDouble(), (x[i] - x[i - 1]).toDouble())
+                if (!prev.isNaN()) { var d = abs(a - prev); if (d > PI) d = 2 * PI - d; m = max(m, d) }
+                prev = a
+            }
+            return m
+        }
+    }
+
     /**
-     * Street names along the roads. A name stays pinned to its piece of road while that still fits; when it
-     * scrolls off or gets blocked it jumps straight to another visible piece of the same street, so names
-     * stay up as long as the road is on screen. New names only take free space; names fade in and out.
+     * Street names along the roads, bent to follow the road (letter by letter, like Google Maps). A name stays
+     * on its piece of road while that still fits; when it scrolls off or gets blocked it moves straight to
+     * another visible piece of the same street. New names only take free space; names fade in and out.
      */
     private fun drawLabels(
         c: DashCanvas, net: RoadNetwork, visible: List<Int>, t: DashTheme, sat: Boolean, mpp: Double,
@@ -725,6 +792,7 @@ class DashRenderer(private val network: RoadNetwork?) {
         val dt = ((camT - labelT).coerceIn(0L, 500L)) / 1000f
         labelT = camT
         val fade = dt / 0.3f
+        val maxTurn = 0.6                                                         // ~35° between pieces
 
         val placed = ArrayList<FloatArray>()
         if (fullScreen) {
@@ -734,109 +802,135 @@ class DashRenderer(private val network: RoadNetwork?) {
         placed += floatArrayOf(mapX, h - 60f, mapX + 64f, h)                     // speed badge
         placed += floatArrayOf(riderX - 20f, riderY - 24f, riderX + 20f, riderY + 20f)
         fun free(b: FloatArray) = placed.none { it[0] < b[2] && b[0] < it[2] && it[1] < b[3] && b[1] < it[3] }
-        fun inside(mx: Float, my: Float) = mx > mapX + 14 && mx < mapX + mapW - 14 && my > 10 && my < h - 10
-        fun boxFor(mx: Float, my: Float, tw: Float, ang: Double): FloatArray {
-            val ca = abs(cos(ang)).toFloat(); val sa = abs(sin(ang)).toFloat()
-            val hx = ca * tw / 2 + sa * 7f; val hy = sa * tw / 2 + ca * 7f
-            return floatArrayOf(mx - hx, my - hy, mx + hx, my + hy)
-        }
-        fun upright(a: Double) = if (a > PI / 2) a - PI else if (a < -PI / 2) a + PI else a
+        val l0 = mapX + 12f; val t0 = 8f; val r0 = mapX + mapW - 12f; val b0 = h - 8f
 
-        // Visible named ways, grouped by street name (a street is usually many OSM ways).
+        fun boxOf(p: SPath, s0: Float, s1: Float): FloatArray {
+            var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
+            var s = s0
+            while (true) {
+                val a = p.at(min(s, s1))
+                x0 = min(x0, a[0]); y0 = min(y0, a[1]); x1 = max(x1, a[0]); y1 = max(y1, a[1])
+                if (s >= s1) break
+                s += 8f
+            }
+            return floatArrayOf(x0 - 6f, y0 - 6f, x1 + 6f, y1 + 6f)
+        }
+
+        // Visible named streets, major roads first.
         val minorOk = mpp <= 1.3
-        val byName = LinkedHashMap<String, MutableList<Int>>()
-        for (i in visible.asReversed()) {                                         // major roads first
+        val names = LinkedHashSet<String>()
+        for (i in visible.asReversed()) {
             val w = net.ways[i]
-            if (w.name.isBlank() || (w.roadClass.drawRank < 3 && !minorOk)) continue
-            byName.getOrPut(w.name) { ArrayList() } += i
+            if (w.name.isNotBlank() && (w.roadClass.drawRank >= 3 || minorOk)) names += w.name
         }
 
-        /** Best free, nearly straight run of street [name] long enough for the text, nearest to (px, py). */
-        fun findRun(name: String, tw: Float, prefX: Float, prefY: Float): Array<Any>? {
-            val need = tw + 10f
-            var best: Array<Any>? = null; var bestD = Float.MAX_VALUE
-            if (name !in byName) return null
-            for (nodes in streetChains[name] ?: return null) {
-                val n = nodes.size
-                val px = FloatArray(n) { sx(net.xy[nodes[it]]) }
-                val py = FloatArray(n) { sy(net.xy[nodes[it]]) }
-                var k = 0
-                while (k < n - 1) {
-                    var j = k + 1; var path = 0f
-                    while (j < n) {
-                        path += hypot(px[j] - px[j - 1], py[j] - py[j - 1])
-                        if (hypot(px[j] - px[k], py[j] - py[k]) >= need) break
-                        j++
+        /** On-screen pieces of street [name]: its chains projected and clipped to the map area. */
+        fun pieces(name: String): List<SPath> {
+            val out = ArrayList<SPath>()
+            for (nodes in streetChains[name] ?: return out) {
+                val wx = nodes.map { net.xy[it] }
+                val px = FloatArray(wx.size) { sx(wx[it]) }; val py = FloatArray(wx.size) { sy(wx[it]) }
+                var cx = ArrayList<Float>(); var cy = ArrayList<Float>(); var cw = ArrayList<XY>()
+                fun flush() { if (cx.size >= 2) out += SPath(cx.toFloatArray(), cy.toFloatArray(), cw); cx = ArrayList(); cy = ArrayList(); cw = ArrayList() }
+                for (i in 0 until wx.size - 1) {
+                    val cl = clipT(px[i], py[i], px[i + 1], py[i + 1], l0, t0, r0, b0)
+                    if (cl == null) { flush(); continue }
+                    fun add(tt: Float) {
+                        cx += px[i] + (px[i + 1] - px[i]) * tt; cy += py[i] + (py[i + 1] - py[i]) * tt
+                        cw += XY(wx[i].x + (wx[i + 1].x - wx[i].x) * tt, wx[i].y + (wx[i + 1].y - wx[i].y) * tt)
                     }
-                    if (j < n) {
-                        val chord = hypot(px[j] - px[k], py[j] - py[k])
-                        // Long straight segments often run off screen: use the on-screen part of the run.
-                        val cl = clipT(px[k], py[k], px[j], py[j], mapX + 14f, 10f, mapX + mapW - 14f, h - 10f)
-                        if (path <= chord * 1.3f && cl != null && chord * (cl[1] - cl[0]) >= need) {
-                            val hl = need / 2 / chord
-                            // Slide toward the previous spot so a label doesn't jump along its road.
-                            val tPref = run {
-                                val vx = px[j] - px[k]; val vy = py[j] - py[k]
-                                (((prefX - px[k]) * vx + (prefY - py[k]) * vy) / (chord * chord))
-                            }
-                            val tc = tPref.coerceIn(cl[0] + hl, cl[1] - hl)
-                            val t0 = tc - hl; val t1 = tc + hl
-                            val mx = px[k] + (px[j] - px[k]) * tc; val my = py[k] + (py[j] - py[k]) * tc
-                            val box = boxFor(mx, my, tw, upright(atan2((py[j] - py[k]).toDouble(), (px[j] - px[k]).toDouble())))
-                            val d = hypot(mx - prefX, my - prefY)
-                            if (d < bestD && free(box)) {
-                                val wa = net.xy[nodes[k]]; val wb = net.xy[nodes[j]]
-                                fun lerp(tt: Float) = XY(wa.x + (wb.x - wa.x) * tt, wa.y + (wb.y - wa.y) * tt)
-                                bestD = d; best = arrayOf(lerp(t0), lerp(t1), box, mx, my)
-                            }
+                    if (cx.isEmpty() || cl[0] > 0f) { flush(); add(cl[0]) }
+                    add(cl[1])
+                    if (cl[1] < 1f) flush()
+                }
+                flush()
+            }
+            return out
+        }
+
+        /** Best free, gently curving stretch of [name] that fits the text, nearest to (prefX, prefY). */
+        fun findSpot(name: String, tw: Float, prefX: Float, prefY: Float): Array<Any>? {
+            val need = tw + 8f
+            var best: Array<Any>? = null; var bestD = Float.MAX_VALUE
+            for (p in pieces(name)) {
+                if (p.length < need) continue
+                var s = 0f
+                while (s + need <= p.length) {
+                    if (p.maxTurn(s, s + need) <= maxTurn) {
+                        val mid = p.at(s + need / 2)
+                        val d = hypot(mid[0] - prefX, mid[1] - prefY)
+                        if (d < bestD) {
+                            val box = boxOf(p, s, s + need)
+                            if (free(box)) { bestD = d; best = arrayOf(p.worldSlice(s, s + need), box, mid[0], mid[1]) }
                         }
                     }
-                    k += maxOf(1, (j - k) / 3)
+                    s += 12f
                 }
             }
             return best
         }
 
-        // 1) Keep existing labels where they are if they still fit; otherwise move them along their street.
+        fun project(l: Label): SPath = SPath(FloatArray(l.pts.size) { sx(l.pts[it]) }, FloatArray(l.pts.size) { sy(l.pts[it]) }, l.pts)
+
+        // 1) Keep labels where they are if they still fit; otherwise move them along their street.
         for (l in labels.values) {
             val tw = c.textWidth(l.name, size, true)
-            val ax = sx(l.a); val ay = sy(l.a); val bx = sx(l.b); val by = sy(l.b)
-            val mx = (ax + bx) / 2; val my = (ay + by) / 2
-            val box = boxFor(mx, my, tw, upright(atan2((by - ay).toDouble(), (bx - ax).toDouble())))
-            if (l.name in byName && inside(mx, my) && hypot(bx - ax, by - ay) >= tw * 0.85f && free(box)) {
-                l.shown = true; l.mx = mx; l.my = my; placed += box
-                continue
+            val p = project(l)
+            val inside = (0 until p.x.size).all { p.x[it] in l0..r0 && p.y[it] in t0..b0 }
+            if (l.name in names && inside && p.length >= tw * 0.9f && p.maxTurn(0f, p.length) <= maxTurn + 0.2) {
+                val box = boxOf(p, 0f, p.length)
+                if (free(box)) {
+                    val mid = p.at(p.length / 2); l.mx = mid[0]; l.my = mid[1]
+                    l.shown = true; placed += box; continue
+                }
             }
-            val r = if (l.name in byName) findRun(l.name, tw, l.mx, l.my) else null
+            val r = if (l.name in names) findSpot(l.name, tw, l.mx, l.my) else null
             if (r != null) {
-                l.a = r[0] as XY; l.b = r[1] as XY; l.mx = r[3] as Float; l.my = r[4] as Float
-                l.shown = true; placed += r[2] as FloatArray
+                @Suppress("UNCHECKED_CAST")
+                l.pts = r[0] as List<XY>; l.mx = r[2] as Float; l.my = r[3] as Float
+                l.shown = true; placed += r[1] as FloatArray
             } else l.shown = false
         }
 
         // 2) New names in the remaining space, nearest the map centre.
         var active = labels.values.count { it.shown }
         val ccx = mapX + mapW / 2; val ccy = h / 2
-        for (name in byName.keys) {
-            if (active >= 9) break
+        for (name in names) {
+            if (active >= 10) break
             if (labels.containsKey(name)) continue
-            val tw = c.textWidth(name, size, true)
-            val r = findRun(name, tw, ccx, ccy) ?: continue
-            placed += r[2] as FloatArray
-            labels[name] = Label(name, r[0] as XY, r[1] as XY, 0f, true, r[3] as Float, r[4] as Float)
+            val r = findSpot(name, c.textWidth(name, size, true), ccx, ccy) ?: continue
+            placed += r[1] as FloatArray
+            @Suppress("UNCHECKED_CAST")
+            labels[name] = Label(name, r[0] as List<XY>, 0f, true, r[2] as Float, r[3] as Float)
             active++
         }
 
-        // 3) Fade and draw; forget labels that have fully faded out.
+        // 3) Fade, then draw each name letter by letter along its road: all halos first, then all letters.
         val iter = labels.values.iterator()
+        val draw = ArrayList<Pair<Label, SPath>>()
         while (iter.hasNext()) {
             val l = iter.next()
             l.alpha = if (l.shown) min(1f, l.alpha + fade) else l.alpha - fade
             if (l.alpha <= 0f) { iter.remove(); continue }
-            val ax = sx(l.a); val ay = sy(l.a); val bx = sx(l.b); val by = sy(l.b)
-            val ang = upright(atan2((by - ay).toDouble(), (bx - ax).toDouble()))
+            var p = project(l)
+            if (p.x.last() < p.x.first()) {                                       // read left to right
+                val n = p.x.size
+                p = SPath(FloatArray(n) { p.x[n - 1 - it] }, FloatArray(n) { p.y[n - 1 - it] }, p.w.asReversed())
+            }
+            draw += l to p
+        }
+        for (pass in 0..1) for ((l, p) in draw) {
             fun withAlpha(col: Int) = (col and 0x00FFFFFF) or ((((col ushr 24) and 0xFF) * l.alpha).toInt() shl 24)
-            c.textHalo(l.name, (ax + bx) / 2, (ay + by) / 2, size, withAlpha(color), true, ang.toFloat(), withAlpha(halo))
+            val tw = c.textWidth(l.name, size, true)
+            var s = (p.length - tw) / 2
+            for (ch in l.name) {
+                val str = ch.toString()
+                val cw = c.textWidth(str, size, true)
+                val a = p.at((s + cw / 2).coerceIn(0f, p.length))
+                if (pass == 0) c.textHalo(str, a[0], a[1], size, 0, true, a[2], withAlpha(halo))
+                else c.textHalo(str, a[0], a[1], size, withAlpha(color), true, a[2], 0)
+                s += cw
+            }
         }
     }
 
