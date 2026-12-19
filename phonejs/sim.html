@@ -141,7 +141,7 @@ function stopLive() {
   if (liveTimer) clearInterval(liveTimer); if (liveWatch != null) navigator.geolocation.clearWatch(liveWatch);
   liveTimer = null; liveWatch = null;
 }
-function feedLive() { if (livePos) nav.onLocation(Date.now(), livePos.lat, livePos.lon, livePos.speed, livePos.heading, livePos.acc); }
+function feedLive() { if (livePos) nav.onLocation(simT, livePos.lat, livePos.lon, livePos.speed, livePos.heading, livePos.acc); }
 $('livemap').onclick = () => {
   stopLive();
   const [la, lo] = startPos();
