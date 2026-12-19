@@ -337,7 +337,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             var c: DashConn?
             let pc = UserDefaults.standard.string(forKey: "nativenav.pcDash") ?? ""
             if !pc.isEmpty {
-                c = TCPConn(host: pc, port: BroadcastConfig.emulatorPort)
+                c = TCPConn(host: pc, port: 7220)   // tools/dashemu default port
                 setStatus("connecting to the test dash on PC \(pc)…")
             } else if accs.contains(where: { $0.protocolStrings.contains(BroadcastConfig.dashProtocol) }) { c = EAConn() }
             #if DEBUG
@@ -436,8 +436,11 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
                 navLog("alive \(Int(Date().timeIntervalSince(startedAt)))s state=\(st) frames=\(frames) acks=\(acks) timeouts=\(timeouts) sessions=\(sessions) gpsAge=\(age) jpeg=\(jpg.count)B")
             }
             let spent = Date().timeIntervalSince(t0)
+            // Up to 15 fps, but rest at least as long as the frame took to draw: rendering never takes more
+            // than ~half the CPU (battery, and searches/UI stay responsive when frames are expensive).
             let minFrame = 1.0 / 15
-            if spent < minFrame { usleep(UInt32((minFrame - spent) * 1_000_000)) }
+            let rest = max(minFrame - spent, min((renderMs + jpegMs) / 1000, 1.0))
+            if rest > 0 { usleep(UInt32(rest * 1_000_000)) }
         }
     }
 
