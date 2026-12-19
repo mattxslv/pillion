@@ -61,11 +61,22 @@ object Online {
     fun parseGoogleDirections(rawUrl: String): Directions? {
         val u = try { (js("decodeURIComponent")(rawUrl.replace("+", " ")) as String) } catch (e: Throwable) { rawUrl }
         // Older style: maps.google.com/?saddr=…&daddr=<place or lat,lon>[+to:<next>]
+        // (Google Maps for iPhone shares directions like this.) `geocode=` holds one packed coordinate per place:
+        // start;stop…;destination, each base64 of protobuf fields 2 = lat·1e6, 3 = lon·1e6 (fixed32).
         Regex("[?&]daddr=([^&]+)").find(u)?.groupValues?.get(1)?.let { d ->
             val places = d.split("+to:", " to:").map { it.trim() }.filter { it.isNotEmpty() }
-            val dest = places.lastOrNull() ?: return null
-            return Directions(places.dropLast(1).mapNotNull { parseLatLng(it) }, parseLatLng(dest),
-                if (parseLatLng(dest) == null) dest else "", u.contains("dirflg=") && u.contains("dirflg=2"))
+            val destText = places.lastOrNull() ?: return null
+            val geo = Regex("[?&]geocode=([^&]+)").find(rawUrl)?.groupValues?.get(1)
+                ?.let { try { js("decodeURIComponent")(it) as String } catch (e: Throwable) { it } }
+                ?.split(';')?.map { packedLatLng(it) } ?: emptyList()
+            // Without "saddr" there is no start entry in geocode.
+            val g = if (Regex("[?&]saddr=").containsMatchIn(u) && geo.size > places.size) geo.drop(1) else geo
+            val saddr = Regex("[?&]saddr=([^&]+)").find(u)?.groupValues?.get(1)?.let { parseLatLng(it) }
+            fun place(i: Int, text: String) = g.getOrNull(i) ?: parseLatLng(text) ?: plusCode(text, saddr)?.first
+            val dest = place(places.lastIndex, destText)
+            val name = (plusCode(destText, saddr)?.second ?: destText).substringBefore(" - ").substringBefore(",").trim()
+            return Directions(places.dropLast(1).mapIndexedNotNull { i, t -> place(i, t) }, dest,
+                if (parseLatLng(name) == null) name else "", u.contains("dirflg=2"))
         }
         if (!u.contains("/maps/dir")) return null
         val num = "(-?\\d{1,3}\\.\\d+)"
@@ -88,6 +99,34 @@ object Online {
         val pts = segs.drop(1).map { s -> parseLatLng(s) ?: pairs.removeFirstOrNull() }
         val destName = segs.last().let { if (parseLatLng(it) != null) "" else it.substringBefore(",").trim() }
         return Directions(pts.dropLast(1).filterNotNull(), pts.last(), destName, u.contains("!3e9"))
+    }
+
+    /** Google's packed coordinate (base64 protobuf: 0x15 lat·1e6, 0x1d lon·1e6, little-endian fixed32). */
+    private fun packedLatLng(b64: String): LatLng? {
+        val abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        val bytes = ArrayList<Int>()
+        var buf = 0; var bits = 0
+        for (ch in b64.trim().replace('-', '+').replace('_', '/')) {
+            val v = abc.indexOf(ch); if (v < 0) continue
+            buf = (buf shl 6) or v; bits += 6
+            if (bits >= 8) { bits -= 8; bytes += (buf shr bits) and 0xFF }
+        }
+        fun i32(at: Int) = bytes[at] or (bytes[at + 1] shl 8) or (bytes[at + 2] shl 16) or (bytes[at + 3] shl 24)
+        var lat: Double? = null; var lon: Double? = null
+        var i = 0
+        while (i < bytes.size) {
+            val tag = bytes[i]; i++
+            when {
+                tag == 0x15 && i + 4 <= bytes.size -> { lat = i32(i) / 1e6; i += 4 }
+                tag == 0x1d && i + 4 <= bytes.size -> { lon = i32(i) / 1e6; i += 4 }
+                tag and 7 == 5 -> i += 4                                   // other fixed32
+                tag and 7 == 1 -> i += 8                                   // fixed64 (e.g. the place id)
+                tag and 7 == 0 -> { while (i < bytes.size && bytes[i] and 0x80 != 0) i++; i++ }   // varint
+                else -> break
+            }
+        }
+        val la = lat ?: return null; val lo = lon ?: return null
+        return if (la in -90.0..90.0 && lo in -180.0..180.0 && (la != 0.0 || lo != 0.0)) LatLng(la, lo) else null
     }
 
     private fun short(q: String) = q.trim().let { if (it.length > 28) it.take(27).trimEnd() + "…" else it }
