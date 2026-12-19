@@ -75,6 +75,8 @@ class DashRenderer(private val network: RoadNetwork?) {
     var overview = false
     /** Satellite imagery under the map (tiles drawn by the host; see [tileUrl]). */
     var satellite = false
+    /** 3-D "look ahead" camera: the map is tilted so you see much further up the road. */
+    var tilt = false
     /** Esri World Imagery (no key; attribution shown). {z}/{y}/{x} are substituted. */
     var tileUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
 
@@ -90,7 +92,20 @@ class DashRenderer(private val network: RoadNetwork?) {
         showToast(zoomLabel())
     }
     fun toggleOverview() { overview = !overview; showToast(zoomLabel()) }
-    fun toggleSatellite() { satellite = !satellite; showToast(if (satellite) "Satellite" else "Map") }
+    fun toggleSatellite() { satellite = !satellite; showToast(viewLabel()) }
+    fun toggleTilt() { tilt = !tilt; if (tilt) overview = false; showToast(viewLabel()) }
+    /** One button for the bike: 2D map → 3D map → 3D satellite → 2D satellite → … */
+    fun cycleView() {
+        when {
+            !satellite && !tilt -> tilt = true
+            !satellite && tilt -> satellite = true
+            satellite && tilt -> tilt = false
+            else -> satellite = false
+        }
+        overview = false
+        showToast(viewLabel())
+    }
+    private fun viewLabel() = (if (tilt) "3D " else "") + (if (satellite) "Satellite" else "Map")
     fun showToast(s: String) { toast = s; toastUntil = camT + 1800 }
     private fun zoomLabel() = if (overview) "Route overview" else when {
         zoomStep > 0 -> "Zoom +$zoomStep"
@@ -115,6 +130,7 @@ class DashRenderer(private val network: RoadNetwork?) {
     private var camOffY = 0.0
     private var camAnchorY = Float.NaN
     private var camAnchorX = Float.NaN
+    private var camTilt = 0.0           // 0 = flat 2D, 1 = full look-ahead tilt
     /** Screen area covered by the top-left card (overview fitting avoids it): right, bottom. */
     private var cardRight = 0f
     private var cardBottom = 0f
@@ -135,37 +151,52 @@ class DashRenderer(private val network: RoadNetwork?) {
         var tHeading = sc.riderHeading
         var tMpp = autoMpp(sc.speedMps, sc.routes.isNotEmpty(), sc.distToNext) * 1.4.pow(-zoomStep)
         var tOffX = 0.0; var tOffY = 0.0
-        var tAnchor = h * (if (fullScreen) 0.62f else 0.70f)
+        var tTilt = if (tilt) 1.0 else 0.0
+        var tAnchor = h * (if (tilt) 0.64f else if (fullScreen) 0.62f else 0.70f)
         var tAnchorX = mapX + mapW / 2
         if ((overview || sc.preview) && sc.routes.isNotEmpty()) {
-            // Fit the rider + what is left of the route(s), north-up, between the cards.
-            var x0 = me.x; var x1 = me.x; var y0 = me.y; var y1 = me.y
+            // Fit the rider + what is left of the route(s) between the cards. Try north-up and "trip runs
+            // left to right" (the dash is wide and short) and keep whichever shows the route bigger.
+            val pts = ArrayList<XY>()
+            pts += XY(0.0, 0.0)
             for ((i, r) in sc.routes.withIndex()) {
-                val pts = r.polyline.points; val cum = r.polyline.cumulative
+                val rp = r.polyline.points; val cum = r.polyline.cumulative
                 val from = if (i == sc.selected && !sc.preview) sc.along else 0.0
-                val step = maxOf(1, pts.size / 300)
-                for (k in (pts.indices step step) + pts.lastIndex) {
-                    if (cum[k] >= from) { val p = projection.toXY(pts[k]); x0 = min(x0, p.x); x1 = max(x1, p.x); y0 = min(y0, p.y); y1 = max(y1, p.y) }
+                val step = maxOf(1, rp.size / 300)
+                for (k in (rp.indices step step) + rp.lastIndex) if (cum[k] >= from) {
+                    val p = projection.toXY(rp[k]); pts += XY(p.x - me.x, p.y - me.y)
                 }
             }
-            // Two candidate areas: below the card, or right of it. Use whichever shows the route bigger.
+            val dest = pts.last()
+            val across = (Geo.toDeg(atan2(dest.x, dest.y)) - 90.0 + 360.0) % 360.0
             // (+26 px at the top leaves room for the destination pin, which is drawn above its point.)
             val bottom = h - 50f
             val areas = if (cardRight <= 0f) listOf(floatArrayOf(mapX + 16f, 30f, mapX + mapW - 16f, bottom))
                 else listOf(floatArrayOf(mapX + 16f, cardBottom + 26f, mapX + mapW - 16f, bottom),
                             floatArrayOf(cardRight + 12f, 30f, mapX + mapW - 12f, bottom))
-            var bestMpp = Double.MAX_VALUE; var area = areas[0]
-            for (a in areas) {
-                val m = maxOf((x1 - x0) / max(20f, a[2] - a[0]), (y1 - y0) / max(20f, a[3] - a[1]))
-                if (m < bestMpp) { bestMpp = m; area = a }
+            var bestMpp = Double.MAX_VALUE
+            for (hd in listOf(0.0, across)) {
+                val hr = Geo.toRad(hd); val c0 = cos(hr); val s0 = sin(hr)
+                var x0 = 0.0; var x1 = 0.0; var y0 = 0.0; var y1 = 0.0
+                for (q in pts) {
+                    val rx = q.x * c0 - q.y * s0; val ry = q.x * s0 + q.y * c0
+                    x0 = min(x0, rx); x1 = max(x1, rx); y0 = min(y0, ry); y1 = max(y1, ry)
+                }
+                for (a in areas) {
+                    val m = maxOf((x1 - x0) / max(20f, a[2] - a[0]), (y1 - y0) / max(20f, a[3] - a[1]))
+                    if (m < bestMpp * 0.9) {                       // prefer north-up unless clearly better
+                        bestMpp = m; tHeading = hd
+                        val xc = (x0 + x1) / 2; val yc = (y0 + y1) / 2
+                        tOffX = xc * c0 + yc * s0; tOffY = -xc * s0 + yc * c0
+                        tAnchor = (a[1] + a[3]) / 2; tAnchorX = (a[0] + a[2]) / 2
+                    }
+                }
             }
-            tHeading = 0.0
             tMpp = maxOf(bestMpp, 0.8) * 1.08
-            tOffX = (x0 + x1) / 2 - me.x; tOffY = (y0 + y1) / 2 - me.y
-            tAnchor = (area[1] + area[3]) / 2; tAnchorX = (area[0] + area[2]) / 2
+            tTilt = 0.0
         }
         if (camHeading.isNaN()) {
-            camHeading = tHeading; camMpp = tMpp; camOffX = tOffX; camOffY = tOffY; camAnchorY = tAnchor; camAnchorX = tAnchorX; return
+            camHeading = tHeading; camMpp = tMpp; camOffX = tOffX; camOffY = tOffY; camAnchorY = tAnchor; camAnchorX = tAnchorX; camTilt = tTilt; return
         }
         val diff = Geo.angleDiff(camHeading, tHeading)                // shortest way round
         val step = diff * (1 - exp(-dt / 0.45))                       // ~0.45 s time constant
@@ -176,6 +207,7 @@ class DashRenderer(private val network: RoadNetwork?) {
         camOffX += (tOffX - camOffX) * kz; camOffY += (tOffY - camOffY) * kz
         camAnchorY += ((tAnchor - camAnchorY) * kz).toFloat()
         camAnchorX += ((tAnchorX - camAnchorX) * kz).toFloat()
+        camTilt += (tTilt - camTilt) * kz
     }
 
     fun render(c: DashCanvas, s: NavState, theme: DashTheme, clock: RenderClock) {
@@ -187,7 +219,8 @@ class DashRenderer(private val network: RoadNetwork?) {
             listOfNotNull(s.route), 0, s.along, s.nextManeuver, s.distanceToNextM, s.status,
             s.currentStreet, s.timeMs, false,
         )
-        if (fullScreen) { cardRight = 228f; cardBottom = if (s.followingManeuver != null) 108f else 80f } else { cardRight = 0f; cardBottom = 0f }
+        if (fullScreen && s.route == null) { cardRight = 0f; cardBottom = 0f }
+        else if (fullScreen) { cardRight = 228f; cardBottom = if (s.followingManeuver != null) 108f else 80f } else { cardRight = 0f; cardBottom = 0f }
         drawMap(c, theme, panelW, sc)
         if (fullScreen) drawCards(c, s, theme, clock) else drawPanel(c, s, theme, clock, panelW)
         drawToast(c, theme)
@@ -306,10 +339,7 @@ class DashRenderer(private val network: RoadNetwork?) {
             val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
             pill(c, w, h, t, listOf(formatMinutes(mins) to t.accent, " \u00b7 ${distText(s.remainingM)} \u00b7 ${clock.eta}" to t.barSubText))
         } else {
-            val street = s.currentStreet.ifEmpty { "Free ride" }
-            val sw = minOf(c.textWidth(street, 14f, true) + 28f, w - 16f)
-            card(c, 8f, 8f, sw, 30f, 15f, t.panelBg)
-            c.text(c.fit(street, 14f, true, sw - 24f), 8f + sw / 2, 28f, 14f, t.panelText, true, TextAlign.CENTER)
+            // Map only (no destination): just the clock; the road name chip sits above it.
             pill(c, w, h, t, listOf(clock.clock to t.barText))
         }
     }
@@ -346,12 +376,34 @@ class DashRenderer(private val network: RoadNetwork?) {
         val ctrX = me.x + camOffX; val ctrY = me.y + camOffY
         val hr = Geo.toRad(camHeading)
         val sinH = sin(hr); val cosH = cos(hr)
-        fun sx(p: XY): Float { val dx = p.x - ctrX; val dy = p.y - ctrY; return (cx + (dx * cosH - dy * sinH) / mpp).toFloat() }
-        fun sy(p: XY): Float { val dx = p.x - ctrX; val dy = p.y - ctrY; return (cy - (dx * sinH + dy * cosH) / mpp).toFloat() }
-        val radius = (sqrt((mapW * mapW + h * h).toDouble()) * mpp).toFloat()
+        // Pitched camera ("look ahead"): ground point at X right / Y ahead (px at the focus) is seen at depth
+        // z = D + Y·sinθ, so things far ahead shrink toward a horizon. θ = 0 gives the flat 2-D map.
+        val theta = Geo.toRad(58.0 * camTilt)
+        val sinT = sin(theta); val cosT = cos(theta)
+        val camD = 420.0
+        // When tilted, anything well behind the rider is off screen anyway; flatten it onto a line below
+        // the screen so lines through "behind the camera" can't fold back into view.
+        val gyMin = if (camTilt > 0.02) -160.0 / camTilt else -1e9
+        fun sx(p: XY): Float {
+            val dx = p.x - ctrX; val dy = p.y - ctrY
+            val gx = (dx * cosH - dy * sinH) / mpp; val gy = max(gyMin, (dx * sinH + dy * cosH) / mpp)
+            return (cx + gx * camD / max(camD + gy * sinT, camD * 0.12)).toFloat()
+        }
+        fun sy(p: XY): Float {
+            val dx = p.x - ctrX; val dy = p.y - ctrY
+            val gy = max(gyMin, (dx * sinH + dy * cosH) / mpp)
+            return (cy - gy * cosT * camD / max(camD + gy * sinT, camD * 0.12)).toFloat()
+        }
+        // Ground radius to draw: further when tilted (we can see much more road ahead).
+        val radius = (sqrt((mapW * mapW + h * h).toDouble()) * mpp * (1.0 + 3.0 * camTilt)).toFloat()
         val sat = satellite
 
-        if (sat) drawTiles(c, projection, ctrX, ctrY, mpp, radius.toDouble(), ::sx, ::sy)
+        if (sat) {
+            // Dark base so loading tiles never flash white; a coarse layer fills in while the sharp one loads.
+            c.fillRect(mapX, 0f, mapW, h, 0xFF2E3530.toInt())
+            drawTiles(c, projection, ctrX, ctrY, mpp, radius.toDouble(), mapX, mapW, h, ::sx, ::sy, coarse = true)
+            drawTiles(c, projection, ctrX, ctrY, mpp, radius.toDouble(), mapX, mapW, h, ::sx, ::sy, coarse = false)
+        }
 
         // Roads: casing pass, then fill pass, in rank order so major roads sit on top.
         // Satellite: translucent roads only (hybrid look; also the fallback while tiles load).
@@ -421,12 +473,28 @@ class DashRenderer(private val network: RoadNetwork?) {
         val riderX = sx(me); val riderY = sy(me)
         if (net != null) drawLabels(c, net, visible, t, sat, mpp, mapX, mapW, h, riderX, riderY, ::sx, ::sy)
 
-        // Route time chips (preview).
+        // Route time chips (preview), each placed where its route is furthest from the others.
+        val chipBoxes = ArrayList<FloatArray>()
         for ((i, alt) in sc.routes.withIndex()) {
             val label = routeLabels.getOrNull(i) ?: continue
-            val q = projection.toXY(alt.polyline.pointAt(alt.length * (0.45 + 0.12 * i)))
-            val lx = sx(q); val ly = sy(q)
+            var bestA = alt.length * 0.5; var bestD = -1.0
+            for (k in 1..19) {
+                val a = alt.length * k / 20.0
+                val q = alt.polyline.pointAt(a)
+                var dmin = Double.MAX_VALUE
+                for ((j, o) in sc.routes.withIndex()) if (j != i) {
+                    var m = 0.0
+                    while (m <= o.length) { dmin = min(dmin, Geo.distance(q, o.polyline.pointAt(m))); m += o.length / 30 }
+                }
+                if (sc.routes.size == 1) dmin = 1.0 - abs(k - 10) / 10.0
+                if (dmin > bestD) { bestD = dmin; bestA = a }
+            }
+            val q = projection.toXY(alt.polyline.pointAt(bestA))
+            val lx = sx(q); var ly = sy(q)
             val tw = c.textWidth(label, 12f, true) + 16f
+            // Nudge down if it would sit on another chip.
+            while (chipBoxes.any { it[0] < lx + tw / 2 && lx - tw / 2 < it[2] && it[1] < ly && ly - 22f < it[3] }) ly += 22f
+            chipBoxes += floatArrayOf(lx - tw / 2, ly - 22f, lx + tw / 2, ly)
             val sel = i == sc.selected
             card(c, lx - tw / 2, ly - 22f, tw, 20f, 10f, if (sel) t.route else t.barBg)
             c.text(label, lx, ly - 8f, 12f, if (sel) 0xFFFFFFFF.toInt() else t.barText, true, TextAlign.CENTER)
@@ -451,7 +519,7 @@ class DashRenderer(private val network: RoadNetwork?) {
             val street = sc.street
             if (street.isNotBlank() && sc.status != NavStatus.ARRIVED) {
                 val tw = minOf(c.textWidth(street, 12f, true) + 22f, mapW - 140f)
-                val chipY = if (fullScreen) h - 70f else h - 32f
+                val chipY = if (fullScreen) h - 66f else h - 32f
                 val mx = mapX + mapW / 2
                 card(c, mx - tw / 2, chipY, tw, 22f, 11f, 0xE6202124.toInt())
                 c.text(c.fit(street, 12f, true, tw - 16f), mx, chipY + 15.5f, 12f, 0xFFFFFFFF.toInt(), true, TextAlign.CENTER)
@@ -485,33 +553,48 @@ class DashRenderer(private val network: RoadNetwork?) {
         c.resetClip()
     }
 
-    /** Web-Mercator imagery tiles under the map, each placed with an affine transform (handles rotation). */
+    /**
+     * Web-Mercator imagery tiles under the map. Each tile (or, when tilted, each 1/4 x 1/4 piece of it) is
+     * placed with an affine transform, which handles rotation and approximates the perspective.
+     * [coarse] draws a 3-zoom-levels-lower layer (few tiles, loads fast) to fill gaps while sharp tiles load.
+     */
     private fun drawTiles(
         c: DashCanvas, projection: LocalProjection, ctrX: Double, ctrY: Double, mpp: Double, radiusM: Double,
-        sx: (XY) -> Float, sy: (XY) -> Float,
+        mapX: Float, mapW: Float, h: Float, sx: (XY) -> Float, sy: (XY) -> Float, coarse: Boolean,
     ) {
         val ctr = projection.toLatLng(XY(ctrX, ctrY))
         val latR = Geo.toRad(ctr.lat)
-        val z = ceil(ln(156543.03 * cos(latR) / mpp) / ln(2.0)).toInt().coerceIn(3, 19)
+        val base = ceil(ln(156543.03 * cos(latR) / mpp) / ln(2.0)).toInt() - (if (camTilt > 0.3) 1 else 0)
+        val z = (base - if (coarse) 3 else 0).coerceIn(3, 19)
         val n = 1 shl z
         fun tx(lon: Double) = (lon + 180.0) / 360.0 * n
         fun ty(lat: Double): Double { val r = Geo.toRad(lat); return (1 - ln(tan(r) + 1 / cos(r)) / PI) / 2 * n }
-        fun lon(x: Int) = x.toDouble() / n * 360.0 - 180.0
-        fun lat(y: Int) = Geo.toDeg(atan(sinh(PI * (1 - 2.0 * y / n))))
+        fun lon(x: Double) = x / n * 360.0 - 180.0
+        fun lat(y: Double) = Geo.toDeg(atan(sinh(PI * (1 - 2.0 * y / n))))
         val dLat = radiusM / 111_320.0
         val dLon = radiusM / (111_320.0 * cos(latR))
         val x0 = floor(tx(ctr.lon - dLon)).toInt(); val x1 = floor(tx(ctr.lon + dLon)).toInt()
         val y0 = floor(ty(ctr.lat + dLat)).toInt(); val y1 = floor(ty(ctr.lat - dLat)).toInt()
-        if ((x1 - x0 + 1) * (y1 - y0 + 1) > 64) return
+        if ((x1 - x0 + 1) * (y1 - y0 + 1) > 100) return
+        val pieces = if (camTilt > 0.05) 4 else 1
+        val ps = 256f / pieces
         for (y in y0..y1) for (x in x0..x1) {
             if (y < 0 || y >= n) continue
             val xw = ((x % n) + n) % n
-            val nw = projection.toXY(LatLng(lat(y), lon(x)))
-            val ne = projection.toXY(LatLng(lat(y), lon(x + 1)))
-            val sw = projection.toXY(LatLng(lat(y + 1), lon(x)))
-            val ox = sx(nw); val oy = sy(nw)
             val url = tileUrl.replace("{z}", z.toString()).replace("{x}", xw.toString()).replace("{y}", y.toString())
-            c.tile(url, (sx(ne) - ox) / 256f, (sy(ne) - oy) / 256f, (sx(sw) - ox) / 256f, (sy(sw) - oy) / 256f, ox, oy)
+            for (j in 0 until pieces) for (i in 0 until pieces) {
+                val fx = x + i.toDouble() / pieces; val fy = y + j.toDouble() / pieces
+                val nw = projection.toXY(LatLng(lat(fy), lon(fx)))
+                val ne = projection.toXY(LatLng(lat(fy), lon(fx + 1.0 / pieces)))
+                val sw = projection.toXY(LatLng(lat(fy + 1.0 / pieces), lon(fx)))
+                val se = projection.toXY(LatLng(lat(fy + 1.0 / pieces), lon(fx + 1.0 / pieces)))
+                val ox = sx(nw); val oy = sy(nw); val ex = sx(ne); val ey = sy(ne); val wx = sx(sw); val wy = sy(sw)
+                val qx = sx(se); val qy = sy(se)
+                // Skip pieces entirely off screen.
+                if (maxOf(ox, ex, wx, qx) < mapX || minOf(ox, ex, wx, qx) > mapX + mapW || maxOf(oy, ey, wy, qy) < 0f || minOf(oy, ey, wy, qy) > h) continue
+                c.tile(url, i * ps, j * ps, ps, ps, (ex - ox) / ps, (ey - oy) / ps, (wx - ox) / ps, (wy - oy) / ps, ox - i * ps * (ex - ox) / ps - j * ps * (wx - ox) / ps,
+                    oy - i * ps * (ey - oy) / ps - j * ps * (wy - oy) / ps)
+            }
         }
     }
 

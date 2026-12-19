@@ -62,6 +62,7 @@ struct NativeNavPanel: View {
                     Button("Zoom \u{2212}") { session.command("zoomOut") }
                     Button("Zoom +") { session.command("zoomIn") }
                     Button("Overview") { session.command("overview") }
+                    Button("3D") { session.command("tilt") }
                     Button("Satellite") { session.command("satellite") }
                 }.buttonStyle(.bordered).font(.caption)
                 HStack {
@@ -69,6 +70,7 @@ struct NativeNavPanel: View {
                     Button("Stop") { session.command("stop") }
                     Button("Go home") { session.command("home") }
                     Button("Go office") { session.command("work") }
+                    Button("Map only") { session.command("map") }
                 }.buttonStyle(.bordered).font(.caption)
                 TextField("Home (place, address or lat,lon)", text: $session.home)
                     .textFieldStyle(.roundedBorder).autocapitalization(.none).disableAutocorrection(true)

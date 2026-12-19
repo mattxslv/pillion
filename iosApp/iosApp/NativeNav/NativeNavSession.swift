@@ -25,7 +25,7 @@ func navLog(_ s: String) {
 final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDelegate {
     static let shared = NativeNavSession()
 
-    enum Mode: String, CaseIterable { case poc = "Test frame", demo = "Demo ride", live = "Live GPS" }
+    enum Mode: String, CaseIterable { case poc = "Test frame", demo = "Demo ride", live = "Live GPS (map)" }
 
     @Published private(set) var running = false
     @Published private(set) var status = "idle"
@@ -330,7 +330,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         switch f.svc {
         case 48: name = "start"
         case 49: name = "stop"
-        case 50: name = "satellite"
+        case 50: name = "view"           // cycles 2D map / 3D map / 3D satellite / satellite
         case 51: name = "zoomIn"
         case 52: name = "zoomOut"
         case 53: name = "home"

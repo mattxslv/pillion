@@ -60,9 +60,9 @@ class JsCanvas(override val width: Int, override val height: Int) : DashCanvas {
         widthCache.getOrPut("$bold|$sizePx|$s") { NavHost.textWidth(s, sizePx.toDouble(), bold).toFloat() }
     override fun clip(x: Float, y: Float, w: Float, h: Float) = push(8, x, y, w, h)
     override fun resetClip() = push(9)
-    override fun tile(url: String, a: Float, b: Float, c: Float, d: Float, e: Float, f: Float) {
+    override fun tile(url: String, srcX: Float, srcY: Float, srcW: Float, srcH: Float, a: Float, b: Float, c: Float, d: Float, e: Float, f: Float) {
         strs.push(url)
-        push(10, (strs.length as Int) - 1, a, b, c, d, e, f)
+        push(10, (strs.length as Int) - 1, srcX, srcY, srcW, srcH, a, b, c, d, e, f)
     }
     override fun textHalo(s: String, cx: Float, cy: Float, sizePx: Float, color: Int, bold: Boolean, angleRad: Float, halo: Int) {
         strs.push(s)
@@ -142,7 +142,7 @@ class PhoneNav {
         val old = renderer
         roads = net; graph = GraphRouter(net)
         renderer = DashRenderer(net).also { r ->
-            if (old != null) { r.zoomStep = old.zoomStep; r.overview = old.overview; r.satellite = old.satellite; r.tileUrl = old.tileUrl }
+            if (old != null) { r.zoomStep = old.zoomStep; r.overview = old.overview; r.satellite = old.satellite; r.tilt = old.tilt; r.tileUrl = old.tileUrl }
         }
     }
 
@@ -159,6 +159,9 @@ class PhoneNav {
             "zoomOut" -> if (pv != null) selectRoute(1) else r?.zoomOut()
             "overview" -> r?.toggleOverview()
             "satellite" -> r?.toggleSatellite()
+            "tilt" -> r?.toggleTilt()
+            "view" -> r?.cycleView()
+            "map" -> { preview = null; target = null; freeRide(); r?.showToast("Map only") }
             "start" -> if (pv != null) startPreview() else r?.showToast("Nothing to start")
             "stop" -> if (pv != null) { preview = null; say("route choice cancelled"); freeRide() } else stopNavigation()
             "home" -> goPlace(homeQuery, "Home")
@@ -284,11 +287,19 @@ class PhoneNav {
     }
 
     /** Real GPS: fixes arrive through [onLocation]. Navigates the test route if you are near it. */
+    /** Real GPS, map only: follows you on the map until a destination is set. */
     fun startLive() {
-        target = null
-        nav = newSession(); demo = null; liveT0 = -1.0
-        // If we are nowhere near the test route, wait for a destination instead of "off route".
-        lastPos?.let { p -> if (app.pillion.nav.geo.Geo.distance(p, baseRoute!!.polyline.points.first()) > 5000) { freeRide(); say("set a destination") } }
+        target = null; preview = null
+        freeRide(); say("map only — set a destination to navigate")
+    }
+
+    /** Simulated ride along the test route with NO guidance (map-only demo for parked tests). */
+    fun startMapDemo(cruiseKmh: Double) {
+        target = null; preview = null
+        nav = NavigationSession(RouteProvider { _, _, _ -> null }, log = { NavHost.log(it) })
+        demo = GpsSimulator(baseRoute!!.polyline, roads, GpsSimConfig(cruiseKmh = cruiseKmh))
+        lastFrameMs = -1.0
+        say("map only (demo)")
     }
 
     fun onLocation(timeMs: Double, lat: Double, lon: Double, speedMps: Double, courseDeg: Double, accuracyM: Double) {
@@ -341,7 +352,8 @@ class PhoneNav {
             val cur = n.route
             if (cur != null && cur !== followed) { followed = cur; sim.follow(cur.polyline) }
         } else {
-            t = if (liveT0 < 0) 0L else (nowMs - liveT0).toLong()
+            if (liveT0 < 0) liveT0 = nowMs          // start the clock (map-only / live)
+            t = (nowMs - liveT0).toLong()
         }
         n.tick(t)
         val s = n.state(t)

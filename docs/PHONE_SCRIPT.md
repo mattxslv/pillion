@@ -59,6 +59,9 @@ The preview in the panel shows exactly what is (or would be) sent to the dash.
 ## Map views and controls
 
 - **Full-screen map** is the default; the classic left panel is a toggle.
+- **Map only**: Live GPS mode shows just the map following you until you set a destination;
+  "Map only" (app button, key M) drops the current route.
+- **3D look ahead**: a tilted camera that shows much more of the road ahead (key T / view cycle).
 - **Zoom +/-** in 3 steps either way. One more step out gives **Route overview**, the rest of the
   route ahead, north-up. **Zoom +** returns to the riding view.
 - **Satellite**: Esri World Imagery tiles under translucent roads and labels, with "Imagery © Esri"
@@ -73,7 +76,7 @@ The preview in the panel shows exactly what is (or would be) sent to the dash.
 | Bike request (NaviLite svc) | Action |
 |---|---|
 | 51 zoom in / 52 zoom out | zoom (switch route in route choice) |
-| 50 skip next waypoint | satellite / map |
+| 50 skip next waypoint | cycle view: 2D map → 3D map → 3D satellite → satellite |
 | 48 start route from list | start the chosen route |
 | 49 stop route | stop navigation / cancel route choice |
 | 53 go home / 54 go office | navigate to Home / Office (set in NAV TEST) |

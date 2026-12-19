@@ -28,10 +28,11 @@ interface DashCanvas {
     }
 
     /**
-     * Raster map tile from [url] (256×256 px), placed with the affine transform
-     * x' = a·x + c·y + e, y' = b·x + d·y + f. Hosts load tiles asynchronously and skip them until ready.
+     * Part ([srcX],[srcY],[srcW],[srcH], in tile pixels) of the raster map tile at [url] (256×256), placed with
+     * the affine transform x' = a·x + c·y + e, y' = b·x + d·y + f applied to tile pixel coordinates.
+     * Hosts load tiles asynchronously and skip them until ready.
      */
-    fun tile(url: String, a: Float, b: Float, c: Float, d: Float, e: Float, f: Float) {}
+    fun tile(url: String, srcX: Float, srcY: Float, srcW: Float, srcH: Float, a: Float, b: Float, c: Float, d: Float, e: Float, f: Float) {}
 }
 
 /** Shorten [s] with an ellipsis so it fits in [maxW] pixels. */

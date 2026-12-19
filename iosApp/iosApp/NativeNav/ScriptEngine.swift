@@ -224,15 +224,17 @@ final class ScriptEngine {
                 g.saveGState(); clipDepth += 1; g.clip(to: r)
             case 9: while clipDepth > 0 { g.restoreGState(); clipDepth -= 1 }
             case 10:
-                // Map tile: 256x256 image placed with affine (a b c d e f).
-                let idx = Int(num()); let a = num(), b = num(), cc = num(), d = num(), e = num(), f = num()
+                // Map tile piece: source rect (u v w h, tile px) of a 256x256 image, placed with affine (a b c d e f).
+                let idx = Int(num()); let u = num(), v = num(), uw = num(), vh = num()
+                let a = num(), b = num(), cc = num(), d = num(), e = num(), f = num()
                 let url = (idx < strs.count ? strs[idx] as? String : nil) ?? ""
                 if let img = tileImage(url) {
                     g.saveGState()
                     g.concatenate(CGAffineTransform(a: a, b: b, c: cc, d: d, tx: e, ty: f))
+                    g.clip(to: CGRect(x: u - 0.6, y: v - 0.6, width: uw + 1.2, height: vh + 1.2))
                     g.translateBy(x: 0, y: 256); g.scaleBy(x: 1, y: -1)   // CG draws images bottom-up
                     g.interpolationQuality = .medium
-                    g.draw(img, in: CGRect(x: -0.4, y: -0.4, width: 256.8, height: 256.8))
+                    g.draw(img, in: CGRect(x: 0, y: 0, width: 256, height: 256))
                     g.restoreGState()
                 }
             case 11:
