@@ -49,6 +49,38 @@ object Online {
         return (exact ?: centre) to name
     }
 
+    /** A shared Google Maps *directions* link: stops (in order) and the destination. */
+    class Directions(val stops: List<LatLng>, val destination: LatLng?, val destName: String, val twoWheeler: Boolean)
+
+    /**
+     * Reads Google Maps directions URLs, e.g.
+     * `/maps/dir/<origin>/<stop>/<destination>/@…/data=…!1m5!1m1!1s0x…!2m2!1d<lon>!2d<lat>…!3e9`
+     * or `/maps/dir/?api=1&destination=…&waypoints=…`. Places without coordinates in the path take the next
+     * `!1d<lon>!2d<lat>` pair from the data part. Returns null when it is not a directions link.
+     */
+    fun parseGoogleDirections(rawUrl: String): Directions? {
+        val u = try { (js("decodeURIComponent")(rawUrl.replace("+", " ")) as String) } catch (e: Throwable) { rawUrl }
+        if (!u.contains("/maps/dir")) return null
+        val num = "(-?\\d{1,3}\\.\\d+)"
+        if (u.contains("api=1")) {
+            fun param(k: String) = Regex("[?&]$k=([^&]+)").find(u)?.groupValues?.get(1)?.trim()
+            val dest = param("destination") ?: return null
+            val stops = (param("waypoints") ?: "").split('|').mapNotNull { parseLatLng(it) }
+            return Directions(stops, parseLatLng(dest), if (parseLatLng(dest) == null) dest else "", param("travelmode") == "two-wheeler")
+        }
+        val path = u.substringAfter("/maps/dir/").substringBefore("/@").substringBefore("/data=").substringBefore("?")
+        val segs = path.split('/').map { it.trim() }.filter { it.isNotEmpty() }
+        if (segs.size < 2) return null
+        val pairs = Regex("!1d$num!2d$num").findAll(u).map { LatLng(it.groupValues[2].toDouble(), it.groupValues[1].toDouble()) }.toMutableList()
+        // Which path places need a coordinate pair from the data part (origin only if there are spare pairs).
+        val needs = segs.drop(1).count { parseLatLng(it) == null }
+        val origin = segs[0]
+        if (parseLatLng(origin) == null && pairs.size > needs) pairs.removeAt(0)
+        val pts = segs.drop(1).map { s -> parseLatLng(s) ?: pairs.removeFirstOrNull() }
+        val destName = segs.last().let { if (parseLatLng(it) != null) "" else it.substringBefore(",").trim() }
+        return Directions(pts.dropLast(1).filterNotNull(), pts.last(), destName, u.contains("!3e9"))
+    }
+
     private fun short(q: String) = q.trim().let { if (it.length > 28) it.take(27).trimEnd() + "…" else it }
 
     private const val OLC = "23456789CFGHJMPQRVWX"
@@ -129,17 +161,21 @@ object Online {
     }
 
     /** Motorcycle route. cb(route, msg). */
-    fun route(from: LatLng, to: LatLng, headingDeg: Double?, cb: (Route?, String) -> Unit) =
-        routes(from, to, headingDeg, 0) { list, msg -> cb(list.firstOrNull(), msg) }
+    fun route(from: LatLng, to: LatLng, headingDeg: Double?, via: List<LatLng> = emptyList(), cb: (Route?, String) -> Unit) =
+        routes(from, to, headingDeg, 0, via) { list, msg -> cb(list.firstOrNull(), msg) }
 
     /** Best route plus up to [alternates] alternatives (Valhalla `alternates`). cb(routes, msg). */
-    fun routes(from: LatLng, to: LatLng, headingDeg: Double?, alternates: Int, cb: (List<Route>, String) -> Unit) {
+    fun routes(from: LatLng, to: LatLng, headingDeg: Double?, alternates: Int, via: List<LatLng> = emptyList(),
+               cb: (List<Route>, String) -> Unit) {
         val h = if (headingDeg != null) ""","heading":${headingDeg.toInt()},"heading_tolerance":60""" else ""
-        val alt = if (alternates > 0) ""","alternates":$alternates""" else ""
-        val req = """{"locations":[{"lat":${from.lat},"lon":${from.lon}$h},{"lat":${to.lat},"lon":${to.lon}}],""" +
+        // Valhalla only offers alternatives between two points.
+        val alt = if (alternates > 0 && via.isEmpty()) ""","alternates":$alternates""" else ""
+        // Stops from a shared Google route: pass through them (no stop, no U-turn).
+        val mid = via.joinToString("") { """,{"lat":${it.lat},"lon":${it.lon},"type":"through"}""" }
+        val req = """{"locations":[{"lat":${from.lat},"lon":${from.lon}$h}$mid,{"lat":${to.lat},"lon":${to.lon}}],""" +
             // Philippine expressways (Skyway, NLEX, SLEX, ...) are closed to motorcycles under 400 cc (NMAX 155):
             // without these options Valhalla happily routes onto the Skyway.
-            """"costing":"motorcycle","costing_options":{"motorcycle":{"use_highways":0,"use_tolls":0}}""" +
+            """"costing":"motorcycle","costing_options":{"motorcycle":{"use_highways":0.3,"use_tolls":0}}""" +
             """$alt,"directions_options":{"units":"kilometers"}}"""
         NavHost.fetch("${valhalla}route?json=${enc(req)}") { body, code ->
             if (body == null) { cb(emptyList(), "routing failed (no connection)"); return@fetch }

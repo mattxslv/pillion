@@ -232,7 +232,7 @@ class PhoneNav {
     }
 
     fun stopNavigation() {
-        target = null; preview = null
+        target = null; preview = null; viaPoints = ArrayList()
         say("navigation stopped")
         renderer?.showToast("Navigation stopped")
         freeRide()
@@ -301,6 +301,14 @@ class PhoneNav {
         }
         busy("Opening shared place\u2026", name.ifEmpty { "Google Maps link" })
         NavHost.resolve(url) { final ->
+            NavHost.log("nav: shared link -> ${final ?: "(no redirect)"}")
+            // Directions shared from Google Maps: go straight to the ride, through any stops added there.
+            val dirs = Online.parseGoogleDirections(final ?: url)
+            if (dirs != null && (dirs.destination != null || dirs.destName.isNotEmpty())) {
+                val label = name.substringBefore(" - ").trim().ifEmpty { dirs.destName }.ifEmpty { "Destination" }
+                navigateDirect(dirs, from, simulate, label)
+                return@resolve
+            }
             val (pos, placeName) = Online.parseGoogleMaps(final ?: url)
             val label = name.ifEmpty { placeName }
             when {
@@ -312,9 +320,38 @@ class PhoneNav {
         }
     }
 
+    /** Stops still ahead on a route shared from Google Maps (kept for online reroutes; dropped when passed). */
+    private var viaPoints: MutableList<LatLng> = ArrayList()
+
+    private fun passVia(pos: LatLng) {
+        if (viaPoints.isNotEmpty() && app.pillion.nav.geo.Geo.distance(viaPoints[0], pos) < 80) viaPoints.removeAt(0)
+    }
+
+    /** Route of a shared Google Maps directions link: no route choice, the ride starts right away. */
+    private fun navigateDirect(d: Online.Directions, fromIn: LatLng?, simulate: Boolean, label: String) {
+        val from = fromIn ?: lastPos
+        if (from == null) { say("no GPS position yet"); fail("No GPS position yet"); return }
+        val dest = d.destination
+        if (dest == null) { navigate(d.destName, from.lat, from.lon, simulate, label); return }
+        preview = null
+        if (simulate) { demo = null; target = null; lastPos = from; freeRide(); parked = true }
+        simulateOnline = simulate
+        target = dest; targetName = label; viaPoints = d.stops.toMutableList()
+        val via = if (d.stops.isEmpty()) "" else " via ${d.stops.size} stop${if (d.stops.size > 1) "s" else ""}"
+        say("Google Maps route to $label$via…")
+        busy("Starting route…", label + via)
+        Online.routes(from, dest, lastHeading, 0, viaPoints) { routes, msg ->
+            if (routes.isEmpty()) { say(msg); fail(msg); return@routes }
+            busy(null)
+            startOnlineRoute(routes[0], firstStart = true)
+            renderer?.showToast("Route to ${label.substringBefore(",")}$via")
+        }
+    }
+
     private fun navigate(query: String, lat: Double, lon: Double, simulate: Boolean, label: String, fallbacks: List<String> = emptyList()) {
         val from = if (!lat.isNaN() && !lon.isNaN()) LatLng(lat, lon) else lastPos
         if (from == null) { say("no GPS position yet"); return }
+        viaPoints = ArrayList()
         // Go again on the same destination while choosing = start the selected route.
         if (preview != null && query.trim().equals(previewQuery, ignoreCase = true)) { startPreview(); return }
         preview = null
@@ -369,7 +406,7 @@ class PhoneNav {
         val now = Date.now()
         if (onlineBusy || now - lastOnlineRerouteMs < 8000) return
         onlineBusy = true; lastOnlineRerouteMs = now
-        Online.route(from, dest, heading) { route, msg ->
+        Online.route(from, dest, heading, viaPoints.toList()) { route, msg ->
             onlineBusy = false
             if (route == null) { NavHost.log("nav: online reroute failed: $msg"); return@route }
             startOnlineRoute(route, firstStart = false)
@@ -405,6 +442,7 @@ class PhoneNav {
 
     fun onLocation(timeMs: Double, lat: Double, lon: Double, speedMps: Double, courseDeg: Double, accuracyM: Double) {
         lastPos = LatLng(lat, lon)
+        passVia(LatLng(lat, lon))
         if (courseDeg >= 0 && speedMps > 2) lastHeading = courseDeg
         if (demo != null) return
         if (liveT0 < 0) liveT0 = timeMs
@@ -447,7 +485,7 @@ class PhoneNav {
         if (sim != null) {
             val dt = if (lastFrameMs < 0) 0.0 else (nowMs - lastFrameMs).coerceIn(0.0, 1000.0)
             lastFrameMs = nowMs
-            for (f in sim.step(dt.toLong())) { n.onFix(f); lastPos = f.position; f.headingDeg?.let { lastHeading = it } }
+            for (f in sim.step(dt.toLong())) { n.onFix(f); lastPos = f.position; passVia(f.position); f.headingDeg?.let { lastHeading = it } }
             t = sim.timeMs
             val cur = n.route
             if (cur != null && cur !== followed) { followed = cur; sim.follow(cur.polyline) }

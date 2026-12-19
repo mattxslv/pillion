@@ -1,0 +1,44 @@
+name: Offline map pack
+
+# Builds the phone's offline map (OpenStreetMap, Geofabrik Philippines extract) and stores it on the
+# `mapdata` branch of this fork (one commit, force-pushed, so history never grows). The app downloads it
+# from raw.githubusercontent.com. Run by hand (Actions tab › Offline map pack › Run workflow) to refresh.
+on:
+  workflow_dispatch:
+    inputs:
+      bbox:
+        description: "south,west,north,east"
+        default: "14.20,120.85,14.90,121.25"
+      name:
+        description: "Pack name shown in the app"
+        default: "Metro Manila"
+
+permissions:
+  contents: write
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
+          pip install osmium
+      - name: Download OpenStreetMap extract (Geofabrik, Philippines)
+        run: curl -sSfL -A "PillionNMAX-mappack/1.0 (personal)" -o ph.osm.pbf https://download.geofabrik.de/asia/philippines-latest.osm.pbf && ls -la ph.osm.pbf
+      - name: Cut the area
+        run: |
+          IFS=, read S W N E <<< "${{ inputs.bbox }}"
+          osmium extract -b "$W,$S,$E,$N" --strategy=complete_ways ph.osm.pbf -o area.osm.pbf --overwrite
+          ls -la area.osm.pbf
+      - name: Build pack
+        run: python3 tools/mappack/build_mappack.py area.osm.pbf out --bbox "${{ inputs.bbox }}" --name "${{ inputs.name }}" && cat out/manifest.json && ls -la out
+      - name: Publish to the mapdata branch
+        run: |
+          cd out
+          git init -q -b mapdata
+          git -c user.name="mappack bot" -c user.email=mappack@localhost add .
+          git -c user.name="mappack bot" -c user.email=mappack@localhost commit -q -m "Offline map pack ${{ inputs.name }} ($(date -u +%F)), © OpenStreetMap contributors (ODbL)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" mapdata
