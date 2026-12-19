@@ -72,6 +72,7 @@ data class HeadlessResult(val seconds: Double, val framesShown: Long, val avgSho
 fun runHeadless(options: SimOptions, seconds: Double, out: File): HeadlessResult {
     out.mkdirs()
     val engine = SimEngine(options, log = {})
+    engine.renderer.fullScreen = System.getProperty("navsim.full") == "1"
     val csv = File(out, "stats.csv").bufferedWriter()
     csv.write("t_s,render_fps,encode_fps,sent_fps,shown_fps,encode_ms,jpeg_bytes,bandwidth_Bps,ack_ms,dropped,lost,quality,phone,dash,nav_status,dist_next_m,remaining_m\n")
     val stepMs = 16L

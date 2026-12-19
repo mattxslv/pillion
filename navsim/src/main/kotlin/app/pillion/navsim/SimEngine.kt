@@ -43,7 +43,7 @@ class SimEngine(var options: SimOptions = SimOptions(), private val log: (String
     val roads = Fixtures.qcRoads()
     private val router = GraphRouter(roads)
     val baseRoute: Route = Fixtures.qcRoute()
-    private val renderer = DashRenderer(roads)
+    val renderer = DashRenderer(roads)
     private val codec = JpegCodec()
     private val fmt = DateTimeFormatter.ofPattern("HH:mm")
 

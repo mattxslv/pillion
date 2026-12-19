@@ -37,6 +37,7 @@ struct NativeNavPanel: View {
                 }
                 .pickerStyle(.segmented)
                 Toggle("Night theme", isOn: $session.night)
+                Toggle("Full screen map (no left panel)", isOn: $session.fullMap)
                 Toggle("Also send native dash guidance (svc 1–4)", isOn: $nativeInfo)
                     .onChange(of: nativeInfo) { session.sendNativeInfo = $0 }
 

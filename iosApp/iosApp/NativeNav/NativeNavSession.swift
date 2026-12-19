@@ -34,6 +34,10 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published private(set) var navStatus = ""
     /// What to draw: the fixed PoC test frame, or the hot-reloadable navcore.js (demo ride / live GPS).
     @Published var mode: Mode = .poc { didSet { if running { applyMode() } } }
+    /// Full-screen map (no left panel). Persisted; read off-main via UserDefaults.
+    @Published var fullMap = UserDefaults.standard.bool(forKey: "nativenav.fullMap") {
+        didSet { let f = fullMap; UserDefaults.standard.set(f, forKey: "nativenav.fullMap"); engine.queue.async { self.engine.setLayout(full: f) } }
+    }
     @Published var night = false { didSet { let t = night ? "night" : "day"; engine.queue.async { self.engine.setTheme(t) } } }
     private let engine = ScriptEngine.shared
     private var pendingFixes: [CLLocationLike] = []   // guarded by lock
@@ -119,6 +123,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     private func applyModeOnQueue(_ m: Mode, _ night: Bool) {
         lock.lock(); modeSnapshot = m; lock.unlock()
         engine.setTheme(night ? "night" : "day")
+        engine.setLayout(full: UserDefaults.standard.bool(forKey: "nativenav.fullMap"))
         switch m {
         case .demo: engine.startDemo(kmh: 40)
         case .live: engine.startLive()

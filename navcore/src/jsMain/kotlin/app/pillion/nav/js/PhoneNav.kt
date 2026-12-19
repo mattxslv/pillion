@@ -93,6 +93,8 @@ class PhoneNav {
     private var onlineBusy = false
     private var lastOnlineRerouteMs = -1e12
     var theme: String = "day"
+    /** "panel" (left guidance panel) or "full" (full-screen map with floating cards). */
+    var layout: String = "panel"
     /** Human-readable progress of the online destination flow (shown in the app panel). */
     var status: String = "idle"
         private set
@@ -224,6 +226,8 @@ class PhoneNav {
         val s = n.state(t)
         val now = Date(nowMs)
         val eta = Date(nowMs + s.remainingS * 1000)
+        renderer!!.fullScreen = layout == "full"
+        renderer!!.destinationLabel = if (target != null) targetName.substringBefore(",") else ""
         renderer!!.render(c, s, if (theme == "night") DashTheme.NIGHT else DashTheme.DAY, RenderClock(hhmm(now), hhmm(eta)))
         c.flush()
         return "${s.status} next=${s.nextManeuver?.type?.label ?: "-"} ${s.distanceToNextM.toInt()}m rem=${s.remainingM.toInt()}m"

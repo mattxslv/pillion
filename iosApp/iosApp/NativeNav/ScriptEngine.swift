@@ -109,6 +109,7 @@ final class ScriptEngine {
     }
     var navStatus: String { nav?.forProperty("status")?.toString() ?? "" }
     func setTheme(_ t: String) { nav?.setValue(t, forProperty: "theme") }
+    func setLayout(full: Bool) { nav?.setValue(full ? "full" : "panel", forProperty: "layout") }
     func deviate() -> Bool { nav?.invokeMethod("deviate", withArguments: [])?.toBool() ?? false }
 
     func onLocation(_ l: CLLocationLike) {

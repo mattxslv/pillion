@@ -5,7 +5,8 @@
 <html><head><meta charset="utf-8"><title>Pillion NAV – phone simulator</title>
 <style>
  body{font:14px system-ui;background:#1b1e22;color:#ddd;margin:20px}
- #dash{width:960px;height:468px;image-rendering:pixelated;border:6px solid #000;border-radius:10px;background:#000}
+ #dash{border:6px solid #000;border-radius:10px;background:#000}
+ #card{border:2px dashed #fc6;border-radius:3mm;display:none;color:#fc6;font-size:12px;padding:4px;box-sizing:border-box}
  .row{margin:10px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
  input{background:#2a2f35;color:#fff;border:1px solid #444;padding:6px;border-radius:4px}
  button{background:#2e7df6;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer}
@@ -14,12 +15,14 @@
  #log{font:12px monospace;height:180px;overflow:auto;background:#111;padding:6px;width:948px;white-space:pre-wrap}
 </style></head><body>
 <canvas id="dash" width="480" height="234"></canvas>
+<div class="row">View <select id="view"><option value="real">Real TFT size</option><option value="px">Pixel-exact (1:1)</option><option value="x2">Zoom 2x</option></select> <span id="realopts">TFT nav width <input id="tftmm" size="3"> mm &nbsp; screen calibration <input id="ppmm" type="range" min="2" max="9" step="0.01"> <button class="s" id="calib">Calibrate</button></span></div><div id="card">Hold a bank card to the screen and drag the calibration slider until this box matches it exactly (85.6 x 54 mm).</div>
 <div class="row">
  <input id="dest" size="40" placeholder="Destination (place, address or lat,lon)" value="SM North EDSA">
  <button id="go">Go (simulated ride)</button>
  <button class="s" id="demo">Built-in test route</button>
  <button class="s" id="wrong">Wrong turn</button>
  <button class="s" id="night">Night</button>
+ <button class="s" id="full">Full screen map</button>
 </div>
 <div class="row">Start position <input id="start" size="24" value="14.6518,121.0493">
  <button class="s" id="here">Use my location</button>
@@ -88,6 +91,34 @@ function tick() {
 $('go').onclick = () => { const [la, lo] = startPos(); nav.startDemo(+$('kmh').value); nav.navigateTo($('dest').value, la, lo, true); };
 $('demo').onclick = () => nav.startDemo(+$('kmh').value);
 $('wrong').onclick = () => log(nav.deviate() ? 'wrong turn!' : 'no side road ahead');
+// Display size. Real size = TFT nav-area width (measure it on the bike) x this screen's px/mm
+// (calibrated with a bank card). Both are saved in this browser.
+const ls = localStorage;
+$('tftmm').value = ls.tftmm || '';
+$('ppmm').value = ls.ppmm || (96 / 25.4).toFixed(2);
+$('view').value = ls.view || 'real';
+function applyView() {
+  const v = $('view').value, dpr = devicePixelRatio || 1;
+  ls.view = v; ls.tftmm = $('tftmm').value; ls.ppmm = $('ppmm').value;
+  $('realopts').style.display = v === 'real' ? '' : 'none';
+  let w;
+  if (v === 'px') w = 480 / dpr;
+  else if (v === 'x2') w = 960;
+  else {
+    const mm = parseFloat($('tftmm').value);
+    if (!(mm > 0)) { w = 480 / dpr; statusEl.textContent = 'Enter the nav-area width of your TFT in mm (measure it with a ruler).'; }
+    else w = mm * parseFloat($('ppmm').value);
+  }
+  cv.style.width = w + 'px'; cv.style.height = (w * 234 / 480) + 'px';
+  cv.style.imageRendering = w * dpr >= 960 ? 'pixelated' : 'auto';
+  const k = parseFloat($('ppmm').value), card = $('card');
+  card.style.width = 85.6 * k + 'px'; card.style.height = 54 * k + 'px';
+}
+['view', 'tftmm', 'ppmm'].forEach(id => $(id).addEventListener('input', applyView));
+$('calib').onclick = () => { const c = $('card'); c.style.display = c.style.display === 'block' ? 'none' : 'block'; };
+applyView();
+let full = false;
+$('full').onclick = () => { full = !full; nav.layout = full ? 'full' : 'panel'; $('full').textContent = full ? 'Panel layout' : 'Full screen map'; };
 $('night').onclick = () => { night = !night; nav.theme = night ? 'night' : 'day'; };
 $('here').onclick = () => navigator.geolocation.getCurrentPosition(p => $('start').value = p.coords.latitude.toFixed(5) + ',' + p.coords.longitude.toFixed(5), e => log('location: ' + e.message));
 boot().catch(e => log('boot failed: ' + e));

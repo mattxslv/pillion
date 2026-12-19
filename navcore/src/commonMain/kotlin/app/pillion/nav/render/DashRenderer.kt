@@ -8,6 +8,7 @@ import app.pillion.nav.guidance.NavStatus
 import app.pillion.nav.link.NavInfoPayloads
 import app.pillion.nav.map.RoadClass
 import app.pillion.nav.map.RoadNetwork
+import app.pillion.nav.route.Maneuver
 import app.pillion.nav.route.ManeuverType
 import app.pillion.nav.route.Route
 import kotlin.math.cos
@@ -71,12 +72,109 @@ class DashRenderer(private val network: RoadNetwork?) {
     }
 
     fun render(c: DashCanvas, s: NavState, theme: DashTheme, clock: RenderClock) {
-        val panelW = 164f
+        val panelW = if (fullScreen) 0f else 164f
         c.resetClip()
         c.fillRect(0f, 0f, c.width.toFloat(), c.height.toFloat(), theme.mapBg)
         updateCamera(s)
         drawMap(c, s, theme, panelW)
-        drawPanel(c, s, theme, clock, panelW)
+        if (fullScreen) drawCards(c, s, theme, clock) else drawPanel(c, s, theme, clock, panelW)
+    }
+
+    /** true = map fills the screen and guidance floats on cards (no left panel). */
+    var fullScreen = false
+    /** Destination name for the arrival screen (empty = use the street from the route). */
+    var destinationLabel = ""
+
+    private fun card(c: DashCanvas, x: Float, y: Float, w: Float, h: Float, r: Float, color: Int) {
+        c.fillRoundRect(x, y + 2f, w, h, r, 0x2E000000)   // soft drop shadow
+        c.fillRoundRect(x, y, w, h, r, color)
+    }
+
+    private fun checkBadge(c: DashCanvas, x: Float, y: Float, r: Float, t: DashTheme) {
+        c.fillCircle(x, y, r + 5f, 0x33FFFFFF)
+        c.fillCircle(x, y, r, 0xFFFFFFFF.toInt())
+        val k = r / 26f
+        c.polyline(floatArrayOf(x - 11f * k, x - 3f * k, x + 12f * k), floatArrayOf(y + 1f * k, y + 9f * k, y - 8f * k), 3, 5f * k, t.panelBg)
+    }
+
+    private fun arrivalLines(r: Route, m: Maneuver?): Pair<String, String> {
+        val last = r.maneuvers.lastOrNull()
+        val name = destinationLabel.ifEmpty { last?.street ?: "" }.ifEmpty { "Destination" }
+        val side = when ((m ?: last)?.type) {
+            ManeuverType.ARRIVE_RIGHT -> "on your right"
+            ManeuverType.ARRIVE_LEFT -> "on your left"
+            else -> ""
+        }
+        return name to side
+    }
+
+    private fun distText(m: Double): String {
+        val (d, u) = NavInfoPayloads.formatDistance(m)
+        return "${if (u == "m") d.toInt() else d} $u"
+    }
+
+    /** Then-chip content (label, icon, distance), centred in [x, x+w]. */
+    private fun thenChip(c: DashCanvas, x: Float, y: Float, w: Float, f: Maneuver, dist: Double, t: DashTheme, bg: Int) {
+        val h = 24f
+        c.fillRoundRect(x, y, w, h, h / 2, bg)
+        val label = "Then"; val d = distText(dist)
+        val lw = c.textWidth(label, 12f, false); val dw = c.textWidth(d, 13f, true)
+        val icon = 16f; val gap = 7f
+        var cx = x + (w - (lw + gap + icon + gap + dw)) / 2
+        val base = y + h / 2 + 4.5f
+        c.text(label, cx, base, 12f, t.panelSubText, false); cx += lw + gap
+        TurnIcons.draw(c, f.type, cx + icon / 2, y + h / 2, icon, t.panelText, f.roundaboutExit); cx += icon + gap
+        c.text(d, cx, base, 13f, t.panelText, true)
+    }
+
+    // ---------------------------------------------------------------- full-screen cards
+
+    private fun drawCards(c: DashCanvas, s: NavState, t: DashTheme, clock: RenderClock) {
+        val w = c.width.toFloat(); val h = c.height.toFloat()
+        val r = s.route; val m = s.nextManeuver
+        if (r != null && s.status == NavStatus.ARRIVED) {
+            val (name, side) = arrivalLines(r, m)
+            val cw = 280f; val x = (w - cw) / 2
+            card(c, x, 8f, cw, 56f, 14f, t.panelBg)
+            checkBadge(c, x + 30f, 36f, 15f, t)
+            c.text("You\u2019ve arrived", x + 56f, 31f, 18f, t.panelText, true)
+            c.text(c.fit(if (side.isEmpty()) name else "$name \u00b7 $side", 13f, false, cw - 66f), x + 56f, 51f, 13f, t.panelSubText, false)
+            pill(c, w, h, t, listOf(distText(r.length) to t.barText, " trip \u00b7 ${clock.clock}" to t.barSubText))
+        } else if (r != null && m != null) {
+            val cw = 212f; val ch = 68f
+            card(c, 8f, 8f, cw, ch, 14f, t.panelBg)
+            TurnIcons.draw(c, m.type, 8f + 34f, 8f + ch / 2, 46f, t.panelText, m.roundaboutExit)
+            val (d, unit) = NavInfoPayloads.formatDistance(s.distanceToNextM)
+            val num = if (unit == "m") d.toInt().toString() else d.toString()
+            val nw = c.textWidth(num, 28f, true)
+            c.text(num, 74f, 40f, 28f, t.panelText, true)
+            c.text(unit, 74f + nw + 3f, 40f, 15f, t.panelSubText, true)
+            c.text(c.fit(m.street.ifEmpty { m.type.label }, 14f, true, cw - 72f), 74f, 62f, 14f, t.panelText, true)
+            val f = s.followingManeuver
+            if (f != null && (f.along - m.along) < 300 && !m.type.isArrival) {
+                card(c, 8f, 8f + ch + 6f, 120f, 24f, 12f, t.panelBg)
+                thenChip(c, 8f, 8f + ch + 6f, 120f, f, f.along - m.along, t, 0x00000000)
+            }
+            val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
+            pill(c, w, h, t, listOf(formatMinutes(mins) to t.accent, " \u00b7 ${distText(s.remainingM)} \u00b7 ${clock.eta}" to t.barSubText))
+        } else {
+            val street = s.currentStreet.ifEmpty { "Free ride" }
+            val sw = minOf(c.textWidth(street, 14f, true) + 28f, w - 16f)
+            card(c, 8f, 8f, sw, 30f, 15f, t.panelBg)
+            c.text(c.fit(street, 14f, true, sw - 24f), 8f + sw / 2, 28f, 14f, t.panelText, true, TextAlign.CENTER)
+            pill(c, w, h, t, listOf(clock.clock to t.barText))
+        }
+    }
+
+    /** Bottom-centre pill with mixed-colour text runs (first run bold, larger). */
+    private fun pill(c: DashCanvas, w: Float, h: Float, t: DashTheme, runs: List<Pair<String, Int>>) {
+        val sizes = runs.indices.map { if (it == 0) 17f else 14f }
+        val widths = runs.indices.map { c.textWidth(runs[it].first, sizes[it], it == 0) }
+        val pw = widths.sum() + 32f
+        val x = (w - pw) / 2; val y = h - 42f
+        card(c, x, y, pw, 32f, 16f, t.barBg)
+        var cx = x + 16f
+        for (i in runs.indices) { c.text(runs[i].first, cx, y + 22f, sizes[i], runs[i].second, i == 0); cx += widths[i] }
     }
 
     // ---------------------------------------------------------------- map
@@ -164,26 +262,36 @@ class DashRenderer(private val network: RoadNetwork?) {
 
         // Rider chevron (always points up: heading-up map).
         drawRider(c, cx, cy, t, s.status == NavStatus.GPS_LOST)
+        if (s.status == NavStatus.ARRIVED && r != null) {
+            // Destination on top of the rider, with a halo.
+            val d = projection.toXY(r.destination)
+            val px = sx(d); val py = sy(d)
+            c.fillCircle(px, py, 22f, (t.accent and 0x00FFFFFF) or 0x40000000)
+            c.fillCircle(px, py, 12f, (t.accent and 0x00FFFFFF) or 0x60000000)
+            drawPin(c, px, py, t)
+        }
 
-        // Speed badge (bottom-left of map), Google-style.
-        val bx = mapX + 30f; val by = h - 30f
-        c.fillCircle(bx, by, 24f, t.roadCasing)
-        c.fillCircle(bx, by, 22f, t.barBg)
-        c.text("${(s.speedMps * 3.6).toInt()}", bx, by + 5f, 19f, t.barText, true, TextAlign.CENTER)
-        c.text("km/h", bx, by + 16f, 9f, t.barSubText, false, TextAlign.CENTER)
+        // Speed badge (bottom-left of map), Google-style; number+unit centred as a group.
+        val bx = mapX + 32f; val by = h - 32f
+        c.fillCircle(bx, by + 2f, 24f, 0x2E000000)
+        c.fillCircle(bx, by, 24f, t.barBg)
+        c.strokeCircle(bx, by, 23f, 1.5f, t.roadCasing)
+        c.text("${(s.speedMps * 3.6).toInt()}", bx, by + 2f, 19f, t.barText, true, TextAlign.CENTER)
+        c.text("km/h", bx, by + 13f, 9f, t.barSubText, false, TextAlign.CENTER)
 
         // Status banner on top of the map.
         val banner = when (s.status) {
             NavStatus.GPS_LOST -> "GPS signal lost"
             NavStatus.OFF_ROUTE -> "Off route — recalculating"
             NavStatus.REROUTING -> "Recalculating…"
-            NavStatus.ARRIVED -> "You have arrived"
             else -> null
         }
         if (banner != null) {
-            val bg = if (s.status == NavStatus.ARRIVED) t.okBg else t.warnBg
-            c.fillRoundRect(mapX + 8, 6f, mapW - 16, 28f, 6f, bg)
-            c.text(c.fit(banner, 17f, true, mapW - 28), mapX + mapW / 2, 26f, 17f, t.warnText, true, TextAlign.CENTER)
+            // Full screen: sits right of the maneuver card.
+            val bx0 = if (fullScreen && s.route != null) 228f else mapX + 8f
+            val bw = mapX + mapW - 8f - bx0
+            card(c, bx0, 8f, bw, 28f, 14f, t.warnBg)
+            c.text(c.fit(banner, 15f, true, bw - 20), bx0 + bw / 2, 27f, 15f, t.warnText, true, TextAlign.CENTER)
         }
         c.resetClip()
     }
@@ -246,8 +354,11 @@ class DashRenderer(private val network: RoadNetwork?) {
             c.text("No route", w / 2, 132f, 22f, t.panelText, true, TextAlign.CENTER)
             c.text(c.fit(s.currentStreet.ifEmpty { "Free ride" }, 15f, false, w - 16), w / 2, 156f, 15f, t.panelSubText, false, TextAlign.CENTER)
         } else if (s.status == NavStatus.ARRIVED) {
-            TurnIcons.draw(c, ManeuverType.ARRIVE, w / 2, 62f, 76f, t.panelText, 0)
-            c.text("Arrived", w / 2, 136f, 26f, t.panelText, true, TextAlign.CENTER)
+            val (name, side) = arrivalLines(r, m)
+            checkBadge(c, w / 2, 58f, 28f, t)
+            c.text("You\u2019ve arrived", w / 2, 120f, 21f, t.panelText, true, TextAlign.CENTER)
+            c.text(c.fit(name, 15f, true, w - 16), w / 2, 144f, 15f, t.panelSubText, true, TextAlign.CENTER)
+            if (side.isNotEmpty()) c.text(side, w / 2, 163f, 13f, t.panelSubText, false, TextAlign.CENTER)
         } else {
             TurnIcons.draw(c, m.type, w / 2, 56f, 84f, t.panelText, m.roundaboutExit)
             val (d, unit) = NavInfoPayloads.formatDistance(s.distanceToNextM)
@@ -261,12 +372,8 @@ class DashRenderer(private val network: RoadNetwork?) {
             c.text(c.fit(street, 17f, true, w - 14), w / 2, 160f, 17f, t.panelText, true, TextAlign.CENTER)
             val f = s.followingManeuver
             if (f != null && (f.along - m.along) < 300 && !m.type.isArrival) {
-                // "Then" chip for closely spaced maneuvers.
-                c.fillRoundRect(10f, 168f, w - 20, 20f, 10f, 0x33FFFFFF)
-                c.text("then", 20f, 183f, 13f, t.panelSubText, true)
-                TurnIcons.draw(c, f.type, 66f, 178f, 16f, t.panelText, f.roundaboutExit)
-                val (fd, fu) = NavInfoPayloads.formatDistance(f.along - m.along)
-                c.text("${if (fu == "m") fd.toInt() else fd} $fu", 82f, 183f, 13f, t.panelText, true)
+                // "Then" chip for closely spaced maneuvers, content centred.
+                thenChip(c, 12f, 166f, w - 24f, f, f.along - m.along, t, 0x38000000)
             }
         }
 
@@ -279,6 +386,12 @@ class DashRenderer(private val network: RoadNetwork?) {
             c.text("${if (ru == "m") rd.toInt() else rd} $ru", 10f, h - 6f, 13f, t.barSubText, false)
             c.text(clock.eta, w - 10f, h - 21f, 17f, t.barText, true, TextAlign.RIGHT)
             c.text("arrival", w - 10f, h - 6f, 11f, t.barSubText, false, TextAlign.RIGHT)
+        } else if (r != null) {
+            // Arrived: trip distance + time, same layout as the trip bar.
+            c.text(distText(r.length), 10f, h - 21f, 17f, t.barText, true)
+            c.text("trip", 10f, h - 6f, 11f, t.barSubText, false)
+            c.text(clock.clock, w - 10f, h - 21f, 17f, t.barText, true, TextAlign.RIGHT)
+            c.text("now", w - 10f, h - 6f, 11f, t.barSubText, false, TextAlign.RIGHT)
         } else {
             c.text(clock.clock, 10f, h - 15f, 21f, t.barText, true)
         }
