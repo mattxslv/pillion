@@ -47,6 +47,8 @@ object Online {
         return (exact ?: centre) to name
     }
 
+    private fun short(q: String) = q.trim().let { if (it.length > 28) it.take(27).trimEnd() + "…" else it }
+
     private const val OLC = "23456789CFGHJMPQRVWX"
 
     /**
@@ -100,6 +102,8 @@ object Online {
     /** Best match for [query], biased to ~50 km around [near]. cb(position, displayName) or cb(null, error). */
     fun search(query: String, near: LatLng?, cb: (LatLng?, String) -> Unit) {
         parseLatLng(query)?.let { cb(it, query); return }
+        // Plus code typed or pasted ("H4PJ+5P2 Shop - address"): exact spot, no search needed.
+        plusCode(query, near)?.let { (pos, rest) -> cb(pos, rest.substringBefore(" - ").substringBefore(",").trim().ifEmpty { query }); return }
         var url = "${nominatim}search?format=jsonv2&limit=8&q=${enc(query)}"
         if (near != null) {
             val d = 0.5
@@ -108,7 +112,7 @@ object Online {
         NavHost.fetch(url) { body, code ->
             if (body == null || code != 200) { cb(null, "search failed (HTTP $code)"); return@fetch }
             val arr = JSON.parse<dynamic>(body)
-            if (arr.length == 0) { cb(null, "no place found for \"$query\""); return@fetch }
+            if (arr.length == 0) { cb(null, "no place found for \"${short(query)}\""); return@fetch }
             // Prefer a result whose own name matches what was typed (e.g. the mall, not a shop inside it).
             val ql = query.trim().lowercase()
             // Among name matches take the most important (a city over a street of the same name).

@@ -319,12 +319,19 @@ class DashRenderer(private val network: RoadNetwork?) {
             ToastKind.ERROR -> "!"
             ToastKind.INFO -> "i"
         }
-        val text = toast
-        val textW = c.textWidth(text, 13f, true)
         val dotsW = if (toastKind == ToastKind.ZOOM && !overview) 7 * 9f + 8f else 0f
+        val left0 = if (fullScreen && cardRight > 0f) cardRight + 8f else 8f
+        // Long messages (e.g. a whole shared address) are cut with "…" so the pill stays on screen.
+        val maxTextW = w - left0 - 8f - (8f + 22f + 8f + dotsW + 14f)
+        var text = toast
+        if (c.textWidth(text, 13f, true) > maxTextW) {
+            while (text.length > 1 && c.textWidth(text + "…", 13f, true) > maxTextW) text = text.dropLast(1)
+            text = text.trimEnd() + "…"
+        }
+        val textW = c.textWidth(text, 13f, true)
         val pw = 8f + 22f + 8f + textW + dotsW + 14f
         val ph = 30f
-        val left = if (fullScreen && cardRight > 0f) cardRight + 8f else 8f
+        val left = left0
         val x = (left + (w - left - pw) / 2).coerceAtLeast(left)
         val y = 8f - (1f - inA) * 10f                                              // slides down as it appears
         c.fillRoundRect(x, y + 2f, pw, ph, ph / 2, al(0x30000000))
