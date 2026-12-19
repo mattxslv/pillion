@@ -11,6 +11,9 @@
  input{background:#2a2f35;color:#fff;border:1px solid #444;padding:6px;border-radius:4px}
  button{background:#2e7df6;color:#fff;border:0;padding:7px 14px;border-radius:4px;cursor:pointer}
  button.s{background:#444}
+ .nmax{background:#2a2f35;border:1px solid #444;border-radius:8px;padding:8px 10px;width:fit-content}
+ .nmax b{color:#fc6;margin-right:6px}
+ kbd{background:#333;border-radius:3px;padding:0 4px;font-size:11px;color:#bbb}
  #status{font:13px monospace;color:#9fd}
  #log{font:12px monospace;height:180px;overflow:auto;background:#111;padding:6px;width:948px;white-space:pre-wrap}
 </style></head><body>
@@ -22,8 +25,20 @@
  <button class="s" id="demo">Built-in test route</button>
  <button class="s" id="wrong">Wrong turn</button>
  <button class="s" id="night">Night</button>
- <button class="s" id="full">Full screen map</button>
+ <button class="s" id="full">Panel layout</button>
 </div>
+<div class="row nmax"><b>NMAX switches</b>
+ <button class="s" data-cmd="zoomIn">Zoom + <kbd>+</kbd></button>
+ <button class="s" data-cmd="zoomOut">Zoom &minus; <kbd>-</kbd></button>
+ <button class="s" data-cmd="overview">Overview <kbd>O</kbd></button>
+ <button class="s" data-cmd="satellite">Satellite <kbd>S</kbd></button>
+ <button class="s" data-cmd="start">Start route <kbd>Enter</kbd></button>
+ <button class="s" data-cmd="stop">Stop <kbd>Esc</kbd></button>
+ <button class="s" data-cmd="home">Go home <kbd>H</kbd></button>
+ <button class="s" data-cmd="work">Go office <kbd>W</kbd></button>
+</div>
+<div class="row">Home <input id="home" size="26" placeholder="e.g. UP Diliman or 14.65,121.06">
+ Office <input id="work" size="26" placeholder="place, address or lat,lon"></div>
 <div class="row">Start position <input id="start" size="24" value="14.6518,121.0493">
  <button class="s" id="here">Use my location</button>
  Speed <input id="kmh" size="3" value="40"> km/h &nbsp; Sim speed
@@ -49,6 +64,13 @@ globalThis.NavHost = {
   },
 };
 
+// Tile cache (the Swift host does the same with URLSession + CGImage).
+const tiles = new Map();
+function tile(url) {
+  let t = tiles.get(url);
+  if (!t) { t = new Image(); t.crossOrigin = 'anonymous'; t.src = url; tiles.set(url, t); if (tiles.size > 300) tiles.delete(tiles.keys().next().value); }
+  return t.complete && t.naturalWidth ? t : null;
+}
 function draw() {   // same op codes as ScriptEngine.draw()
   const c = cmds; let i = 0, clip = 0;
   const n = () => c[i++], pts = k => { const p = []; for (let j = 0; j < k; j++) p.push([n(), n()]); return p; };
@@ -65,6 +87,11 @@ function draw() {   // same op codes as ScriptEngine.draw()
       g.font = font(b, z); g.fillStyle = col(cl); g.textBaseline = 'alphabetic'; g.textAlign = ['left', 'center', 'right'][al]; g.fillText(s, x, y); }
     else if (op === 8) { if (clip) { g.restore(); clip--; } const x = n(), y = n(), w = n(), h = n(); g.save(); clip++; g.beginPath(); g.rect(x, y, w, h); g.clip(); }
     else if (op === 9) { while (clip) { g.restore(); clip--; } }
+    else if (op === 10) { const url = strs[n()], a = n(), b = n(), c2 = n(), d = n(), e = n(), f = n(); const img = tile(url);
+      if (img) { g.save(); g.transform(a, b, c2, d, e, f); g.drawImage(img, -0.4, -0.4, 256.8, 256.8); g.restore(); } }
+    else if (op === 11) { const s = strs[n()] || '', x = n(), y = n(), z = n(), cl = n(), b = n(), ang = n(), halo = n();
+      g.save(); g.translate(x, y); g.rotate(ang); g.font = font(b, z); g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = col(halo); g.strokeText(s, 0, 0); g.fillStyle = col(cl); g.fillText(s, 0, 0); g.restore(); }
     else { log('unknown op ' + op); break; }
   }
   while (clip) { g.restore(); clip--; }
@@ -80,6 +107,7 @@ async function boot() {
   const [roads, route] = await Promise.all(['qc.roads.txt', 'qc.route.txt'].map(f => fetch(f).then(r => r.text())));
   nav = new navcore.app.pillion.nav.js.PhoneNav();
   log(nav.load(roads, route));
+  places();
   nav.startDemo(+$('kmh').value);
   setInterval(tick, 100);   // phone renders ≤5 fps; 10 fps here for a smoother view
 }
@@ -117,9 +145,25 @@ function applyView() {
 ['view', 'tftmm', 'ppmm'].forEach(id => $(id).addEventListener('input', applyView));
 $('calib').onclick = () => { const c = $('card'); c.style.display = c.style.display === 'block' ? 'none' : 'block'; };
 applyView();
-let full = false;
+let full = true;
 $('full').onclick = () => { full = !full; nav.layout = full ? 'full' : 'panel'; $('full').textContent = full ? 'Panel layout' : 'Full screen map'; };
+// NMAX handlebar commands (the phone maps NaviLite svc 51/52/50/48/49/53/54 to these).
+const cmd = c => { log('> ' + c + ': ' + nav.command(c)); };
+document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => cmd(b.dataset.cmd));
+const keys = { '+': 'zoomIn', '=': 'zoomIn', '-': 'zoomOut', o: 'overview', s: 'satellite', Enter: 'start', Escape: 'stop', h: 'home', w: 'work' };
+document.addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; const c = keys[e.key]; if (c) { e.preventDefault(); cmd(c); } });
+['home', 'work'].forEach(id => { $(id).value = ls[id] || ''; $(id).addEventListener('input', () => { ls[id] = $(id).value; places(); }); });
+function places() { if (nav) { nav.homeQuery = $('home').value; nav.workQuery = $('work').value; } }
 $('night').onclick = () => { night = !night; nav.theme = night ? 'night' : 'day'; };
 $('here').onclick = () => navigator.geolocation.getCurrentPosition(p => $('start').value = p.coords.latitude.toFixed(5) + ',' + p.coords.longitude.toFixed(5), e => log('location: ' + e.message));
-boot().catch(e => log('boot failed: ' + e));
+// Automation for screenshots: ?auto=go,wait:6000,satellite,...
+async function auto() {
+  const steps = (new URLSearchParams(location.search).get('auto') || '').split(',').filter(Boolean);
+  for (const st of steps) {
+    if (st === 'go') $('go').click(); else if (st === 'night') $('night').click(); else if (st === 'panel') $('full').click();
+    else if (st.startsWith('wait:')) await new Promise(r => setTimeout(r, +st.slice(5)));
+    else cmd(st);
+  }
+}
+boot().then(auto).catch(e => log('boot failed: ' + e));
 </script></body></html>

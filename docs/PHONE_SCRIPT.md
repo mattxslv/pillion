@@ -55,3 +55,30 @@ mobile data; without it, guidance continues on the last route. For heavy use, se
 and Overpass.
 
 The preview in the panel shows exactly what is (or would be) sent to the dash.
+
+## Map views and controls
+
+- **Full-screen map** is the default; the classic left panel is a toggle.
+- **Zoom +/-** in 3 steps either way. One more step out gives **Route overview**, the rest of the
+  route ahead, north-up. **Zoom +** returns to the riding view.
+- **Satellite**: Esri World Imagery tiles under translucent roads and labels, with "Imagery © Esri"
+  shown. There's no key and no cost, but the tiles fall under Esri's terms of use, so keep it to personal
+  test use. Satellite frames compress worse: expect roughly 25–40 KB per dash frame instead of
+  roughly 8 KB, so the frame rate over Bluetooth may drop. This is not yet measured on the bike.
+- **Route choice**: after Go (or Home/Office), up to 3 routes are shown on the dash with their times.
+  Zoom +/- switches between them; it starts by itself after 10 s, or immediately on **Start**.
+- **Street names** along the roads, the current road in a chip, and the current road on the dash's
+  own strip (NaviLite svc 3, "Road name on the dash strip").
+
+| Bike request (NaviLite svc) | Action |
+|---|---|
+| 51 zoom in / 52 zoom out | zoom (switch route in route choice) |
+| 50 skip next waypoint | satellite / map |
+| 48 start route from list | start the chosen route |
+| 49 stop route | stop navigation / cancel route choice |
+| 53 go home / 54 go office | navigate to Home / Office (set in NAV TEST) |
+
+The service ids come from Pillion's protocol notes. **Which of them the NMAX's handlebar switches
+actually send is not verified.** The app logs every request the dash sends
+(`dash -> phone svc=…`), so a parked test with the switches shows the mapping. Every action is also a
+button in NAV TEST and in the browser simulator (`sim.html`, keys + - O S Enter Esc H W).

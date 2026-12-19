@@ -35,7 +35,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     /// What to draw: the fixed PoC test frame, or the hot-reloadable navcore.js (demo ride / live GPS).
     @Published var mode: Mode = .poc { didSet { if running { applyMode() } } }
     /// Full-screen map (no left panel). Persisted; read off-main via UserDefaults.
-    @Published var fullMap = UserDefaults.standard.bool(forKey: "nativenav.fullMap") {
+    @Published var fullMap = UserDefaults.standard.object(forKey: "nativenav.fullMap") as? Bool ?? true {
         didSet { let f = fullMap; UserDefaults.standard.set(f, forKey: "nativenav.fullMap"); engine.queue.async { self.engine.setLayout(full: f) } }
     }
     @Published var night = false { didSet { let t = night ? "night" : "day"; engine.queue.async { self.engine.setTheme(t) } } }
@@ -43,6 +43,23 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     private var pendingFixes: [CLLocationLike] = []   // guarded by lock
     /// Also send native guidance frames (svc 2/3/4) to test whether the NMAX draws them itself.
     var sendNativeInfo = false
+    /// Current road name on the dash's own strip (NaviLite svc 3, with nav status svc 2). Script modes only.
+    @Published var roadStrip = UserDefaults.standard.object(forKey: "nativenav.roadStrip") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(roadStrip, forKey: "nativenav.roadStrip") }
+    }
+    /// Saved places for the bike's Home / Office commands.
+    @Published var home = UserDefaults.standard.string(forKey: "nativenav.home") ?? "" {
+        didSet { UserDefaults.standard.set(home, forKey: "nativenav.home"); pushPlaces() }
+    }
+    @Published var work = UserDefaults.standard.string(forKey: "nativenav.work") ?? "" {
+        didSet { UserDefaults.standard.set(work, forKey: "nativenav.work"); pushPlaces() }
+    }
+    private func pushPlaces() { let h = home, w = work; engine.queue.async { self.engine.setPlaces(home: h, work: w) } }
+
+    /// Same actions as the bike's switches (also used by the panel buttons).
+    func command(_ name: String) {
+        engine.queue.async { let st = self.engine.command(name); navLog("command \(name): \(st)") }
+    }
 
     private let lm = CLLocationManager()
     private let lock = NSLock()
@@ -123,7 +140,9 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     private func applyModeOnQueue(_ m: Mode, _ night: Bool) {
         lock.lock(); modeSnapshot = m; lock.unlock()
         engine.setTheme(night ? "night" : "day")
-        engine.setLayout(full: UserDefaults.standard.bool(forKey: "nativenav.fullMap"))
+        engine.setLayout(full: UserDefaults.standard.object(forKey: "nativenav.fullMap") as? Bool ?? true)
+        engine.setPlaces(home: UserDefaults.standard.string(forKey: "nativenav.home") ?? "",
+                         work: UserDefaults.standard.string(forKey: "nativenav.work") ?? "")
         switch m {
         case .demo: engine.startDemo(kmh: 40)
         case .live: engine.startLive()
@@ -262,11 +281,13 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             var pl: [UInt8] = [3, UInt8(seq & 0xff), UInt8((seq >> 8) & 0xff)]; pl.append(contentsOf: jpg); seq = (seq + 1) & 0xffff
             conn.write(NaviLite.frame(6, 0, 1, pl))
             frames += 1
-            if sendNativeInfo && t0.timeIntervalSince(lastInfo) >= 1 {
+            let scripted = currentMode != .poc && engine.isReady
+            if (sendNativeInfo || (scripted && roadStrip)) && t0.timeIntervalSince(lastInfo) >= 1 {
                 lastInfo = t0
-                if currentMode != .poc && engine.isReady {
+                if scripted {
                     let frames = engine.queue.sync { engine.nativeFrames(nowMs: t0.timeIntervalSince1970 * 1000) }
-                    for f in frames { conn.write(f) }
+                    // Road strip only: nav status (svc 2) + road name (svc 3). Byte 6 of a frame is its service id.
+                    for f in frames where sendNativeInfo || (f.count > 6 && (f[6] == 2 || f[6] == 3)) { conn.write(f) }
                 } else { sendNativeFrames(conn, now: t0) }
             }
             if awaitAck(conn, timeout: 2) {
@@ -294,12 +315,32 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             if left <= 0 { return false }
             guard let f = try? conn.readFrame(timeout: left) else { return false }
             if f.svc == 80 { return true }
+            handleDashCommand(f)
         }
         return false
     }
 
     /// Native guidance test (svc 2 nav status, 3 road name, 4 next-turn). Layout per docs/PROTOCOL.md;
     /// svc 4 string encoding is inferred (UInt8 length prefix) and UNVERIFIED on the NMAX.
+    /// Requests from the bike (handlebar switches / dash menu). Service ids from docs/PROTOCOL.md; which
+    /// of them the NMAX actually sends is NOT verified yet, so every frame is logged for discovery.
+    private func handleDashCommand(_ f: NaviFrame) {
+        let hex = f.payload.prefix(16).map { String(format: "%02x", $0) }.joined()
+        let name: String?
+        switch f.svc {
+        case 48: name = "start"
+        case 49: name = "stop"
+        case 50: name = "satellite"
+        case 51: name = "zoomIn"
+        case 52: name = "zoomOut"
+        case 53: name = "home"
+        case 54: name = "work"
+        default: name = nil
+        }
+        navLog("dash -> phone svc=\(f.svc) payload=\(hex)" + (name.map { " -> \($0)" } ?? ""))
+        if let n = name, currentMode != .poc { command(n) }
+    }
+
     private func sendNativeFrames(_ conn: DashConn, now: Date) {
         let sec = Calendar.current.component(.second, from: now)
         conn.write(NaviLite.frame(6, 2, 0, [1, 0]))

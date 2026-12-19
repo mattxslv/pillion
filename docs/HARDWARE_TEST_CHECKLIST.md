@@ -17,3 +17,12 @@ export the Pillion debug log (Settings → share log).
 | 10 | Battery | % drop over 30 min, locked | %/h |
 
 Riding tests (navigation accuracy, rerouting) only after tests 1–8 pass while parked.
+
+## Handlebar switches (parked)
+
+1. NAV TEST > Demo ride > Start; the dash shows the map.
+2. Press each switch / dash menu item you have (menu, up/down, zoom, any nav item), one at a time,
+   writing down the order.
+3. NAV TEST > Share log, and look for `dash -> phone svc=…` lines. Each one says which request a
+   switch sent (51/52 zoom, 49 stop, 50 skip, 53/54 home/office, 48 start). If no lines appear, the
+   NMAX doesn't forward its switches to the phone, and the in-app buttons are the fallback.

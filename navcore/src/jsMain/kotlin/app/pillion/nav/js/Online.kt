@@ -38,7 +38,7 @@ object Online {
     /** Best match for [query], biased to ~50 km around [near]. cb(position, displayName) or cb(null, error). */
     fun search(query: String, near: LatLng?, cb: (LatLng?, String) -> Unit) {
         parseLatLng(query)?.let { cb(it, query); return }
-        var url = "${nominatim}search?format=jsonv2&limit=1&q=${enc(query)}"
+        var url = "${nominatim}search?format=jsonv2&limit=8&q=${enc(query)}"
         if (near != null) {
             val d = 0.5
             url += "&viewbox=${near.lon - d},${near.lat + d},${near.lon + d},${near.lat - d}"
@@ -47,21 +47,37 @@ object Online {
             if (body == null || code != 200) { cb(null, "search failed (HTTP $code)"); return@fetch }
             val arr = JSON.parse<dynamic>(body)
             if (arr.length == 0) { cb(null, "no place found for \"$query\""); return@fetch }
-            val r = arr[0]
+            // Prefer a result whose own name matches what was typed (e.g. the mall, not a shop inside it).
+            val ql = query.trim().lowercase()
+            var r = arr[0]
+            for (i in 0 until (arr.length as Int)) {
+                val nm = ((arr[i].name as String?) ?: "").lowercase()
+                if (nm.isNotEmpty() && (nm == ql || nm.startsWith(ql) || ql.startsWith(nm))) { r = arr[i]; break }
+            }
             cb(LatLng((r.lat as String).toDouble(), (r.lon as String).toDouble()), (r.display_name as String).split(", ").take(2).joinToString(", "))
         }
     }
 
     /** Motorcycle route. cb(route, msg). */
-    fun route(from: LatLng, to: LatLng, headingDeg: Double?, cb: (Route?, String) -> Unit) {
+    fun route(from: LatLng, to: LatLng, headingDeg: Double?, cb: (Route?, String) -> Unit) =
+        routes(from, to, headingDeg, 0) { list, msg -> cb(list.firstOrNull(), msg) }
+
+    /** Best route plus up to [alternates] alternatives (Valhalla `alternates`). cb(routes, msg). */
+    fun routes(from: LatLng, to: LatLng, headingDeg: Double?, alternates: Int, cb: (List<Route>, String) -> Unit) {
         val h = if (headingDeg != null) ""","heading":${headingDeg.toInt()},"heading_tolerance":60""" else ""
+        val alt = if (alternates > 0) ""","alternates":$alternates""" else ""
         val req = """{"locations":[{"lat":${from.lat},"lon":${from.lon}$h},{"lat":${to.lat},"lon":${to.lon}}],""" +
-            """"costing":"motorcycle","directions_options":{"units":"kilometers"}}"""
+            """"costing":"motorcycle"$alt,"directions_options":{"units":"kilometers"}}"""
         NavHost.fetch("${valhalla}route?json=${enc(req)}") { body, code ->
-            if (body == null) { cb(null, "routing failed (no connection)"); return@fetch }
+            if (body == null) { cb(emptyList(), "routing failed (no connection)"); return@fetch }
             val j = JSON.parse<dynamic>(body)
-            if (code != 200 || j.trip == undefined) { cb(null, "routing failed: ${j.error ?: "HTTP $code"}"); return@fetch }
-            cb(parseValhalla(j), "ok")
+            if (code != 200 || j.trip == undefined) { cb(emptyList(), "routing failed: ${j.error ?: "HTTP $code"}"); return@fetch }
+            val out = arrayListOf(parseValhalla(j))
+            val alts = j.alternates
+            if (alts != undefined) for (i in 0 until (alts.length as Int)) {
+                try { out += parseValhalla(alts[i]) } catch (e: Throwable) { NavHost.log("nav: bad alternate: ${e.message}") }
+            }
+            cb(out, "ok")
         }
     }
 
@@ -89,6 +105,13 @@ object Online {
         var last: LatLng? = null
         for (p in pts) if (last == null || Geo.distance(last, p) >= step) { samples += p; last = p }
         if (samples.last() != pts.last()) samples += pts.last()
+        roadsAround(samples, radiusM, cb)
+    }
+
+    /** Roads within [radiusM] of a point (free ride map). */
+    fun area(center: LatLng, radiusM: Int, cb: (RoadNetwork?, String) -> Unit) = roadsAround(listOf(center), radiusM, cb)
+
+    private fun roadsAround(samples: List<LatLng>, radiusM: Int, cb: (RoadNetwork?, String) -> Unit) {
         val coords = samples.joinToString(",") { "${(it.lat * 1e5).toInt() / 1e5},${(it.lon * 1e5).toInt() / 1e5}" }
         val q = "[out:json][timeout:40];way(around:$radiusM,$coords)[\"highway\"~\"^($DRIVABLE)$\"];(._;>;);out body qt;"
         fun attempt(i: Int) {
@@ -98,7 +121,11 @@ object Online {
                     if (i + 1 < overpass.size) attempt(i + 1) else cb(null, "map download failed (HTTP $code)")
                     return@fetch
                 }
-                try { cb(parseOverpass(JSON.parse(body)), "ok") } catch (e: Throwable) { cb(null, "map parse failed: ${e.message}") }
+                // Busy servers answer 200 with an XML error page: treat like a failure and try the next one.
+                val net = try { parseOverpass(JSON.parse(body)) } catch (e: Throwable) { null }
+                if (net != null) cb(net, "ok")
+                else if (i + 1 < overpass.size) { NavHost.log("nav: map server ${i + 1} gave no data"); attempt(i + 1) }
+                else cb(null, "map download failed (servers busy)")
             }
         }
         attempt(0)

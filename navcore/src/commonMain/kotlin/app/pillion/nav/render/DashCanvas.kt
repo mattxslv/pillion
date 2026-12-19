@@ -21,6 +21,17 @@ interface DashCanvas {
     fun textWidth(s: String, sizePx: Float, bold: Boolean): Float
     fun clip(x: Float, y: Float, w: Float, h: Float)
     fun resetClip()
+
+    /** Text centred on ([cx],[cy]), rotated by [angleRad], with a [halo] outline (map labels). */
+    fun textHalo(s: String, cx: Float, cy: Float, sizePx: Float, color: Int, bold: Boolean, angleRad: Float, halo: Int) {
+        text(s, cx, cy + sizePx * 0.35f, sizePx, color, bold, TextAlign.CENTER)
+    }
+
+    /**
+     * Raster map tile from [url] (256×256 px), placed with the affine transform
+     * x' = a·x + c·y + e, y' = b·x + d·y + f. Hosts load tiles asynchronously and skip them until ready.
+     */
+    fun tile(url: String, a: Float, b: Float, c: Float, d: Float, e: Float, f: Float) {}
 }
 
 /** Shorten [s] with an ellipsis so it fits in [maxW] pixels. */

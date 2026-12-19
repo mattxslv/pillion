@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import JavaScriptCore
 import UIKit
 
@@ -110,6 +111,44 @@ final class ScriptEngine {
     var navStatus: String { nav?.forProperty("status")?.toString() ?? "" }
     func setTheme(_ t: String) { nav?.setValue(t, forProperty: "theme") }
     func setLayout(full: Bool) { nav?.setValue(full ? "full" : "panel", forProperty: "layout") }
+    /// Handlebar/app command: zoomIn, zoomOut, overview, satellite, start, stop, home, work.
+    @discardableResult func command(_ name: String) -> String { nav?.invokeMethod("command", withArguments: [name])?.toString() ?? "" }
+    func setPlaces(home: String, work: String) {
+        nav?.setValue(home, forProperty: "homeQuery"); nav?.setValue(work, forProperty: "workQuery")
+    }
+
+    // Satellite tiles: downloaded on demand, decoded on the CPU, cached in memory. Queue-confined.
+    private var tileCache: [String: CGImage] = [:]
+    private var tileOrder: [String] = []
+    private var tileLoading = Set<String>()
+
+    private func tileImage(_ url: String) -> CGImage? {
+        if let img = tileCache[url] { return img }
+        guard !tileLoading.contains(url), tileLoading.count < 8, let u = URL(string: url) else { return nil }
+        tileLoading.insert(url)
+        var req = URLRequest(url: u, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 20)
+        req.setValue("PillionNMAX/0.1 (personal navigation test)", forHTTPHeaderField: "User-Agent")
+        URLSession.shared.dataTask(with: req) { [weak self] d, r, _ in
+            var img: CGImage?
+            if let d = d, (r as? HTTPURLResponse)?.statusCode == 200, let src = CGImageSourceCreateWithData(d as CFData, nil) {
+                img = CGImageSourceCreateImageAtIndex(src, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+            }
+            self?.queue.async {
+                guard let self = self else { return }
+                self.tileLoading.remove(url)
+                if let img = img {
+                    self.tileCache[url] = img; self.tileOrder.append(url)
+                    if self.tileOrder.count > 200 { self.tileCache.removeValue(forKey: self.tileOrder.removeFirst()) }
+                }
+            }
+        }.resume()
+        return nil
+    }
+
+    private static func uiColor(_ v: UInt32) -> UIColor {
+        UIColor(red: CGFloat((v >> 16) & 0xff) / 255, green: CGFloat((v >> 8) & 0xff) / 255,
+                blue: CGFloat(v & 0xff) / 255, alpha: CGFloat((v >> 24) & 0xff) / 255)
+    }
     func deviate() -> Bool { nav?.invokeMethod("deviate", withArguments: [])?.toBool() ?? false }
 
     func onLocation(_ l: CLLocationLike) {
@@ -184,6 +223,32 @@ final class ScriptEngine {
                 let r = CGRect(x: num(), y: num(), width: num(), height: num())
                 g.saveGState(); clipDepth += 1; g.clip(to: r)
             case 9: while clipDepth > 0 { g.restoreGState(); clipDepth -= 1 }
+            case 10:
+                // Map tile: 256x256 image placed with affine (a b c d e f).
+                let idx = Int(num()); let a = num(), b = num(), cc = num(), d = num(), e = num(), f = num()
+                let url = (idx < strs.count ? strs[idx] as? String : nil) ?? ""
+                if let img = tileImage(url) {
+                    g.saveGState()
+                    g.concatenate(CGAffineTransform(a: a, b: b, c: cc, d: d, tx: e, ty: f))
+                    g.translateBy(x: 0, y: 256); g.scaleBy(x: 1, y: -1)   // CG draws images bottom-up
+                    g.interpolationQuality = .medium
+                    g.draw(img, in: CGRect(x: -0.4, y: -0.4, width: 256.8, height: 256.8))
+                    g.restoreGState()
+                }
+            case 11:
+                // Map label: centred, rotated text with a halo.
+                let idx = Int(num()); let x = num(), y = num(), size = num()
+                let v = UInt32(truncatingIfNeeded: Int64((c[i] as? NSNumber)?.doubleValue ?? 0)); i += 1
+                let bold = num() != 0; let ang = num()
+                let hv = UInt32(truncatingIfNeeded: Int64((c[i] as? NSNumber)?.doubleValue ?? 0)); i += 1
+                let s = (idx < strs.count ? strs[idx] as? String : nil) ?? ""
+                let f = Self.font(bold, Double(size))
+                let w = (s as NSString).size(withAttributes: [.font: f]).width
+                let at = CGPoint(x: -w / 2, y: -f.lineHeight / 2)
+                g.saveGState(); g.translateBy(x: x, y: y); g.rotate(by: ang)
+                (s as NSString).draw(at: at, withAttributes: [.font: f, .strokeColor: Self.uiColor(hv), .strokeWidth: 30])
+                (s as NSString).draw(at: at, withAttributes: [.font: f, .foregroundColor: Self.uiColor(v)])
+                g.restoreGState()
             default: navLog("script: unknown draw op \(op) — stopping frame"); return
             }
         }

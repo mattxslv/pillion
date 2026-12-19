@@ -38,6 +38,7 @@ struct NativeNavPanel: View {
                 .pickerStyle(.segmented)
                 Toggle("Night theme", isOn: $session.night)
                 Toggle("Full screen map (no left panel)", isOn: $session.fullMap)
+                Toggle("Road name on the dash strip", isOn: $session.roadStrip)
                 Toggle("Also send native dash guidance (svc 1–4)", isOn: $nativeInfo)
                     .onChange(of: nativeInfo) { session.sendNativeInfo = $0 }
 
@@ -55,7 +56,26 @@ struct NativeNavPanel: View {
                     Text(session.navStatus).font(.caption.monospaced())
                 }
 
-                                // What the dash is (or would be) receiving.
+                                // Same actions as the bike's switches (zoom +/- etc.), for testing or if a switch is not mapped.
+                Text("Dash controls").font(.headline)
+                HStack {
+                    Button("Zoom \u{2212}") { session.command("zoomOut") }
+                    Button("Zoom +") { session.command("zoomIn") }
+                    Button("Overview") { session.command("overview") }
+                    Button("Satellite") { session.command("satellite") }
+                }.buttonStyle(.bordered).font(.caption)
+                HStack {
+                    Button("Start route") { session.command("start") }
+                    Button("Stop") { session.command("stop") }
+                    Button("Go home") { session.command("home") }
+                    Button("Go office") { session.command("work") }
+                }.buttonStyle(.bordered).font(.caption)
+                TextField("Home (place, address or lat,lon)", text: $session.home)
+                    .textFieldStyle(.roundedBorder).autocapitalization(.none).disableAutocorrection(true)
+                TextField("Office (place, address or lat,lon)", text: $session.work)
+                    .textFieldStyle(.roundedBorder).autocapitalization(.none).disableAutocorrection(true)
+
+                // What the dash is (or would be) receiving.
                 Group {
                     if let img = session.preview {
                         Image(uiImage: img).resizable().interpolation(.none).aspectRatio(contentMode: .fit)

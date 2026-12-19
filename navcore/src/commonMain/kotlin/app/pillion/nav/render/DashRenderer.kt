@@ -11,7 +11,19 @@ import app.pillion.nav.map.RoadNetwork
 import app.pillion.nav.route.Maneuver
 import app.pillion.nav.route.ManeuverType
 import app.pillion.nav.route.Route
+import app.pillion.nav.geo.LatLng
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan
+import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.sinh
+import kotlin.math.tan
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
@@ -54,34 +66,168 @@ class DashRenderer(private val network: RoadNetwork?) {
     private val bufX = FloatArray(4096)
     private val bufY = FloatArray(4096)
 
-    // Camera easing: heading and zoom glide toward their targets instead of snapping.
+    // ---------------------------------------------------------------- view options
+
+    /** Manual zoom steps (+ = closer), -3..3. Zooming out past -3 enters [overview]. */
+    var zoomStep = 0
+        set(v) { field = v.coerceIn(-3, 3) }
+    /** Route overview: the rest of the route ahead, north-up. */
+    var overview = false
+    /** Satellite imagery under the map (tiles drawn by the host; see [tileUrl]). */
+    var satellite = false
+    /** Esri World Imagery (no key; attribution shown). {z}/{y}/{x} are substituted. */
+    var tileUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+
+    private var toast = ""
+    private var toastUntil = 0L
+
+    fun zoomIn() {
+        if (overview) { overview = false; zoomStep = -3 } else zoomStep++
+        showToast(zoomLabel())
+    }
+    fun zoomOut() {
+        if (!overview && zoomStep <= -3) overview = true else if (!overview) zoomStep--
+        showToast(zoomLabel())
+    }
+    fun toggleOverview() { overview = !overview; showToast(zoomLabel()) }
+    fun toggleSatellite() { satellite = !satellite; showToast(if (satellite) "Satellite" else "Map") }
+    fun showToast(s: String) { toast = s; toastUntil = camT + 1800 }
+    private fun zoomLabel() = if (overview) "Route overview" else when {
+        zoomStep > 0 -> "Zoom +$zoomStep"
+        zoomStep < 0 -> "Zoom −${-zoomStep}"
+        else -> "Auto zoom"
+    }
+
+    // ---------------------------------------------------------------- camera
+
+    /** What the map shows this frame (navigation or route preview). */
+    private class Scene(
+        val pos: LatLng?, val riderHeading: Double, val lost: Boolean, val speedMps: Double,
+        val routes: List<Route>, val selected: Int, val along: Double,
+        val next: Maneuver?, val distToNext: Double, val status: NavStatus,
+        val street: String, val timeMs: Long, val preview: Boolean,
+    )
+
+    // Eased camera: world centre = rider + offset; heading, scale and screen anchor glide.
     private var camHeading = Double.NaN
     private var camMpp = Double.NaN
+    private var camOffX = 0.0
+    private var camOffY = 0.0
+    private var camAnchorY = Float.NaN
+    private var camAnchorX = Float.NaN
+    /** Screen area covered by the top-left card (overview fitting avoids it): right, bottom. */
+    private var cardRight = 0f
+    private var cardBottom = 0f
     private var camT = 0L
 
-    private fun updateCamera(s: NavState) {
-        val dt = if (camHeading.isNaN()) 0.0 else ((s.timeMs - camT).coerceIn(0L, 1000L)) / 1000.0
-        camT = s.timeMs
-        val targetMpp = metersPerPixel(s)
-        if (camHeading.isNaN()) { camHeading = s.headingDeg; camMpp = targetMpp; return }
-        val diff = Geo.angleDiff(camHeading, s.headingDeg)          // -180..180, shortest way round
-        val step = diff * (1 - exp(-dt / 0.45))                     // ~0.45 s time constant
-        val maxStep = 120.0 * dt                                     // never faster than 120°/s
+    /** Metres per pixel: zoom out with speed, zoom in approaching a maneuver. */
+    fun metersPerPixel(s: NavState): Double = autoMpp(s.speedMps, s.route != null, s.distanceToNextM)
+
+    private fun autoMpp(speedMps: Double, hasRoute: Boolean, distToNext: Double): Double {
+        val bySpeed = 0.9 + (speedMps * 3.6).coerceIn(0.0, 80.0) / 80.0 * 1.6
+        val near = if (hasRoute && distToNext < 180) 0.85 + distToNext / 180 * (bySpeed - 0.85) else bySpeed
+        return near.coerceIn(0.8, 2.5)
+    }
+
+    private fun updateCamera(sc: Scene, me: XY, projection: LocalProjection, mapX: Float, mapW: Float, h: Float) {
+        val dt = if (camHeading.isNaN()) 0.0 else ((sc.timeMs - camT).coerceIn(0L, 1000L)) / 1000.0
+        camT = sc.timeMs
+        var tHeading = sc.riderHeading
+        var tMpp = autoMpp(sc.speedMps, sc.routes.isNotEmpty(), sc.distToNext) * 1.4.pow(-zoomStep)
+        var tOffX = 0.0; var tOffY = 0.0
+        var tAnchor = h * (if (fullScreen) 0.62f else 0.70f)
+        var tAnchorX = mapX + mapW / 2
+        if ((overview || sc.preview) && sc.routes.isNotEmpty()) {
+            // Fit the rider + what is left of the route(s), north-up, between the cards.
+            var x0 = me.x; var x1 = me.x; var y0 = me.y; var y1 = me.y
+            for ((i, r) in sc.routes.withIndex()) {
+                val pts = r.polyline.points; val cum = r.polyline.cumulative
+                val from = if (i == sc.selected && !sc.preview) sc.along else 0.0
+                val step = maxOf(1, pts.size / 300)
+                for (k in (pts.indices step step) + pts.lastIndex) {
+                    if (cum[k] >= from) { val p = projection.toXY(pts[k]); x0 = min(x0, p.x); x1 = max(x1, p.x); y0 = min(y0, p.y); y1 = max(y1, p.y) }
+                }
+            }
+            // Two candidate areas: below the card, or right of it. Use whichever shows the route bigger.
+            // (+26 px at the top leaves room for the destination pin, which is drawn above its point.)
+            val bottom = h - 50f
+            val areas = if (cardRight <= 0f) listOf(floatArrayOf(mapX + 16f, 30f, mapX + mapW - 16f, bottom))
+                else listOf(floatArrayOf(mapX + 16f, cardBottom + 26f, mapX + mapW - 16f, bottom),
+                            floatArrayOf(cardRight + 12f, 30f, mapX + mapW - 12f, bottom))
+            var bestMpp = Double.MAX_VALUE; var area = areas[0]
+            for (a in areas) {
+                val m = maxOf((x1 - x0) / max(20f, a[2] - a[0]), (y1 - y0) / max(20f, a[3] - a[1]))
+                if (m < bestMpp) { bestMpp = m; area = a }
+            }
+            tHeading = 0.0
+            tMpp = maxOf(bestMpp, 0.8) * 1.08
+            tOffX = (x0 + x1) / 2 - me.x; tOffY = (y0 + y1) / 2 - me.y
+            tAnchor = (area[1] + area[3]) / 2; tAnchorX = (area[0] + area[2]) / 2
+        }
+        if (camHeading.isNaN()) {
+            camHeading = tHeading; camMpp = tMpp; camOffX = tOffX; camOffY = tOffY; camAnchorY = tAnchor; camAnchorX = tAnchorX; return
+        }
+        val diff = Geo.angleDiff(camHeading, tHeading)                // shortest way round
+        val step = diff * (1 - exp(-dt / 0.45))                       // ~0.45 s time constant
+        val maxStep = 120.0 * dt                                       // never faster than 120°/s
         camHeading = (camHeading + step.coerceIn(-maxStep, maxStep) + 360.0) % 360.0
-        camMpp += (targetMpp - camMpp) * (1 - exp(-dt / 0.8))
+        val kz = 1 - exp(-dt / 0.6)
+        camMpp *= (tMpp / camMpp).pow(kz)                              // ease zoom in log space
+        camOffX += (tOffX - camOffX) * kz; camOffY += (tOffY - camOffY) * kz
+        camAnchorY += ((tAnchor - camAnchorY) * kz).toFloat()
+        camAnchorX += ((tAnchorX - camAnchorX) * kz).toFloat()
     }
 
     fun render(c: DashCanvas, s: NavState, theme: DashTheme, clock: RenderClock) {
         val panelW = if (fullScreen) 0f else 164f
         c.resetClip()
         c.fillRect(0f, 0f, c.width.toFloat(), c.height.toFloat(), theme.mapBg)
-        updateCamera(s)
-        drawMap(c, s, theme, panelW)
+        val sc = Scene(
+            s.displayPosition ?: s.position, s.headingDeg, s.status == NavStatus.GPS_LOST, s.speedMps,
+            listOfNotNull(s.route), 0, s.along, s.nextManeuver, s.distanceToNextM, s.status,
+            s.currentStreet, s.timeMs, false,
+        )
+        if (fullScreen) { cardRight = 228f; cardBottom = if (s.followingManeuver != null) 108f else 80f } else { cardRight = 0f; cardBottom = 0f }
+        drawMap(c, theme, panelW, sc)
         if (fullScreen) drawCards(c, s, theme, clock) else drawPanel(c, s, theme, clock, panelW)
+        drawToast(c, theme)
+    }
+
+    /**
+     * Route choice before starting: all [routes] on an overview map, [selected] highlighted, each
+     * labelled with [labels] (e.g. "12 min"). Always full-screen.
+     */
+    fun renderPreview(
+        c: DashCanvas, routes: List<Route>, selected: Int, labels: List<String>, pos: LatLng?, headingDeg: Double,
+        theme: DashTheme, title: String, subtitle: String, summary: List<Pair<String, Int>>, nowMs: Long,
+    ) {
+        val t = theme
+        c.resetClip()
+        c.fillRect(0f, 0f, c.width.toFloat(), c.height.toFloat(), t.mapBg)
+        val wasFull = fullScreen; fullScreen = true
+        val sc = Scene(pos, headingDeg, false, 0.0, routes, selected, 0.0, null, 1e9, NavStatus.NAVIGATING, "", nowMs, true)
+        val w = c.width.toFloat(); val h = c.height.toFloat()
+        val cw = minOf(w - 16f, maxOf(c.textWidth(title, 16f, true), c.textWidth(subtitle, 12f, false)) + 28f)
+        cardRight = cw + 16f; cardBottom = 62f
+        drawMap(c, t, 0f, sc, labels)
+        card(c, 8f, 8f, cw, 50f, 14f, t.panelBg)
+        c.text(c.fit(title, 16f, true, cw - 24f), 22f, 29f, 16f, t.panelText, true)
+        c.text(c.fit(subtitle, 12f, false, cw - 24f), 22f, 47f, 12f, t.panelSubText, false)
+        if (summary.isNotEmpty()) pill(c, w, h, t, summary)
+        fullScreen = wasFull
+        drawToast(c, t)
+    }
+
+    private fun drawToast(c: DashCanvas, t: DashTheme) {
+        if (toast.isEmpty() || camT > toastUntil) return
+        val w = c.width.toFloat()
+        val tw = c.textWidth(toast, 13f, true) + 24f
+        card(c, w - tw - 8f, 44f, tw, 26f, 13f, 0xE0202124.toInt())
+        c.text(toast, w - tw / 2 - 8f, 62f, 13f, 0xFFFFFFFF.toInt(), true, TextAlign.CENTER)
     }
 
     /** true = map fills the screen and guidance floats on cards (no left panel). */
-    var fullScreen = false
+    var fullScreen = true
     /** Destination name for the arrival screen (empty = use the street from the route). */
     var destinationLabel = ""
 
@@ -144,8 +290,10 @@ class DashRenderer(private val network: RoadNetwork?) {
             val cw = 212f; val ch = 68f
             card(c, 8f, 8f, cw, ch, 14f, t.panelBg)
             TurnIcons.draw(c, m.type, 8f + 34f, 8f + ch / 2, 46f, t.panelText, m.roundaboutExit)
-            val (d, unit) = NavInfoPayloads.formatDistance(s.distanceToNextM)
-            val num = if (unit == "m") d.toInt().toString() else d.toString()
+            val (d, unit0) = NavInfoPayloads.formatDistance(s.distanceToNextM)
+            val now = s.distanceToNextM < 15
+            val num = if (now) "Now" else if (unit0 == "m") d.toInt().toString() else d.toString()
+            val unit = if (now) "" else unit0
             val nw = c.textWidth(num, 28f, true)
             c.text(num, 74f, 40f, 28f, t.panelText, true)
             c.text(unit, 74f + nw + 3f, 40f, 15f, t.panelSubText, true)
@@ -179,75 +327,84 @@ class DashRenderer(private val network: RoadNetwork?) {
 
     // ---------------------------------------------------------------- map
 
-    /** Metres per pixel: zoom out with speed, zoom in approaching a maneuver. */
-    fun metersPerPixel(s: NavState): Double {
-        val bySpeed = 0.9 + (s.speedMps * 3.6).coerceIn(0.0, 80.0) / 80.0 * 1.6
-        val near = if (s.route != null && s.distanceToNextM < 180) 0.85 + s.distanceToNextM / 180 * (bySpeed - 0.85) else bySpeed
-        return near.coerceIn(0.8, 2.5)
-    }
-
-    private fun drawMap(c: DashCanvas, s: NavState, t: DashTheme, panelW: Float) {
+    private fun drawMap(c: DashCanvas, t: DashTheme, panelW: Float, sc: Scene, routeLabels: List<String> = emptyList()) {
         val mapX = panelW
         val mapW = c.width - panelW
         val h = c.height.toFloat()
         c.clip(mapX, 0f, mapW, h)
-        val pos = s.displayPosition ?: s.position
-        val projection = proj ?: s.route?.polyline?.projection
+        val pos = sc.pos
+        val projection = proj ?: sc.routes.firstOrNull()?.polyline?.projection
         if (pos == null || projection == null) {
             c.text("Waiting for GPS…", mapX + mapW / 2, h / 2, 18f, t.barSubText, true, TextAlign.CENTER)
             c.resetClip(); return
         }
-        val mpp = camMpp
-        val cx = mapX + mapW / 2
-        val cy = h * 0.70f
         val me = projection.toXY(pos)
+        updateCamera(sc, me, projection, mapX, mapW, h)
+        val mpp = camMpp
+        val cx = camAnchorX
+        val cy = camAnchorY
+        val ctrX = me.x + camOffX; val ctrY = me.y + camOffY
         val hr = Geo.toRad(camHeading)
         val sinH = sin(hr); val cosH = cos(hr)
-        fun sx(p: XY): Float { val dx = p.x - me.x; val dy = p.y - me.y; return (cx + (dx * cosH - dy * sinH) / mpp).toFloat() }
-        fun sy(p: XY): Float { val dx = p.x - me.x; val dy = p.y - me.y; return (cy - (dx * sinH + dy * cosH) / mpp).toFloat() }
+        fun sx(p: XY): Float { val dx = p.x - ctrX; val dy = p.y - ctrY; return (cx + (dx * cosH - dy * sinH) / mpp).toFloat() }
+        fun sy(p: XY): Float { val dx = p.x - ctrX; val dy = p.y - ctrY; return (cy - (dx * sinH + dy * cosH) / mpp).toFloat() }
         val radius = (sqrt((mapW * mapW + h * h).toDouble()) * mpp).toFloat()
+        val sat = satellite
+
+        if (sat) drawTiles(c, projection, ctrX, ctrY, mpp, radius.toDouble(), ::sx, ::sy)
 
         // Roads: casing pass, then fill pass, in rank order so major roads sit on top.
+        // Satellite: translucent roads only (hybrid look; also the fallback while tiles load).
         val net = network
+        var visible: List<Int> = emptyList()
         if (net != null) {
-            val visible = drawOrder.filter { i ->
+            visible = drawOrder.filter { i ->
                 val b = wayBoxes[i]
-                b[2] >= me.x - radius && b[0] <= me.x + radius && b[3] >= me.y - radius && b[1] <= me.y + radius
+                b[2] >= ctrX - radius && b[0] <= ctrX + radius && b[3] >= ctrY - radius && b[1] <= ctrY + radius
             }
-            for (pass in 0..1) for (i in visible) {
+            for (pass in (if (sat) 1..1 else 0..1)) for (i in visible) {
                 val w = net.ways[i]
                 val width = roadWidth(w.roadClass, mpp)
                 val n = min(w.nodes.size, bufX.size)
                 for (k in 0 until n) { val p = net.xy[w.nodes[k]]; bufX[k] = sx(p); bufY[k] = sy(p) }
                 if (pass == 0) c.polyline(bufX, bufY, n, width + 2f, t.roadCasing)
+                else if (sat) c.polyline(bufX, bufY, n, max(1.5f, width * 0.6f), if (w.roadClass.drawRank >= 4) 0x99FFE082.toInt() else 0x66FFFFFF)
                 else c.polyline(bufX, bufY, n, width, t.roadFill(w.roadClass))
             }
         }
 
+        // Alternative routes (preview) under the selected one.
+        val altFill = if (t.name == "night") 0xFF6B7380.toInt() else 0xFFAAB2BD.toInt()
+        val altCasing = if (t.name == "night") 0xFF2E333A.toInt() else 0xFF7C8591.toInt()
+        for ((i, alt) in sc.routes.withIndex()) {
+            if (i == sc.selected) continue
+            var n = 0
+            for (p in alt.polyline.points) if (n < bufX.size) { val q = projection.toXY(p); bufX[n] = sx(q); bufY[n] = sy(q); n++ }
+            c.polyline(bufX, bufY, n, 10f, altCasing)
+            c.polyline(bufX, bufY, n, 7f, altFill)
+        }
+
         // Route: travelled part greyed, remaining part bold blue with casing.
-        val r = s.route
+        val r = sc.routes.getOrNull(sc.selected)
         if (r != null) {
             if (cachedRoute !== r) { cachedRoute = r; cachedRouteXY = r.polyline.points.map { projection.toXY(it) } }
             val cum = r.polyline.cumulative
-            val split = projection.toXY(r.polyline.pointAt(s.along))
+            val split = projection.toXY(r.polyline.pointAt(sc.along))
             var n = 0
-            for (k in cachedRouteXY.indices) if (cum[k] <= s.along && n < bufX.size - 1) { bufX[n] = sx(cachedRouteXY[k]); bufY[n] = sy(cachedRouteXY[k]); n++ }
+            for (k in cachedRouteXY.indices) if (cum[k] <= sc.along && n < bufX.size - 1) { bufX[n] = sx(cachedRouteXY[k]); bufY[n] = sy(cachedRouteXY[k]); n++ }
             bufX[n] = sx(split); bufY[n] = sy(split); n++
             if (n >= 2) c.polyline(bufX, bufY, n, 7f, t.routeTraveled)
             n = 0
             bufX[n] = sx(split); bufY[n] = sy(split); n++
-            for (k in cachedRouteXY.indices) if (cum[k] > s.along && n < bufX.size) { bufX[n] = sx(cachedRouteXY[k]); bufY[n] = sy(cachedRouteXY[k]); n++ }
+            for (k in cachedRouteXY.indices) if (cum[k] > sc.along && n < bufX.size) { bufX[n] = sx(cachedRouteXY[k]); bufY[n] = sy(cachedRouteXY[k]); n++ }
             if (n >= 2) {
                 c.polyline(bufX, bufY, n, 11f, t.routeCasing)
                 c.polyline(bufX, bufY, n, 8f, t.route)
             }
-            // Destination marker.
-            val d = projection.toXY(r.destination)
-            drawPin(c, sx(d), sy(d), t)
             // Next-maneuver arrow drawn on the road (Google-style).
-            val m = s.nextManeuver
-            if (m != null && !m.type.isArrival && m.type != ManeuverType.DEPART && s.distanceToNextM < 400) {
-                val a0 = max(s.along, m.along - 22.0)
+            val m = sc.next
+            if (!overview && m != null && !m.type.isArrival && m.type != ManeuverType.DEPART && sc.distToNext < 400) {
+                val a0 = max(sc.along, m.along - 22.0)
                 val a1 = min(r.length, m.along + 18.0)
                 val pts = r.polyline.slice(a0, a1).map { projection.toXY(it) }
                 var k = 0
@@ -260,9 +417,27 @@ class DashRenderer(private val network: RoadNetwork?) {
             }
         }
 
-        // Rider chevron (always points up: heading-up map).
-        drawRider(c, cx, cy, t, s.status == NavStatus.GPS_LOST)
-        if (s.status == NavStatus.ARRIVED && r != null) {
+        // Street names along the roads.
+        val riderX = sx(me); val riderY = sy(me)
+        if (net != null) drawLabels(c, net, visible, t, sat, mpp, mapX, mapW, h, riderX, riderY, ::sx, ::sy)
+
+        // Route time chips (preview).
+        for ((i, alt) in sc.routes.withIndex()) {
+            val label = routeLabels.getOrNull(i) ?: continue
+            val q = projection.toXY(alt.polyline.pointAt(alt.length * (0.45 + 0.12 * i)))
+            val lx = sx(q); val ly = sy(q)
+            val tw = c.textWidth(label, 12f, true) + 16f
+            val sel = i == sc.selected
+            card(c, lx - tw / 2, ly - 22f, tw, 20f, 10f, if (sel) t.route else t.barBg)
+            c.text(label, lx, ly - 8f, 12f, if (sel) 0xFFFFFFFF.toInt() else t.barText, true, TextAlign.CENTER)
+        }
+
+        // Destination marker.
+        if (r != null) { val d = projection.toXY(r.destination); drawPin(c, sx(d), sy(d), t) }
+
+        // Rider chevron, rotated by how far the map heading differs from the travel heading.
+        drawRider(c, riderX, riderY, t, sc.lost, sc.riderHeading - camHeading)
+        if (sc.status == NavStatus.ARRIVED && r != null) {
             // Destination on top of the rider, with a halo.
             val d = projection.toXY(r.destination)
             val px = sx(d); val py = sy(d)
@@ -271,29 +446,129 @@ class DashRenderer(private val network: RoadNetwork?) {
             drawPin(c, px, py, t)
         }
 
-        // Speed badge (bottom-left of map), Google-style; number+unit centred as a group.
-        val bx = mapX + 32f; val by = h - 32f
-        c.fillCircle(bx, by + 2f, 24f, 0x2E000000)
-        c.fillCircle(bx, by, 24f, t.barBg)
-        c.strokeCircle(bx, by, 23f, 1.5f, t.roadCasing)
-        c.text("${(s.speedMps * 3.6).toInt()}", bx, by + 2f, 19f, t.barText, true, TextAlign.CENTER)
-        c.text("km/h", bx, by + 13f, 9f, t.barSubText, false, TextAlign.CENTER)
+        if (!sc.preview) {
+            // Current road (Google-style chip above the trip pill / at the bottom of the map).
+            val street = sc.street
+            if (street.isNotBlank() && sc.status != NavStatus.ARRIVED) {
+                val tw = minOf(c.textWidth(street, 12f, true) + 22f, mapW - 140f)
+                val chipY = if (fullScreen) h - 70f else h - 32f
+                val mx = mapX + mapW / 2
+                card(c, mx - tw / 2, chipY, tw, 22f, 11f, 0xE6202124.toInt())
+                c.text(c.fit(street, 12f, true, tw - 16f), mx, chipY + 15.5f, 12f, 0xFFFFFFFF.toInt(), true, TextAlign.CENTER)
+            }
+
+            // Speed badge (bottom-left of map); number+unit centred as a group.
+            val bx = mapX + 32f; val by = h - 32f
+            c.fillCircle(bx, by + 2f, 24f, 0x2E000000)
+            c.fillCircle(bx, by, 24f, t.barBg)
+            c.strokeCircle(bx, by, 23f, 1.5f, t.roadCasing)
+            c.text("${(sc.speedMps * 3.6).toInt()}", bx, by + 2f, 19f, t.barText, true, TextAlign.CENTER)
+            c.text("km/h", bx, by + 13f, 9f, t.barSubText, false, TextAlign.CENTER)
+        }
+
+        if (sat) c.text("Imagery © Esri", mapX + mapW - 6f, h - 4f, 8f, 0xCCFFFFFF.toInt(), false, TextAlign.RIGHT)
 
         // Status banner on top of the map.
-        val banner = when (s.status) {
+        val banner = when (sc.status) {
             NavStatus.GPS_LOST -> "GPS signal lost"
             NavStatus.OFF_ROUTE -> "Off route — recalculating"
             NavStatus.REROUTING -> "Recalculating…"
             else -> null
         }
-        if (banner != null) {
+        if (banner != null && !sc.preview) {
             // Full screen: sits right of the maneuver card.
-            val bx0 = if (fullScreen && s.route != null) 228f else mapX + 8f
+            val bx0 = if (fullScreen && r != null) 228f else mapX + 8f
             val bw = mapX + mapW - 8f - bx0
             card(c, bx0, 8f, bw, 28f, 14f, t.warnBg)
             c.text(c.fit(banner, 15f, true, bw - 20), bx0 + bw / 2, 27f, 15f, t.warnText, true, TextAlign.CENTER)
         }
         c.resetClip()
+    }
+
+    /** Web-Mercator imagery tiles under the map, each placed with an affine transform (handles rotation). */
+    private fun drawTiles(
+        c: DashCanvas, projection: LocalProjection, ctrX: Double, ctrY: Double, mpp: Double, radiusM: Double,
+        sx: (XY) -> Float, sy: (XY) -> Float,
+    ) {
+        val ctr = projection.toLatLng(XY(ctrX, ctrY))
+        val latR = Geo.toRad(ctr.lat)
+        val z = ceil(ln(156543.03 * cos(latR) / mpp) / ln(2.0)).toInt().coerceIn(3, 19)
+        val n = 1 shl z
+        fun tx(lon: Double) = (lon + 180.0) / 360.0 * n
+        fun ty(lat: Double): Double { val r = Geo.toRad(lat); return (1 - ln(tan(r) + 1 / cos(r)) / PI) / 2 * n }
+        fun lon(x: Int) = x.toDouble() / n * 360.0 - 180.0
+        fun lat(y: Int) = Geo.toDeg(atan(sinh(PI * (1 - 2.0 * y / n))))
+        val dLat = radiusM / 111_320.0
+        val dLon = radiusM / (111_320.0 * cos(latR))
+        val x0 = floor(tx(ctr.lon - dLon)).toInt(); val x1 = floor(tx(ctr.lon + dLon)).toInt()
+        val y0 = floor(ty(ctr.lat + dLat)).toInt(); val y1 = floor(ty(ctr.lat - dLat)).toInt()
+        if ((x1 - x0 + 1) * (y1 - y0 + 1) > 64) return
+        for (y in y0..y1) for (x in x0..x1) {
+            if (y < 0 || y >= n) continue
+            val xw = ((x % n) + n) % n
+            val nw = projection.toXY(LatLng(lat(y), lon(x)))
+            val ne = projection.toXY(LatLng(lat(y), lon(x + 1)))
+            val sw = projection.toXY(LatLng(lat(y + 1), lon(x)))
+            val ox = sx(nw); val oy = sy(nw)
+            val url = tileUrl.replace("{z}", z.toString()).replace("{x}", xw.toString()).replace("{y}", y.toString())
+            c.tile(url, (sx(ne) - ox) / 256f, (sy(ne) - oy) / 256f, (sx(sw) - ox) / 256f, (sy(sw) - oy) / 256f, ox, oy)
+        }
+    }
+
+    /** Street names placed along the longest visible straight piece of each named road, without overlaps. */
+    private fun drawLabels(
+        c: DashCanvas, net: RoadNetwork, visible: List<Int>, t: DashTheme, sat: Boolean, mpp: Double,
+        mapX: Float, mapW: Float, h: Float, riderX: Float, riderY: Float, sx: (XY) -> Float, sy: (XY) -> Float,
+    ) {
+        val size = 11f
+        val color = if (sat) 0xFFFFFFFF.toInt() else if (t.name == "night") 0xFFDADCE0.toInt() else 0xFF3C4043.toInt()
+        val halo = if (sat) 0xD0000000.toInt() else if (t.name == "night") 0xFF1B1F24.toInt() else 0xEEFFFFFF.toInt()
+        val placed = ArrayList<FloatArray>()
+        if (fullScreen) { placed += floatArrayOf(0f, 0f, 232f, 112f); placed += floatArrayOf(mapX + mapW / 2 - 130f, h - 76f, mapX + mapW / 2 + 130f, h) }
+        placed += floatArrayOf(mapX, h - 60f, mapX + 64f, h)                     // speed badge
+        placed += floatArrayOf(riderX - 22f, riderY - 26f, riderX + 22f, riderY + 22f)
+        val seen = HashSet<String>()
+        var count = 0
+        for (i in visible.asReversed()) {                                        // major roads first
+            if (count >= 7) break
+            val w = net.ways[i]
+            if (w.name.isBlank() || w.name in seen) continue
+            if (w.roadClass.drawRank < 3 && mpp > 1.3) continue
+            val tw = c.textWidth(w.name, size, true)
+            val need = tw + 12f
+            val n = w.nodes.size
+            val px = FloatArray(n) { sx(net.xy[w.nodes[it]]) }
+            val py = FloatArray(n) { sy(net.xy[w.nodes[it]]) }
+            var box: FloatArray? = null; var bx = 0f; var by = 0f; var ang = 0.0
+            var k = 0
+            while (k < n - 1 && box == null) {
+                // Grow a run from node k until its chord fits the text; accept it if it is nearly straight.
+                var j = k + 1; var path = 0f
+                while (j < n) {
+                    path += hypot(px[j] - px[j - 1], py[j] - py[j - 1])
+                    if (hypot(px[j] - px[k], py[j] - py[k]) >= need) break
+                    j++
+                }
+                if (j < n) {
+                    val chord = hypot(px[j] - px[k], py[j] - py[k])
+                    val mx = (px[k] + px[j]) / 2; val my = (py[k] + py[j]) / 2
+                    if (path <= chord * 1.12f && mx > mapX + 20 && mx < mapX + mapW - 20 && my > 16 && my < h - 16) {
+                        var a2 = atan2((py[j] - py[k]).toDouble(), (px[j] - px[k]).toDouble())
+                        if (a2 > PI / 2) a2 -= PI else if (a2 < -PI / 2) a2 += PI          // keep text upright
+                        val ca = abs(cos(a2)).toFloat(); val sa = abs(sin(a2)).toFloat()
+                        val hx = ca * tw / 2 + sa * 7f; val hy = sa * tw / 2 + ca * 7f
+                        val cand = floatArrayOf(mx - hx, my - hy, mx + hx, my + hy)
+                        if (placed.none { it[0] < cand[2] && cand[0] < it[2] && it[1] < cand[3] && cand[1] < it[3] }) {
+                            box = cand; bx = mx; by = my; ang = a2
+                        }
+                    }
+                }
+                k += maxOf(1, (j - k) / 2)
+            }
+            if (box == null) continue
+            placed += box; seen += w.name; count++
+            c.textHalo(w.name, bx, by, size, color, true, ang.toFloat(), halo)
+        }
     }
 
     private fun roadWidth(rc: RoadClass, mpp: Double): Float {
@@ -308,13 +583,15 @@ class DashRenderer(private val network: RoadNetwork?) {
         return (metres / mpp).toFloat().coerceIn(2.5f, 14f)
     }
 
-    private fun drawRider(c: DashCanvas, x: Float, y: Float, t: DashTheme, lost: Boolean) {
-        val xs = floatArrayOf(x, x + 11f, x, x - 11f)
-        val ys = floatArrayOf(y - 14f, y + 10f, y + 4f, y + 10f)
-        val ox = floatArrayOf(x, x + 14f, x, x - 14f)
-        val oy = floatArrayOf(y - 18f, y + 13f, y + 7f, y + 13f)
-        c.fillPolygon(ox, oy, 4, t.riderOutline)
-        c.fillPolygon(xs, ys, 4, if (lost) t.routeTraveled else t.rider)
+    private fun drawRider(c: DashCanvas, x: Float, y: Float, t: DashTheme, lost: Boolean, angleDeg: Double = 0.0) {
+        val a = Geo.toRad(angleDeg); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
+        fun poly(px: FloatArray, py: FloatArray, col: Int) {
+            val xs = FloatArray(px.size) { x + px[it] * ca - py[it] * sa }
+            val ys = FloatArray(px.size) { y + px[it] * sa + py[it] * ca }
+            c.fillPolygon(xs, ys, px.size, col)
+        }
+        poly(floatArrayOf(0f, 14f, 0f, -14f), floatArrayOf(-18f, 13f, 7f, 13f), t.riderOutline)
+        poly(floatArrayOf(0f, 11f, 0f, -11f), floatArrayOf(-14f, 10f, 4f, 10f), if (lost) t.routeTraveled else t.rider)
     }
 
     private fun drawPin(c: DashCanvas, x: Float, y: Float, t: DashTheme) {
@@ -361,8 +638,10 @@ class DashRenderer(private val network: RoadNetwork?) {
             if (side.isNotEmpty()) c.text(side, w / 2, 163f, 13f, t.panelSubText, false, TextAlign.CENTER)
         } else {
             TurnIcons.draw(c, m.type, w / 2, 56f, 84f, t.panelText, m.roundaboutExit)
-            val (d, unit) = NavInfoPayloads.formatDistance(s.distanceToNextM)
-            val num = if (unit == "m") d.toInt().toString() else d.toString()
+            val (d, unit0) = NavInfoPayloads.formatDistance(s.distanceToNextM)
+            val now = s.distanceToNextM < 15
+            val num = if (now) "Now" else if (unit0 == "m") d.toInt().toString() else d.toString()
+            val unit = if (now) "" else unit0
             val numW = c.textWidth(num, 40f, true)
             val unitW = c.textWidth(unit, 20f, true)
             val x0 = (w - numW - 4f - unitW) / 2

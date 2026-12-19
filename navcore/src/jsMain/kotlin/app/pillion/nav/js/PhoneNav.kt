@@ -60,6 +60,14 @@ class JsCanvas(override val width: Int, override val height: Int) : DashCanvas {
         widthCache.getOrPut("$bold|$sizePx|$s") { NavHost.textWidth(s, sizePx.toDouble(), bold).toFloat() }
     override fun clip(x: Float, y: Float, w: Float, h: Float) = push(8, x, y, w, h)
     override fun resetClip() = push(9)
+    override fun tile(url: String, a: Float, b: Float, c: Float, d: Float, e: Float, f: Float) {
+        strs.push(url)
+        push(10, (strs.length as Int) - 1, a, b, c, d, e, f)
+    }
+    override fun textHalo(s: String, cx: Float, cy: Float, sizePx: Float, color: Int, bold: Boolean, angleRad: Float, halo: Int) {
+        strs.push(s)
+        push(11, (strs.length as Int) - 1, cx, cy, sizePx, color, if (bold) 1 else 0, angleRad, halo)
+    }
 
     fun flush() {
         NavHost.submit(cmds, strs)
@@ -93,8 +101,19 @@ class PhoneNav {
     private var onlineBusy = false
     private var lastOnlineRerouteMs = -1e12
     var theme: String = "day"
-    /** "panel" (left guidance panel) or "full" (full-screen map with floating cards). */
-    var layout: String = "panel"
+    /** "full" (full-screen map with floating cards, default) or "panel" (left guidance panel). */
+    var layout: String = "full"
+    /** Saved places for the bike's Home / Office commands (place name, address or "lat,lon"). */
+    var homeQuery: String = ""
+    var workQuery: String = ""
+
+    // Route choice shown before starting (alternatives on an overview map).
+    private var preview: List<Route>? = null
+    private var previewSel = 0
+    private var previewDeadline = 0.0
+    private var previewFrom: LatLng? = null
+    private var areaCenter: LatLng? = null
+    private var areaBusy = false
     /** Human-readable progress of the online destination flow (shown in the app panel). */
     var status: String = "idle"
         private set
@@ -118,6 +137,88 @@ class PhoneNav {
 
     private fun say(s: String) { status = s; NavHost.log("nav: $s") }
 
+    /** Swap the map data, keeping zoom / overview / satellite choices. */
+    private fun useNetwork(net: RoadNetwork) {
+        val old = renderer
+        roads = net; graph = GraphRouter(net)
+        renderer = DashRenderer(net).also { r ->
+            if (old != null) { r.zoomStep = old.zoomStep; r.overview = old.overview; r.satellite = old.satellite; r.tileUrl = old.tileUrl }
+        }
+    }
+
+    /**
+     * Handlebar / app commands. The Swift host maps the bike's NaviLite requests to these:
+     * 51 zoomIn, 52 zoomOut, 49 stop, 50 satellite, 53 home, 54 work, 48 start.
+     * In the route preview, zoom in/out switch between the route options.
+     */
+    fun command(name: String): String {
+        val r = renderer
+        val pv = preview
+        when (name) {
+            "zoomIn" -> if (pv != null) selectRoute(-1) else r?.zoomIn()
+            "zoomOut" -> if (pv != null) selectRoute(1) else r?.zoomOut()
+            "overview" -> r?.toggleOverview()
+            "satellite" -> r?.toggleSatellite()
+            "start" -> if (pv != null) startPreview() else r?.showToast("Nothing to start")
+            "stop" -> if (pv != null) { preview = null; say("route choice cancelled"); freeRide() } else stopNavigation()
+            "home" -> goPlace(homeQuery, "Home")
+            "work" -> goPlace(workQuery, "Work")
+            else -> NavHost.log("nav: unknown command $name")
+        }
+        return status
+    }
+
+    private fun selectRoute(d: Int) {
+        val pv = preview ?: return
+        previewSel = (previewSel + d + pv.size) % pv.size
+        previewDeadline = Date.now() + 10_000
+    }
+
+    private fun startPreview() {
+        val pv = preview ?: return
+        preview = null
+        startOnlineRoute(pv[previewSel], firstStart = true)
+    }
+
+    private fun goPlace(q: String, label: String) {
+        if (q.isBlank()) { say("set $label in the app first"); renderer?.showToast("Set $label in the app"); return }
+        renderer?.showToast("Going $label")
+        navigateTo(q, Double.NaN, Double.NaN, demo != null || simulateOnline)
+    }
+
+    fun stopNavigation() {
+        target = null; preview = null
+        say("navigation stopped")
+        renderer?.showToast("Navigation stopped")
+        freeRide()
+    }
+
+    /** No route: just the map around you (fixes still update the position). */
+    private fun freeRide() {
+        val pos = lastPos
+        demo = null; liveT0 = -1.0
+        nav = NavigationSession(RouteProvider { _, _, _ -> null }, log = { NavHost.log(it) })
+        if (pos != null) nav!!.onFix(GpsFix(0, pos, 0.0, lastHeading, 10.0))
+    }
+
+    /** Free ride / far from loaded data: fetch the roads around us (at most one request at a time). */
+    private var lastAreaCheck = 0.0
+    private fun ensureAreaMap(pos: LatLng) {
+        if (areaBusy || Date.now() - lastAreaCheck < 3000) return
+        lastAreaCheck = Date.now()
+        val net = roads
+        val near = net != null && net.nodes.any { app.pillion.nav.geo.Geo.distance(it, pos) < 400 }
+        val ac = areaCenter
+        if (near && (ac == null || app.pillion.nav.geo.Geo.distance(ac, pos) < 1200)) return
+        if (ac != null && app.pillion.nav.geo.Geo.distance(ac, pos) < 1200) return
+        areaBusy = true; areaCenter = pos
+        Online.area(pos, 1500) { got, msg ->
+            areaBusy = false
+            if (got == null) { NavHost.log("nav: area map: $msg"); return@area }
+            if (target == null && preview == null) useNetwork(got)
+        }
+    }
+
     /**
      * Navigate to [query] (place name/address, or "lat,lon") from ([lat],[lon]) or the last GPS fix.
      * [simulate] = ride the route on simulated GPS (parked test). Progress goes to [status].
@@ -125,15 +226,19 @@ class PhoneNav {
     fun navigateTo(query: String, lat: Double, lon: Double, simulate: Boolean) {
         val from = if (!lat.isNaN() && !lon.isNaN()) LatLng(lat, lon) else lastPos
         if (from == null) { say("no GPS position yet"); return }
+        preview = null
         simulateOnline = simulate
         say("searching \"$query\"…")
         Online.search(query, from) { pos, name ->
             if (pos == null) { say(name); return@search }
             target = pos; targetName = name
             say("routing to $name…")
-            Online.route(from, pos, lastHeading) { route, msg ->
-                if (route == null) { say(msg); return@route }
-                startOnlineRoute(route, firstStart = true)
+            Online.routes(from, pos, lastHeading, 2) { routes, msg ->
+                if (routes.isEmpty()) { say(msg); return@routes }
+                // Show the options on the dash; zoom +/- switches, starts by itself after 10 s.
+                preview = routes; previewSel = 0; previewFrom = from
+                previewDeadline = Date.now() + 10_000
+                say("${routes.size} route${if (routes.size > 1) "s" else ""} to ${name.substringBefore(",")} — choose, or it starts in 10 s")
             }
         }
     }
@@ -151,8 +256,7 @@ class PhoneNav {
         say("${if (firstStart) "route" else "rerouted"}: $km km to $targetName — downloading map…")
         Online.corridor(route, 300) { net, msg ->
             if (net == null) { say("$km km to $targetName ($msg; no map, guidance still works)"); return@corridor }
-            roads = net; renderer = DashRenderer(net); graph = GraphRouter(net)
-            demo?.let { /* keep simulating on the old network snapshot; path follows the route */ }
+            useNetwork(net)
             say("navigating: $km km to $targetName (${net.ways.size} roads)")
         }
     }
@@ -184,7 +288,7 @@ class PhoneNav {
         target = null
         nav = newSession(); demo = null; liveT0 = -1.0
         // If we are nowhere near the test route, wait for a destination instead of "off route".
-        lastPos?.let { p -> if (app.pillion.nav.geo.Geo.distance(p, baseRoute!!.polyline.points.first()) > 5000) { nav = null; say("set a destination") } }
+        lastPos?.let { p -> if (app.pillion.nav.geo.Geo.distance(p, baseRoute!!.polyline.points.first()) > 5000) { freeRide(); say("set a destination") } }
     }
 
     fun onLocation(timeMs: Double, lat: Double, lon: Double, speedMps: Double, courseDeg: Double, accuracyM: Double) {
@@ -202,6 +306,23 @@ class PhoneNav {
     /** Render one frame into the host canvas. Returns a short status line for logs. */
     fun frame(nowMs: Double, width: Int, height: Int): String {
         val c = canvas?.takeIf { it.width == width && it.height == height } ?: JsCanvas(width, height).also { canvas = it }
+        val themeObj = if (theme == "night") DashTheme.NIGHT else DashTheme.DAY
+        val pv = preview
+        if (pv != null) {
+            val left = ((previewDeadline - Date.now()) / 1000).toInt()
+            if (left < 0) { startPreview() } else {
+                val labels = pv.map { minutesText(it) }
+                val sel = pv[previewSel]
+                val eta = Date(nowMs + (sel.durationS ?: 0.0) * 1000)
+                val title = if (pv.size > 1) "${pv.size} routes to ${targetName.substringBefore(",")}" else "Route to ${targetName.substringBefore(",")}"
+                val sub = (if (pv.size > 1) "Zoom +/\u2212 to switch \u00b7 " else "") + "starts in ${left + 1} s"
+                renderer!!.renderPreview(c, pv, previewSel, labels, lastPos ?: previewFrom, lastHeading ?: 0.0, themeObj, title, sub,
+                    listOf(minutesText(sel) to themeObj.accent, " \u00b7 ${(sel.length / 100).toInt() / 10.0} km \u00b7 ${hhmm(eta)}" to themeObj.barSubText),
+                    nowMs.toLong())
+                c.flush()
+                return "preview ${previewSel + 1}/${pv.size}"
+            }
+        }
         val n = nav ?: run {
             val dark = theme == "night"
             c.fillRect(0f, 0f, width.toFloat(), height.toFloat(), if (dark) 0xFF101418.toInt() else 0xFFE8ECEF.toInt())
@@ -215,7 +336,7 @@ class PhoneNav {
         if (sim != null) {
             val dt = if (lastFrameMs < 0) 0.0 else (nowMs - lastFrameMs).coerceIn(0.0, 1000.0)
             lastFrameMs = nowMs
-            for (f in sim.step(dt.toLong())) n.onFix(f)
+            for (f in sim.step(dt.toLong())) { n.onFix(f); lastPos = f.position; f.headingDeg?.let { lastHeading = it } }
             t = sim.timeMs
             val cur = n.route
             if (cur != null && cur !== followed) { followed = cur; sim.follow(cur.polyline) }
@@ -224,11 +345,12 @@ class PhoneNav {
         }
         n.tick(t)
         val s = n.state(t)
+        if (s.route == null) lastPos?.let { ensureAreaMap(it) }
         val now = Date(nowMs)
         val eta = Date(nowMs + s.remainingS * 1000)
         renderer!!.fullScreen = layout == "full"
         renderer!!.destinationLabel = if (target != null) targetName.substringBefore(",") else ""
-        renderer!!.render(c, s, if (theme == "night") DashTheme.NIGHT else DashTheme.DAY, RenderClock(hhmm(now), hhmm(eta)))
+        renderer!!.render(c, s, themeObj, RenderClock(hhmm(now), hhmm(eta)))
         c.flush()
         return "${s.status} next=${s.nextManeuver?.type?.label ?: "-"} ${s.distanceToNextM.toInt()}m rem=${s.remainingM.toInt()}m"
     }
@@ -246,6 +368,11 @@ class PhoneNav {
         val s = nav?.state() ?: return emptyArray()
         val eta = etaMinutes(nowMs).coerceAtLeast(0)
         return NavInfoPayloads.framesFor(s, eta).map { b -> b.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') } }.toTypedArray()
+    }
+
+    private fun minutesText(r: Route): String {
+        val m = ((r.durationS ?: (r.length / 8.3)) / 60).toInt().coerceAtLeast(1)
+        return if (m < 60) "$m min" else "${m / 60} h ${m % 60}"
     }
 
     private fun hhmm(d: Date) = "${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}"
