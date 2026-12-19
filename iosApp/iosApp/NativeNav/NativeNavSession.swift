@@ -25,8 +25,17 @@ func navLog(_ s: String) {
 final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDelegate {
     static let shared = NativeNavSession()
 
+    enum Mode: String, CaseIterable { case poc = "Test frame", demo = "Demo ride", live = "Live GPS" }
+
     @Published private(set) var running = false
     @Published private(set) var status = "idle"
+    @Published private(set) var preview: UIImage?
+    @Published private(set) var scriptInfo = "script not loaded"
+    /// What to draw: the fixed PoC test frame, or the hot-reloadable navcore.js (demo ride / live GPS).
+    @Published var mode: Mode = .poc { didSet { if running { applyMode() } } }
+    @Published var night = false { didSet { let t = night ? "night" : "day"; engine.queue.async { self.engine.setTheme(t) } } }
+    private let engine = ScriptEngine.shared
+    private var pendingFixes: [CLLocationLike] = []   // guarded by lock
     /// Also send native guidance frames (svc 2/3/4) to test whether the NMAX draws them itself.
     var sendNativeInfo = false
 
@@ -59,6 +68,8 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         lm.startUpdatingLocation()
         if CLLocationManager.headingAvailable() { lm.startUpdatingHeading() }
         observeAppState()
+        let m = mode, n = night
+        engine.queue.async { self.engine.load(fetch: true); self.publishScriptInfo(); self.applyModeOnQueue(m, n) }
         UIApplication.shared.isIdleTimerDisabled = false // we WANT the phone to lock for the test
         setStatus("starting")
         navLog("started; location auth=\(lm.authorizationStatus.rawValue)")
@@ -77,6 +88,56 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     }
 
     private func setStatus(_ s: String) { DispatchQueue.main.async { self.status = s } }
+
+    /// Re-download navcore.js + map data and restart the current mode. No Xcode rebuild needed.
+    func reloadScript() {
+        let m = mode, n = night
+        engine.queue.async { self.engine.load(fetch: true); self.publishScriptInfo(); self.applyModeOnQueue(m, n) }
+    }
+
+    func deviate() { engine.queue.async { navLog(self.engine.deviate() ? "demo: wrong turn" : "demo: no side road ahead") } }
+
+    private func publishScriptInfo() { let i = engine.info; DispatchQueue.main.async { self.scriptInfo = i } }
+
+    private func applyMode() { let m = mode, n = night; engine.queue.async { self.applyModeOnQueue(m, n) } }
+
+    private var currentMode: Mode { lock.lock(); defer { lock.unlock() }; return modeSnapshot }
+    private var modeSnapshot: Mode = .poc   // guarded by lock; read off the main thread
+
+    /// Call on engine.queue.
+    private func applyModeOnQueue(_ m: Mode, _ night: Bool) {
+        lock.lock(); modeSnapshot = m; lock.unlock()
+        engine.setTheme(night ? "night" : "day")
+        switch m {
+        case .demo: engine.startDemo(kmh: 40)
+        case .live: engine.startLive()
+        case .poc: break
+        }
+        navLog("mode -> \(m.rawValue)")
+    }
+
+    /// One frame as a CGImage: navcore.js when a script mode is active and loaded, else the PoC frame.
+    private func produceImage(now: Date) -> CGImage? {
+        let w = Int(dash.width), h = Int(dash.height)
+        if currentMode != .poc && engine.isReady {
+            lock.lock(); let fixes = pendingFixes; pendingFixes.removeAll(); lock.unlock()
+            let img: CGImage? = engine.queue.sync {
+                for f in fixes { engine.onLocation(f) }
+                return engine.render(width: w, height: h, nowMs: now.timeIntervalSince1970 * 1000).0
+            }
+            if img != nil { return img }
+        }
+        return pocImage(now: now)
+    }
+
+    private var lastPreview = Date.distantPast
+    private func publishPreview(_ img: CGImage) {
+        lock.lock(); let st = appState; lock.unlock()
+        guard st == "foreground" || st == "unlocked", Date().timeIntervalSince(lastPreview) > 0.2 else { return }
+        lastPreview = Date()
+        let ui = UIImage(cgImage: img)
+        DispatchQueue.main.async { self.preview = ui }
+    }
 
     private func observeAppState() {
         let nc = NotificationCenter.default
@@ -97,7 +158,9 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let l = locations.last else { return }
-        lock.lock(); loc = l; lock.unlock()
+        let f = CLLocationLike(timeMs: l.timestamp.timeIntervalSince1970 * 1000, lat: l.coordinate.latitude,
+                               lon: l.coordinate.longitude, speed: l.speed, course: l.course, accuracy: l.horizontalAccuracy)
+        lock.lock(); loc = l; pendingFixes.append(f); if pendingFixes.count > 30 { pendingFixes.removeFirst() }; lock.unlock()
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
@@ -126,7 +189,8 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             guard let next = c else {
                 if !waitingLogged { waitingLogged = true; navLog("waiting for bike (\(accs.count) accessories)") }
                 setStatus("waiting for bike — dash in NAV mode, StreetCross closed, mirroring stopped")
-                Thread.sleep(forTimeInterval: 1)
+                // Keep the in-app preview alive (lets you check the screen without the bike).
+                for _ in 0..<5 where running { if let img = produceImage(now: Date()) { publishPreview(img) }; Thread.sleep(forTimeInterval: 0.2) }
                 continue
             }
             waitingLogged = false
@@ -174,11 +238,18 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         while running {
             if conn.isClosed { navLog("link closed"); return }
             let t0 = Date()
-            guard let jpg = renderFrame(now: t0) else { navLog("render failed"); Thread.sleep(forTimeInterval: 0.5); continue }
+            guard let img = produceImage(now: t0), let jpg = jpeg(img) else { navLog("render failed"); Thread.sleep(forTimeInterval: 0.5); continue }
+            publishPreview(img)
             var pl: [UInt8] = [3, UInt8(seq & 0xff), UInt8((seq >> 8) & 0xff)]; pl.append(contentsOf: jpg); seq = (seq + 1) & 0xffff
             conn.write(NaviLite.frame(6, 0, 1, pl))
             frames += 1
-            if sendNativeInfo && t0.timeIntervalSince(lastInfo) >= 1 { lastInfo = t0; sendNativeFrames(conn, now: t0) }
+            if sendNativeInfo && t0.timeIntervalSince(lastInfo) >= 1 {
+                lastInfo = t0
+                if currentMode != .poc && engine.isReady {
+                    let frames = engine.queue.sync { engine.nativeFrames(nowMs: t0.timeIntervalSince1970 * 1000) }
+                    for f in frames { conn.write(f) }
+                } else { sendNativeFrames(conn, now: t0) }
+            }
             if awaitAck(conn, timeout: 2) {
                 acks += 1; consecutiveTimeouts = 0
             } else {
@@ -228,7 +299,17 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     private let timeFmt: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; return f }()
     private func timeString(_ d: Date) -> String { timeFmt.string(from: d) }
 
-    private func renderFrame(now: Date) -> [UInt8]? {
+    private func jpeg(_ img: CGImage) -> [UInt8]? {
+        autoreleasepool {
+            let data = NSMutableData()
+            guard let dest = CGImageDestinationCreateWithData(data as CFMutableData, "public.jpeg" as CFString, 1, nil) else { return nil }
+            CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: 0.6] as CFDictionary)
+            guard CGImageDestinationFinalize(dest) else { return nil }
+            return [UInt8](data as Data)
+        }
+    }
+
+    private func pocImage(now: Date) -> CGImage? {
         autoreleasepool {
             let w = Int(dash.width), h = Int(dash.height)
             guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
@@ -279,12 +360,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             text("frames \(frames)  acks \(acks)  t/o \(timeouts)", x, 166, 16, color: UIColor(white: 0.7, alpha: 1))
             text("session #\(sessions)  up \(Int(now.timeIntervalSince(startedAt)))s", x, 190, 16, color: UIColor(white: 0.7, alpha: 1))
 
-            guard let img = ctx.makeImage() else { return nil }
-            let data = NSMutableData()
-            guard let dest = CGImageDestinationCreateWithData(data as CFMutableData, "public.jpeg" as CFString, 1, nil) else { return nil }
-            CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: 0.6] as CFDictionary)
-            guard CGImageDestinationFinalize(dest) else { return nil }
-            return [UInt8](data as Data)
+            return ctx.makeImage()
         }
     }
 }

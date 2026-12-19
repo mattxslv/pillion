@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Small floating "NAV TEST" button over the Compose UI that opens the native-nav PoC controls.
+/// Small floating "NAV TEST" button over the Compose UI that opens the native-nav controls.
 /// Mirroring is untouched; only one of the two can own the dash connection at a time.
 struct NativeNavButton: View {
     @State private var open = false
@@ -22,25 +22,68 @@ struct NativeNavButton: View {
 struct NativeNavPanel: View {
     @ObservedObject private var session = NativeNavSession.shared
     @State private var nativeInfo = false
+    @State private var scriptBase = ScriptEngine.shared.baseURL
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Native navigation test").font(.title2).bold()
-            Text("Sends a live frame (GPS, heading, clock) to the dash without screen mirroring. Stop mirroring and close StreetCross first. Then lock the phone and watch whether the clock on the TFT keeps ticking. Test while parked.")
-                .font(.footnote).foregroundColor(.secondary)
-            Toggle("Also send native dash guidance (svc 2/3/4)", isOn: $nativeInfo)
-                .onChange(of: nativeInfo) { session.sendNativeInfo = $0 }
-            Text("Status: \(session.status)").font(.callout.monospaced())
-            HStack {
-                Button(session.running ? "Stop" : "Start") {
-                    if session.running { session.stop() } else { session.sendNativeInfo = nativeInfo; session.start() }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Native navigation").font(.title2).bold()
+                Text("Draws navigation on the dash without screen mirroring. Stop mirroring and close StreetCross first. Test while parked; lock the phone and check the TFT keeps updating.")
+                    .font(.footnote).foregroundColor(.secondary)
+
+                Picker("Mode", selection: $session.mode) {
+                    ForEach(NativeNavSession.Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-                .buttonStyle(.borderedProminent)
-                Button("Share debug log") { DebugLogShare.present() }
+                .pickerStyle(.segmented)
+                Toggle("Night theme", isOn: $session.night)
+                Toggle("Also send native dash guidance (svc 1–4)", isOn: $nativeInfo)
+                    .onChange(of: nativeInfo) { session.sendNativeInfo = $0 }
+
+                // What the dash is (or would be) receiving.
+                Group {
+                    if let img = session.preview {
+                        Image(uiImage: img).resizable().interpolation(.none).aspectRatio(contentMode: .fit)
+                    } else {
+                        Rectangle().fill(Color.black).aspectRatio(480.0 / 234.0, contentMode: .fit)
+                            .overlay(Text("preview appears after Start").foregroundColor(.gray).font(.caption))
+                    }
+                }
+                .cornerRadius(8)
+
+                Text("Status: \(session.status)").font(.caption.monospaced())
+                HStack {
+                    Button(session.running ? "Stop" : "Start") {
+                        if session.running { session.stop() } else { session.sendNativeInfo = nativeInfo; session.start() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    if session.mode == .demo && session.running {
+                        Button("Wrong turn") { session.deviate() }.buttonStyle(.bordered)
+                    }
+                    Button("Share log") { DebugLogShare.present() }.buttonStyle(.bordered)
+                }
+
+                Divider()
+                Text("Navigation script (hot reload)").font(.headline)
+                Text(session.scriptInfo).font(.caption.monospaced()).foregroundColor(.secondary)
+                TextField("Script URL", text: $scriptBase)
+                    .textFieldStyle(.roundedBorder).font(.caption.monospaced())
+                    .autocapitalization(.none).disableAutocorrection(true)
+                HStack {
+                    Button("Reload script") {
+                        ScriptEngine.shared.baseURL = scriptBase
+                        session.reloadScript()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    Button("Use GitHub") {
+                        scriptBase = ScriptEngine.defaultBase
+                        ScriptEngine.shared.baseURL = scriptBase
+                    }
                     .buttonStyle(.bordered)
+                }
+                Text("GitHub = latest pushed version. For instant updates from your PC run serve-phone-js.cmd and enter the address it prints (same Wi-Fi).")
+                    .font(.caption2).foregroundColor(.secondary)
             }
-            Spacer()
+            .padding(20)
         }
-        .padding(24)
     }
 }

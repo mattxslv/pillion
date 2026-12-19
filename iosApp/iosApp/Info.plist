@@ -34,6 +34,12 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Pillion connects to the NaviLite dash emulator on your local network during development.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- Native-nav hot reload: fetch navcore.js from the dev PC over plain http on the LAN. -->
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Pillion uses your location to show navigation on the motorcycle dashboard.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

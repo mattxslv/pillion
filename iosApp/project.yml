@@ -20,6 +20,9 @@ targets:
     sources:
       - path: iosApp
       - path: Shared   # app uses all of Shared since native-nav mode talks to the dash directly
+      - path: ../phonejs   # bundled fallback copy of navcore.js + map data (hot-reloaded at runtime)
+        type: folder
+        buildPhase: resources
     configFiles:
       Debug: Signing.xcconfig
       Release: Signing.xcconfig

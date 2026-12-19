@@ -11,6 +11,14 @@ kotlin {
     // Gradle skips them with a warning.
     iosArm64()
     iosSimulatorArm64()
+    // JavaScript build of the same engine, run inside JavaScriptCore on the iPhone so navigation /
+    // rendering changes hot-reload without an Xcode rebuild. See docs/PHONE_SCRIPT.md.
+    js(IR) {
+        browser {
+            webpackTask { mainOutputFileName.set("navcore.js") }
+        }
+        binaries.executable()
+    }
 
     sourceSets {
         commonMain {
@@ -27,4 +35,13 @@ kotlin {
             resources.srcDir("fixtures")
         }
     }
+}
+
+// Copies the production JS bundle + map fixtures to /phonejs, which the iPhone app downloads
+// (GitHub raw or serve-phone-js.cmd) and also bundles as a fallback.
+tasks.register<Copy>("syncPhoneJs") {
+    dependsOn("jsBrowserDistribution")
+    from(layout.buildDirectory.file("dist/js/productionExecutable/navcore.js"))
+    from("fixtures") { include("*.txt") }
+    into(rootProject.layout.projectDirectory.dir("phonejs"))
 }

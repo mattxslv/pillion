@@ -1,0 +1,191 @@
+import Foundation
+import JavaScriptCore
+import UIKit
+
+/// Hosts `navcore.js` (the Kotlin navigation engine compiled to JavaScript) in JavaScriptCore so
+/// navigation/rendering changes can be hot-reloaded from GitHub or the dev PC without an Xcode
+/// rebuild. JavaScriptCore runs on the CPU, so it keeps working while the app is in the background.
+///
+/// Thread confinement: every JS call goes through `queue` (serial).
+final class ScriptEngine {
+    static let shared = ScriptEngine()
+    static let defaultBase = "https://raw.githubusercontent.com/mattxslv/pillion/feature/nmax-native-navigation/phonejs/"
+    private static let files = ["navcore.js", "qc.roads.txt", "qc.route.txt"]
+
+    let queue = DispatchQueue(label: "app.pillion.nativenav.script")
+    private var ctx: JSContext?
+    private var nav: JSValue?
+    private var cmds: [Any] = []
+    private var strs: [Any] = []
+    private(set) var info = "script not loaded"
+    var isReady: Bool { nav != nil }
+
+    var baseURL: String {
+        get { UserDefaults.standard.string(forKey: "nativenav.scriptBase") ?? Self.defaultBase }
+        set { UserDefaults.standard.set(newValue, forKey: "nativenav.scriptBase") }
+    }
+
+    private var cacheDir: URL {
+        let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("phonejs")
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+
+    /// Call on `queue`. Downloads the newest files when `fetch` (falls back to cache, then to the copy
+    /// bundled in the app), evaluates the script and loads the map/route.
+    func load(fetch: Bool) {
+        var source = "bundled"
+        if fetch {
+            var base = baseURL.trimmingCharacters(in: .whitespaces)
+            if !base.hasSuffix("/") { base += "/" }
+            var ok = true
+            for f in Self.files {
+                guard let url = URL(string: base + f + "?t=\(Int(Date().timeIntervalSince1970))"),
+                      let data = Self.httpGet(url) else { ok = false; navLog("script: download failed \(base)\(f)"); break }
+                try? data.write(to: cacheDir.appendingPathComponent(f))
+            }
+            source = ok ? "downloaded \(base)" : "cache (download failed)"
+        }
+        func read(_ f: String) -> String? {
+            if let s = try? String(contentsOf: cacheDir.appendingPathComponent(f), encoding: .utf8) { return s }
+            let parts = f.split(separator: ".", maxSplits: 1).map(String.init)
+            guard let u = Bundle.main.url(forResource: parts[0], withExtension: parts[1], subdirectory: "phonejs") else { return nil }
+            return try? String(contentsOf: u, encoding: .utf8)
+        }
+        if !fetch && FileManager.default.fileExists(atPath: cacheDir.appendingPathComponent("navcore.js").path) { source = "cache" }
+        guard let js = read("navcore.js"), let roads = read("qc.roads.txt"), let route = read("qc.route.txt") else {
+            info = "script missing (no download, no cache, no bundled copy)"; nav = nil; navLog(info); return
+        }
+        let c = JSContext()!
+        c.exceptionHandler = { _, e in navLog("JS exception: \(e?.toString() ?? "?")") }
+        let host = JSValue(newObjectIn: c)!
+        let submit: @convention(block) (JSValue, JSValue) -> Void = { [weak self] a, b in
+            self?.cmds = a.toArray() ?? []; self?.strs = b.toArray() ?? []
+        }
+        let textWidth: @convention(block) (String, Double, Bool) -> Double = { s, size, bold in
+            Double((s as NSString).size(withAttributes: [.font: Self.font(bold, size)]).width)
+        }
+        let log: @convention(block) (String) -> Void = { navLog("js: \($0)") }
+        host.setObject(submit, forKeyedSubscript: "submit" as NSString)
+        host.setObject(textWidth, forKeyedSubscript: "textWidth" as NSString)
+        host.setObject(log, forKeyedSubscript: "log" as NSString)
+        c.setObject(host, forKeyedSubscript: "NavHost" as NSString)
+        c.evaluateScript("var console = { log: function(s){ NavHost.log(String(s)); }, warn: function(s){ NavHost.log('WARN ' + s); }, error: function(s){ NavHost.log('ERROR ' + s); } };")
+        c.evaluateScript(js)
+        guard let cls = c.evaluateScript("navcore.app.pillion.nav.js.PhoneNav"), !cls.isUndefined,
+              let n = cls.construct(withArguments: []) else {
+            info = "script loaded but PhoneNav not found (\(source))"; nav = nil; navLog(info); return
+        }
+        let summary = n.invokeMethod("load", withArguments: [roads, route])?.toString() ?? "?"
+        ctx = c; nav = n
+        info = "\(summary) — \(source) — \(js.count / 1024) KB"
+        navLog("script: \(info)")
+    }
+
+    // All below: call on `queue`.
+
+    func startDemo(kmh: Double) { nav?.invokeMethod("startDemo", withArguments: [kmh]) }
+    func startLive() { nav?.invokeMethod("startLive", withArguments: []) }
+    func setTheme(_ t: String) { nav?.setValue(t, forProperty: "theme") }
+    func deviate() -> Bool { nav?.invokeMethod("deviate", withArguments: [])?.toBool() ?? false }
+
+    func onLocation(_ l: CLLocationLike) {
+        nav?.invokeMethod("onLocation", withArguments: [l.timeMs, l.lat, l.lon, l.speed, l.course, l.accuracy])
+    }
+
+    func nativeFrames(nowMs: Double) -> [[UInt8]] {
+        guard let arr = nav?.invokeMethod("nativeFramesHex", withArguments: [nowMs])?.toArray() as? [String] else { return [] }
+        return arr.map { NaviLite.hexB($0) }
+    }
+
+    /// Renders one frame (CPU, CoreGraphics) and returns it, plus the engine's status line.
+    func render(width: Int, height: Int, nowMs: Double) -> (CGImage?, String) {
+        guard let n = nav else { return (nil, "no script") }
+        let status = n.invokeMethod("frame", withArguments: [nowMs, width, height])?.toString() ?? "?"
+        guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return (nil, status) }
+        ctx.translateBy(x: 0, y: CGFloat(height)); ctx.scaleBy(x: 1, y: -1)
+        UIGraphicsPushContext(ctx)
+        draw(ctx)
+        UIGraphicsPopContext()
+        return (ctx.makeImage(), status)
+    }
+
+    private func draw(_ g: CGContext) {
+        let c = cmds
+        var i = 0
+        var clipDepth = 0
+        func num() -> CGFloat { defer { i += 1 }; return CGFloat((c[i] as? NSNumber)?.doubleValue ?? 0) }
+        func color() -> CGColor {
+            defer { i += 1 }
+            let v = UInt32(truncatingIfNeeded: Int64((c[i] as? NSNumber)?.doubleValue ?? 0))
+            return CGColor(srgbRed: CGFloat((v >> 16) & 0xff) / 255, green: CGFloat((v >> 8) & 0xff) / 255,
+                           blue: CGFloat(v & 0xff) / 255, alpha: CGFloat((v >> 24) & 0xff) / 255)
+        }
+        func points(_ n: Int) -> [CGPoint] { (0..<n).map { _ in let x = num(); let y = num(); return CGPoint(x: x, y: y) } }
+        while i < c.count {
+            let op = Int(num())
+            switch op {
+            case 1: let r = CGRect(x: num(), y: num(), width: num(), height: num()); g.setFillColor(color()); g.fill(r)
+            case 2:
+                let r = CGRect(x: num(), y: num(), width: num(), height: num()); let rad = num()
+                g.setFillColor(color()); g.addPath(CGPath(roundedRect: r, cornerWidth: rad, cornerHeight: rad, transform: nil)); g.fillPath()
+            case 3:
+                let n = Int(num()); let w = num(); let col = color(); let p = points(n)
+                g.setLineWidth(w); g.setLineCap(.round); g.setLineJoin(.round); g.setStrokeColor(col)
+                g.addLines(between: p); g.strokePath()
+            case 4:
+                let n = Int(num()); let col = color(); let p = points(n)
+                g.setFillColor(col); g.addLines(between: p); g.closePath(); g.fillPath()
+            case 5:
+                let cx = num(), cy = num(), r = num()
+                g.setFillColor(color()); g.fillEllipse(in: CGRect(x: cx - r, y: cy - r, width: 2 * r, height: 2 * r))
+            case 6:
+                let cx = num(), cy = num(), r = num(), w = num()
+                g.setStrokeColor(color()); g.setLineWidth(w); g.strokeEllipse(in: CGRect(x: cx - r, y: cy - r, width: 2 * r, height: 2 * r))
+            case 7:
+                let idx = Int(num()); let x = num(); let y = num(); let size = num()
+                let v = UInt32(truncatingIfNeeded: Int64((c[i] as? NSNumber)?.doubleValue ?? 0)); i += 1
+                let bold = num() != 0; let align = Int(num())
+                let s = (idx < strs.count ? strs[idx] as? String : nil) ?? ""
+                let f = Self.font(bold, Double(size))
+                let attrs: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: UIColor(
+                    red: CGFloat((v >> 16) & 0xff) / 255, green: CGFloat((v >> 8) & 0xff) / 255,
+                    blue: CGFloat(v & 0xff) / 255, alpha: CGFloat((v >> 24) & 0xff) / 255)]
+                let w = (s as NSString).size(withAttributes: attrs).width
+                let dx: CGFloat = align == 1 ? -w / 2 : (align == 2 ? -w : 0)
+                (s as NSString).draw(at: CGPoint(x: x + dx, y: y - f.ascender), withAttributes: attrs)
+            case 8:
+                if clipDepth > 0 { g.restoreGState(); clipDepth -= 1 }
+                let r = CGRect(x: num(), y: num(), width: num(), height: num())
+                g.saveGState(); clipDepth += 1; g.clip(to: r)
+            case 9: while clipDepth > 0 { g.restoreGState(); clipDepth -= 1 }
+            default: navLog("script: unknown draw op \(op) — stopping frame"); return
+            }
+        }
+        while clipDepth > 0 { g.restoreGState(); clipDepth -= 1 }
+    }
+
+    private static func font(_ bold: Bool, _ size: Double) -> UIFont {
+        bold ? .boldSystemFont(ofSize: CGFloat(size)) : .systemFont(ofSize: CGFloat(size))
+    }
+
+    private static func httpGet(_ url: URL) -> Data? {
+        var out: Data?
+        let sem = DispatchSemaphore(value: 0)
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        req.httpMethod = "GET"
+        URLSession.shared.dataTask(with: req) { d, r, _ in
+            if let h = r as? HTTPURLResponse, h.statusCode == 200 { out = d }
+            sem.signal()
+        }.resume()
+        _ = sem.wait(timeout: .now() + 12)
+        return out
+    }
+}
+
+/// Plain values copied off a CLLocation on the main thread, safe to hand to the script queue.
+struct CLLocationLike {
+    let timeMs: Double, lat: Double, lon: Double, speed: Double, course: Double, accuracy: Double
+}
