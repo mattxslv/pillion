@@ -378,7 +378,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         navLog("auth + setup done (dash zoom icons \(zoomIcons ? "on" : "off"))")
     }
 
-    /// Stop-and-wait at ≤5 fps: plenty for a PoC, and easy on the battery/CPU budget in background.
+    /// Stop-and-wait, paced by the dash's IMAGE_ACK, capped at 15 fps (Bluetooth + dash decoding set the real rate).
     private func pushLoop() {
         guard let conn = conn else { return }
         var lastReport = Date()
@@ -427,7 +427,8 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
                 navLog("alive \(Int(Date().timeIntervalSince(startedAt)))s state=\(st) frames=\(frames) acks=\(acks) timeouts=\(timeouts) sessions=\(sessions) gpsAge=\(age) jpeg=\(jpg.count)B")
             }
             let spent = Date().timeIntervalSince(t0)
-            if spent < 0.2 { usleep(UInt32((0.2 - spent) * 1_000_000)) }
+            let minFrame = 1.0 / 15
+            if spent < minFrame { usleep(UInt32((minFrame - spent) * 1_000_000)) }
         }
     }
 
@@ -489,7 +490,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         autoreleasepool {
             let data = NSMutableData()
             guard let dest = CGImageDestinationCreateWithData(data as CFMutableData, "public.jpeg" as CFString, 1, nil) else { return nil }
-            CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: 0.6] as CFDictionary)
+            CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: 0.5] as CFDictionary)
             guard CGImageDestinationFinalize(dest) else { return nil }
             return [UInt8](data as Data)
         }
