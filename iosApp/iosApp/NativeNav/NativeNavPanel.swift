@@ -39,7 +39,10 @@ struct NativeNavPanel: View {
                     ForEach(NativeNavSession.Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                Toggle("Night theme", isOn: $session.night)
+                Picker("Map colours", selection: $session.themeMode) {
+                    Text("Auto (sunset)").tag("auto"); Text("Day").tag("day"); Text("Night").tag("night")
+                }
+                .pickerStyle(.segmented)
                 Toggle("Full screen map (no left panel)", isOn: $session.fullMap)
                 // Dash overlays (EXPERIMENTAL, see NativeNavSession).
                 Picker("Dash text strip", selection: $session.stripMode) {
@@ -111,6 +114,21 @@ struct NativeNavPanel: View {
                     .textFieldStyle(.roundedBorder).autocapitalization(.none).disableAutocorrection(true)
                 TextField("Office (place, address or lat,lon)", text: $session.work)
                     .textFieldStyle(.roundedBorder).autocapitalization(.none).disableAutocorrection(true)
+                HStack {
+                    Button("Home = here") { session.setPlaceHere(home: true) }.buttonStyle(.bordered)
+                    Button("Office = here") { session.setPlaceHere(home: false) }.buttonStyle(.bordered)
+                    Button("Go home") { session.command("home") }.buttonStyle(.bordered).disabled(!session.running)
+                }
+                if !session.recents.isEmpty {
+                    Text("Recent").font(.headline)
+                    ForEach(session.recents, id: \.self) { r in
+                        Button(action: { session.goRecent(r) }) {
+                            Label(r.label, systemImage: r.shared ? "map" : "magnifyingglass").lineLimit(1)
+                        }
+                        .disabled(!session.running && !r.shared)
+                    }
+                    Button("Clear recent") { session.clearRecents() }.font(.caption)
+                }
 
                 // What the dash is (or would be) receiving.
                 Group {

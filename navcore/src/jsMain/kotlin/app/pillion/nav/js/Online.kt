@@ -21,6 +21,12 @@ import app.pillion.nav.route.ValhallaFixture
 object Online {
     var nominatim = "https://nominatim.openstreetmap.org/"
     var valhalla = "https://valhalla1.openstreetmap.de/"
+    /**
+     * Valhalla's motorcycle times are far slower than real Metro Manila riding (Quezon City -> Cainta:
+     * Valhalla 65 min for 18 km, Google two-wheeler 36 min for 16 km, about 0.6x per km). Scaled here; during the
+     * ride the rider's own pace takes over (NavigationSession.blendedRemainingS).
+     */
+    var timeFactor = 0.6
     /** Tried in order (public Overpass servers are often busy). */
     var overpass = listOf("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
         "https://maps.mail.ru/osm/tools/overpass/api/interpreter")
@@ -251,7 +257,7 @@ object Online {
             val exit = if (m.roundabout_exit_count != undefined) m.roundabout_exit_count as Int else 0
             ms += Maneuver(poly.cumulative[idx], ValhallaFixture.mapType(m.type as Int), street, m.instruction as String, exit)
         }
-        return Route(poly, ms, durationS = (j.trip.summary.time as Number).toDouble(), source = "valhalla")
+        return Route(poly, ms, durationS = (j.trip.summary.time as Number).toDouble() * timeFactor, source = "valhalla")
     }
 
     /** Roads within [radiusM] of [route] (corridor), for the map and offline rerouting. */

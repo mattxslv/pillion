@@ -109,4 +109,20 @@ class NavigationSessionTest {
         repeat(50) { sim.step(100) }
         assertTrue(sim.along > at)
     }
+
+    @Test fun remaining_time_moves_toward_the_riders_real_pace() {
+        // Router says 60 km/h; the rider actually does ~20 km/h. After a while the ETA must follow the rider.
+        val fast = app.pillion.nav.route.Route(route.polyline, route.maneuvers, durationS = route.length / (60 / 3.6), source = "test")
+        val sim = GpsSimulator(route.polyline, roads, GpsSimConfig(cruiseKmh = 20.0, noiseM = 0.0))
+        val nav = NavigationSession(GraphRouter(roads)).also { it.start(fast) }
+        val early = run { ride(sim, nav, 60_000L); nav.state(sim.timeMs) }
+        val routeOnlyEarly = fast.durationS!! * early.remainingM / fast.length
+        assertEquals(routeOnlyEarly, early.remainingS, 1.0, "first minute: router estimate only")
+        ride(sim, nav, 9 * 60_000L)
+        val later = nav.state(sim.timeMs)
+        val routeOnly = fast.durationS!! * later.remainingM / fast.length
+        val riderOnly = later.remainingM / (20 / 3.6)
+        assertTrue(later.remainingS > routeOnly * 1.3, "blended ${later.remainingS} vs router $routeOnly")
+        assertTrue(later.remainingS < riderOnly * 1.1, "blended ${later.remainingS} vs rider pace $riderOnly")
+    }
 }

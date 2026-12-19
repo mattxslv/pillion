@@ -49,16 +49,16 @@ data class DashTheme(
         )
         val NIGHT = DashTheme(
             "night",
-            mapBg = 0xFF1B1F24.toInt(), roadMinor = 0xFF3A414B.toInt(), roadMajor = 0xFF56606D.toInt(),
-            roadCasing = 0xFF121417.toInt(), routeTraveled = 0xFF4A4F57.toInt(), route = 0xFF4C8DF6.toInt(),
+            mapBg = 0xFF1F2428.toInt(), roadMinor = 0xFF3D4450.toInt(), roadMajor = 0xFF515B6A.toInt(),
+            roadCasing = 0xFF353B45.toInt(), routeTraveled = 0xFF4A4F57.toInt(), route = 0xFF4C8DF6.toInt(),
             routeCasing = 0xFF1D4F9E.toInt(), maneuverArrow = 0xFFFFFFFF.toInt(), maneuverArrowCasing = 0xFF0B2A5E.toInt(),
             rider = 0xFF7FB2FF.toInt(), riderOutline = 0xFF0B1020.toInt(),
             panelBg = 0xFF0B3D22.toInt(), panelText = 0xFFFFFFFF.toInt(), panelSubText = 0xFF9FD3B5.toInt(),
             barBg = 0xFF111418.toInt(), barText = 0xFFE8EAED.toInt(), barSubText = 0xFF9AA0A6.toInt(),
             warnBg = 0xFFB3261E.toInt(), warnText = 0xFFFFFFFF.toInt(), okBg = 0xFF0B3D22.toInt(),
             accent = 0xFF81C995.toInt(),
-            building = 0xFF262B31.toInt(), park = 0xFF1F2E25.toInt(), water = 0xFF17283D.toInt(),
-            roadPath = 0xFF2C323A.toInt(), label = 0xFFDADCE0.toInt(), labelHalo = 0xFF1B1F24.toInt(),
+            building = 0xFF2A2F35.toInt(), park = 0xFF1F3329.toInt(), water = 0xFF15283B.toInt(),
+            roadPath = 0xFF2E343C.toInt(), label = 0xFFAAB3BF.toInt(), labelHalo = 0xE61F2428.toInt(),
         )
     }
 }

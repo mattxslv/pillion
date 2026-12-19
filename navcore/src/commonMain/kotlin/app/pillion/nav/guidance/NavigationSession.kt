@@ -84,6 +84,10 @@ class NavigationSession(
     private var lastTick = 0L
     /** Smoothed progress for display: extrapolated between 1 Hz fixes, never moves backwards. */
     private var shownAlong = 0.0
+    // The rider's real pace this trip (kept across reroutes): distance ridden / time since the first fix,
+    // stops included. Blended into the remaining time once there is enough of it (see [state]).
+    private var tripStartMs = -1L
+    private var tripM = 0.0
 
     fun start(route: Route) {
         this.route = route
@@ -93,7 +97,16 @@ class NavigationSession(
     }
 
     fun stop() {
-        route = null; destination = null; event("navigation stopped")
+        route = null; destination = null; tripStartMs = -1L; tripM = 0.0; event("navigation stopped")
+    }
+
+    /** Remaining time: the route's estimate, then more and more the rider's own pace (up to 75 % after 20 min). */
+    fun blendedRemainingS(routeS: Double, remainingM: Double, nowMs: Long): Double {
+        val elapsedS = if (tripStartMs < 0) 0.0 else (nowMs - tripStartMs) / 1000.0
+        if (elapsedS < 180 || tripM < 800) return routeS
+        val pace = max(tripM / elapsedS, 1.5)                    // m/s, stops included
+        val w = min(0.75, elapsedS / 1600.0)
+        return routeS * (1 - w) + remainingM / pace * w
     }
 
     fun onFix(fix: GpsFix) {
@@ -101,6 +114,13 @@ class NavigationSession(
         lastFix = fix
         lastTick = max(lastTick, fix.timeMs)
         val r = route ?: return
+        if (tripStartMs < 0) tripStartMs = fix.timeMs
+        else if (prev != null && fix.accuracyM < 30) {
+            // Distance ridden, ignoring GPS jumps faster than 200 km/h.
+            val d = Geo.distance(prev.position, fix.position)
+            val dts = (fix.timeMs - prev.timeMs) / 1000.0
+            if (dts > 0 && d / dts < 55) tripM += d
+        }
         if (arrived) return
         val dt = if (prev != null) (fix.timeMs - prev.timeMs).coerceIn(0, 10_000) / 1000.0 else 1.0
         // Monotonic search window: a bit behind (GPS jitter) to plausibly far ahead.
@@ -180,10 +200,10 @@ class NavigationSession(
         val following = r.maneuvers.getOrNull(idx + 1)
         val current = r.maneuvers.lastOrNull { it.along <= along + 1.0 }
         val remaining = max(0.0, r.length - along)
-        val remainingS = when {
+        val remainingS = blendedRemainingS(when {
             r.durationS != null && r.length > 0 -> r.durationS * remaining / r.length
             else -> remaining / config.fallbackSpeedMps
-        }
+        }, remaining, nowMs)
         val status = when {
             arrived -> NavStatus.ARRIVED
             gpsLost -> NavStatus.GPS_LOST

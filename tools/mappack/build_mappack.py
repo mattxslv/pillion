@@ -132,8 +132,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("input")
     ap.add_argument("out")
-    ap.add_argument("--bbox", default="14.20,120.85,14.90,121.25", help="south,west,north,east")
-    ap.add_argument("--name", default="Metro Manila")
+    ap.add_argument("--bbox", default="13.60,119.90,16.50,121.95", help="south,west,north,east")
+    ap.add_argument("--name", default="Luzon (Batangas to Baguio)")
     ap.add_argument("--raw", action="store_true")
     a = ap.parse_args()
     bbox = [float(x) for x in a.bbox.split(",")]

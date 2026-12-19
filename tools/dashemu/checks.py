@@ -32,6 +32,8 @@ checks = [
     ("Shared plus code decoded (no search needed)", has(r"routing to CYA Industries")),
     ("Offline map downloaded and opened", has(r"offline map ready")),
     ("Map drawn from the offline map (no download needed)", has(r"offline map \d+ roads")),
+    ("Offline reroute graph loaded along the route", has(r"offline reroute ready")),
+    ("Frames drawn ahead (adaptive JPEG quality reported)", has(r"jpeg=\d+B q=0\.\d\d")),
 ]
 ok = all(v for _, v in checks)
 lines = [f"## Simulator test: {'PASSED' if ok else 'FAILED'}", ""]

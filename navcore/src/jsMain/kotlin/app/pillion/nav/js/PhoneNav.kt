@@ -110,7 +110,14 @@ class PhoneNav {
     private var simulateOnline = false
     private var onlineBusy = false
     private var lastOnlineRerouteMs = -1e12
+    /** "day", "night" or "auto" (night between sunset and sunrise where the rider is). */
     var theme: String = "day"
+
+    private fun isNight(nowMs: Double): Boolean = when (theme) {
+        "night" -> true
+        "auto" -> app.pillion.nav.geo.Sun.altitudeDeg(lastPos ?: LatLng(14.6, 121.0), nowMs) < -2.0     // a little after sunset
+        else -> false
+    }
     /** "full" (full-screen map with floating cards, default) or "panel" (left guidance panel). */
     var layout: String = "full"
     /** Saved places for the bike's Home / Office commands (place name, address or "lat,lon"). */
@@ -156,6 +163,25 @@ class PhoneNav {
 
     /** Cell the offline map was last loaded around ("" = not loaded). Reloaded when the rider enters another cell. */
     private var offlineCell = ""
+    /** Offline reroutes: roads along the whole current route (from the offline map), loaded a cell per frame. */
+    private var corridorLoader: OfflineMap.Loader? = null
+    private var corridorGraph: GraphRouter? = null
+    private fun startOfflineCorridor(route: Route) {
+        corridorGraph = null
+        val cells = OfflineMap.cellsAlong(route.polyline.points)
+        corridorLoader = if (cells.isEmpty()) null else OfflineMap.Loader(route.polyline.points[0], cells = cells, roadsOnly = true)
+        NavHost.log("nav: offline route corridor: ${cells.size} cells")
+    }
+    private fun stepOfflineCorridor() {
+        val l = corridorLoader ?: return
+        if (offlineLoader != null) return                       // the map around the rider first
+        try {
+            if (l.step()) {
+                corridorLoader = null
+                l.result?.let { corridorGraph = GraphRouter(it); graph = corridorGraph; NavHost.log("nav: offline reroute ready (${it.ways.size} roads along the route)") }
+            }
+        } catch (e: Throwable) { corridorLoader = null; NavHost.log("nav: corridor read failed: ${e.message}") }
+    }
     private var offlineLoader: OfflineMap.Loader? = null
     /** True while the offline map covers [pos] (the online map download is then skipped). */
     private fun ensureOfflineMap(pos: LatLng): Boolean {
@@ -173,7 +199,7 @@ class PhoneNav {
     /** Swap the map data, keeping zoom / overview / satellite choices. */
     private fun useNetwork(net: RoadNetwork) {
         val old = renderer
-        roads = net; graph = GraphRouter(net)
+        roads = net; graph = corridorGraph ?: GraphRouter(net)
         renderer = DashRenderer(net).also { r ->
             if (old != null) { r.busyText = old.busyText; r.busySub = old.busySub; r.zoomStep = old.zoomStep; r.overview = old.overview; r.satellite = old.satellite; r.tilt = old.tilt; r.tileUrl = old.tileUrl }
         }
@@ -423,6 +449,7 @@ class PhoneNav {
             nav?.start(route); followed = null // demo follows on next frame
         }
         if (lastPos?.let { OfflineMap.covers(it) } == true) {
+            startOfflineCorridor(route)
             say("navigating: $km km to $targetName (offline map)"); return
         }
         say("${if (firstStart) "route" else "rerouted"}: $km km to $targetName — downloading map…")
@@ -494,7 +521,7 @@ class PhoneNav {
     /** Render one frame into the host canvas. Returns a short status line for logs. */
     fun frame(nowMs: Double, width: Int, height: Int): String {
         val c = canvas?.takeIf { it.width == width && it.height == height } ?: JsCanvas(width, height).also { canvas = it }
-        val themeObj = if (theme == "night") DashTheme.NIGHT else DashTheme.DAY
+        val themeObj = if (isNight(nowMs)) DashTheme.NIGHT else DashTheme.DAY
         val pv = preview
         if (pv != null) {
             run {
@@ -511,7 +538,7 @@ class PhoneNav {
             }
         }
         val n = nav ?: run {
-            val dark = theme == "night"
+            val dark = isNight(nowMs)
             c.fillRect(0f, 0f, width.toFloat(), height.toFloat(), if (dark) 0xFF101418.toInt() else 0xFFE8ECEF.toInt())
             c.text("PILLION NAV", width / 2f, height / 2f - 14, 26f, 0xFF2E7DF6.toInt(), true, TextAlign.CENTER)
             c.text(status.take(60), width / 2f, height / 2f + 22, 16f, if (dark) -1 else 0xFF202020.toInt(), false, TextAlign.CENTER)
@@ -535,6 +562,9 @@ class PhoneNav {
         n.tick(t)
         val s = n.state(t)
         lastPos?.let { if (!ensureOfflineMap(it) && s.route == null) ensureAreaMap(it) }
+        if (s.route != null) stepOfflineCorridor() else if (corridorGraph != null || corridorLoader != null) {
+            corridorGraph = null; corridorLoader = null; roads?.let { graph = GraphRouter(it) }
+        }
         val now = Date(nowMs)
         val eta = Date(nowMs + s.remainingS * 1000)
         renderer!!.fullScreen = layout == "full"

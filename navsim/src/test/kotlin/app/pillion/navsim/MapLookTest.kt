@@ -36,7 +36,7 @@ class MapLookTest {
         val r = DashRenderer(net).also { it.fullScreen = true }
         val img = BufferedImage(480, 234, BufferedImage.TYPE_INT_RGB)
         val c = Java2DCanvas(img)
-        for (t in 0L..3000L step 100L) r.render(c, nav.state(t), DashTheme.DAY, RenderClock("12:00", "12:30"))
+        for (t in 0L..3000L step 100L) r.render(c, nav.state(t), if (System.getProperty("maplook.theme") == "night") DashTheme.NIGHT else DashTheme.DAY, RenderClock("12:00", "12:30"))
         val out = File(System.getProperty("maplook.out") ?: "build/maplook.png")
         ImageIO.write(img, "png", out)
         println("wrote ${out.absolutePath}: ${net.ways.size} roads, ${areas.size} areas")

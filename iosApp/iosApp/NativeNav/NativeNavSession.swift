@@ -39,7 +39,10 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published var fullMap = UserDefaults.standard.object(forKey: "nativenav.fullMap") as? Bool ?? true {
         didSet { let f = fullMap; UserDefaults.standard.set(f, forKey: "nativenav.fullMap"); engine.queue.async { self.engine.setLayout(full: f) } }
     }
-    @Published var night = false { didSet { let t = night ? "night" : "day"; engine.queue.async { self.engine.setTheme(t) } } }
+    /// Map colours: "auto" (night map between sunset and sunrise, computed by the script), "day" or "night".
+    @Published var themeMode = UserDefaults.standard.string(forKey: "nativenav.theme") ?? "auto" {
+        didSet { let t = themeMode; UserDefaults.standard.set(t, forKey: "nativenav.theme"); engine.queue.async { self.engine.setTheme(t) } }
+    }
     private let engine = ScriptEngine.shared
     private var pendingFixes: [CLLocationLike] = []   // guarded by lock
     /// Also send native guidance frames (svc 2/3/4) to test whether the NMAX draws them itself.
@@ -85,6 +88,29 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published var work = UserDefaults.standard.string(forKey: "nativenav.work") ?? "" {
         didSet { UserDefaults.standard.set(work, forKey: "nativenav.work"); pushPlaces() }
     }
+    /// Recent destinations (typed or shared), newest first, kept for one-tap trips from the panel.
+    struct Recent: Codable, Hashable { let label: String; let text: String; let shared: Bool }
+    @Published private(set) var recents: [Recent] =
+        (UserDefaults.standard.data(forKey: "nativenav.recents")).flatMap { try? JSONDecoder().decode([Recent].self, from: $0) } ?? []
+    private func addRecent(_ r: Recent) {
+        let apply = {
+            var list = self.recents.filter { $0.text != r.text }
+            list.insert(r, at: 0)
+            self.recents = Array(list.prefix(6))
+            if let d = try? JSONEncoder().encode(self.recents) { UserDefaults.standard.set(d, forKey: "nativenav.recents") }
+        }
+        if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
+    }
+    func goRecent(_ r: Recent) { if r.shared { handleShared(r.text) } else { navigate(to: r.text) } }
+    func clearRecents() { recents = []; UserDefaults.standard.removeObject(forKey: "nativenav.recents") }
+    /// Save the current GPS position as Home / Office ("lat,lon").
+    func setPlaceHere(home isHome: Bool) {
+        lock.lock(); let l = loc; lock.unlock()
+        guard let c = l?.coordinate else { setStatus("no GPS position yet"); return }
+        let v = String(format: "%.6f,%.6f", c.latitude, c.longitude)
+        if isHome { home = v } else { work = v }
+    }
+
     private func pushPlaces() { let h = home, w = work; engine.queue.async { self.engine.setPlaces(home: h, work: w) } }
 
     // MARK: Share from Google Maps
@@ -177,6 +203,9 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         if shared == lastShared && Date().timeIntervalSince(lastSharedAt) < 5 { return }
         lastShared = shared; lastSharedAt = Date()
         navLog("shared place: \(shared.replacingOccurrences(of: "\n", with: " | "))")
+        let firstLine = shared.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty && !$0.hasPrefix("http") }
+        addRecent(Recent(label: firstLine ?? "Google Maps link", text: shared, shared: true))
         if mode == .poc { mode = .live }
         if !running { start() }
         lock.lock(); let l = loc; lock.unlock()
@@ -219,7 +248,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         lm.startUpdatingLocation()
         if CLLocationManager.headingAvailable() { lm.startUpdatingHeading() }
         observeAppState()
-        let m = mode, n = night
+        let m = mode, n = themeMode
         engine.queue.async { self.engine.load(fetch: true); self.publishScriptInfo(); self.applyModeOnQueue(m, n) }
         UIApplication.shared.isIdleTimerDisabled = false // we WANT the phone to lock for the test
         setStatus("starting")
@@ -242,13 +271,14 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
 
     /// Re-download navcore.js + map data and restart the current mode. No Xcode rebuild needed.
     func reloadScript() {
-        let m = mode, n = night
+        let m = mode, n = themeMode
         engine.queue.async { self.engine.load(fetch: true); self.publishScriptInfo(); self.applyModeOnQueue(m, n) }
     }
 
     /// Online destination (search → Valhalla route → corridor map), all inside navcore.js.
     /// Demo mode simulates the ride from the current position (parked test).
     func navigate(to q: String) {
+        addRecent(Recent(label: q, text: q, shared: false))
         lock.lock(); let l = loc; lock.unlock()
         let lat = l?.coordinate.latitude ?? .nan, lon = l?.coordinate.longitude ?? .nan
         let sim = mode != .live
@@ -260,15 +290,15 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
 
     private func publishScriptInfo() { let i = engine.info; DispatchQueue.main.async { self.scriptInfo = i } }
 
-    private func applyMode() { let m = mode, n = night; engine.queue.async { self.applyModeOnQueue(m, n) } }
+    private func applyMode() { let m = mode, n = themeMode; engine.queue.async { self.applyModeOnQueue(m, n) } }
 
     private var currentMode: Mode { lock.lock(); defer { lock.unlock() }; return modeSnapshot }
     private var modeSnapshot: Mode = .poc   // guarded by lock; read off the main thread
 
     /// Call on engine.queue.
-    private func applyModeOnQueue(_ m: Mode, _ night: Bool) {
+    private func applyModeOnQueue(_ m: Mode, _ theme: String) {
         lock.lock(); modeSnapshot = m; lock.unlock()
-        engine.setTheme(night ? "night" : "day")
+        engine.setTheme(theme)
         engine.setLayout(full: UserDefaults.standard.object(forKey: "nativenav.fullMap") as? Bool ?? true)
         engine.setPlaces(home: UserDefaults.standard.string(forKey: "nativenav.home") ?? "",
                          work: UserDefaults.standard.string(forKey: "nativenav.work") ?? "")
@@ -393,29 +423,57 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         conn.write(NaviLite.frame(6, 84, 1, NaviLite.secDataAckPayload(f.payload)))
         let ccu = NaviLite.partNumber(f.payload)
         dash = NaviLite.dashSize(ccuPartNumber: ccu)
+        let homeSet: UInt8 = (UserDefaults.standard.string(forKey: "nativenav.home") ?? "").isEmpty ? 0 : 1
+        let workSet: UInt8 = (UserDefaults.standard.string(forKey: "nativenav.work") ?? "").isEmpty ? 0 : 1
         navLog("CCU \(ccu) — dash \(Int(dash.width))x\(Int(dash.height))")
         let setup: [(UInt8, UInt8, [UInt8])] = [
-            (2, 0, [0, 0]), (31, 0, [1, 0]), (10, 0, [0, 0]), (11, 0, [0, 0]), (13, 0, [1, 0]), (12, 0, [0, 0]),
+            // 10 / 11: Home / Office saved (enables the dash's Home / Office actions).
+            (2, 0, [0, 0]), (31, 0, [1, 0]), (10, 0, [homeSet, 0]), (11, 0, [workSet, 0]), (13, 0, [1, 0]), (12, 0, [0, 0]),
             (14, 1, Self.zoomLevelFrame), (3, 1, stripPayload), (17, 1, NaviLite.hexB("00000000036d7068")),
             (13, 0, [1, 0]), (12, 0, [1, 0])]
         for (s, p, pl) in setup { conn.write(NaviLite.frame(6, s, p, pl)) }
         navLog("auth + setup done (strip mode \(stripMode), hide +/- \(hideZoomButtons))")
     }
 
-    /// Stop-and-wait, paced by the dash's IMAGE_ACK, capped at 15 fps (Bluetooth + dash decoding set the real rate).
+    /// One finished frame (drawn + JPEG-encoded).
+    private struct Prepared { let img: CGImage; let jpg: [UInt8]; let renderMs: Double; let jpegMs: Double; let at: Date }
+    private let renderQueue = DispatchQueue(label: "app.pillion.nativenav.render", qos: .userInitiated)
+    private var jpegQuality = 0.5   // renderQueue only
+
+    /// Draw and encode a frame. Call on renderQueue.
+    private func prepare(_ t0: Date) -> Prepared? {
+        guard let img = produceImage(now: t0) else { return nil }
+        let tR = Date()
+        guard let jpg = jpeg(img, quality: jpegQuality) else { return nil }
+        // Keep frames small: on the bike every KB costs ~21 ms of Bluetooth time (maxdash measurements), so
+        // big busy frames lower the frame rate. Quality drifts between 0.38 and 0.5 to stay near 6-9 KB.
+        if jpg.count > 9000 { jpegQuality = max(0.38, jpegQuality - 0.03) } else if jpg.count < 6000 { jpegQuality = min(0.5, jpegQuality + 0.01) }
+        return Prepared(img: img, jpg: jpg, renderMs: tR.timeIntervalSince(t0) * 1000, jpegMs: Date().timeIntervalSince(tR) * 1000, at: t0)
+    }
+
+    /// Stop-and-wait, paced by the dash's IMAGE_ACK, up to 20 fps. The next frame is drawn while the dash is
+    /// still decoding the current one, so drawing time no longer adds to every frame: the Bluetooth link and
+    /// the dash set the rate.
     private func pushLoop() {
         guard let conn = conn else { return }
         var lastReport = Date()
         var lastInfo = Date.distantPast
         var lastBlank = Date.distantPast
         var consecutiveTimeouts = 0
+        var ahead: Prepared?
+        var aheadPending = false
+        let aheadReady = DispatchSemaphore(value: 0)
+        defer { if aheadPending { aheadReady.wait() } }   // never leave a draw running into the next session
         while running {
             if conn.isClosed { navLog("link closed"); return }
             let t0 = Date()
-            guard let img = produceImage(now: t0) else { navLog("render failed"); Thread.sleep(forTimeInterval: 0.5); continue }
-            let tRender = Date()
-            guard let jpg = jpeg(img) else { navLog("jpeg failed"); Thread.sleep(forTimeInterval: 0.5); continue }
-            let renderMs = tRender.timeIntervalSince(t0) * 1000, jpegMs = Date().timeIntervalSince(tRender) * 1000
+            var fr: Prepared?
+            if aheadPending { aheadReady.wait(); aheadPending = false; fr = ahead; ahead = nil }
+            // A frame drawn ahead goes stale if the dash took long to answer: draw a fresh one then.
+            if let f = fr, t0.timeIntervalSince(f.at) > 0.3 { fr = nil }
+            if fr == nil { fr = renderQueue.sync { prepare(Date()) } }
+            guard let frame = fr else { navLog("render failed"); Thread.sleep(forTimeInterval: 0.5); continue }
+            let img = frame.img, jpg = frame.jpg, renderMs = frame.renderMs, jpegMs = frame.jpegMs
             if renderMs + jpegMs > 400 {
                 // Where a slow frame's time went: waiting for the script queue, the script, drawing, JPEG.
                 let js = engine.lastJsMs, dr = engine.lastDrawMs, ops = engine.lastOps
@@ -448,6 +506,9 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
                     for f in frames where sendNativeInfo || (f.count > 6 && (f[6] == 2 || f[6] == 3)) { conn.write(f) }
                 } else { sendNativeFrames(conn, now: t0) }
             }
+            // Draw the next frame while this one travels to the dash and is decoded.
+            aheadPending = true
+            renderQueue.async { ahead = self.prepare(Date()); aheadReady.signal() }
             if awaitAck(conn, timeout: 2) {
                 acks += 1; consecutiveTimeouts = 0
             } else {
@@ -459,13 +520,13 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
                 lastReport = Date()
                 lock.lock(); let st = appState; let l = loc; lock.unlock()
                 let age = l.map { String(format: "%.1fs", Date().timeIntervalSince($0.timestamp)) } ?? "none"
-                navLog("alive \(Int(Date().timeIntervalSince(startedAt)))s state=\(st) frames=\(frames) acks=\(acks) timeouts=\(timeouts) sessions=\(sessions) gpsAge=\(age) jpeg=\(jpg.count)B")
+                navLog("alive \(Int(Date().timeIntervalSince(startedAt)))s state=\(st) frames=\(frames) acks=\(acks) timeouts=\(timeouts) sessions=\(sessions) gpsAge=\(age) jpeg=\(jpg.count)B q=\(String(format: "%.2f", renderQueue.sync { jpegQuality }))")
             }
+            // Up to 20 fps. Drawing may use at most ~60 % of the time (battery; searches and the UI stay
+            // responsive): on the bike the Bluetooth wait already covers that, so this only bites on fast links.
             let spent = Date().timeIntervalSince(t0)
-            // Up to 15 fps, but rest at least as long as the frame took to draw: rendering never takes more
-            // than ~half the CPU (battery, and searches/UI stay responsive when frames are expensive).
-            let minFrame = 1.0 / 15
-            let rest = max(minFrame - spent, min((renderMs + jpegMs) / 1000, 1.0))
+            let work = (renderMs + jpegMs) / 1000
+            let rest = min(max(1.0 / 20 - spent, work / 0.6 - spent), 1.0)
             if rest > 0 { usleep(UInt32(rest * 1_000_000)) }
         }
     }
@@ -533,11 +594,11 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     private let timeFmt: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; return f }()
     private func timeString(_ d: Date) -> String { timeFmt.string(from: d) }
 
-    private func jpeg(_ img: CGImage) -> [UInt8]? {
+    private func jpeg(_ img: CGImage, quality: Double = 0.5) -> [UInt8]? {
         autoreleasepool {
             let data = NSMutableData()
             guard let dest = CGImageDestinationCreateWithData(data as CFMutableData, "public.jpeg" as CFString, 1, nil) else { return nil }
-            CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: 0.5] as CFDictionary)
+            CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
             guard CGImageDestinationFinalize(dest) else { return nil }
             return [UInt8](data as Data)
         }

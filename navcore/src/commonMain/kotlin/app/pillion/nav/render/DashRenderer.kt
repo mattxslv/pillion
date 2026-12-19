@@ -538,7 +538,8 @@ class DashRenderer(private val network: RoadNetwork?) {
                 val b = areaBoxes[i]
                 if (b[2] < ctrX - radius || b[0] > ctrX + radius || b[3] < ctrY - radius || b[1] > ctrY + radius) continue
                 val a = net.areas[i]
-                if (a.kind == MapArea.BUILDING && (mpp > 3.0 || max(b[2] - b[0], b[3] - b[1]) / mpp < 1.5)) continue
+                // Buildings only when slow / zoomed in (< ~35 km/h): at speed they are a blur and make every JPEG larger.
+                if (a.kind == MapArea.BUILDING && (mpp > 1.7 || max(b[2] - b[0], b[3] - b[1]) / mpp < 1.5)) continue
                 if (budget-- <= 0) break
                 val f = areaXY[i]
                 val n = min(f.size / 2, bufX.size)
@@ -907,7 +908,7 @@ class DashRenderer(private val network: RoadNetwork?) {
         }
 
         // Visible named streets, major roads first.
-        val minorOk = mpp <= 1.3
+        val minorOk = mpp <= 1.8
         val names = LinkedHashSet<String>()
         for (i in visible.asReversed()) {
             val w = net.ways[i]

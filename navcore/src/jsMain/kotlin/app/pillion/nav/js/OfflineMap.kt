@@ -146,6 +146,26 @@ object OfflineMap {
         status = "Deleted. " + notDownloaded()
     }
 
+    /** Cells within one cell of a polyline (for the roads along a whole route). */
+    fun cellsAlong(points: List<LatLng>): List<Pair<Int, Int>> {
+        val out = LinkedHashSet<Pair<Int, Int>>()
+        var prev: LatLng? = null
+        for (p in points) {
+            // Fill long segments so no crossed cell is skipped.
+            val q = prev
+            val steps = if (q == null) 0 else (maxOf(kotlin.math.abs(p.lat - q.lat), kotlin.math.abs(p.lon - q.lon)) / (cellDeg / 2)).toInt()
+            for (k in 0..steps) {
+                val f = if (steps == 0) 1.0 else k.toDouble() / steps
+                val lat = if (q == null) p.lat else q.lat + (p.lat - q.lat) * f
+                val lon = if (q == null) p.lon else q.lon + (p.lon - q.lon) * f
+                val a = floor(lat / cellDeg).toInt(); val b = floor(lon / cellDeg).toInt()
+                for (da in -1..1) for (db in -1..1) if (index?.has("${a + da},${b + db}") == true) out += (a + da) to (b + db)
+            }
+            prev = p
+        }
+        return out.toList()
+    }
+
     fun cellOf(p: LatLng): String = "${floor(p.lat / cellDeg).toInt()},${floor(p.lon / cellDeg).toInt()}"
     fun covers(p: LatLng): Boolean = ready && index.has(cellOf(p)) as Boolean
 
@@ -160,12 +180,14 @@ object OfflineMap {
      * Reads the cells around [center] one per [step] call, so a slow phone spreads the work over several
      * frames instead of freezing the dash. [result] is set once [step] returns true.
      */
-    class Loader(center: LatLng, ring: Int = 1) {
+    class Loader(center: LatLng, ring: Int = 1, cells: List<Pair<Int, Int>>? = null, private val roadsOnly: Boolean = false) {
         private val ca = floor(center.lat / cellDeg).toInt()
         private val cb = floor(center.lon / cellDeg).toInt()
-        // Centre cell first, then its neighbours.
-        private val todo = (-ring..ring).flatMap { a -> (-ring..ring).map { b -> a to b } }
-            .sortedBy { maxOf(kotlin.math.abs(it.first), kotlin.math.abs(it.second)) }.toMutableList()
+        // Explicit cells (absolute), or the centre cell first, then its neighbours (relative to the centre).
+        private val todo = (cells?.map { (a, b) -> (a - ca) to (b - cb) }
+            ?: (-ring..ring).flatMap { a -> (-ring..ring).map { b -> a to b } }
+                .sortedBy { maxOf(kotlin.math.abs(it.first), kotlin.math.abs(it.second)) }).toMutableList()
+        val cellCount = todo.size
         private val nodes = ArrayList<LatLng>()
         private val nodeIdx: dynamic = js("new Map()")
         private val seen: dynamic = js("new Set()")
@@ -213,7 +235,7 @@ object OfflineMap {
                     }
                     if (ids.size >= 2) ways += Way(RoadClass.fromOsm(head[2]), head[3].toInt(), head[4].toInt(), head[5] == "1",
                         head.getOrElse(6) { "" }, ids.toIntArray())
-                } else if (line[0] == 'A') {
+                } else if (line[0] == 'A' && !roadsOnly) {
                     val f = line.split(' ')
                     val key = "a" + f[1]
                     if (seen.has(key) as Boolean) continue
