@@ -51,6 +51,8 @@ data class NavConfig(
     val rerouteCooldownMs: Long = 4000,
     val arriveM: Double = 20.0,
     val gpsTimeoutMs: Long = 3000,
+    /** Standing still the phone sends fixes rarely (every few seconds or less), so allow a much older fix. */
+    val stillGpsTimeoutMs: Long = 60000,
     /** Dead-reckon along the route for this long after GPS loss (tunnels, flyovers). */
     val deadReckonMaxMs: Long = 15000,
     val fallbackSpeedMps: Double = 30 / 3.6,
@@ -154,7 +156,8 @@ class NavigationSession(
         val f = lastFix
         val r = route
         val gpsAge = if (f == null) Long.MAX_VALUE else nowMs - f.timeMs
-        val gpsLost = f == null || gpsAge > config.gpsTimeoutMs
+        val timeout = if (f != null && f.speedMps < 1.5) max(config.gpsTimeoutMs, config.stillGpsTimeoutMs) else config.gpsTimeoutMs
+        val gpsLost = f == null || gpsAge > timeout
         if (r == null) {
             return NavState(
                 if (gpsLost) NavStatus.GPS_LOST else NavStatus.IDLE, nowMs, f?.position, f?.position,

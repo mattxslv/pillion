@@ -279,7 +279,20 @@ class PhoneNav {
         val url = Regex("https?://\\S+").find(text)?.value
         val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("http") }
         val name = lines.firstOrNull() ?: ""
-        if (url == null) { navigate(lines.joinToString(", "), lat, lon, simulate, name); return }
+        val from = if (!lat.isNaN() && !lon.isNaN()) LatLng(lat, lon) else lastPos
+        // Plus code in the text ("H4PJ+5P2 Shop - address"): exact spot, no search needed.
+        Online.plusCode(lines.joinToString("\n"), from)?.let { (pos, rest) ->
+            val label = rest.lines().firstOrNull()?.substringBefore(" - ")?.substringBefore(",")?.trim().orEmpty()
+            navigate("${pos.lat},${pos.lon}", lat, lon, simulate, label.ifEmpty { "Shared place" }); return
+        }
+        if (url == null) {
+            // Plain text: try it whole, then the name alone, then the address alone.
+            val whole = lines.joinToString(", ")
+            val nm = name.substringBefore(" - ").trim()
+            val addr = if (lines.size > 1) lines.drop(1).joinToString(", ") else name.substringAfter(" - ", "").trim()
+            navigate(whole, lat, lon, simulate, nm, listOf(nm, addr).filter { it.isNotEmpty() && it != whole }.distinct())
+            return
+        }
         busy("Opening shared place\u2026", name.ifEmpty { "Google Maps link" })
         NavHost.resolve(url) { final ->
             val (pos, placeName) = Online.parseGoogleMaps(final ?: url)
@@ -293,7 +306,7 @@ class PhoneNav {
         }
     }
 
-    private fun navigate(query: String, lat: Double, lon: Double, simulate: Boolean, label: String) {
+    private fun navigate(query: String, lat: Double, lon: Double, simulate: Boolean, label: String, fallbacks: List<String> = emptyList()) {
         val from = if (!lat.isNaN() && !lon.isNaN()) LatLng(lat, lon) else lastPos
         if (from == null) { say("no GPS position yet"); return }
         // Go again on the same destination while choosing = start the selected route.
@@ -304,11 +317,14 @@ class PhoneNav {
             demo = null; target = null; lastPos = from
             freeRide(); parked = true
         }
-        busy("Searching…", "“${query.trim()}”")
+        busy("Searching…", "“${(if (Online.parseLatLng(query) != null) label else query).trim()}”")
         simulateOnline = simulate
         say("searching \"$query\"…")
         Online.search(query, from) { pos, name ->
-            if (pos == null) { say(name); fail(name); return@search }
+            if (pos == null) {
+                if (fallbacks.isNotEmpty()) { navigate(fallbacks[0], lat, lon, simulate, label, fallbacks.drop(1)); return@search }
+                say(name); fail(name); return@search
+            }
             target = pos; targetName = label.ifEmpty { name }
             say("routing to $targetName…")
             busy("Finding routes…", targetName.substringBefore(","))

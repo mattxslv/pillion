@@ -78,7 +78,9 @@ final class ShareViewController: UIViewController {
         }
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
                                              CFNotificationName(Self.darwinName as CFString), nil, nil, true)
-        let q = text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        // Escape "+", "&" and "=" too: plus codes ("H4PJ+5P2") must survive the query string.
+        var allowed = CharacterSet.urlQueryAllowed; allowed.remove(charactersIn: "+&=")
+        let q = text.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
         if let url = URL(string: "pillionnav://share?t=\(q)") { openContainingApp(url) }
         finish("Sent to Pillion \u{2713}\nCheck your dash")
     }

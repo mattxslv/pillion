@@ -40,6 +40,7 @@ struct NativeNavPanel: View {
                 Toggle("Night theme", isOn: $session.night)
                 Toggle("Full screen map (no left panel)", isOn: $session.fullMap)
                 Toggle("Road name on the dash strip", isOn: $session.roadStrip)
+                Toggle("Dash's own +/− icons (reconnect to apply)", isOn: $session.dashZoomIcons)
                 Toggle("Also send native dash guidance (svc 1–4)", isOn: $nativeInfo)
                     .onChange(of: nativeInfo) { session.sendNativeInfo = $0 }
 

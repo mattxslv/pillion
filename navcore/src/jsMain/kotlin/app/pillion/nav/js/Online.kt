@@ -47,6 +47,50 @@ object Online {
         return (exact ?: centre) to name
     }
 
+    private const val OLC = "23456789CFGHJMPQRVWX"
+
+    /**
+     * Google Maps shares often carry an Open Location Code ("H4PJ+5P2 Shop name - address", sometimes with
+     * the "+" turned into a space). Returns the code's centre and the text around it, or null. Short codes
+     * (4 + 2/3 chars) are completed with the 1°-cell nearest to [near], as in the official recoverNearest.
+     */
+    fun plusCode(text: String, near: LatLng?): Pair<LatLng, String>? {
+        val m = Regex("(?:^|\\s)([$OLC]{8}|[$OLC]{4})[+ ]([$OLC]{2,3})(?=\\s|,|$)", RegexOption.IGNORE_CASE).find(text.uppercase())
+            ?: return null
+        var head = m.groupValues[1]
+        val tail = m.groupValues[2]
+        val pad = 8 - head.length
+        if (pad > 0) {
+            val ref = near ?: return null
+            val res = 1.0
+            fun digit(v: Double, r: Double) = OLC[(kotlin.math.floor(v / r).toInt() % 20 + 20) % 20]
+            // The 4 missing characters are the 20° and 1° pairs of the reference position.
+            head = "${digit(ref.lat + 90, 20.0)}${digit(ref.lon + 180, 20.0)}${digit(ref.lat + 90, 1.0)}${digit(ref.lon + 180, 1.0)}" + head
+            val c = decodeOlc(head + tail)
+            var lat = c.lat; var lon = c.lon
+            if (ref.lat + res / 2 < lat && lat - res >= -90) lat -= res else if (ref.lat - res / 2 > lat && lat + res <= 90) lat += res
+            if (ref.lon + res / 2 < lon) lon -= res else if (ref.lon - res / 2 > lon) lon += res
+            return LatLng(lat, lon) to text.removeRange(m.range).trim()
+        }
+        return decodeOlc(head + tail) to text.removeRange(m.range).trim()
+    }
+
+    private fun decodeOlc(code: String): LatLng {
+        var lat = -90.0; var lon = -180.0; var r = 20.0
+        val pairs = code.take(10)
+        var i = 0
+        while (i + 1 < pairs.length) {
+            lat += OLC.indexOf(pairs[i]) * r; lon += OLC.indexOf(pairs[i + 1]) * r
+            i += 2; if (i < pairs.length) r /= 20
+        }
+        var latSize = r; var lonSize = r
+        if (code.length > 10) {
+            val g = OLC.indexOf(code[10]); latSize = r / 5; lonSize = r / 4
+            lat += (g / 4) * latSize; lon += (g % 4) * lonSize
+        }
+        return LatLng(lat + latSize / 2, lon + lonSize / 2)
+    }
+
     /** "14.65,121.04" → LatLng, else null. */
     fun parseLatLng(q: String): LatLng? {
         val p = q.split(',').map { it.trim().toDoubleOrNull() }

@@ -60,10 +60,7 @@ sleep 60
 # "Open in Pillion?" prompt the test can't tap.
 DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
 mkdir -p "$DATA/Documents"
-printf 'Trinoma
-North Avenue cor EDSA, Quezon City
-https://www.google.com/maps/place/TriNoma/@14.6553,121.0331,17z/data=!3m1!4b1!4m6!3m5!1s0x0!8m2!3d14.6554!4d121.0336
-' > "$DATA/Documents/navshare.txt"
+printf 'H4PJ+5P2 CYA Industries Inc. - Cainta, Finch Cor, Suburban Dr, Cainta, 1900 Rizal' > "$DATA/Documents/navshare.txt"
 xcrun simctl spawn "$UDID" notifyutil -p app.pillion.navshare || true
 sleep 45; xcrun simctl io "$UDID" screenshot "$OUT/app-end.png" || true
 

@@ -27,7 +27,8 @@ checks = [
     ("Destination search showed route choice", has(r"routes? to .* choose")),
     ("Route started from the bike (double +)", has(r"route: [0-9.]+ km|navigating: ")),
     ("Shared Google Maps place received", has(r"shared place:")),
-    ("Road name sent to the dash strip (svc 3)", len(rep["road_names"]) > 0),
+    ("Dash's big road-name strip off by default (no svc 3)", len(rep["road_names"]) == 0),
+    ("Shared plus code decoded (no search needed)", has(r"routing to CYA Industries")),
 ]
 ok = all(v for _, v in checks)
 lines = [f"## Simulator test: {'PASSED' if ok else 'FAILED'}", ""]

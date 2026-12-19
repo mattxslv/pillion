@@ -10,6 +10,7 @@ private let navOSLog = OSLog(subsystem: "app.pillion.nativenav", category: "poc"
 func navLog(_ s: String) {
     os_log("%{public}@", log: navOSLog, type: .default, s)
     DebugLog.append("NativeNav: \(s)")
+    BugReport.shared.addLog(s)
 }
 
 /// Native-navigation proof of concept (no ReplayKit, no screen mirroring).
@@ -53,8 +54,13 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         }
     }
     /// Current road name on the dash's own strip (NaviLite svc 3, with nav status svc 2). Script modes only.
-    @Published var roadStrip = UserDefaults.standard.object(forKey: "nativenav.roadStrip") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(roadStrip, forKey: "nativenav.roadStrip") }
+    /// The dash draws its own +/- zoom icons once it gets a zoom-level frame (svc 14) in the setup burst.
+    /// Off = don't send it (EXPERIMENTAL: unverified that every dash shows the map without it).
+    @Published var dashZoomIcons = UserDefaults.standard.object(forKey: "nativenav.dashZoomIcons") as? Bool ?? false {
+        didSet { UserDefaults.standard.set(dashZoomIcons, forKey: "nativenav.dashZoomIcons") }
+    }
+    @Published var roadStrip = UserDefaults.standard.object(forKey: "nativenav.roadStrip2") as? Bool ?? false {
+        didSet { UserDefaults.standard.set(roadStrip, forKey: "nativenav.roadStrip2") }
     }
     /// Saved places for the bike's Home / Office commands.
     @Published var home = UserDefaults.standard.string(forKey: "nativenav.home") ?? "" {
@@ -367,8 +373,9 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             (2, 0, [0, 0]), (31, 0, [1, 0]), (10, 0, [0, 0]), (11, 0, [0, 0]), (13, 0, [1, 0]), (12, 0, [0, 0]),
             (14, 1, NaviLite.hexB("07190600302e32206d69")), (3, 1, []), (17, 1, NaviLite.hexB("00000000036d7068")),
             (13, 0, [1, 0]), (12, 0, [1, 0])]
-        for (s, p, pl) in setup { conn.write(NaviLite.frame(6, s, p, pl)) }
-        navLog("auth + setup done")
+        let zoomIcons = UserDefaults.standard.object(forKey: "nativenav.dashZoomIcons") as? Bool ?? false
+        for (s, p, pl) in setup where zoomIcons || s != 14 { conn.write(NaviLite.frame(6, s, p, pl)) }
+        navLog("auth + setup done (dash zoom icons \(zoomIcons ? "on" : "off"))")
     }
 
     /// Stop-and-wait at ≤5 fps: plenty for a PoC, and easy on the battery/CPU budget in background.

@@ -25,11 +25,24 @@ final class BugReport {
         if frames.count > keep { frames.removeFirst(frames.count - keep) }
     }
 
+    /// In-memory copy of the app's nav log. The file log lives in the App Group, which sideloaded
+    /// installs often don't get, so the report must not depend on it.
+    private var logLines: [String] = []
+    private let logStamp: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "HH:mm:ss.SSS"; return f
+    }()
+
+    func addLog(_ line: String) {
+        lock.lock(); defer { lock.unlock() }
+        logLines.append("\(logStamp.string(from: Date())) \(line)")
+        if logLines.count > 4000 { logLines.removeFirst(logLines.count - 4000) }
+    }
+
     var frameCount: Int { lock.lock(); defer { lock.unlock() }; return frames.count }
 
     /// Writes the report folder, zips it, and returns the zip (also kept in Documents/BugReports).
     func export(note: String, state: String) -> URL? {
-        lock.lock(); let snap = frames; lock.unlock()
+        lock.lock(); let snap = frames; let memLog = logLines.joined(separator: "\n"); lock.unlock()
         let fm = FileManager.default
         guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { return nil }
         let stampFmt = DateFormatter(); stampFmt.locale = Locale(identifier: "en_US_POSIX"); stampFmt.dateFormat = "yyyyMMdd-HHmmss"
@@ -49,6 +62,7 @@ final class BugReport {
         for u in [DebugLog.previous, DebugLog.current].compactMap({ $0 }) {
             if let s = try? String(contentsOf: u, encoding: .utf8) { log += s }
         }
+        if log.isEmpty { log = memLog + "\n" }
         try? log.write(to: dir.appendingPathComponent("log.txt"), atomically: true, encoding: .utf8)
 
         // Frames + a flip-book page (frames.html) with time and status under each frame.
