@@ -259,7 +259,13 @@ class PhoneNav {
         areaBusy = true; areaCenter = pos
         Online.area(pos, 1500) { got, msg ->
             areaBusy = false
-            if (got == null) { NavHost.log("nav: area map: $msg"); return@area }
+            if (got == null) {
+                // Forget this attempt so it is retried (after ~15 s) instead of leaving a blank map until restart.
+                NavHost.log("nav: area map: $msg (retrying)")
+                if (areaCenter == pos) areaCenter = null
+                lastAreaCheck = Date.now() + 12000
+                return@area
+            }
             if (target == null && preview == null) useNetwork(got)
         }
     }
