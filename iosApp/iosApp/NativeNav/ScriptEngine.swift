@@ -57,6 +57,7 @@ final class ScriptEngine {
         guard let js = read("navcore.js"), let roads = read("qc.roads.txt"), let route = read("qc.route.txt") else {
             info = "script missing (no download, no cache, no bundled copy)"; nav = nil; navLog(info); return
         }
+        pending.removeAll()   // callbacks of the previous script context
         let c = JSContext()!
         c.exceptionHandler = { _, e in navLog("JS exception: \(e?.toString() ?? "?")") }
         let host = JSValue(newObjectIn: c)!
@@ -71,20 +72,18 @@ final class ScriptEngine {
         host.setObject(textWidth, forKeyedSubscript: "textWidth" as NSString)
         host.setObject(log, forKeyedSubscript: "log" as NSString)
         // Async GET for the online services (search/routing/map). The callback runs on `queue`.
-        let vm = c.virtualMachine!   // not the context: avoids a context→block→context retain cycle
+        // Callbacks are held STRONGLY in `pending` until the request finishes: a JSManagedValue owned by
+        // this (Swift-only) object is not kept alive by JS, so the garbage collector could drop the callback
+        // and the search would never complete (found by the simulator test).
         let fetch: @convention(block) (String, JSValue) -> Void = { [weak self] urlString, cb in
             guard let self = self, let url = URL(string: urlString) else { cb.call(withArguments: [NSNull(), 0]); return }
             var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45)
             req.setValue("PillionNMAX/0.1 (personal navigation test)", forHTTPHeaderField: "User-Agent")
-            let managed = JSManagedValue(value: cb)
-            vm.addManagedReference(managed, withOwner: self)
+            let id = self.hold(cb)
             URLSession.shared.dataTask(with: req) { d, r, _ in
                 let code = (r as? HTTPURLResponse)?.statusCode ?? 0
                 let body: Any = d.flatMap { String(data: $0, encoding: .utf8) } ?? NSNull()
-                self.queue.async {
-                    managed?.value?.call(withArguments: [body, code])
-                    vm.removeManagedReference(managed, withOwner: self)
-                }
+                self.queue.async { self.release(id)?.call(withArguments: [body, code]) }
             }.resume()
         }
         host.setObject(fetch, forKeyedSubscript: "fetch" as NSString)
@@ -93,14 +92,10 @@ final class ScriptEngine {
             guard let self = self, let url = URL(string: urlString) else { cb.call(withArguments: [NSNull()]); return }
             var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
             req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", forHTTPHeaderField: "User-Agent")
-            let managed = JSManagedValue(value: cb)
-            vm.addManagedReference(managed, withOwner: self)
+            let id = self.hold(cb)
             URLSession.shared.dataTask(with: req) { _, r, _ in
                 let final: Any = r?.url?.absoluteString ?? NSNull()
-                self.queue.async {
-                    managed?.value?.call(withArguments: [final])
-                    vm.removeManagedReference(managed, withOwner: self)
-                }
+                self.queue.async { self.release(id)?.call(withArguments: [final]) }
             }.resume()
         }
         host.setObject(resolve, forKeyedSubscript: "resolve" as NSString)
@@ -137,6 +132,12 @@ final class ScriptEngine {
     func setPlaces(home: String, work: String) {
         nav?.setValue(home, forProperty: "homeQuery"); nav?.setValue(work, forProperty: "workQuery")
     }
+
+    // JS callbacks of in-flight requests, kept alive until they are called. Queue-confined.
+    private var pending: [Int: JSValue] = [:]
+    private var nextPending = 0
+    private func hold(_ cb: JSValue) -> Int { nextPending += 1; pending[nextPending] = cb; return nextPending }
+    private func release(_ id: Int) -> JSValue? { pending.removeValue(forKey: id) }
 
     // Satellite tiles: downloaded on demand, decoded on the CPU, cached in memory. Queue-confined.
     private var tileCache: [String: CGImage] = [:]

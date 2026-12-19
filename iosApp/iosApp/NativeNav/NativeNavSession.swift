@@ -135,7 +135,12 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     /// Shared text from the URL, or (nil) the pending file the extension wrote to the App Group.
     func handleShared(_ text: String?) {
         var t = text
-        if let dir = AppGroup.container {
+        var dirs = [AppGroup.container].compactMap { $0 }
+        #if DEBUG
+        // Simulator test: unsigned builds may have no App Group, so the test drops the file in Documents.
+        if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first { dirs.append(docs) }
+        #endif
+        for dir in dirs {
             let f = dir.appendingPathComponent("navshare.txt")
             if let pending = try? String(contentsOf: f, encoding: .utf8) { if t == nil { t = pending } }
             try? FileManager.default.removeItem(at: f)

@@ -55,9 +55,16 @@ sleep 2
 xcrun simctl launch "$UDID" "$BUNDLE" -autotest
 sleep 25; xcrun simctl io "$UDID" screenshot "$OUT/app-25s.png" || true
 sleep 60
-# Share a place exactly like the share extension does (Google Maps share text: name + link).
-SHARE='Trinoma%0Ahttps%3A%2F%2Fwww.google.com%2Fmaps%2Fplace%2FTriNoma%2F%4014.6553%2C121.0331%2C17z%2Fdata%3D!3m1!4b1!4m6!3m5!1s0x0!8m2!3d14.6554!4d121.0336'
-xcrun simctl openurl "$UDID" "pillionnav://share?t=$SHARE" || true
+# Share a place the way the share extension does: drop the shared text, then post its Darwin notification
+# (the app is running in the background, connected to the dash). `simctl openurl` would stop at an
+# "Open in Pillion?" prompt the test can't tap.
+DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
+mkdir -p "$DATA/Documents"
+printf 'Trinoma
+North Avenue cor EDSA, Quezon City
+https://www.google.com/maps/place/TriNoma/@14.6553,121.0331,17z/data=!3m1!4b1!4m6!3m5!1s0x0!8m2!3d14.6554!4d121.0336
+' > "$DATA/Documents/navshare.txt"
+xcrun simctl spawn "$UDID" notifyutil -p app.pillion.navshare || true
 sleep 45; xcrun simctl io "$UDID" screenshot "$OUT/app-end.png" || true
 
 wait $EMUPID
