@@ -41,6 +41,9 @@
  <button class="s" data-cmd="home">Go home <kbd>H</kbd></button>
  <button class="s" data-cmd="work">Go office <kbd>W</kbd></button>
 </div>
+<div class="row">Share from Google Maps
+ <input id="share" size="60" placeholder="paste what Google Maps shares, e.g. SM North EDSA  https://maps.app.goo.gl/...">
+ <button id="sharego">Share to Pillion</button></div>
 <div class="row">Home <input id="home" size="26" placeholder="e.g. UP Diliman or 14.65,121.06">
  Office <input id="work" size="26" placeholder="place, address or lat,lon"></div>
 <div class="row">Start position <input id="start" size="24" value="14.6518,121.0493">
@@ -63,6 +66,9 @@ globalThis.NavHost = {
   submit(a, b) { cmds = a; strs = b; },
   textWidth(s, z, b) { g.font = font(b, z); return g.measureText(s).width; },
   log(s) { log(s); },
+  resolve(url, cb) {   // the phone follows redirects natively; here the local server does it
+    fetch('/resolve?url=' + encodeURIComponent(url)).then(r => r.text()).then(t => cb(t || null)).catch(() => cb(null));
+  },
   fetch(url, cb) {
     fetch(url).then(async r => cb(await r.text(), r.status)).catch(e => { log('fetch error ' + e); cb(null, 0); });
   },
@@ -124,6 +130,7 @@ function tick() {
   statusEl.textContent = nav.status + '  |  ' + st;
 }
 $('go').onclick = () => { const [la, lo] = startPos(); nav.navigateTo($('dest').value, la, lo, true); };
+$('sharego').onclick = () => { const [la, lo] = startPos(); nav.navigateShared($('share').value.replace(/\s+(https?:)/, '\n$1'), la, lo, true); };
 $('demo').onclick = () => nav.startDemo(+$('kmh').value);
 $('mapdemo').onclick = () => nav.startMapDemo(+$('kmh').value);
 $('wrong').onclick = () => log(nav.deviate() ? 'wrong turn!' : 'no side road ahead');
@@ -169,6 +176,7 @@ async function auto() {
   const steps = (new URLSearchParams(location.search).get('auto') || '').split(',').filter(Boolean);
   for (const st of steps) {
     if (st === 'go') $('go').click(); else if (st === 'night') $('night').click(); else if (st === 'panel') $('full').click();
+    else if (st.startsWith('share:')) { $('share').value = decodeURIComponent(st.slice(6)); $('sharego').click(); }
     else if (st.startsWith('dest:')) $('dest').value = decodeURIComponent(st.slice(5));
     else if (st.startsWith('wait:')) await new Promise(r => setTimeout(r, +st.slice(5)));
     else cmd(st);

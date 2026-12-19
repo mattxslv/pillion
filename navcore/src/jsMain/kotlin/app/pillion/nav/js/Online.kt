@@ -29,6 +29,24 @@ object Online {
 
     private fun enc(s: String): String = js("encodeURIComponent")(s) as String
 
+    /**
+     * Reads a Google Maps URL: exact place coordinates (`!3d…!4d…`), `q=`/`ll=`/`destination=` coordinates,
+     * or the map centre `@lat,lon`; plus the place name from `/place/<name>/` or a text `q=`.
+     */
+    fun parseGoogleMaps(rawUrl: String): Pair<LatLng?, String> {
+        val u = try { (js("decodeURIComponent")(rawUrl.replace("+", " ")) as String) } catch (e: Throwable) { rawUrl }
+        fun ll(m: MatchResult?) = m?.let { LatLng(it.groupValues[1].toDouble(), it.groupValues[2].toDouble()) }
+        val num = "(-?\\d{1,3}\\.\\d+)"
+        val name = Regex("/place/([^/@?]+)").find(u)?.groupValues?.get(1)?.trim()
+            ?: Regex("[?&](?:q|query)=([^&]+)").find(u)?.groupValues?.get(1)?.takeIf { parseLatLng(it) == null }?.trim()
+            ?: ""
+        val exact = ll(Regex("!3d$num!4d$num").find(u))
+            ?: ll(Regex("[?&](?:q|ll|query|destination|daddr|center)=$num,\\s*$num").find(u))
+        // The "@lat,lon" map centre is only a fallback when there is no name to search for.
+        val centre = if (name.isEmpty()) ll(Regex("@$num,$num").find(u)) else null
+        return (exact ?: centre) to name
+    }
+
     /** "14.65,121.04" → LatLng, else null. */
     fun parseLatLng(q: String): LatLng? {
         val p = q.split(',').map { it.trim().toDoubleOrNull() }

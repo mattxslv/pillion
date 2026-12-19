@@ -12,5 +12,6 @@ for /f "tokens=2 delims=:" %%a in ('ipconfig ^| findstr /c:"IPv4"') do (
 )
 echo (If Windows Firewall asks, allow Python on Private networks.)
 echo.
-cd phonejs
-python -m http.server 8765 --bind 0.0.0.0
+echo Browser simulator: http://localhost:8765/sim.html
+echo.
+python -I "%~dp0tools\phonejs\serve.py" 8765 --lan

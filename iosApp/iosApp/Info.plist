@@ -44,6 +44,17 @@
 	<string>Pillion uses your location to show navigation on the motorcycle dashboard.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Pillion keeps navigation running on the motorcycle dashboard while your phone is locked.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>app.pillion.nav</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>pillionnav</string>
+			</array>
+		</dict>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<!-- SDL keeps the iAP2 session alive while the app is backgrounded (the dash is foreground). -->

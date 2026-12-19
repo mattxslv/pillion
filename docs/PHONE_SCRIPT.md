@@ -99,3 +99,16 @@ phone, which is unverified, so everything also works with zoom alone:
 - **Double −**: plain map; press again for 3D on/off. In route choice it cancels.
 - In route choice, **+ / −** switch between the routes.
 - If the dash's navigation menu offers Stop / Home / Office / Skip, those also work (49/53/54/50).
+
+## Share from Google Maps
+
+In Google Maps, open a place, tap **Share**, then **Pillion Nav**. The app needn't be open: the
+"Pillion Nav" share extension hands the place to the running app through the App Group (and a Darwin
+notification), or starts the app with `pillionnav://share?t=…`. navcore.js follows the
+`maps.app.goo.gl` link and reads the exact coordinates (`!3d…!4d…`), falling back to searching the shared
+name and address. The route choice then appears on the dash; double + on the bike starts it.
+
+- iOS: `iosApp/NavShare/` (extension), `NativeNavSession.handleShared`, `ScriptEngine` `NavHost.resolve`.
+- The extension is a new App ID for Sideloadly, registered on first install only.
+- Simulator: paste the shared text into "Share from Google Maps". `tools/phonejs/serve.py` (used by
+  `serve-phone-js.cmd`) follows the short link, because browsers can't.

@@ -34,6 +34,8 @@ targets:
     dependencies:
       - target: PillionBroadcast
         embed: true
+      - target: PillionNavShare
+        embed: true
       - package: SmartDeviceLink
         product: SmartDeviceLink
     settings:
@@ -118,3 +120,22 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.pillion.dev.broadcast
         INFOPLIST_FILE: Extension/Info.plist
+
+  PillionNavShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: NavShare
+      - path: Shared/AppGroup.swift
+    configFiles:
+      Debug: Signing.xcconfig
+      Release: Signing.xcconfig
+    entitlements:
+      path: NavShare/PillionNavShare.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.app.pillion
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.pillion.dev.navshare
+        INFOPLIST_FILE: NavShare/Info.plist

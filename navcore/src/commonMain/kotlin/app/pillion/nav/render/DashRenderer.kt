@@ -226,7 +226,7 @@ class DashRenderer(private val network: RoadNetwork?) {
         camOffX += (tOffX - camOffX) * kz; camOffY += (tOffY - camOffY) * kz
         camAnchorY += ((tAnchor - camAnchorY) * kz).toFloat()
         camAnchorX += ((tAnchorX - camAnchorX) * kz).toFloat()
-        camTilt += (tTilt - camTilt) * kz
+        camTilt += (tTilt - camTilt) * (1 - exp(-dt / 0.16))              // 2D <-> 3D: quick (~0.5 s)
     }
 
     fun render(c: DashCanvas, s: NavState, theme: DashTheme, clock: RenderClock) {

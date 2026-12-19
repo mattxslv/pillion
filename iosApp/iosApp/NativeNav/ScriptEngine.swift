@@ -88,6 +88,22 @@ final class ScriptEngine {
             }.resume()
         }
         host.setObject(fetch, forKeyedSubscript: "fetch" as NSString)
+        // Follow redirects (maps.app.goo.gl short links) and return the final URL.
+        let resolve: @convention(block) (String, JSValue) -> Void = { [weak self] urlString, cb in
+            guard let self = self, let url = URL(string: urlString) else { cb.call(withArguments: [NSNull()]); return }
+            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+            req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", forHTTPHeaderField: "User-Agent")
+            let managed = JSManagedValue(value: cb)
+            vm.addManagedReference(managed, withOwner: self)
+            URLSession.shared.dataTask(with: req) { _, r, _ in
+                let final: Any = r?.url?.absoluteString ?? NSNull()
+                self.queue.async {
+                    managed?.value?.call(withArguments: [final])
+                    vm.removeManagedReference(managed, withOwner: self)
+                }
+            }.resume()
+        }
+        host.setObject(resolve, forKeyedSubscript: "resolve" as NSString)
         c.setObject(host, forKeyedSubscript: "NavHost" as NSString)
         c.evaluateScript("var console = { log: function(s){ NavHost.log(String(s)); }, warn: function(s){ NavHost.log('WARN ' + s); }, error: function(s){ NavHost.log('ERROR ' + s); } };")
         c.evaluateScript(js)
@@ -107,6 +123,9 @@ final class ScriptEngine {
     func startLive() { nav?.invokeMethod("startLive", withArguments: []) }
     func navigateTo(_ q: String, lat: Double, lon: Double, simulate: Bool) {
         nav?.invokeMethod("navigateTo", withArguments: [q, lat, lon, simulate])
+    }
+    func navigateShared(_ text: String, lat: Double, lon: Double, simulate: Bool) {
+        nav?.invokeMethod("navigateShared", withArguments: [text, lat, lon, simulate])
     }
     var navStatus: String { nav?.forProperty("status")?.toString() ?? "" }
     func setTheme(_ t: String) { nav?.setValue(t, forProperty: "theme") }

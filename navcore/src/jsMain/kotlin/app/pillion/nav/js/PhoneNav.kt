@@ -31,6 +31,8 @@ external object NavHost {
     fun log(s: String)
     /** Async HTTP GET; cb(body or null, httpStatus) runs later on the script queue. */
     fun fetch(url: String, cb: (String?, Int) -> Unit)
+    /** Follow redirects (e.g. maps.app.goo.gl short links); cb(final URL or null) on the script queue. */
+    fun resolve(url: String, cb: (String?) -> Unit)
 }
 
 /** Records [DashCanvas] calls into a flat number array + string table for [NavHost.submit]. */
@@ -266,7 +268,32 @@ class PhoneNav {
      * Navigate to [query] (place name/address, or "lat,lon") from ([lat],[lon]) or the last GPS fix.
      * [simulate] = ride the route on simulated GPS (parked test). Progress goes to [status].
      */
-    fun navigateTo(query: String, lat: Double, lon: Double, simulate: Boolean) {
+    fun navigateTo(query: String, lat: Double, lon: Double, simulate: Boolean) = navigate(query, lat, lon, simulate, "")
+
+    /**
+     * A place shared from Google Maps (or any app) through the share sheet. The text is usually
+     * "Name\nAddress\nhttps://maps.app.goo.gl/…"; the link is followed to read the exact coordinates,
+     * falling back to searching the name + address.
+     */
+    fun navigateShared(text: String, lat: Double, lon: Double, simulate: Boolean) {
+        val url = Regex("https?://\\S+").find(text)?.value
+        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("http") }
+        val name = lines.firstOrNull() ?: ""
+        if (url == null) { navigate(lines.joinToString(", "), lat, lon, simulate, name); return }
+        busy("Opening shared place\u2026", name.ifEmpty { "Google Maps link" })
+        NavHost.resolve(url) { final ->
+            val (pos, placeName) = Online.parseGoogleMaps(final ?: url)
+            val label = name.ifEmpty { placeName }
+            when {
+                pos != null -> navigate("${pos.lat},${pos.lon}", lat, lon, simulate, label.ifEmpty { "Shared place" })
+                lines.isNotEmpty() -> navigate(lines.joinToString(", "), lat, lon, simulate, name)
+                placeName.isNotEmpty() -> navigate(placeName, lat, lon, simulate, placeName)
+                else -> fail("Couldn\u2019t read that link")
+            }
+        }
+    }
+
+    private fun navigate(query: String, lat: Double, lon: Double, simulate: Boolean, label: String) {
         val from = if (!lat.isNaN() && !lon.isNaN()) LatLng(lat, lon) else lastPos
         if (from == null) { say("no GPS position yet"); return }
         // Go again on the same destination while choosing = start the selected route.
@@ -282,16 +309,16 @@ class PhoneNav {
         say("searching \"$query\"…")
         Online.search(query, from) { pos, name ->
             if (pos == null) { say(name); fail(name); return@search }
-            target = pos; targetName = name
-            say("routing to $name…")
-            busy("Finding routes…", name.substringBefore(","))
+            target = pos; targetName = label.ifEmpty { name }
+            say("routing to $targetName…")
+            busy("Finding routes…", targetName.substringBefore(","))
             Online.routes(from, pos, lastHeading, 2) { routes, msg ->
                 if (routes.isEmpty()) { say(msg); fail(msg); return@routes }
                 busy(null)
                 // Show the options on the dash; zoom +/- switches; Go / Start (or double-press +) starts.
                 preview = routes; previewSel = 0; previewFrom = from; previewQuery = query.trim()
                 previewDeadline = Date.now() + 10_000
-                say("${routes.size} route${if (routes.size > 1) "s" else ""} to ${name.substringBefore(",")} — choose, then Go / Start")
+                say("${routes.size} route${if (routes.size > 1) "s" else ""} to ${targetName.substringBefore(",")} — choose, then Go / Start")
             }
         }
     }

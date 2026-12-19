@@ -56,6 +56,47 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     }
     private func pushPlaces() { let h = home, w = work; engine.queue.async { self.engine.setPlaces(home: h, work: w) } }
 
+    // MARK: Share from Google Maps
+
+    private var shareObserverInstalled = false
+    private var lastShared = ""
+    private var lastSharedAt = Date.distantPast
+
+    /// Listen for the share extension (works while we run in the background, e.g. connected to the dash).
+    func installShareObserver() {
+        guard !shareObserverInstalled else { return }
+        shareObserverInstalled = true
+        let center = CFNotificationCenterGetDarwinNotifyCenter()
+        CFNotificationCenterAddObserver(center, Unmanaged.passUnretained(self).toOpaque(), { _, _, _, _, _ in
+            DispatchQueue.main.async { NativeNavSession.shared.handleShared(nil) }
+        }, "app.pillion.navshare" as CFString, nil, .deliverImmediately)
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            NativeNavSession.shared.handleShared(nil)
+        }
+        handleShared(nil)   // a share that arrived before we were running
+    }
+
+    /// Shared text from the URL, or (nil) the pending file the extension wrote to the App Group.
+    func handleShared(_ text: String?) {
+        var t = text
+        if let dir = AppGroup.container {
+            let f = dir.appendingPathComponent("navshare.txt")
+            if let pending = try? String(contentsOf: f, encoding: .utf8) { if t == nil { t = pending } }
+            try? FileManager.default.removeItem(at: f)
+        }
+        guard let shared = t?.trimmingCharacters(in: .whitespacesAndNewlines), !shared.isEmpty else { return }
+        // The notification and the app link can both deliver the same share: handle it once.
+        if shared == lastShared && Date().timeIntervalSince(lastSharedAt) < 5 { return }
+        lastShared = shared; lastSharedAt = Date()
+        navLog("shared place: \(shared.replacingOccurrences(of: "\n", with: " | "))")
+        if mode == .poc { mode = .live }
+        if !running { start() }
+        lock.lock(); let l = loc; lock.unlock()
+        let lat = l?.coordinate.latitude ?? .nan, lon = l?.coordinate.longitude ?? .nan
+        let sim = mode != .live
+        engine.queue.async { self.engine.navigateShared(shared, lat: lat, lon: lon, simulate: sim) }
+    }
+
     /// Same actions as the bike's switches (also used by the panel buttons).
     func command(_ name: String) {
         engine.queue.async { let st = self.engine.command(name); navLog("command \(name): \(st)") }
