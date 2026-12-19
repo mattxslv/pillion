@@ -147,13 +147,16 @@ $('livemap').onclick = () => {
   const [la, lo] = startPos();
   livePos = { lat: la, lon: lo, speed: 0, heading: -1, acc: 50 };
   feedLive(); nav.startLive(); liveTimer = setInterval(feedLive, 2000);
-  if (navigator.geolocation) liveWatch = navigator.geolocation.watchPosition(p => {
+  log('live map at ' + la + ',' + lo + ' (Start position) — asking the browser for your location…');
+  if (!navigator.geolocation) { log('location: this browser has no location support — using Start position'); return; }
+  liveWatch = navigator.geolocation.watchPosition(p => {
     livePos = { lat: p.coords.latitude, lon: p.coords.longitude, speed: p.coords.speed || 0,
                 heading: p.coords.heading == null || isNaN(p.coords.heading) ? -1 : p.coords.heading, acc: p.coords.accuracy };
     $('start').value = livePos.lat.toFixed(5) + ',' + livePos.lon.toFixed(5);
     log('location: ' + livePos.lat.toFixed(5) + ',' + livePos.lon.toFixed(5) + ' (±' + Math.round(livePos.acc) + ' m)');
     feedLive();
-  }, e => log('location: ' + e.message + ' — using Start position'), { enableHighAccuracy: true });
+  }, e => log('location failed (' + (e.message || 'code ' + e.code) + ') — using Start position. Check: browser site permission for localhost, and Windows Settings › Privacy › Location is on.'),
+  { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 });
 };
 $('wrong').onclick = () => log(nav.deviate() ? 'wrong turn!' : 'no side road ahead');
 // Display size. Real size = TFT nav-area width (measure it on the bike) x this screen's px/mm

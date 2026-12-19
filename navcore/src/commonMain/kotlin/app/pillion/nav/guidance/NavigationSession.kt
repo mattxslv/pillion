@@ -157,7 +157,8 @@ class NavigationSession(
         val r = route
         val gpsAge = if (f == null) Long.MAX_VALUE else nowMs - f.timeMs
         val timeout = if (f != null && f.speedMps < 1.5) max(config.gpsTimeoutMs, config.stillGpsTimeoutMs) else config.gpsTimeoutMs
-        val gpsLost = f == null || gpsAge > timeout
+        // "Lost" only after we had a fix; before the first one the map just says "Waiting for GPS…".
+        val gpsLost = f != null && gpsAge > timeout
         if (r == null) {
             return NavState(
                 if (gpsLost) NavStatus.GPS_LOST else NavStatus.IDLE, nowMs, f?.position, f?.position,
