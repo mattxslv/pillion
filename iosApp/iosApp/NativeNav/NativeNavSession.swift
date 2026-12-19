@@ -59,6 +59,11 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published var dashZoomIcons = UserDefaults.standard.object(forKey: "nativenav.dashZoomIcons") as? Bool ?? false {
         didSet { UserDefaults.standard.set(dashZoomIcons, forKey: "nativenav.dashZoomIcons") }
     }
+    /// "Test dash on PC": IP of a PC running tools/dashemu (run-fake-dash.cmd). Set = connect to it over
+    /// Wi-Fi instead of the bike; empty = the bike (default). Takes effect on the next connection attempt.
+    @Published var pcDash = UserDefaults.standard.string(forKey: "nativenav.pcDash") ?? "" {
+        didSet { UserDefaults.standard.set(pcDash.trimmingCharacters(in: .whitespaces), forKey: "nativenav.pcDash") }
+    }
     @Published var roadStrip = UserDefaults.standard.object(forKey: "nativenav.roadStrip2") as? Bool ?? false {
         didSet { UserDefaults.standard.set(roadStrip, forKey: "nativenav.roadStrip2") }
     }
@@ -330,7 +335,11 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         while running {
             let accs = EAAccessoryManager.shared().connectedAccessories
             var c: DashConn?
-            if accs.contains(where: { $0.protocolStrings.contains(BroadcastConfig.dashProtocol) }) { c = EAConn() }
+            let pc = UserDefaults.standard.string(forKey: "nativenav.pcDash") ?? ""
+            if !pc.isEmpty {
+                c = TCPConn(host: pc, port: BroadcastConfig.emulatorPort)
+                setStatus("connecting to the test dash on PC \(pc)…")
+            } else if accs.contains(where: { $0.protocolStrings.contains(BroadcastConfig.dashProtocol) }) { c = EAConn() }
             #if DEBUG
             if c == nil { c = TCPConn(host: BroadcastConfig.emulatorHost, port: BroadcastConfig.emulatorPort) }
             #endif

@@ -1,0 +1,60 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Fake NMAX dash</title>
+<style>
+  body { background: #16181c; color: #ddd; font: 14px system-ui, sans-serif; margin: 20px; }
+  #scr { width: 480px; height: 234px; background: #000; border: 10px solid #000; border-radius: 10px; display: block; }
+  button { background: #2d3138; color: #eee; border: 0; border-radius: 6px; padding: 9px 13px; margin: 3px; font-size: 14px; cursor: pointer; }
+  button:hover { background: #3b414a; }
+  button.big { background: #1a73e8; }
+  kbd { background: #444; border-radius: 3px; padding: 0 4px; font-size: 11px; }
+  #st { font: 13px monospace; color: #9ad; margin-top: 6px; }
+  #log { font: 12px monospace; white-space: pre; color: #aaa; max-height: 260px; overflow: auto; background: #0d0e10; padding: 8px; border-radius: 6px; width: 760px; }
+  .note { color: #888; max-width: 760px; }
+</style>
+<h3>Fake NMAX dash <span id="conn"></span></h3>
+<img id="scr" alt="">
+<div id="st">waiting…</div>
+<p>Handlebar switches (keyboard keys in the boxes):<br>
+  <button class="big" onclick="p(51)">Zoom + <kbd>+</kbd></button>
+  <button class="big" onclick="p(52)">Zoom − <kbd>-</kbd></button>
+  <button onclick="p(51, 2)">Double + <kbd>]</kbd></button>
+  <button onclick="p(52, 2)">Double − <kbd>[</kbd></button><br>
+  <button onclick="p(48)">Start route (48) <kbd>Enter</kbd></button>
+  <button onclick="p(49)">Stop (49) <kbd>Esc</kbd></button>
+  <button onclick="p(50)">View / skip (50) <kbd>V</kbd></button>
+  <button onclick="p(53)">Home (53) <kbd>H</kbd></button>
+  <button onclick="p(54)">Office (54) <kbd>W</kbd></button>
+  <button onclick="p(99)">Unknown switch = bug mark <kbd>B</kbd></button>
+</p>
+<div id="log"></div>
+<p class="note">This is exactly the picture your phone sends. The real dash also draws its own top bar (clock, icons) and
+  may add its own extras. Wi-Fi is faster than the bike's Bluetooth, so the fps here is higher than on the dash.</p>
+<script>
+const $ = id => document.getElementById(id);
+function p(svc, n) { fetch('/press?svc=' + svc + '&n=' + (n || 1)); }
+const keys = { '+': [51], '=': [51], '-': [52], ']': [51, 2], '[': [52, 2], 'Enter': [48], 'Escape': [49],
+               'v': [50], 'h': [53], 'w': [54], 'b': [99] };
+onkeydown = e => { const k = keys[e.key] || keys[e.key.toLowerCase()]; if (k) { p(k[0], k[1]); e.preventDefault(); } };
+let busy = false;
+setInterval(async () => {
+  if (busy) return; busy = true;
+  try {
+    const r = await fetch('/frame.jpg?' + Date.now());
+    if (r.status === 200) {
+      const u = URL.createObjectURL(await r.blob()), old = $('scr').src;
+      $('scr').src = u; if (old) URL.revokeObjectURL(old);
+    }
+  } catch (e) {}
+  busy = false;
+}, 80);
+setInterval(async () => {
+  try {
+    const s = await (await fetch('/stats')).json();
+    $('conn').textContent = s.connected ? (s.authed ? '— phone connected ✓' : '— logging in…')
+                                        : "— no phone yet (enter this PC's IP in the app: " + s.ips + ')';
+    $('st').textContent = `${s.fps} fps · ${s.kb} KB/frame · frames ${s.frames} · longest gap ${s.gap} s · last frame ${s.age} s ago`;
+    $('log').textContent = s.log.slice().reverse().join('\n');
+  } catch (e) { $('conn').textContent = '— fake dash not running (start run-fake-dash.cmd)'; }
+}, 500);
+</script>

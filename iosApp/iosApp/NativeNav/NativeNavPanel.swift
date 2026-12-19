@@ -85,6 +85,8 @@ struct NativeNavPanel: View {
                     Button("Go office") { session.command("work") }
                     Button("Map only") { session.command("map") }
                 }.buttonStyle(.bordered).font(.caption)
+                TextField("Test dash on PC: IP shown by run-fake-dash (empty = bike)", text: $session.pcDash)
+                    .textFieldStyle(.roundedBorder).keyboardType(.decimalPad)
                 TextField("Home (place, address or lat,lon)", text: $session.home)
                     .textFieldStyle(.roundedBorder).autocapitalization(.none).disableAutocorrection(true)
                 TextField("Office (place, address or lat,lon)", text: $session.work)

@@ -1,7 +1,7 @@
 import Foundation
 import Darwin
 
-#if DEBUG
+// Not DEBUG-only: release builds use it for the "Test dash on PC" option (tools/dashemu, run-fake-dash.cmd).
 
 /// The dev transport: streams NaviLite to the emulator (`receiver.py` TCP dash) over a plain socket.
 /// Used by the broadcast extension when no bike accessory is connected — same role as the app's
@@ -29,7 +29,10 @@ final class TCPConn: DashConn {
         let r = withUnsafePointer(to: &addr) { p in
             p.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(s, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
         }
-        guard r == 0 else { Darwin.close(s); throw err("connect(\(host):\(port)) failed — emulator running in TCP mode?") }
+        guard r == 0 else { Darwin.close(s); throw err("connect(\(host):\(port)) failed — is the fake dash running on the PC (same Wi-Fi)?") }
+        // A closed peer must not kill the app with SIGPIPE; send() just fails instead.
+        var on: Int32 = 1
+        setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
         // TCP_NODELAY: with stop-and-wait, Nagle holds each frame's trailing partial segment until
         // the receiver's delayed ACK (~100-200ms/frame). Android sets tcpNoDelay=true; match it.
         var one: Int32 = 1
@@ -45,7 +48,7 @@ final class TCPConn: DashConn {
             var off = 0
             while off < bytes.count {
                 let n = Darwin.send(fd, base + off, bytes.count - off, 0)
-                if n <= 0 { break }
+                if n <= 0 { close(); break }
                 off += n
             }
         }
@@ -68,10 +71,13 @@ final class TCPConn: DashConn {
     func close() { if fd >= 0 { Darwin.close(fd); fd = -1 } }
 
     private func fill(_ n: Int, timeout: TimeInterval) throws {
-        var tv = timeval(tv_sec: Int(timeout), tv_usec: 0)
+        // Keep sub-second timeouts (0 would mean "wait forever").
+        let t = max(timeout, 0.05)
+        var tv = timeval(tv_sec: Int(t), tv_usec: Int32((t - Double(Int(t))) * 1_000_000))
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
         var tmp = [UInt8](repeating: 0, count: 8192)
         while inBuf.count < n {
+            guard fd >= 0 else { throw err("closed") }
             let r = tmp.withUnsafeMutableBytes { Darwin.recv(fd, $0.baseAddress, $0.count, 0) }
             if r > 0 { inBuf.append(contentsOf: tmp[0..<r]) } else { throw err("read timeout / closed") }
         }
@@ -79,4 +85,3 @@ final class TCPConn: DashConn {
 
     private func err(_ s: String) -> NSError { NSError(domain: "TCPConn", code: 1, userInfo: [NSLocalizedDescriptionKey: s]) }
 }
-#endif

@@ -15,8 +15,14 @@ frames, ACK'd frames, fps, the longest gap between frames (a freeze shows up her
 
 Times in --script are seconds after authentication; repeat a code for double presses.
 Data formats follow the Pillion protocol notes (docs/PROTOCOL.md) and navcore's SimDash.
+
+Desk testing with the real iPhone (run-fake-dash.cmd):
+  python -I tools/dashemu/dash_emulator.py --lan --web 8766
+then in the app: NAV TEST > "Test dash on PC" = this PC's IP; open http://localhost:8766 for the live
+480x234 dash screen, fps/gap stats and handlebar-switch buttons.
 """
 import argparse
+import http.server
 import json
 import os
 import random
@@ -29,6 +35,16 @@ MAGIC = b"nAl@"
 FT_MCU = 5
 PART = "006-B3952-00"           # NMAX/XMAX CCU family -> 480x234 viewport
 W, H = 480, 234
+
+# Live view for --web: latest frame, current session, recent frame times, event log.
+LIVE = {"jpeg": None, "session": None, "times": [], "sizes": [], "log": []}
+LIVE_LOCK = threading.Lock()
+
+
+def live_log(msg):
+    with LIVE_LOCK:
+        LIVE["log"].append(time.strftime("%H:%M:%S ") + msg)
+        del LIVE["log"][:-40]
 
 
 def crc32_mpeg2(data: bytes) -> int:
@@ -79,6 +95,9 @@ class Session:
         self.s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.send(frame(66, 1, b"TESTESN0001"))
         self.r["events"].append([round(time.time() - T0, 2), "connected, sent ESN"])
+        live_log("phone connected")
+        with LIVE_LOCK:
+            LIVE["session"] = self
         threading.Thread(target=self.buttons, daemon=True).start()
         self.s.settimeout(1.0)
         while time.time() - T0 < self.a.duration:
@@ -91,6 +110,10 @@ class Session:
             self.buf += d
             self.parse()
         self.r["events"].append([round(time.time() - T0, 2), "session ended"])
+        live_log("phone disconnected")
+        with LIVE_LOCK:
+            if LIVE["session"] is self:
+                LIVE["session"] = None
 
     def parse(self):
         while True:
@@ -123,10 +146,12 @@ class Session:
             self.state = "authed" if ok else "auth_failed"
             self.auth_t = now
             self.r["events"].append([round(now, 2), "authenticated" if ok else "AUTH FAILED"])
+            live_log("login OK" if ok else "LOGIN FAILED")
         elif svc == 3 and pl:
             road = pl.decode("utf-8", "replace")
             if road not in self.r["road_names"]:
                 self.r["road_names"].append(road)
+                live_log(f"road-name strip (svc 3): {road}")
         elif svc == 0:
             self.image(pl, now)
         if self.state == "esn" and self.got81 and self.got33:
@@ -152,13 +177,27 @@ class Session:
                 self.r["longest_gap_at_s"] = round(now, 1)
         if self.r["first_frame_s"] is None:
             self.r["first_frame_s"] = round(now, 2)
+        if self.last_frame_t is not None and now - self.last_frame_t > 2.0:
+            live_log(f"FREEZE: {now - self.last_frame_t:.1f} s without a frame")
         self.last_frame_t = now
+        with LIVE_LOCK:
+            LIVE["jpeg"] = jpeg
+            LIVE["times"].append(time.time())
+            LIVE["sizes"].append(len(jpeg))
+            del LIVE["times"][:-100]
+            del LIVE["sizes"][:-100]
+        if self.a.web:                          # desk testing: live view only, no frame files
+            self.ack()
+            return
         if now - self.last_save >= self.a.every:
             self.last_save = now
             name = f"f{int(now * 10):05d}.jpg"
             with open(os.path.join(self.a.out, "frames", name), "wb") as f:
                 f.write(jpeg)
             self.r["saved"].append(name)
+        self.ack()
+
+    def ack(self):
         time.sleep(0.055)                       # dash JPEG decode time
         self.send(frame(80, 0, b"\x01"))
         self.r["acks"] += 1
@@ -180,6 +219,81 @@ class Session:
                 return
 
 
+def lan_ips():
+    """This PC's Wi-Fi/LAN IPv4 addresses (what to type into the app)."""
+    ips = set()
+    try:
+        u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        u.connect(("10.255.255.255", 1))        # no packet is sent; just picks the outgoing interface
+        ips.add(u.getsockname()[0])
+        u.close()
+    except OSError:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ips.add(info[4][0])
+    except OSError:
+        pass
+    return sorted(i for i in ips if not i.startswith("127."))
+
+
+class Web(http.server.BaseHTTPRequestHandler):
+    """Live view for desk testing: the dash screen, stats and handlebar-switch buttons."""
+    report = None
+    page = b""
+    ips = ""
+
+    def log_message(self, *a):
+        pass
+
+    def reply(self, code, body, ctype):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        path, _, q = self.path.partition("?")
+        if path == "/":
+            return self.reply(200, self.page, "text/html; charset=utf-8")
+        if path == "/frame.jpg":
+            with LIVE_LOCK:
+                j = LIVE["jpeg"]
+            return self.reply(200, j, "image/jpeg") if j else self.reply(204, b"", "text/plain")
+        if path == "/stats":
+            r = self.report
+            with LIVE_LOCK:
+                t, sz, sess, log = list(LIVE["times"]), list(LIVE["sizes"]), LIVE["session"], list(LIVE["log"])
+            now = time.time()
+            recent = [x for x in t if now - x < 5]
+            last = sz[-20:]
+            st = {"connected": sess is not None, "authed": bool(sess and sess.state == "authed"),
+                  "fps": round(len(recent) / 5, 1), "kb": round(sum(last) / max(1, len(last)) / 1024, 1),
+                  "frames": r["frames"], "gap": r["longest_gap_s"], "age": round(now - t[-1], 1) if t else "-",
+                  "log": log, "ips": self.ips}
+            return self.reply(200, json.dumps(st).encode(), "application/json")
+        if path == "/press":
+            args = dict(kv.split("=", 1) for kv in q.split("&") if "=" in kv)
+            svc, n = int(args.get("svc", 0)), int(args.get("n", 1))
+            with LIVE_LOCK:
+                sess = LIVE["session"]
+            if not sess or sess.state != "authed":
+                return self.reply(409, b"no phone", "text/plain")
+
+            def go():
+                for _ in range(n):
+                    try:
+                        sess.send(frame(svc, 0, b""))
+                    except OSError:
+                        return
+                    time.sleep(0.2)
+            threading.Thread(target=go, daemon=True).start()
+            live_log(f"switch pressed: svc {svc}" + (" x2 (double)" if n > 1 else ""))
+            return self.reply(200, b"ok", "text/plain")
+        self.reply(404, b"", "text/plain")
+
+
 def main():
     global T0
     ap = argparse.ArgumentParser()
@@ -188,7 +302,11 @@ def main():
     ap.add_argument("--duration", type=float, default=150)
     ap.add_argument("--every", type=float, default=3.0, help="save a frame every N seconds")
     ap.add_argument("--script", default="", help="comma list of <seconds after auth>:<service id>")
+    ap.add_argument("--lan", action="store_true", help="accept the phone over Wi-Fi (bind 0.0.0.0, not 127.0.0.1)")
+    ap.add_argument("--web", type=int, default=0, help="serve the live dash screen + switch buttons on this port")
     a = ap.parse_args()
+    if a.web and a.duration == 150:
+        a.duration = 10 ** 9                    # desk testing: run until the window is closed
     a.plan = sorted((float(t), int(c)) for t, c in (x.split(":") for x in a.script.split(",") if x))
     os.makedirs(os.path.join(a.out, "frames"), exist_ok=True)
     report = {"auth_ok": False, "frames": 0, "acks": 0, "bytes": 0, "first_frame_s": None, "longest_gap_s": 0.0,
@@ -197,10 +315,21 @@ def main():
     T0 = time.time()
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    srv.bind(("127.0.0.1", a.port))
+    host = "0.0.0.0" if a.lan else "127.0.0.1"
+    srv.bind((host, a.port))
     srv.listen(1)
     srv.settimeout(1.0)
-    print(f"dash emulator on 127.0.0.1:{a.port} for {a.duration:.0f}s", flush=True)
+    if a.web:
+        Web.report = report
+        Web.ips = ", ".join(lan_ips()) or "see ipconfig"
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_dash.html"), "rb") as f:
+            Web.page = f.read()
+        ws = http.server.ThreadingHTTPServer(("127.0.0.1", a.web), Web)
+        threading.Thread(target=ws.serve_forever, daemon=True).start()
+        print(f"\n  Fake NMAX dash is running.\n  In the app (NAV TEST > Test dash on PC) enter: {Web.ips}"
+              f"\n  Live dash screen: http://localhost:{a.web}\n  Close this window to stop.\n", flush=True)
+    else:
+        print(f"dash emulator on {host}:{a.port} for {a.duration:.0f}s", flush=True)
     while time.time() - T0 < a.duration:
         try:
             c, _ = srv.accept()
