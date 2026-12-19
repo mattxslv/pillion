@@ -196,13 +196,29 @@ object OfflineMap {
         private var ms = 0.0
         var result: RoadNetwork? = null; private set
 
+        // The cell being read: its lines and how far we got (a step reads for at most [sliceMs]).
+        private var lines: List<String>? = null
+        private var lineIdx = 0
+        var sliceMs = 15.0
+
+        /** Reads for about [sliceMs], then returns; true once every cell is read and [result] is set. */
         fun step(): Boolean {
-            if (todo.isEmpty()) return true
+            if (todo.isEmpty() && lines == null) return true
             val t0 = kotlin.js.Date.now()
-            val (da, db) = todo.removeAt(0)
-            readCell(ca + da, cb + db)
+            while (kotlin.js.Date.now() - t0 < sliceMs) {
+                val cur = lines
+                if (cur == null) {
+                    if (todo.isEmpty()) break
+                    val (da, db) = todo.removeAt(0)
+                    lines = cellLines(ca + da, cb + db); lineIdx = 0
+                    continue
+                }
+                var k = 0
+                while (lineIdx < cur.size && k < 200) { readLine(cur[lineIdx]); lineIdx++; k++ }
+                if (lineIdx >= cur.size) lines = null
+            }
             ms += kotlin.js.Date.now() - t0
-            if (todo.isNotEmpty()) return false
+            if (todo.isNotEmpty() || lines != null) return false
             if (nodes.isNotEmpty() && ways.isNotEmpty()) {
                 result = RoadNetwork(nodes, ways, areas)
                 NavHost.log("nav: offline map ${ways.size} roads, ${areas.size} areas, ${ms.toInt()} ms reading")
@@ -210,17 +226,20 @@ object OfflineMap {
             return true
         }
 
-        private fun readCell(a: Int, b: Int) {
-            if (!ready) return
-            val e = index.get("$a,$b") as Entry? ?: return
-            val text = NavHost.readChunk(parts[e.part], e.offset, e.length, compressed) ?: return
-            for (line in text.split('\n')) {
-                if (line.length < 4) continue
+        private fun cellLines(a: Int, b: Int): List<String>? {
+            if (!ready) return null
+            val e = index.get("$a,$b") as Entry? ?: return null
+            return NavHost.readChunk(parts[e.part], e.offset, e.length, compressed)?.split('\n')
+        }
+
+        private fun readLine(line: String) {
+            run {
+                if (line.length < 4) return
                 if (line[0] == 'W') {
                     val bar = line.indexOf('|')
                     val head = line.substring(0, bar).split(' ', limit = 7)
                     val key = "w" + head[1]
-                    if (seen.has(key) as Boolean) continue
+                    if (seen.has(key) as Boolean) return
                     seen.add(key)
                     val ids = ArrayList<Int>()
                     var la = 0; var lo = 0
@@ -238,7 +257,7 @@ object OfflineMap {
                 } else if (line[0] == 'A' && !roadsOnly) {
                     val f = line.split(' ')
                     val key = "a" + f[1]
-                    if (seen.has(key) as Boolean) continue
+                    if (seen.has(key) as Boolean) return
                     seen.add(key)
                     val n = f.size - 3
                     val lat = DoubleArray(n); val lon = DoubleArray(n)

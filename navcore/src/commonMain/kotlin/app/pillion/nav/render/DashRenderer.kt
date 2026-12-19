@@ -60,16 +60,22 @@ class DashRenderer(private val network: RoadNetwork?) {
         }
         floatArrayOf(x0, y0, x1, y1)
     } ?: emptyList()
-    // Background shapes (buildings, parks, water) in map metres, with bounding boxes for culling.
-    private val areaXY: List<FloatArray> = network?.areas?.map { a ->
+    // Background shapes (buildings, parks, water): bounding boxes in map metres for culling (cheap: from the
+    // lat/lon extremes), and the projected outline computed only the first time a shape is drawn, so swapping
+    // in a new area with tens of thousands of buildings does not stall a frame.
+    private val areaXY = arrayOfNulls<FloatArray>(network?.areas?.size ?: 0)
+    private val areaBoxes: List<FloatArray> = network?.areas?.map { a ->
+        var la0 = Double.MAX_VALUE; var la1 = -Double.MAX_VALUE; var lo0 = Double.MAX_VALUE; var lo1 = -Double.MAX_VALUE
+        for (k in a.lat.indices) { la0 = min(la0, a.lat[k]); la1 = max(la1, a.lat[k]); lo0 = min(lo0, a.lon[k]); lo1 = max(lo1, a.lon[k]) }
+        val p0 = network.projection.toXY(LatLng(la0, lo0)); val p1 = network.projection.toXY(LatLng(la1, lo1))
+        floatArrayOf(p0.x.toFloat(), p0.y.toFloat(), p1.x.toFloat(), p1.y.toFloat())
+    } ?: emptyList()
+    private fun areaOutline(i: Int): FloatArray = areaXY[i] ?: run {
+        val a = network!!.areas[i]
         FloatArray(a.lat.size * 2).also { f ->
             for (k in a.lat.indices) { val p = network.projection.toXY(LatLng(a.lat[k], a.lon[k])); f[2 * k] = p.x.toFloat(); f[2 * k + 1] = p.y.toFloat() }
+            areaXY[i] = f
         }
-    } ?: emptyList()
-    private val areaBoxes: List<FloatArray> = areaXY.map { f ->
-        var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
-        for (k in 0 until f.size / 2) { x0 = min(x0, f[2 * k]); x1 = max(x1, f[2 * k]); y0 = min(y0, f[2 * k + 1]); y1 = max(y1, f[2 * k + 1]) }
-        floatArrayOf(x0, y0, x1, y1)
     }
     // Parks and water first, buildings on top.
     private val areaOrder: List<Int> = network?.areas?.indices?.sortedBy { if (network.areas[it].kind == MapArea.BUILDING) 1 else 0 } ?: emptyList()
@@ -532,16 +538,25 @@ class DashRenderer(private val network: RoadNetwork?) {
         // Satellite: translucent roads only (hybrid look; also the fallback while tiles load).
         val net = network
         var visible: List<Int> = emptyList()
-        if (net != null && !baseMap && !sat && areaXY.isNotEmpty()) {
-            var budget = 1200
+        if (net != null && !baseMap && !sat && areaBoxes.isNotEmpty()) {
+            // Buildings are the most expensive thing on the map (each is a polygon to draw and makes the JPEG
+            // bigger, i.e. fewer frames per second on the bike). Only when slow (< ~15 km/h), flat 2D, close to
+            // the screen, and at most ~500 of them.
+            var budget = 700
+            var buildings = 500
+            val showBuildings = mpp <= 1.3 && camTilt < 0.02
+            val bR = radius * 0.6f
             for (i in areaOrder) {
                 val b = areaBoxes[i]
                 if (b[2] < ctrX - radius || b[0] > ctrX + radius || b[3] < ctrY - radius || b[1] > ctrY + radius) continue
                 val a = net.areas[i]
-                // Buildings only when slow / zoomed in (< ~35 km/h): at speed they are a blur and make every JPEG larger.
-                if (a.kind == MapArea.BUILDING && (mpp > 1.7 || max(b[2] - b[0], b[3] - b[1]) / mpp < 1.5)) continue
+                if (a.kind == MapArea.BUILDING) {
+                    if (!showBuildings || buildings <= 0 || max(b[2] - b[0], b[3] - b[1]) / mpp < 2.0) continue
+                    if (b[2] < ctrX - bR || b[0] > ctrX + bR || b[3] < ctrY - bR || b[1] > ctrY + bR) continue
+                    buildings--
+                }
                 if (budget-- <= 0) break
-                val f = areaXY[i]
+                val f = areaOutline(i)
                 val n = min(f.size / 2, bufX.size)
                 for (k in 0 until n) { val p = XY(f[2 * k].toDouble(), f[2 * k + 1].toDouble()); bufX[k] = sx(p); bufY[k] = sy(p) }
                 c.fillPolygon(bufX, bufY, n, when (a.kind) { MapArea.PARK -> t.park; MapArea.WATER -> t.water; else -> t.building })
