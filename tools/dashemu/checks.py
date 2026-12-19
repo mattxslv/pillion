@@ -1,0 +1,45 @@
+"""Pass/fail for the simulator end-to-end test (see run_sim_e2e.sh). Writes summary.md and exits non-zero
+when a check fails. Also appends the summary to the GitHub job summary when running on Actions."""
+import json
+import os
+import re
+import sys
+
+out = sys.argv[1] if len(sys.argv) > 1 else "e2e"
+rep = json.load(open(os.path.join(out, "report.json")))
+log = open(os.path.join(out, "app.log"), encoding="utf-8", errors="replace").read() if os.path.exists(os.path.join(out, "app.log")) else ""
+
+
+def has(pattern):
+    return re.search(pattern, log) is not None
+
+
+checks = [
+    ("App connected and passed the dash's login (auth)", rep["auth_ok"]),
+    ("Dash received frames (>= 100)", rep["frames"] >= 100),
+    ("Every frame acknowledged", rep["acks"] >= rep["frames"] - 1),
+    ("All images 480x234 (no 'Connection Error')", rep["bad_size_frames"] == 0),
+    ("No freeze: longest gap between frames < 3 s", rep["longest_gap_s"] < 3.0),
+    ("App UI never froze (no MAIN THREAD BLOCKED)", not has(r"MAIN THREAD BLOCKED")),
+    ("Bike zoom + reached the app (svc 51)", has(r"dash -> phone svc=51")),
+    ("Bike zoom - reached the app (svc 52)", has(r"dash -> phone svc=52")),
+    ("Unmapped switch logged as BUG MARK", has(r"BUG MARK")),
+    ("Destination search showed route choice", has(r"routes? to .* choose")),
+    ("Route started from the bike (double +)", has(r"route: [0-9.]+ km|navigating: ")),
+    ("Shared Google Maps place received", has(r"shared place:")),
+    ("Road name sent to the dash strip (svc 3)", len(rep["road_names"]) > 0),
+]
+ok = all(v for _, v in checks)
+lines = [f"## Simulator test: {'PASSED' if ok else 'FAILED'}", ""]
+lines += [f"- {'✅' if v else '❌'} {name}" for name, v in checks]
+lines += ["", f"frames {rep['frames']} · {rep['fps']} fps · avg {rep['avg_frame_kb']} KB · longest gap {rep['longest_gap_s']} s"
+          f" (at {rep['longest_gap_at_s']} s) · road names {rep['road_names'][:5]}"]
+blocked = [l for l in log.splitlines() if "MAIN THREAD BLOCKED" in l or "JS exception" in l][:10]
+if blocked:
+    lines += ["", "```", *blocked, "```"]
+text = "\n".join(lines)
+open(os.path.join(out, "summary.md"), "w", encoding="utf-8").write(text + "\n")
+print(text)
+if os.environ.get("GITHUB_STEP_SUMMARY"):
+    open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8").write(text + "\n")
+sys.exit(0 if ok else 1)

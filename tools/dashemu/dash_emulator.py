@@ -1,0 +1,231 @@
+"""Headless NMAX dash emulator (NaviLite over TCP) for testing the real iOS app without the bike.
+
+The app's DEBUG build connects to 127.0.0.1:7220 when no bike accessory is present (TCPConn), so in the
+iOS Simulator it talks to this script exactly like it would to the NMAX over Bluetooth:
+
+  ESN (66) -> [phone: ESN ACK 81, AUTH 33] -> SEC_DATA (83, part number + nonce, XOR 0x0a)
+  -> [phone: SEC_DATA ACK 84 = nonce] -> setup burst -> IMAGE (0) frames, each answered with IMAGE ACK (80)
+
+It also presses "handlebar switches" on a schedule (dash -> phone requests, e.g. 51 zoom in), checks every
+JPEG is 480x234, saves a frame every --every seconds and writes report.json with the numbers a test needs:
+frames, ACK'd frames, fps, the longest gap between frames (a freeze shows up here), services seen.
+
+  python -I tools/dashemu/dash_emulator.py --out e2e --duration 150 \
+      --script "10:51,12:52,14:51,14.2:51,20:52,20.2:52,24:99"
+
+Times in --script are seconds after authentication; repeat a code for double presses.
+Data formats follow the Pillion protocol notes (docs/PROTOCOL.md) and navcore's SimDash.
+"""
+import argparse
+import json
+import os
+import random
+import socket
+import struct
+import threading
+import time
+
+MAGIC = b"nAl@"
+FT_MCU = 5
+PART = "006-B3952-00"           # NMAX/XMAX CCU family -> 480x234 viewport
+W, H = 480, 234
+
+
+def crc32_mpeg2(data: bytes) -> int:
+    c = 0xFFFFFFFF
+    for b in data:
+        c ^= b << 24
+        for _ in range(8):
+            c = ((c << 1) ^ 0x04C11DB7) if c & 0x80000000 else (c << 1)
+            c &= 0xFFFFFFFF
+    return c
+
+
+def frame(svc: int, pdt: int, payload: bytes, ft: int = FT_MCU) -> bytes:
+    h = MAGIC + bytes([1, ft, svc]) + struct.pack("<I", len(payload)) + bytes([pdt])
+    return h + struct.pack("<I", crc32_mpeg2(h + payload)) + payload
+
+
+def jpeg_size(j: bytes):
+    i = 2
+    while i + 9 < len(j):
+        if j[i] != 0xFF:
+            return None
+        m = j[i + 1]
+        if m in (0xC0, 0xC1, 0xC2):
+            hgt, wid = struct.unpack(">HH", j[i + 5:i + 9])
+            return wid, hgt
+        i += 2 + struct.unpack(">H", j[i + 2:i + 4])[0]
+    return None
+
+
+class Session:
+    def __init__(self, sock, args, report):
+        self.s, self.a, self.r = sock, args, report
+        self.buf = b""
+        self.lock = threading.Lock()
+        self.state = "esn"
+        self.nonce = bytes(random.randrange(256) for _ in range(4))
+        self.got81 = self.got33 = False
+        self.auth_t = None
+        self.last_frame_t = None
+        self.last_save = 0.0
+
+    def send(self, b):
+        with self.lock:
+            self.s.sendall(b)
+
+    def run(self):
+        self.s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        self.send(frame(66, 1, b"TESTESN0001"))
+        self.r["events"].append([round(time.time() - T0, 2), "connected, sent ESN"])
+        threading.Thread(target=self.buttons, daemon=True).start()
+        self.s.settimeout(1.0)
+        while time.time() - T0 < self.a.duration:
+            try:
+                d = self.s.recv(65536)
+            except socket.timeout:
+                continue
+            if not d:
+                break
+            self.buf += d
+            self.parse()
+        self.r["events"].append([round(time.time() - T0, 2), "session ended"])
+
+    def parse(self):
+        while True:
+            i = self.buf.find(MAGIC)
+            if i < 0 or len(self.buf) - i < 16:
+                return
+            if i:
+                self.buf = self.buf[i:]
+            size = struct.unpack("<I", self.buf[7:11])[0]
+            if len(self.buf) < 16 + size:
+                return
+            hdr, crc, pl = self.buf[:12], struct.unpack("<I", self.buf[12:16])[0], self.buf[16:16 + size]
+            self.buf = self.buf[16 + size:]
+            if crc32_mpeg2(hdr + pl) != crc:
+                self.r["crc_errors"] += 1
+                continue
+            self.handle(hdr[6], pl)
+
+    def handle(self, svc, pl):
+        now = time.time() - T0
+        seen = self.r["services_seen"]
+        seen[str(svc)] = seen.get(str(svc), 0) + 1
+        if svc == 81:
+            self.got81 = True
+        elif svc == 33:
+            self.got33 = True
+        elif svc == 84:
+            ok = pl == self.nonce
+            self.r["auth_ok"] = ok
+            self.state = "authed" if ok else "auth_failed"
+            self.auth_t = now
+            self.r["events"].append([round(now, 2), "authenticated" if ok else "AUTH FAILED"])
+        elif svc == 3 and pl:
+            road = pl.decode("utf-8", "replace")
+            if road not in self.r["road_names"]:
+                self.r["road_names"].append(road)
+        elif svc == 0:
+            self.image(pl, now)
+        if self.state == "esn" and self.got81 and self.got33:
+            plain = PART.encode() + self.nonce
+            self.send(frame(83, 1, bytes(b ^ 0x0A for b in plain)))
+            self.state = "await_auth"
+
+    def image(self, pl, now):
+        if self.state != "authed" or len(pl) < 4:
+            self.r["rejected_frames"] += 1
+            return
+        jpeg = pl[3:]
+        dims = jpeg_size(jpeg)
+        if dims != (W, H):
+            self.r["bad_size_frames"] += 1
+            self.r["events"].append([round(now, 2), f"BAD IMAGE SIZE {dims} (dash would show Connection Error)"])
+        self.r["frames"] += 1
+        self.r["bytes"] += len(jpeg)
+        if self.last_frame_t is not None:
+            gap = now - self.last_frame_t
+            if gap > self.r["longest_gap_s"]:
+                self.r["longest_gap_s"] = round(gap, 2)
+                self.r["longest_gap_at_s"] = round(now, 1)
+        if self.r["first_frame_s"] is None:
+            self.r["first_frame_s"] = round(now, 2)
+        self.last_frame_t = now
+        if now - self.last_save >= self.a.every:
+            self.last_save = now
+            name = f"f{int(now * 10):05d}.jpg"
+            with open(os.path.join(self.a.out, "frames", name), "wb") as f:
+                f.write(jpeg)
+            self.r["saved"].append(name)
+        time.sleep(0.055)                       # dash JPEG decode time
+        self.send(frame(80, 0, b"\x01"))
+        self.r["acks"] += 1
+
+    def buttons(self):
+        """Press the scripted 'handlebar switches' (dash -> phone requests) after authentication."""
+        while self.auth_t is None and time.time() - T0 < self.a.duration:
+            time.sleep(0.05)
+        if self.auth_t is None:
+            return
+        for at, code in self.a.plan:
+            wait = self.auth_t + at - (time.time() - T0)
+            if wait > 0:
+                time.sleep(wait)
+            try:
+                self.send(frame(code, 0, b""))
+                self.r["buttons_sent"].append([round(time.time() - T0, 2), code])
+            except OSError:
+                return
+
+
+def main():
+    global T0
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=7220)
+    ap.add_argument("--out", default="e2e")
+    ap.add_argument("--duration", type=float, default=150)
+    ap.add_argument("--every", type=float, default=3.0, help="save a frame every N seconds")
+    ap.add_argument("--script", default="", help="comma list of <seconds after auth>:<service id>")
+    a = ap.parse_args()
+    a.plan = sorted((float(t), int(c)) for t, c in (x.split(":") for x in a.script.split(",") if x))
+    os.makedirs(os.path.join(a.out, "frames"), exist_ok=True)
+    report = {"auth_ok": False, "frames": 0, "acks": 0, "bytes": 0, "first_frame_s": None, "longest_gap_s": 0.0,
+              "longest_gap_at_s": None, "rejected_frames": 0, "bad_size_frames": 0, "crc_errors": 0,
+              "services_seen": {}, "road_names": [], "buttons_sent": [], "saved": [], "events": [], "sessions": 0}
+    T0 = time.time()
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("127.0.0.1", a.port))
+    srv.listen(1)
+    srv.settimeout(1.0)
+    print(f"dash emulator on 127.0.0.1:{a.port} for {a.duration:.0f}s", flush=True)
+    while time.time() - T0 < a.duration:
+        try:
+            c, _ = srv.accept()
+        except socket.timeout:
+            continue
+        report["sessions"] += 1
+        try:
+            Session(c, a, report).run()
+        except OSError as e:
+            report["events"].append([round(time.time() - T0, 2), f"socket error {e}"])
+        finally:
+            c.close()
+    span = (report["frames"] and (time.time() - T0 - (report["first_frame_s"] or 0))) or 1
+    report["fps"] = round(report["frames"] / span, 2)
+    report["avg_frame_kb"] = round(report["bytes"] / max(1, report["frames"]) / 1024, 1)
+    with open(os.path.join(a.out, "report.json"), "w") as f:
+        json.dump(report, f, indent=2)
+    with open(os.path.join(a.out, "frames.html"), "w") as f:
+        f.write("<body style='background:#111;color:#ccc;font:13px monospace'>")
+        f.write(f"<pre>{json.dumps({k: v for k, v in report.items() if k not in ('saved', 'events')}, indent=1)}</pre>")
+        for n in report["saved"]:
+            f.write(f"<div><img src='frames/{n}' width=480><br>{int(n[1:6]) / 10:.1f}s</div>")
+    print(json.dumps({k: report[k] for k in ("auth_ok", "frames", "acks", "fps", "longest_gap_s", "avg_frame_kb")}), flush=True)
+
+
+T0 = 0.0
+if __name__ == "__main__":
+    main()

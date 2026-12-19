@@ -72,7 +72,54 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     private var lastSharedAt = Date.distantPast
 
     /// Listen for the share extension (works while we run in the background, e.g. connected to the dash).
+    // MARK: Health watchdog + automated test
+
+    private var watchdogTimer: DispatchSourceTimer?
+
+    /// Logs "MAIN THREAD BLOCKED" when the UI thread stops responding for > 2 s (a freeze, e.g. a deadlock),
+    /// so it shows up in bug reports and fails the simulator test.
+    func startWatchdog() {
+        guard watchdogTimer == nil else { return }
+        let q = DispatchQueue(label: "app.pillion.watchdog", qos: .utility)
+        var pending = false, reported = false
+        var sentAt = Date()
+        let t = DispatchSource.makeTimerSource(queue: q)
+        t.schedule(deadline: .now() + 1, repeating: 0.5)
+        t.setEventHandler {
+            if pending {
+                let d = Date().timeIntervalSince(sentAt)
+                if d > 2 && !reported { reported = true; navLog("MAIN THREAD BLOCKED for \(Int(d)) s") }
+                return
+            }
+            pending = true; sentAt = Date()
+            DispatchQueue.main.async {
+                q.async {
+                    if reported { navLog("main thread responsive again after \(Int(Date().timeIntervalSince(sentAt))) s") }
+                    pending = false; reported = false
+                }
+            }
+        }
+        t.resume()
+        watchdogTimer = t
+    }
+
+    #if DEBUG
+    /// `-autotest` launch argument (simulator test on CI): demo ride against the TCP dash emulator, then a
+    /// destination search. Bike switches come from the emulator; the share comes from `simctl openurl`.
+    private func runAutotestIfRequested() {
+        guard ProcessInfo.processInfo.arguments.contains("-autotest") else { return }
+        navLog("AUTOTEST start")
+        mode = .demo
+        start()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 50) { navLog("AUTOTEST search"); self.navigate(to: "SM North EDSA") }
+    }
+    #endif
+
     func installShareObserver() {
+        startWatchdog()
+        #if DEBUG
+        runAutotestIfRequested()
+        #endif
         guard !shareObserverInstalled else { return }
         shareObserverInstalled = true
         let center = CFNotificationCenterGetDarwinNotifyCenter()
