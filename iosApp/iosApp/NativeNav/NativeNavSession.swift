@@ -43,6 +43,15 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     private var pendingFixes: [CLLocationLike] = []   // guarded by lock
     /// Also send native guidance frames (svc 2/3/4) to test whether the NMAX draws them itself.
     var sendNativeInfo = false
+    private var renderStatus = ""               // last engine status line (guarded by lock)
+
+    /// Bug report: last 5 min of dash frames + log + navigation state + note, as one zip.
+    func reportBug(note: String) {
+        engine.queue.async {
+            let state = self.engine.debugState()
+            BugReport.shared.exportAndShare(note: note, state: state)
+        }
+    }
     /// Current road name on the dash's own strip (NaviLite svc 3, with nav status svc 2). Script modes only.
     @Published var roadStrip = UserDefaults.standard.object(forKey: "nativenav.roadStrip") as? Bool ?? true {
         didSet { UserDefaults.standard.set(roadStrip, forKey: "nativenav.roadStrip") }
@@ -199,7 +208,9 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             lock.lock(); let fixes = pendingFixes; pendingFixes.removeAll(); lock.unlock()
             let img: CGImage? = engine.queue.sync {
                 for f in fixes { engine.onLocation(f) }
-                let r = engine.render(width: w, height: h, nowMs: now.timeIntervalSince1970 * 1000).0
+                let rendered = engine.render(width: w, height: h, nowMs: now.timeIntervalSince1970 * 1000)
+                let r = rendered.0
+                self.lock.lock(); self.renderStatus = rendered.1; self.lock.unlock()
                 let ns = engine.navStatus
                 DispatchQueue.main.async { if self.navStatus != ns { self.navStatus = ns } }
                 return r
@@ -319,6 +330,8 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             let t0 = Date()
             guard let img = produceImage(now: t0), let jpg = jpeg(img) else { navLog("render failed"); Thread.sleep(forTimeInterval: 0.5); continue }
             publishPreview(img)
+            lock.lock(); let rs = currentMode == .poc ? "test frame" : renderStatus; lock.unlock()
+            BugReport.shared.record(jpg, status: rs)
             var pl: [UInt8] = [3, UInt8(seq & 0xff), UInt8((seq >> 8) & 0xff)]; pl.append(contentsOf: jpg); seq = (seq + 1) & 0xffff
             conn.write(NaviLite.frame(6, 0, 1, pl))
             frames += 1
@@ -378,7 +391,10 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         case 54: name = "work"
         default: name = nil
         }
-        navLog("dash -> phone svc=\(f.svc) payload=\(hex)" + (name.map { " -> \($0)" } ?? ""))
+        // Unmapped requests are logged as BUG MARK: pressing an unused switch while riding marks the
+        // moment in the log, to find it later in a bug report.
+        let known: Set<Int> = [55, 56, 65, 69, 70]
+        navLog("dash -> phone svc=\(f.svc) payload=\(hex)" + (name.map { " -> \($0)" } ?? (known.contains(f.svc) ? "" : "  <<< BUG MARK")))
         if let n = name, currentMode != .poc { command(n) }
     }
 

@@ -127,6 +127,8 @@ final class ScriptEngine {
     func navigateShared(_ text: String, lat: Double, lon: Double, simulate: Bool) {
         nav?.invokeMethod("navigateShared", withArguments: [text, lat, lon, simulate])
     }
+    /// Navigation state as JSON (for bug reports).
+    func debugState() -> String { nav?.invokeMethod("debugState", withArguments: [])?.toString() ?? "{\"script\":\"not loaded\"}" }
     var navStatus: String { nav?.forProperty("status")?.toString() ?? "" }
     func setTheme(_ t: String) { nav?.setValue(t, forProperty: "theme") }
     func setLayout(full: Bool) { nav?.setValue(full ? "full" : "panel", forProperty: "layout") }

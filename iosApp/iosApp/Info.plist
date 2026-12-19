@@ -44,6 +44,10 @@
 	<string>Pillion uses your location to show navigation on the motorcycle dashboard.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Pillion keeps navigation running on the motorcycle dashboard while your phone is locked.</string>
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

@@ -24,6 +24,7 @@ struct NativeNavPanel: View {
     @State private var nativeInfo = false
     @State private var scriptBase = ScriptEngine.shared.baseURL
     @AppStorage("nativenav.destination") private var destination = ""
+    @State private var bugNote = ""
 
     var body: some View {
         ScrollView {
@@ -56,7 +57,18 @@ struct NativeNavPanel: View {
                     Text(session.navStatus).font(.caption.monospaced())
                 }
 
-                                // Same actions as the bike's switches (zoom +/- etc.), for testing or if a switch is not mapped.
+                                // Bug report: everything needed to see what went wrong, no photos needed.
+                Text("Report a bug").font(.headline)
+                TextField("What went wrong? (optional)", text: $bugNote)
+                    .textFieldStyle(.roundedBorder)
+                Button("Report bug (last 5 min of the dash + log)") {
+                    session.reportBug(note: bugNote); bugNote = ""
+                }
+                .buttonStyle(.borderedProminent).tint(.red)
+                Text("Saved in Files › On My iPhone › Pillion › BugReports and opens the share sheet — send the zip to your PC.")
+                    .font(.caption2).foregroundColor(.secondary)
+
+                // Same actions as the bike's switches (zoom +/- etc.), for testing or if a switch is not mapped.
                 Text("Dash controls").font(.headline)
                 HStack {
                     Button("Zoom \u{2212}") { session.command("zoomOut") }

@@ -446,6 +446,35 @@ class PhoneNav {
         return "${s.status} next=${s.nextManeuver?.type?.label ?: "-"} ${s.distanceToNextM.toInt()}m rem=${s.remainingM.toInt()}m"
     }
 
+    /** Navigation state as JSON for bug reports. */
+    fun debugState(): String {
+        val s = nav?.state()
+        val r = renderer
+        val o = js("({})")
+        o.status = status
+        o.navStatus = s?.status?.name
+        o.mode = when { preview != null -> "route choice"; demo != null -> "demo ride"; parked -> "parked"; target != null -> "navigating"; else -> "map only" }
+        o.target = targetName
+        o.targetLatLon = target?.let { "${it.lat},${it.lon}" }
+        o.route = s?.route?.let { "${it.source} ${(it.length / 100).toInt() / 10.0} km, ${it.maneuvers.size} maneuvers" }
+        o.alongM = s?.along?.toInt()
+        o.remainingM = s?.remainingM?.toInt()
+        o.nextManeuver = s?.nextManeuver?.let { "${it.type.label} ${it.street} in ${s.distanceToNextM.toInt()} m" }
+        o.street = s?.currentStreet
+        o.position = s?.position?.let { "${it.lat},${it.lon}" }
+        o.gpsAgeMs = s?.gpsAgeMs?.toDouble()
+        o.speedKmh = s?.let { (it.speedMps * 3.6).toInt() }
+        o.headingDeg = s?.headingDeg?.toInt()
+        o.reroutes = s?.rerouteCount
+        o.lastEvent = s?.lastEvent
+        o.lastPos = lastPos?.let { "${it.lat},${it.lon}" }
+        o.view = r?.let { "${if (it.satellite) "satellite" else "map"} ${if (it.tilt) "3D" else "2D"} zoom=${it.zoomStep} overview=${it.overview}" }
+        o.layout = layout; o.theme = theme
+        o.mapRoads = roads?.ways?.size
+        o.routeChoices = preview?.size
+        return JSON.stringify(o, null, 2)
+    }
+
     /** ETA as minutes after local midnight (for native svc 1), or -1. */
     fun etaMinutes(nowMs: Double): Int {
         val s = nav?.state() ?: return -1
