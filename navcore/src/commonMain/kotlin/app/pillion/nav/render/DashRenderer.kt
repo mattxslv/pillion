@@ -11,6 +11,7 @@ import app.pillion.nav.map.RoadNetwork
 import app.pillion.nav.route.ManeuverType
 import app.pillion.nav.route.Route
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -52,10 +53,28 @@ class DashRenderer(private val network: RoadNetwork?) {
     private val bufX = FloatArray(4096)
     private val bufY = FloatArray(4096)
 
+    // Camera easing: heading and zoom glide toward their targets instead of snapping.
+    private var camHeading = Double.NaN
+    private var camMpp = Double.NaN
+    private var camT = 0L
+
+    private fun updateCamera(s: NavState) {
+        val dt = if (camHeading.isNaN()) 0.0 else ((s.timeMs - camT).coerceIn(0L, 1000L)) / 1000.0
+        camT = s.timeMs
+        val targetMpp = metersPerPixel(s)
+        if (camHeading.isNaN()) { camHeading = s.headingDeg; camMpp = targetMpp; return }
+        val diff = Geo.angleDiff(camHeading, s.headingDeg)          // -180..180, shortest way round
+        val step = diff * (1 - exp(-dt / 0.45))                     // ~0.45 s time constant
+        val maxStep = 120.0 * dt                                     // never faster than 120°/s
+        camHeading = (camHeading + step.coerceIn(-maxStep, maxStep) + 360.0) % 360.0
+        camMpp += (targetMpp - camMpp) * (1 - exp(-dt / 0.8))
+    }
+
     fun render(c: DashCanvas, s: NavState, theme: DashTheme, clock: RenderClock) {
         val panelW = 164f
         c.resetClip()
         c.fillRect(0f, 0f, c.width.toFloat(), c.height.toFloat(), theme.mapBg)
+        updateCamera(s)
         drawMap(c, s, theme, panelW)
         drawPanel(c, s, theme, clock, panelW)
     }
@@ -80,11 +99,11 @@ class DashRenderer(private val network: RoadNetwork?) {
             c.text("Waiting for GPS…", mapX + mapW / 2, h / 2, 18f, t.barSubText, true, TextAlign.CENTER)
             c.resetClip(); return
         }
-        val mpp = metersPerPixel(s)
+        val mpp = camMpp
         val cx = mapX + mapW / 2
         val cy = h * 0.70f
         val me = projection.toXY(pos)
-        val hr = Geo.toRad(s.headingDeg)
+        val hr = Geo.toRad(camHeading)
         val sinH = sin(hr); val cosH = cos(hr)
         fun sx(p: XY): Float { val dx = p.x - me.x; val dy = p.y - me.y; return (cx + (dx * cosH - dy * sinH) / mpp).toFloat() }
         fun sy(p: XY): Float { val dx = p.x - me.x; val dy = p.y - me.y; return (cy - (dx * sinH + dy * cosH) / mpp).toFloat() }
@@ -146,7 +165,14 @@ class DashRenderer(private val network: RoadNetwork?) {
         // Rider chevron (always points up: heading-up map).
         drawRider(c, cx, cy, t, s.status == NavStatus.GPS_LOST)
 
-        // Speed + clock chips are drawn by the panel/bar; status banner on top of the map.
+        // Speed badge (bottom-left of map), Google-style.
+        val bx = mapX + 30f; val by = h - 30f
+        c.fillCircle(bx, by, 24f, t.roadCasing)
+        c.fillCircle(bx, by, 22f, t.barBg)
+        c.text("${(s.speedMps * 3.6).toInt()}", bx, by + 5f, 19f, t.barText, true, TextAlign.CENTER)
+        c.text("km/h", bx, by + 16f, 9f, t.barSubText, false, TextAlign.CENTER)
+
+        // Status banner on top of the map.
         val banner = when (s.status) {
             NavStatus.GPS_LOST -> "GPS signal lost"
             NavStatus.OFF_ROUTE -> "Off route — recalculating"
@@ -244,21 +270,19 @@ class DashRenderer(private val network: RoadNetwork?) {
             }
         }
 
-        // Bottom bar: ETA (large), remaining distance + time (small).
+        // Bottom bar (Google-style): trip time in green; distance; arrival time on the right.
+        c.fillRect(0f, h - barH, w, 1f, t.roadCasing)
         if (r != null && s.status != NavStatus.ARRIVED) {
-            c.text(clock.eta, 8f, h - 18f, 20f, t.barText, true)
             val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
             val (rd, ru) = NavInfoPayloads.formatDistance(s.remainingM)
-            val left = "${if (ru == "m") rd.toInt() else rd} $ru · ${formatMinutes(mins)}"
-            c.text(c.fit(left, 13f, false, w - 12), 8f, h - 4f, 13f, t.barSubText, false)
-            c.text("${(s.speedMps * 3.6).toInt()}", w - 30f, h - 18f, 20f, t.barText, true, TextAlign.RIGHT)
-            c.text("km/h", w - 6f, h - 18f, 11f, t.barSubText, false, TextAlign.RIGHT)
-            c.text(clock.clock, w - 6f, h - 4f, 13f, t.barSubText, false, TextAlign.RIGHT)
+            c.text(formatMinutes(mins), 10f, h - 21f, 21f, t.accent, true)
+            c.text("${if (ru == "m") rd.toInt() else rd} $ru", 10f, h - 6f, 13f, t.barSubText, false)
+            c.text(clock.eta, w - 10f, h - 21f, 17f, t.barText, true, TextAlign.RIGHT)
+            c.text("arrival", w - 10f, h - 6f, 11f, t.barSubText, false, TextAlign.RIGHT)
         } else {
-            c.text(clock.clock, 8f, h - 16f, 20f, t.barText, true)
-            c.text("${(s.speedMps * 3.6).toInt()} km/h", w - 8f, h - 16f, 16f, t.barSubText, true, TextAlign.RIGHT)
+            c.text(clock.clock, 10f, h - 15f, 21f, t.barText, true)
         }
     }
 
-    private fun formatMinutes(m: Int) = if (m < 60) "$m min" else "${m / 60} h ${m % 60} min"
+    private fun formatMinutes(m: Int) = if (m < 60) "$m min" else "${m / 60} h ${m % 60}"
 }

@@ -25,6 +25,8 @@ data class DashTheme(
     val warnBg: Int,
     val warnText: Int,
     val okBg: Int,
+    /** Google-style green for the trip time. */
+    val accent: Int = 0xFF188038.toInt(),
 ) {
     fun roadFill(c: RoadClass) = if (c.drawRank >= 4) roadMajor else roadMinor
 
@@ -48,6 +50,7 @@ data class DashTheme(
             panelBg = 0xFF0B3D22.toInt(), panelText = 0xFFFFFFFF.toInt(), panelSubText = 0xFF9FD3B5.toInt(),
             barBg = 0xFF111418.toInt(), barText = 0xFFE8EAED.toInt(), barSubText = 0xFF9AA0A6.toInt(),
             warnBg = 0xFFB3261E.toInt(), warnText = 0xFFFFFFFF.toInt(), okBg = 0xFF0B3D22.toInt(),
+            accent = 0xFF81C995.toInt(),
         )
     }
 }

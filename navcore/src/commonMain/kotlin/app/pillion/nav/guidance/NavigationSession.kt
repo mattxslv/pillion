@@ -7,6 +7,7 @@ import app.pillion.nav.route.Route
 import app.pillion.nav.route.RouteProvider
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
 
 /** One location update (from Core Location on iOS, or the GPS simulator). */
 data class GpsFix(
@@ -79,11 +80,13 @@ class NavigationSession(
     private var arrived = false
     private var lastEvent = ""
     private var lastTick = 0L
+    /** Smoothed progress for display: extrapolated between 1 Hz fixes, never moves backwards. */
+    private var shownAlong = 0.0
 
     fun start(route: Route) {
         this.route = route
         destination = route.destination
-        along = 0.0; offCount = 0; arrived = false; lastOffset = 0.0
+        along = 0.0; offCount = 0; arrived = false; lastOffset = 0.0; shownAlong = 0.0
         event("route started (${route.source}, ${(route.length / 100).toInt() / 10.0} km, ${route.maneuvers.size} maneuvers)")
     }
 
@@ -140,6 +143,7 @@ class NavigationSession(
         rerouteCount++
         route = next
         along = next.polyline.project(fix.position, 0.0, 200.0).along
+        shownAlong = along
         offCount = 0
         event("rerouted #$rerouteCount (${next.source}, ${(next.length / 100).toInt() / 10.0} km)")
     }
@@ -158,6 +162,15 @@ class NavigationSession(
                 gpsAge, rerouteCount, lastEvent,
             )
         }
+        val onRoute = offCount == 0
+        // Glide between fixes: dead-reckon from the last fix (capped), so the map moves smoothly at
+        // any frame rate instead of jumping once per GPS fix.
+        if (onRoute && !arrived && f != null && !gpsLost) {
+            val ext = f.speedMps * (nowMs - f.timeMs).coerceIn(0L, 1500L) / 1000.0
+            val target = min(r.length, along + ext)
+            shownAlong = if (target < shownAlong - 25.0) target else max(shownAlong, target)
+        } else shownAlong = along
+        val along = shownAlong
         val idx = r.nextManeuverIndex(along)
         val next = r.maneuvers.getOrNull(idx)
         val following = r.maneuvers.getOrNull(idx + 1)
@@ -167,7 +180,6 @@ class NavigationSession(
             r.durationS != null && r.length > 0 -> r.durationS * remaining / r.length
             else -> remaining / config.fallbackSpeedMps
         }
-        val onRoute = offCount == 0
         val status = when {
             arrived -> NavStatus.ARRIVED
             gpsLost -> NavStatus.GPS_LOST
@@ -175,7 +187,10 @@ class NavigationSession(
             else -> NavStatus.NAVIGATING
         }
         val snapped = if (onRoute) r.polyline.pointAt(along) else f?.position
-        val heading = if (onRoute && (f?.speedMps ?: 0.0) < 1.0 || f?.headingDeg == null || gpsLost) r.polyline.bearingAt(along) else f.headingDeg
+        // On route: bearing of the road over a short window (no GPS-course jitter); the renderer eases rotation.
+        val heading = if (onRoute || f?.headingDeg == null || gpsLost)
+            Geo.bearing(r.polyline.pointAt(max(0.0, along - 4.0)), r.polyline.pointAt(min(r.length, along + 20.0)))
+        else f.headingDeg
         return NavState(
             status, nowMs, f?.position, snapped, heading, f?.speedMps ?: 0.0, r, along, next, following,
             max(0.0, (next?.along ?: r.length) - along), remaining, remainingS,
