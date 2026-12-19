@@ -113,6 +113,7 @@ class PhoneNav {
     private var previewSel = 0
     private var previewDeadline = 0.0
     private var previewFrom: LatLng? = null
+    private var previewQuery = ""
     private var areaCenter: LatLng? = null
     private var areaBusy = false
     /** Human-readable progress of the online destination flow (shown in the app panel). */
@@ -230,6 +231,8 @@ class PhoneNav {
     fun navigateTo(query: String, lat: Double, lon: Double, simulate: Boolean) {
         val from = if (!lat.isNaN() && !lon.isNaN()) LatLng(lat, lon) else lastPos
         if (from == null) { say("no GPS position yet"); return }
+        // Go again on the same destination while choosing = start the selected route.
+        if (preview != null && query.trim().equals(previewQuery, ignoreCase = true)) { startPreview(); return }
         preview = null
         if (simulate) {
             // Parked test: stand still at the start while searching (don't keep riding the old route).
@@ -246,7 +249,7 @@ class PhoneNav {
             Online.routes(from, pos, lastHeading, 2) { routes, msg ->
                 if (routes.isEmpty()) { say(msg); return@routes }
                 // Show the options on the dash; zoom +/- switches, starts by itself after 10 s.
-                preview = routes; previewSel = 0; previewFrom = from
+                preview = routes; previewSel = 0; previewFrom = from; previewQuery = query.trim()
                 previewDeadline = Date.now() + 10_000
                 say("${routes.size} route${if (routes.size > 1) "s" else ""} to ${name.substringBefore(",")} — choose, or it starts in 10 s")
             }

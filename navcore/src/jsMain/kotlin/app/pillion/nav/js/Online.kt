@@ -49,10 +49,12 @@ object Online {
             if (arr.length == 0) { cb(null, "no place found for \"$query\""); return@fetch }
             // Prefer a result whose own name matches what was typed (e.g. the mall, not a shop inside it).
             val ql = query.trim().lowercase()
-            var r = arr[0]
+            // Among name matches take the most important (a city over a street of the same name).
+            var r = arr[0]; var bestImp = -1.0
             for (i in 0 until (arr.length as Int)) {
                 val nm = ((arr[i].name as String?) ?: "").lowercase()
-                if (nm.isNotEmpty() && (nm == ql || nm.startsWith(ql) || ql.startsWith(nm))) { r = arr[i]; break }
+                val imp = (arr[i].importance as Number?)?.toDouble() ?: 0.0
+                if (nm.isNotEmpty() && (nm == ql || nm.startsWith(ql) || ql.startsWith(nm)) && imp > bestImp) { r = arr[i]; bestImp = imp }
             }
             cb(LatLng((r.lat as String).toDouble(), (r.lon as String).toDouble()), (r.display_name as String).split(", ").take(2).joinToString(", "))
         }

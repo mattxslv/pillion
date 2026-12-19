@@ -79,6 +79,11 @@ class DashRenderer(private val network: RoadNetwork?) {
     var tilt = false
     /** Esri World Imagery (no key; attribution shown). {z}/{y}/{x} are substituted. */
     var tileUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+    /** Plain background map for zoomed-out views (Esri Canvas, matches day/night), and its place-name layer. */
+    var baseUrlDay = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+    var baseUrlNight = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+    var refUrlDay = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+    var refUrlNight = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
 
     private var toast = ""
     private var toastUntil = 0L
@@ -397,19 +402,31 @@ class DashRenderer(private val network: RoadNetwork?) {
         // Ground radius to draw: further when tilted (we can see much more road ahead).
         val radius = (sqrt((mapW * mapW + h * h).toDouble()) * mpp * (1.0 + 3.0 * camTilt)).toFloat()
         val sat = satellite
+        val night = t.name == "night"
+        // Zoomed far out (overview / route choice) our own road data only covers a corridor, so a plain
+        // background map with place names fills the rest. Also used when no road data is loaded at all.
+        val baseMap = !sat && (mpp > 4.0 || network == null)
 
         if (sat) {
             // Dark base so loading tiles never flash white; a coarse layer fills in while the sharp one loads.
             c.fillRect(mapX, 0f, mapW, h, 0xFF2E3530.toInt())
-            drawTiles(c, projection, ctrX, ctrY, mpp, radius.toDouble(), mapX, mapW, h, ::sx, ::sy, coarse = true)
-            drawTiles(c, projection, ctrX, ctrY, mpp, radius.toDouble(), mapX, mapW, h, ::sx, ::sy, coarse = false)
+            drawTiles(c, projection, ctrX, ctrY, mpp, radius.toDouble(), mapX, mapW, h, ::sx, ::sy, coarse = true, url = tileUrl)
+            drawTiles(c, projection, ctrX, ctrY, mpp, radius.toDouble(), mapX, mapW, h, ::sx, ::sy, coarse = false, url = tileUrl)
+        } else if (baseMap) {
+            val u = if (night) baseUrlNight else baseUrlDay
+            drawTiles(c, projection, ctrX, ctrY, mpp, radius.toDouble(), mapX, mapW, h, ::sx, ::sy, coarse = true, url = u)
+            drawTiles(c, projection, ctrX, ctrY, mpp, radius.toDouble(), mapX, mapW, h, ::sx, ::sy, coarse = false, url = u)
+            // Place names are baked into these tiles, so only show them while the map is (nearly) north-up.
+            if (abs(Geo.angleDiff(camHeading, 0.0)) < 8.0 && camTilt < 0.05)
+                drawTiles(c, projection, ctrX, ctrY, mpp, radius.toDouble(), mapX, mapW, h, ::sx, ::sy, coarse = false,
+                    url = if (night) refUrlNight else refUrlDay)
         }
 
         // Roads: casing pass, then fill pass, in rank order so major roads sit on top.
         // Satellite: translucent roads only (hybrid look; also the fallback while tiles load).
         val net = network
         var visible: List<Int> = emptyList()
-        if (net != null) {
+        if (net != null && !baseMap) {
             visible = drawOrder.filter { i ->
                 val b = wayBoxes[i]
                 b[2] >= ctrX - radius && b[0] <= ctrX + radius && b[3] >= ctrY - radius && b[1] <= ctrY + radius
@@ -534,6 +551,7 @@ class DashRenderer(private val network: RoadNetwork?) {
             c.text("km/h", bx, by + 13f, 9f, t.barSubText, false, TextAlign.CENTER)
         }
 
+        if (baseMap) c.text("© Esri", mapX + mapW - 6f, h - 4f, 8f, if (night) 0xCCFFFFFF.toInt() else 0xCC000000.toInt(), false, TextAlign.RIGHT)
         if (sat) c.text("Imagery © Esri", mapX + mapW - 6f, h - 4f, 8f, 0xCCFFFFFF.toInt(), false, TextAlign.RIGHT)
 
         // Status banner on top of the map.
@@ -560,7 +578,7 @@ class DashRenderer(private val network: RoadNetwork?) {
      */
     private fun drawTiles(
         c: DashCanvas, projection: LocalProjection, ctrX: Double, ctrY: Double, mpp: Double, radiusM: Double,
-        mapX: Float, mapW: Float, h: Float, sx: (XY) -> Float, sy: (XY) -> Float, coarse: Boolean,
+        mapX: Float, mapW: Float, h: Float, sx: (XY) -> Float, sy: (XY) -> Float, coarse: Boolean, url: String,
     ) {
         val ctr = projection.toLatLng(XY(ctrX, ctrY))
         val latR = Geo.toRad(ctr.lat)
@@ -613,7 +631,7 @@ class DashRenderer(private val network: RoadNetwork?) {
         for (y in y0..y1) for (x in x0..x1) {
             if (y < 0 || y >= n) continue
             val xw = ((x % n) + n) % n
-            piece(tileUrl.replace("{z}", z.toString()).replace("{x}", xw.toString()).replace("{y}", y.toString()), x, y, 0f, 0f, 256f, 0)
+            piece(url.replace("{z}", z.toString()).replace("{x}", xw.toString()).replace("{y}", y.toString()), x, y, 0f, 0f, 256f, 0)
         }
     }
 
