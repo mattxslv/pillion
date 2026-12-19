@@ -2,9 +2,13 @@ name: iOS native-nav IPA
 
 # Builds a sideloadable IPA of this branch (mirroring + native-nav PoC) on a GitHub macOS runner,
 # using the repo's own iosApp/build-ipa.sh (unsigned build + ad-hoc sign; Sideloadly re-signs).
+# Caches Gradle (incl. build cache → the Kotlin/Native framework link is reused when Kotlin is
+# unchanged), the Kotlin/Native toolchain (~/.konan) and Swift packages, so Swift-only changes
+# rebuild in minutes instead of ~30.
 on:
   push:
     branches: [feature/nmax-native-navigation]
+    paths-ignore: ["docs/**", "navsim/**", "**.md"]
   workflow_dispatch:
 
 concurrency:
@@ -22,6 +26,19 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Default is read-only off the default branch — which made every build start cold.
+          cache-read-only: false
+      - name: Cache Kotlin/Native toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+      - name: Cache Swift packages
+        uses: actions/cache@v4
+        with:
+          path: iosApp/build/spm
+          key: spm-${{ runner.os }}-${{ hashFiles('iosApp/project.yml') }}
       - name: Install xcodegen
         run: brew install xcodegen
       - name: Build sideloadable IPA

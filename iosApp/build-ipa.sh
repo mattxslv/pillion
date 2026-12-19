@@ -21,7 +21,7 @@ xcodegen generate >/dev/null
 rm -rf "$DD" Payload Pillion.ipa
 
 xcodebuild -project iosApp.xcodeproj -scheme iosApp -configuration "$CONFIG" \
-  -destination 'generic/platform=iOS' -derivedDataPath "$DD" \
+  -destination 'generic/platform=iOS' -derivedDataPath "$DD" -clonedSourcePackagesDirPath build/spm \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
   build
 
