@@ -62,7 +62,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
     private val nodeXY: DoubleArray = DoubleArray((network?.xy?.size ?: 0) * 2).also { f ->
         network?.xy?.forEachIndexed { i, p -> f[2 * i] = p.x; f[2 * i + 1] = p.y }
     }
-    private var wayBoxes: List<FloatArray> = emptyList()
+    private var wayBoxes: Array<FloatArray> = emptyArray()      // plain arrays: no range-checked List.get in the frame loops
     private fun wayBox(w: Way): FloatArray {
         var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
         for (n in w.nodes) {
@@ -75,7 +75,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
     // lat/lon extremes), and the projected outline computed only the first time a shape is drawn, so swapping
     // in a new area with tens of thousands of buildings does not stall a frame.
     private val areaXY = arrayOfNulls<FloatArray>(network?.areas?.size ?: 0)
-    private var areaBoxes: List<FloatArray> = emptyList()
+    private var areaBoxes: Array<FloatArray> = emptyArray()
     private fun areaBox(a: MapArea): FloatArray {
         var la0 = Double.MAX_VALUE; var la1 = -Double.MAX_VALUE; var lo0 = Double.MAX_VALUE; var lo1 = -Double.MAX_VALUE
         for (k in a.lat.indices) { la0 = min(la0, a.lat[k]); la1 = max(la1, a.lat[k]); lo0 = min(lo0, a.lon[k]); lo1 = max(lo1, a.lon[k]) }
@@ -119,15 +119,34 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
     private var drawOrder: List<Int> = emptyList()
     private fun sortAreas(): List<Int> {
         val net = network ?: return emptyList()
-        // One double key per area (layer, then size descending): a plain comparator, no boxed compareBy chain.
-        val key = DoubleArray(net.areas.size) {
-            val layer = when (net.areas[it].kind) {
+        // Layer, then size descending, packed into one double per area WITH its index in the low bits, so a
+        // plain primitive sort (native, fast) does it: 2 bits layer | 24 bits size | 21 bits index < 2^53.
+        // (sortedBy with a comparator on 20k boxed items took ~40 ms on a PC, 150+ on the phone, in one frame.)
+        val n = net.areas.size
+        val key = DoubleArray(n)
+        val maxQ = (1 shl 24) - 1
+        for (i in 0 until n) {
+            val layer = when (net.areas[i].kind) {
                 in MapArea.RESIDENTIAL..MapArea.CAMPUS -> 0; MapArea.PLAZA, MapArea.PARKING -> 2; MapArea.BUILDING -> 3; else -> 1
             }
-            val b = areaBoxes[it]
-            layer * 1e13 - (b[2] - b[0]).toDouble() * (b[3] - b[1])
+            val b = areaBoxes[i]
+            val size = (b[2] - b[0]).toDouble() * (b[3] - b[1])                 // m² (map units)
+            val q = maxQ - min(maxQ.toDouble(), size * 0.25).toInt()             // 4 m² steps, biggest first
+            key[i] = (layer.toDouble() * 16777216.0 + q) * 2097152.0 + i
         }
-        return net.areas.indices.sortedBy { key[it] }
+        key.sort()
+        return List(n) { (key[it] % 2097152.0).toInt() }
+    }
+    /** Ways by draw rank (counting sort; ranks are a handful of small ints, -2..7). */
+    private fun sortWays(): List<Int> {
+        val net = network ?: return emptyList()
+        val off = 2; val maxR = 7 + off
+        val cnt = IntArray(maxR + 2)
+        for (w in net.ways) cnt[(w.roadClass.drawRank + off).coerceIn(0, maxR) + 1]++
+        for (r in 1..maxR + 1) cnt[r] += cnt[r - 1]
+        val out = IntArray(net.ways.size)
+        for (i in net.ways.indices) { val r = (net.ways[i].roadClass.drawRank + off).coerceIn(0, maxR); out[cnt[r]++] = i }
+        return out.asList()
     }
 
     // ---------------------------------------------------------------- spatial grid
@@ -156,7 +175,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         }
     }
     /** Built with a counting sort on flat int arrays: this runs when a map opens, inside a frame, on a phone without JIT. */
-    private fun buildGrid(boxes: List<FloatArray>, order: List<Int>, keep: (Int) -> Boolean): Grid? {
+    private fun buildGrid(boxes: Array<FloatArray>, order: List<Int>, keep: (Int) -> Boolean): Grid? {
         if (order.isEmpty()) return null
         val n = order.size
         val kept = BooleanArray(n)
@@ -277,11 +296,11 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         while (stage < 8) {
             when (stage) {
                 0 -> { while (cursor < net.ways.size) { wayBoxList.add(wayBox(net.ways[cursor])); cursor++; if ((cursor and 1023) == 0 && over()) return false }
-                       wayBoxes = wayBoxList; cursor = 0; stage = 1 }
+                       wayBoxes = wayBoxList.toTypedArray(); cursor = 0; stage = 1 }
                 1 -> { while (cursor < net.areas.size) { areaBoxList.add(areaBox(net.areas[cursor])); cursor++; if ((cursor and 2047) == 0 && over()) return false }
-                       areaBoxes = areaBoxList; cursor = 0; stage = 2 }
+                       areaBoxes = areaBoxList.toTypedArray(); cursor = 0; stage = 2 }
                 2 -> { areaOrder = sortAreas(); stage = 3 }
-                3 -> { drawOrder = net.ways.indices.sortedBy { net.ways[it].roadClass.drawRank }
+                3 -> { drawOrder = sortWays()
                        areaStamp = IntArray(areaOrder.size); wayStamp = IntArray(drawOrder.size); rankBuf = IntArray(max(areaOrder.size, drawOrder.size)); stage = 4 }
                 4 -> { areaGrid = buildGrid(areaBoxes, areaOrder) { true }; stage = 5 }
                 5 -> { wayGridMajor = buildGrid(wayBoxes, drawOrder) { net.ways[it].roadClass.drawRank >= 3 }; stage = 6 }
@@ -858,11 +877,11 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         // Ground radius to draw: further when tilted (we can see much more road ahead).
         // Was 4 diagonals: all of it squeezed into the last 50 px under the horizon (a blur, but a third of the
         // frame's draw work and JPEG bytes); a haze band hides the cut-off instead.
-        val radius = (sqrt((mapW * mapW + h * h).toDouble()) * mpp * (1.0 + 1.3 * camTilt)).toFloat()
+        val radius = (sqrt((mapW * mapW + h * h).toDouble()) * mpp * (1.0 + 1.1 * camTilt)).toFloat()
         // 3D: small streets, paths, buildings and land areas only this close; far ahead they all squeeze into a
         // thin, busy strip under the horizon, which costs a lot of JPEG size (= frames per second) and can't be
         // read anyway. Main roads still go to the horizon.
-        val nearR = (sqrt((mapW * mapW + h * h).toDouble()) * mpp * 1.2).toFloat()
+        val nearR = (sqrt((mapW * mapW + h * h).toDouble()) * mpp * 1.0).toFloat()
         fun near(b: FloatArray): Boolean {
             if (camTilt < 0.02) return true
             val dx = max(0.0, max(b[0] - ctrX, ctrX - b[2])); val dy = max(0.0, max(b[1] - ctrY, ctrY - b[3]))
@@ -922,7 +941,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val nCand = areaGrid?.collect(vb[0], vb[1], vb[2], vb[3], areaStamp, ++stampMark, rankBuf, 0) ?: 0
             rankBuf.sort(0, nCand)
             val tilted3d = camTilt > 0.02
-            if (tilted3d) buildings = 600                       // far ones are a blur anyway, and cost JPEG bytes
+            if (tilted3d) buildings = 350                       // far ones are a blur anyway, and cost JPEG bytes
             for (ci in 0 until nCand) {
                 val i = areaOrder[rankBuf[ci]]
                 val b = areaBoxes[i]

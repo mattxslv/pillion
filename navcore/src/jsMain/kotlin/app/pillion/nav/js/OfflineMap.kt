@@ -206,7 +206,7 @@ object OfflineMap {
 
         /** Reads for about [sliceMs], then returns; true once every cell is read and [result] is set. */
         fun step(): Boolean {
-            if (todo.isEmpty() && lines == null) return true
+            if (result != null) return true
             val t0 = kotlin.js.Date.now()
             while (kotlin.js.Date.now() - t0 < sliceMs) {
                 val cur = lines
@@ -221,8 +221,12 @@ object OfflineMap {
                 while (lineIdx < cur.size && k < 200) { readLine(cur[lineIdx]); lineIdx++; k++ }
                 if (lineIdx >= cur.size) { lines = null; cellsDone++ }
             }
-            ms += kotlin.js.Date.now() - t0
+            val readNow = kotlin.js.Date.now() - t0
+            ms += readNow
             if (todo.isNotEmpty() || lines != null) return false
+            // Assembling the network takes ~30 ms on a PC (100+ on the phone): give it a frame of its own
+            // instead of adding it to the frame that read the last slice.
+            if (readNow > 2.0) return false
             if (nodes.isNotEmpty() && ways.isNotEmpty()) {
                 val tN = kotlin.js.Date.now()
                 result = RoadNetwork(nodes, ways, areas, rails)

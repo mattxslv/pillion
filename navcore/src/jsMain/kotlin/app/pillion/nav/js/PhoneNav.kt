@@ -271,7 +271,7 @@ class PhoneNav {
         // is done; otherwise the current map stays on screen until the new area is complete.
         val empty = roads?.areas.isNullOrEmpty() && (roads?.ways?.size ?: 0) < 50
         // Loaded map on screen: a slice small enough not to be felt at the current frame rate (~1/3 of a frame).
-        l.sliceMs = if (empty) 250.0 else (1000.0 / kotlin.math.max(measuredFps, 4.0) / 3).coerceIn(12.0, 35.0)
+        l.sliceMs = if (empty) 250.0 else (1000.0 / kotlin.math.max(measuredFps, 4.0) / 4).coerceIn(8.0, 20.0)
         try {
             val before = l.cellsDone
             // The last step also assembles the network (~30 ms on a PC): no index slice in that frame as well.
@@ -298,7 +298,7 @@ class PhoneNav {
         val st0 = pr.stage; val t0 = js("Date.now()") as Double
         val done = pr.prepare(budgetMs)
         val ms = (js("Date.now()") as Double) - t0
-        if (ms > budgetMs * 2 + 10) NavHost.log("nav: index slice stage $st0->${pr.stage} took ${ms.toInt()} ms (budget ${budgetMs.toInt()})")
+        if (ms > budgetMs * 2 + 10 || ms > 25) NavHost.log("nav: index slice stage $st0->${pr.stage} took ${ms.toInt()} ms (budget ${budgetMs.toInt()})")
         if (!done) return
         val old = renderer
         roads = net; graph = corridorGraph ?: GraphRouter(net)

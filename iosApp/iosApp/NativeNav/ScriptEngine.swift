@@ -239,6 +239,10 @@ final class ScriptEngine {
                                   space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return (nil, status) }
         ctx.translateBy(x: 0, y: CGFloat(height)); ctx.scaleBy(x: 1, y: -1)
+        // Street names are drawn a letter at a time along the road; with glyphs snapped to whole pixels each
+        // letter jumps on its own as the map moves ("dancing" labels). Sub-pixel glyph positions keep them still.
+        ctx.setAllowsFontSubpixelPositioning(true); ctx.setShouldSubpixelPositionFonts(true)
+        ctx.setAllowsFontSubpixelQuantization(false); ctx.setShouldSubpixelQuantizeFonts(false)
         UIGraphicsPushContext(ctx)
         draw(ctx)
         UIGraphicsPopContext()
