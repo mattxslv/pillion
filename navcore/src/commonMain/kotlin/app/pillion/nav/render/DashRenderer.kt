@@ -1168,13 +1168,14 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                         // flyover's two carriageways split and rejoin).
                         val edge = if (w.bridge) 2f else 1.5f
                         var col = if (w.bridge) blend(t.casing(w.roadClass), if (night) 0xFF000000.toInt() else 0xFF56687E.toInt(), 0.25f)
-                            else if (w.pedestrian) t.plazaCasing else t.casing(w.roadClass)
-                        if (lite >= 1 && !w.bridge) col = blend(col, if (w.pedestrian) t.plaza else t.roadFill(w.roadClass), 0.45f)
+                            else if (w.pedestrian) t.casing(RoadClass.RESIDENTIAL) else t.casing(w.roadClass)
+                        if (lite >= 1 && !w.bridge) col = blend(col, if (w.pedestrian) t.roadFill(RoadClass.RESIDENTIAL) else t.roadFill(w.roadClass), 0.45f)
                         c.polyline(wayPX, wayPY, off, n, width + edge, fade(col))
                     }
                 }
                 else if (sat) c.polyline(wayPX, wayPY, off, n, max(1.5f, width * 0.6f), if (w.roadClass.drawRank >= 4) 0x99FFE082.toInt() else 0x66FFFFFF)
-                else c.polyline(wayPX, wayPY, off, n, width, fade(if (w.pedestrian) t.plaza
+                // Pedestrian streets look like streets (Google), not like the near-white plaza areas.
+                else c.polyline(wayPX, wayPY, off, n, width, fade(if (w.pedestrian) t.roadFill(RoadClass.RESIDENTIAL)
                     else if (lite >= 2 && w.roadClass == RoadClass.PATH) blend(t.roadFill(w.roadClass), t.mapBg, 0.5f)   // fainter footpaths
                     else t.roadFill(w.roadClass)))
             }
