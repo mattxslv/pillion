@@ -394,7 +394,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         val dt = if (camHeading.isNaN()) 0.0 else ((sc.timeMs - camT).coerceIn(0L, 1000L)) / 1000.0
         camT = sc.timeMs
         var tHeading = sc.riderHeading
-        var tMpp = autoMpp(sc.speedMps, sc.routes.isNotEmpty(), sc.distToNext) * 1.4.pow(-zoomStep)
+        // "Auto zoom" (step 0) follows speed and the next turn; a manual step is a fixed scale, so the map does
+        // not drift in and out on its own once the rider has chosen one.
+        var tMpp = if (zoomStep == 0) autoMpp(sc.speedMps, sc.routes.isNotEmpty(), sc.distToNext) else 1.45 * 1.4.pow(-zoomStep)
         var tOffX = 0.0; var tOffY = 0.0
         var tTilt = if (tilt) 1.0 else 0.0
         var tAnchor = (h - dashBarH) * (if (tilt) 0.64f else if (fullScreen) 0.56f else 0.66f)
