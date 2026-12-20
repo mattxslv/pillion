@@ -391,6 +391,29 @@ class DashRenderer(private val network: RoadNetwork?) {
     /** Destination name for the arrival screen (empty = use the street from the route). */
     var destinationLabel = ""
 
+    // Guidance text floats on the map with an outline (no card behind it): dark text + light outline on the
+    // day map, light text + dark outline at night and on satellite.
+    private fun ink(t: DashTheme) = if (satellite) 0xFFFFFFFF.toInt() else t.barText
+    private fun subInk(t: DashTheme) = if (satellite) 0xFFE8EAED.toInt() else t.barSubText
+    private fun haloOf(t: DashTheme) = if (satellite) 0xD0000000.toInt() else (t.labelHalo or (0xFF shl 24))
+
+    /** Text with its baseline at [y] and an outline, aligned like [DashCanvas.text]. */
+    private fun hText(c: DashCanvas, s: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean,
+                      t: DashTheme, align: TextAlign = TextAlign.LEFT) {
+        if (s.isEmpty()) return
+        val tw = c.textWidth(s, size, bold)
+        val cx = when (align) { TextAlign.LEFT -> x + tw / 2; TextAlign.CENTER -> x; else -> x - tw / 2 }
+        c.textHalo(s, cx, y - size * 0.35f, size, color, bold, 0f, haloOf(t))
+    }
+
+    /** Turn arrow with an outline. */
+    private fun hIcon(c: DashCanvas, type: ManeuverType, x: Float, y: Float, size: Float, color: Int, exit: Int, t: DashTheme) {
+        val o = size * 0.06f; val halo = haloOf(t)
+        for ((dx, dy) in listOf(-o to 0f, o to 0f, 0f to -o, 0f to o, -o to -o, o to o, -o to o, o to -o))
+            TurnIcons.draw(c, type, x + dx, y + dy, size, halo, exit)
+        TurnIcons.draw(c, type, x, y, size, color, exit)
+    }
+
     private fun card(c: DashCanvas, x: Float, y: Float, w: Float, h: Float, r: Float, color: Int) {
         c.fillRoundRect(x, y + 2f, w, h, r, 0x2E000000)   // soft drop shadow
         c.fillRoundRect(x, y, w, h, r, color)
@@ -441,28 +464,31 @@ class DashRenderer(private val network: RoadNetwork?) {
         if (r != null && s.status == NavStatus.ARRIVED) {
             val (name, side) = arrivalLines(r, m)
             val cw = 280f; val x = (w - cw) / 2
-            card(c, x, 8f, cw, 56f, 14f, t.panelBg)
             checkBadge(c, x + 30f, 36f, 15f, t)
-            c.text("You\u2019ve arrived", x + 56f, 31f, 18f, t.panelText, true)
-            c.text(c.fit(if (side.isEmpty()) name else "$name \u00b7 $side", 13f, false, cw - 66f), x + 56f, 51f, 13f, t.panelSubText, false)
+            hText(c, "You\u2019ve arrived", x + 56f, 31f, 18f, ink(t), true, t)
+            hText(c, c.fit(if (side.isEmpty()) name else "$name \u00b7 $side", 13f, false, cw - 66f), x + 56f, 51f, 13f, subInk(t), false, t)
             pill(c, w, h - dashBarH, t, listOf(distText(r.length) to t.barText, " trip \u00b7 ${clock.clock}" to t.barSubText))
         } else if (r != null && m != null) {
-            // Compact, see-through turn card (the map stays visible behind it).
+            // Next turn, top-right, floating on the map (no card behind it).
             val cw = turnCardW; val ch = 52f; val cx = w - cw - 8f
-            val glass = (t.panelBg and 0x00FFFFFF) or (0xC0 shl 24)
-            c.fillRoundRect(cx, 8f, cw, ch, 12f, glass)
-            TurnIcons.draw(c, m.type, cx + 25f, 8f + ch / 2, 34f, t.panelText, m.roundaboutExit)
+            hIcon(c, m.type, cx + 25f, 8f + ch / 2, 34f, t.route, m.roundaboutExit, t)
             val (d, unit0) = NavInfoPayloads.formatDistance(s.distanceToNextM)
             val now = s.distanceToNextM < 15
             val num = if (now) "Now" else if (unit0 == "m") d.toInt().toString() else d.toString()
             val unit = if (now) "" else unit0
             val nw = c.textWidth(num, 22f, true)
-            c.text(num, cx + 52f, 32f, 22f, t.panelText, true)
-            c.text(unit, cx + 52f + nw + 3f, 32f, 13f, t.panelSubText, true)
-            c.text(c.fit(m.street.ifEmpty { m.type.label }, 12f, true, cw - 58f), cx + 52f, 51f, 12f, t.panelText, true)
+            hText(c, num, cx + 52f, 32f, 22f, ink(t), true, t)
+            hText(c, unit, cx + 52f + nw + 3f, 32f, 13f, subInk(t), true, t)
+            hText(c, c.fit(m.street.ifEmpty { m.type.label }, 12f, true, cw - 58f), cx + 52f, 51f, 12f, ink(t), true, t)
             val f = s.followingManeuver
             if (f != null && (f.along - m.along) < 300 && !m.type.isArrival) {
-                thenChip(c, w - 112f - 8f, 8f + ch + 5f, 112f, f, f.along - m.along, t, glass)
+                // "Then <icon> 250 m", right-aligned under the turn.
+                val d2 = distText(f.along - m.along); val y2 = 8f + ch + 19f
+                val dw = c.textWidth(d2, 13f, true); val lw = c.textWidth("Then", 12f, false)
+                var xx = w - 10f - dw
+                hText(c, d2, xx, y2, 13f, ink(t), true, t); xx -= 7f + 8f
+                hIcon(c, f.type, xx, y2 - 4.5f, 16f, ink(t), f.roundaboutExit, t); xx -= 8f + 7f + lw
+                hText(c, "Then", xx, y2, 12f, subInk(t), false, t)
             }
             val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
             pill(c, w, h - dashBarH, t, listOf(formatMinutes(mins) to t.accent, " \u00b7 ${distText(s.remainingM)} \u00b7 ${clock.eta}" to t.barSubText))
@@ -477,9 +503,11 @@ class DashRenderer(private val network: RoadNetwork?) {
         val widths = runs.indices.map { c.textWidth(runs[it].first, sizes[it], it == 0) }
         val pw = widths.sum() + 32f
         val x = (w - pw) / 2; val y = h - 42f
-        card(c, x, y, pw, 32f, 16f, t.barBg)
         var cx = x + 16f
-        for (i in runs.indices) { c.text(runs[i].first, cx, y + 22f, sizes[i], runs[i].second, i == 0); cx += widths[i] }
+        for (i in runs.indices) {
+            val col = if (satellite && runs[i].second == t.barSubText) subInk(t) else if (satellite && runs[i].second == t.barText) ink(t) else runs[i].second
+            hText(c, runs[i].first, cx, y + 22f, sizes[i], col, i == 0, t); cx += widths[i]
+        }
     }
 
     // ---------------------------------------------------------------- map
@@ -684,8 +712,7 @@ class DashRenderer(private val network: RoadNetwork?) {
                 val tw = minOf(c.textWidth(street, 12f, true) + 22f, mapW - 140f)
                 val chipY = if (fullScreen && sc.routes.isNotEmpty()) h - dashBarH - 66f else h - dashBarH - 32f
                 val mx = mapX + mapW / 2
-                card(c, mx - tw / 2, chipY, tw, 22f, 11f, 0xE6202124.toInt())
-                c.text(c.fit(street, 12f, true, tw - 16f), mx, chipY + 15.5f, 12f, 0xFFFFFFFF.toInt(), true, TextAlign.CENTER)
+                hText(c, c.fit(street, 12f, true, tw - 16f), mx, chipY + 15.5f, 12f, ink(t), true, t, TextAlign.CENTER)
             }
 
         }
