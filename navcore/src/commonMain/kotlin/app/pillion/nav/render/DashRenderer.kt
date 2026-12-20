@@ -1301,7 +1301,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         // Street names along the roads.
         val riderX = sx(me); val riderY = sy(me)
         viewInfo = doubleArrayOf(riderX.toDouble(), riderY.toDouble(), mpp, camHeading, camTilt)
-        if (net != null) drawLabels(c, net, visible, t, sat, mpp, mapX, mapW, h, riderX, riderY, ::sx, ::sy)
+        // Turn bubble pinned to the next turn's point (Google style): icon + exit / street, pointer at the spot.
+        val bubbleBox = if (!overview && r != null) drawTurnBubble(c, sc, r, t, projection, mapX, mapW, h, riderX, riderY, ::sx, ::sy) else null
+        if (net != null) drawLabels(c, net, visible, t, sat, mpp, mapX, mapW, h, riderX, riderY, ::sx, ::sy, sc.street, bubbleBox)
 
         // Route time chips (preview), each placed where its route is furthest from the others.
         val chipBoxes = ArrayList<FloatArray>()
@@ -1512,11 +1514,15 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
 
     /** A street name laid along a piece of road (world coordinates), so it moves and bends with the map. */
     private class Label(val name: String, var pts: List<XY>, var alpha: Float, var shown: Boolean, var mx: Float, var my: Float) {
+        /** World point under the middle of the text (the stretch [pts] is longer than the text). */
+        var anchor: XY = pts[pts.size / 2]
         /** Off the map or no longer fitting: a new stretch may be chosen for the name (while this one fades). */
         var gone = false
     }
     private val labels = LinkedHashMap<String, Label>()
     private var labelT = 0L
+    /** Names that just faded out: no new spot before this time (a name that leaves comes back later, not at once). */
+    private val labelCooldown = HashMap<String, Long>()
 
     /** Screen polyline helper: points + cumulative lengths. */
     private class SPath(val x: FloatArray, val y: FloatArray, val w: List<XY>) {
@@ -1532,6 +1538,19 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         fun worldAt(s: Float): XY {
             val a = at(s); val i = a[4].toInt(); val f = a[3]
             return XY(w[i - 1].x + (w[i].x - w[i - 1].x) * f, w[i - 1].y + (w[i].y - w[i - 1].y) * f)
+        }
+        /** Arc position (screen px along the path) of world point [a], which lies on the path. */
+        fun arcOf(a: XY): Float {
+            var best = 0f; var bestD = Double.MAX_VALUE
+            for (i in 1 until w.size) {
+                val dx = w[i].x - w[i - 1].x; val dy = w[i].y - w[i - 1].y
+                val l2 = dx * dx + dy * dy
+                val f = if (l2 < 1e-9) 0.0 else (((a.x - w[i - 1].x) * dx + (a.y - w[i - 1].y) * dy) / l2).coerceIn(0.0, 1.0)
+                val ex = w[i - 1].x + dx * f - a.x; val ey = w[i - 1].y + dy * f - a.y
+                val d = ex * ex + ey * ey
+                if (d < bestD) { bestD = d; best = cum[i - 1] + (cum[i] - cum[i - 1]) * f.toFloat() }
+            }
+            return best
         }
         /** World points of the stretch [s0, s1]. */
         fun worldSlice(s0: Float, s1: Float): List<XY> {
@@ -1573,8 +1592,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
     private fun drawLabels(
         c: DashCanvas, net: RoadNetwork, visible: List<Int>, t: DashTheme, sat: Boolean, mpp: Double,
         mapX: Float, mapW: Float, h: Float, riderX: Float, riderY: Float, sx: (XY) -> Float, sy: (XY) -> Float,
+        currentStreet: String = "", reserved: FloatArray? = null,
     ) {
-        val size = 11f
+        val size = 12.5f
         val color = if (sat) 0xFFFFFFFF.toInt() else t.label
         val halo = if (sat) 0xD0000000.toInt() else t.labelHalo
         val dt = ((camT - labelT).coerceIn(0L, 500L)) / 1000f
@@ -1589,9 +1609,13 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             placed += floatArrayOf(mapX + mapW / 2 - 130f, h - dashBarH - 72f, mapX + mapW / 2 + 130f, h)
         }
         placed += floatArrayOf(mapX, h - dashBarH, mapX + mapW, h)                       // dash road bar
+        if (reserved != null) placed += reserved                                         // turn bubble
         placed += floatArrayOf(mapX, 64f, mapX + 56f, 152f)                              // dash +/- buttons
-        placed += floatArrayOf(riderX - 20f, riderY - 24f, riderX + 20f, riderY + 20f)
+        placed += floatArrayOf(riderX - 14f, riderY - 16f, riderX + 14f, riderY + 14f)       // the chevron itself
         fun free(b: FloatArray) = placed.none { it[0] < b[2] && b[0] < it[2] && it[1] < b[3] && b[1] < it[3] }
+        /** A new spot needs room to spare: the camera still eases after it is chosen, and a name that is placed
+         *  touching the rider or a card would be hidden again a few frames later. */
+        fun freeWithMargin(b: FloatArray) = free(floatArrayOf(b[0] - 12f, b[1] - 12f, b[2] + 12f, b[3] + 12f))
         val l0 = mapX + 12f; val t0 = 8f; val r0 = mapX + mapW - 12f; val b0 = h - 8f
 
         fun boxOf(p: SPath, s0: Float, s1: Float): FloatArray {
@@ -1651,7 +1675,10 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                         val d = hypot(mid[0] - prefX, mid[1] - prefY)
                         if (d < bestD) {
                             val box = boxOf(p, s, s + need)
-                            if (free(box)) { bestD = d; best = arrayOf(p.worldSlice(s, s + need), box, mid[0], mid[1]) }
+                            // Keep a stretch 1.7x the text (where the road allows): zooming out later must not
+                            // make the name "not fit" and lose its place.
+                            val e0 = max(0f, s - need * 0.35f); val e1 = min(p.length, s + need * 1.35f)
+                            if (freeWithMargin(box)) { bestD = d; best = arrayOf(p.worldSlice(e0, e1), box, mid[0], mid[1], p.worldAt(s + need / 2)) }
                         }
                     }
                     s += 12f
@@ -1668,22 +1695,25 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         for (l in labels.values) {
             val tw = c.textWidth(l.name, size, true)
             val p = project(l)
-            val mid0 = p.at(p.length / 2)
+            val sa = p.arcOf(l.anchor)
+            val mid0 = p.at(sa)
             val inside = mid0[0] in (mapX + 4f)..(mapX + mapW - 4f) && mid0[1] in 4f..(h - dashBarH - 4f)
-            val fits = inside && p.length >= tw * 0.9f && p.maxTurn(0f, p.length) <= maxTurn + 0.2 &&
-                p.totalTurn(0f, p.length) <= maxBend + 0.2
+            val s0 = max(0f, sa - tw / 2); val s1 = min(p.length, sa + tw / 2)
+            val fits = inside && s1 - s0 >= tw * 0.8f && p.maxTurn(s0, s1) <= maxTurn + 0.3 && p.totalTurn(s0, s1) <= maxBend + 0.3
             if (fits && l.name !in names) { l.shown = false; continue }       // out of the visible set for now: fade, keep the spot
             if (fits) {
-                val box = boxOf(p, 0f, p.length)
+                val box = boxOf(p, s0, s1)
                 if (free(box)) {
                     l.mx = mid0[0]; l.my = mid0[1]
-                    l.shown = true; l.gone = false; placed += box; continue
+                    l.shown = true; placed += box; continue
                 }
                 // Under the rider, a card or another name: fade out where it is (it comes back once clear). Moving
                 // it to the nearest free stretch instead made names crawl along the road beside the rider.
                 l.shown = false; continue
             }
-            l.shown = false; l.gone = true
+            // Off the map (or squeezed to nothing by the perspective): fade out where it is. The name is never
+            // moved while it can still be seen; once it has gone it may be placed again, after a pause.
+            l.shown = false
         }
 
         // 2) New names in the remaining space, nearest the map centre.
@@ -1691,13 +1721,12 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         val ccx = mapX + mapW / 2; val ccy = h / 2
         for (name in names) {
             if (active >= 10) break
-            val ex = labels[name]
-            if (ex != null && !ex.gone) continue
+            if (labels.containsKey(name)) continue
+            if ((labelCooldown[name] ?: 0L) > camT) continue
             val r = findSpot(name, c.textWidth(name, size, true), ccx, ccy) ?: continue
             placed += r[1] as FloatArray
             @Suppress("UNCHECKED_CAST")
-            if (ex != null) { ex.pts = r[0] as List<XY>; ex.mx = r[2] as Float; ex.my = r[3] as Float; ex.shown = true; ex.gone = false }
-            else labels[name] = Label(name, r[0] as List<XY>, 0f, true, r[2] as Float, r[3] as Float)
+            labels[name] = Label(name, r[0] as List<XY>, 0f, true, r[2] as Float, r[3] as Float).also { it.anchor = r[4] as XY }
             active++
         }
 
@@ -1707,7 +1736,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         while (iter.hasNext()) {
             val l = iter.next()
             l.alpha = if (l.shown) min(1f, l.alpha + fade) else l.alpha - fade
-            if (l.alpha <= 0f) { iter.remove(); continue }
+            if (l.alpha <= 0f) { iter.remove(); labelCooldown[l.name] = camT + 2000; continue }
             var p = project(l)
             if (p.x.last() < p.x.first()) {                                       // read left to right
                 val n = p.x.size
@@ -1719,9 +1748,11 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             fun withAlpha(col: Int) = (col and 0x00FFFFFF) or ((((col ushr 24) and 0xFF) * l.alpha).toInt() shl 24)
             // Big roads: the outline takes the road's own colour, so the name reads as written inside the road.
             val rc = streetClass[l.name]
-            val halo = if (!sat && rc != null && rc.drawRank >= 3 && t.name == "night") t.roadFill(rc) or (0xFF shl 24) else halo
+            val onRoute = !sat && l.name == currentStreet && currentStreet.isNotEmpty()
+            val color = if (onRoute) 0xFFFFFFFF.toInt() else color
+            val halo = if (onRoute) t.routeCasing else if (!sat && rc != null && rc.drawRank >= 3 && t.name == "night") t.roadFill(rc) or (0xFF shl 24) else halo
             val tw = c.textWidth(l.name, size, true)
-            var s = (p.length - tw) / 2
+            var s = p.arcOf(l.anchor) - tw / 2
             for (ch in l.name) {
                 val str = ch.toString()
                 val cw = c.textWidth(str, size, true)
@@ -1731,6 +1762,41 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 s += cw
             }
         }
+    }
+
+    /**
+     * Google-style callout at the next turn: a dark-blue pill with the turn icon and the exit number or street,
+     * its pointer on the turn's point. Drawn while the turn is 60..1500 m ahead and its point is on the map and
+     * clear of the rider and the turn card. Returns the box it covers (so no street name goes under it).
+     */
+    private fun drawTurnBubble(
+        c: DashCanvas, sc: Scene, r: Route, t: DashTheme, projection: LocalProjection, mapX: Float, mapW: Float, h: Float,
+        riderX: Float, riderY: Float, sx: (XY) -> Float, sy: (XY) -> Float,
+    ): FloatArray? {
+        val m = sc.next ?: return null
+        if (m.type.isArrival || m.type == ManeuverType.DEPART || sc.distToNext < 60 || sc.distToNext > 1500) return null
+        val p = projection.toXY(r.polyline.pointAt(m.along))
+        val px = sx(p); val py = sy(p)
+        if (px < mapX + 20f || px > mapX + mapW - 20f || py < 20f || py > h - dashBarH - 20f) return null
+        if (hypot(px - riderX, py - riderY) < 30f) return null
+        val text = c.fit(m.street.ifEmpty { m.levelHint ?: m.type.label }, 12f, true, 96f)
+        val tw = c.textWidth(text, 12f, true)
+        val bh = 24f; val bw = 10f + 18f + 6f + tw + 10f
+        // Beside the point (right, or left when the turn card is in the way), its pointer on the point, so the
+        // arrow drawn on the road stays uncovered.
+        val by = (py - bh / 2).coerceIn(4f, h - dashBarH - bh - 4f)
+        var right = true
+        var bx = px + 14f
+        if (bx + bw > mapX + mapW - 4f || (cardRight > 0f && bx + bw > (if (cardLeft > 0f) cardLeft else mapX) - 6f && by < cardBottom + 6f)) { right = false; bx = px - 14f - bw }
+        if (bx < mapX + 4f) { right = true; bx = px + 14f }
+        val bg = t.maneuverArrowCasing
+        val tipX = if (right) bx else bx + bw
+        val cy = (py).coerceIn(by + 8f, by + bh - 8f)
+        c.fillPolygon(floatArrayOf(tipX, tipX, px + (if (right) 3f else -3f)), floatArrayOf(cy - 6f, cy + 6f, py), 3, bg)
+        c.fillRoundRect(bx, by, bw, bh, 8f, bg)
+        TurnIcons.draw(c, m.type, bx + 10f + 9f, by + bh / 2, 17f, 0xFFFFFFFF.toInt(), m.roundaboutExit)
+        c.text(text, bx + 10f + 18f + 6f, by + bh / 2 + 4.2f, 12f, 0xFFFFFFFF.toInt(), true)
+        return floatArrayOf(min(bx, px) - 4f, by - 4f, max(bx + bw, px) + 4f, by + bh + 4f)
     }
 
     /**
