@@ -33,6 +33,24 @@ def clean(s):
     return (s or "").replace("|", "/").replace("\n", " ").replace("\r", " ").strip()
 
 
+def road_token(hw, t):
+    """highway, or highway/lanes/flags (b = bridge, t = tunnel, then the layer), e.g. primary/5/b1.
+    Same as Way.token in navcore RoadNetwork.kt."""
+    try:
+        lanes = max(0, min(12, int((t.get("lanes") or "0").split(";")[0].strip())))
+    except ValueError:
+        lanes = 0
+    try:
+        layer = max(-5, min(5, int((t.get("layer") or "0").strip())))
+    except ValueError:
+        layer = 0
+    b = t.get("bridge") not in (None, "no")
+    tu = t.get("tunnel") not in (None, "no", "building_passage")
+    if not lanes and not layer and not b and not tu:
+        return hw
+    return "%s/%d/%s%s%s" % (hw, lanes, "b" if b else "", "t" if tu else "", str(layer) if layer else "")
+
+
 def maxspeed(v):
     try:
         return int((v or "0").split(" ")[0])
@@ -107,7 +125,7 @@ class Collect(osmium.SimpleHandler):
             if rb and oneway == 0:
                 oneway = 1
             name = clean(t.get("name") or t.get("ref"))
-            line = "W %d %s %d %d %d %s|%s" % (w.id, hw, oneway, maxspeed(t.get("maxspeed")), 1 if rb else 0, name, self.coords(pts))
+            line = "W %d %s %d %d %d %s|%s" % (w.id, road_token(hw, t), oneway, maxspeed(t.get("maxspeed")), 1 if rb else 0, name, self.coords(pts))
             self.add(line, pts, False)
             self.stats["roads"] += 1
             return

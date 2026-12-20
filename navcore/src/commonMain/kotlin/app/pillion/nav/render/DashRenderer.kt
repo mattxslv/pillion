@@ -9,6 +9,7 @@ import app.pillion.nav.link.NavInfoPayloads
 import app.pillion.nav.map.MapArea
 import app.pillion.nav.map.RoadClass
 import app.pillion.nav.map.RoadNetwork
+import app.pillion.nav.map.Way
 import app.pillion.nav.route.Maneuver
 import app.pillion.nav.route.ManeuverType
 import app.pillion.nav.route.Route
@@ -611,14 +612,26 @@ class DashRenderer(private val network: RoadNetwork?) {
                 val b = wayBoxes[i]
                 b[2] >= ctrX - radius && b[0] <= ctrX + radius && b[3] >= ctrY - radius && b[1] <= ctrY + radius
             }
-            for (pass in (if (sat) 1..1 else 0..1)) for (i in visible) {
+            // Level by level (tunnels, ground, bridges), each with its edges first, so a flyover is drawn over
+            // the road it crosses, like on openstreetmap.org. Tunnels are drawn faint.
+            val levels = visible.map { net.ways[it].level }.distinct().sorted()
+            for (lv in levels) for (pass in (if (sat) 1..1 else 0..1)) for (i in visible) {
                 val w = net.ways[i]
-                val width = roadWidth(w.roadClass, mpp)
+                if (w.level != lv) continue
+                val width = roadWidth(w, mpp)
                 val n = min(w.nodes.size, bufX.size)
                 for (k in 0 until n) { val p = net.xy[w.nodes[k]]; bufX[k] = sx(p); bufY[k] = sy(p) }
-                if (pass == 0) { if (w.roadClass != RoadClass.PATH) c.polyline(bufX, bufY, n, width + 1.5f, t.casing(w.roadClass)) }
+                val faint = w.tunnel
+                fun fade(col: Int) = if (faint) (col and 0x00FFFFFF) or (0x70 shl 24) else col
+                if (pass == 0) {
+                    if (w.roadClass != RoadClass.PATH) {
+                        // Bridges get a darker, wider edge (OSM draws them with a black outline).
+                        val edge = if (w.bridge) max(2.5f, width * 0.18f) else 1.5f
+                        c.polyline(bufX, bufY, n, width + edge, fade(if (w.bridge) 0xFF6F6F6F.toInt() else t.casing(w.roadClass)))
+                    }
+                }
                 else if (sat) c.polyline(bufX, bufY, n, max(1.5f, width * 0.6f), if (w.roadClass.drawRank >= 4) 0x99FFE082.toInt() else 0x66FFFFFF)
-                else c.polyline(bufX, bufY, n, width, t.roadFill(w.roadClass))
+                else c.polyline(bufX, bufY, n, width, fade(t.roadFill(w.roadClass)))
             }
         }
 
@@ -1066,6 +1079,21 @@ class DashRenderer(private val network: RoadNetwork?) {
                 s += cw
             }
         }
+    }
+
+    /**
+     * Drawn width from the road's real size: OSM lanes × 3.2 m (+ edges) when known, else a typical width for
+     * its class; one carriageway of a divided road (one-way major road without lane data) is about half.
+     */
+    private fun roadWidth(w: Way, mpp: Double): Float {
+        val rc = w.roadClass
+        if (w.lanes > 0 && rc != RoadClass.PATH) {
+            val metres = w.lanes * 3.2 + 1.2
+            val minPx = if (rc == RoadClass.SERVICE) 2f else 2.5f
+            return (metres / mpp).toFloat().coerceIn(minPx, 40f)
+        }
+        val base = roadWidth(rc, mpp)
+        return if (w.oneway != 0 && !w.roundabout && rc.drawRank >= 3) max(2.5f, base * 0.6f) else base
     }
 
     private fun roadWidth(rc: RoadClass, mpp: Double): Float {

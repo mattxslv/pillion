@@ -252,7 +252,7 @@ object OfflineMap {
                         if (ni == undefined) { ni = nodes.size; nodeIdx.set(nk, ni); nodes += LatLng(la / 1e6, lo / 1e6) }
                         ids += ni as Int
                     }
-                    if (ids.size >= 2) ways += Way(RoadClass.fromOsm(head[2]), head[3].toInt(), head[4].toInt(), head[5] == "1",
+                    if (ids.size >= 2) ways += Way.make(head[2], head[3].toInt(), head[4].toInt(), head[5] == "1",
                         head.getOrElse(6) { "" }, ids.toIntArray())
                 } else if (line[0] == 'A' && !roadsOnly) {
                     val f = line.split(' ')

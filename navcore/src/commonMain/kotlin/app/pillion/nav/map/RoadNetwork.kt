@@ -38,8 +38,39 @@ class Way(
     val roundabout: Boolean,
     val name: String,
     val nodes: IntArray,
+    /** OSM lanes (0 = unknown), layer, bridge / tunnel: drawn width and what goes over what. */
+    val lanes: Int = 0,
+    val layer: Int = 0,
+    val bridge: Boolean = false,
+    val tunnel: Boolean = false,
 ) {
     val speedKmh: Double get() = if (maxKmh > 0) maxKmh.toDouble() else roadClass.defaultKmh
+    /** Drawing level: bridges above ground roads, tunnels below. */
+    val level: Int get() = if (bridge) maxOf(layer, 1) else if (tunnel) minOf(layer, -1) else layer
+
+    companion object {
+        /**
+         * Map data road token: `highway` or `highway/lanes/flags` (flags: `b` bridge, `t` tunnel, then the
+         * layer number), e.g. `primary/5/b1`. Lets old files keep working.
+         */
+        fun make(token: String, oneway: Int, maxKmh: Int, roundabout: Boolean, name: String, nodes: IntArray): Way {
+            val p = token.split('/')
+            val lanes = p.getOrNull(1)?.toIntOrNull() ?: 0
+            val f = p.getOrNull(2) ?: ""
+            val layer = f.trimStart('b', 't').toIntOrNull() ?: 0
+            return Way(RoadClass.fromOsm(p[0]), oneway, maxKmh, roundabout, name, nodes, lanes, layer, 'b' in f, 't' in f)
+        }
+
+        /** The token for OSM tags (inverse of [make]). */
+        fun token(highway: String, lanes: String?, layer: String?, bridge: String?, tunnel: String?): String {
+            val ln = lanes?.split(';')?.firstOrNull()?.trim()?.toIntOrNull()?.coerceIn(0, 12) ?: 0
+            val ly = layer?.trim()?.toIntOrNull()?.coerceIn(-5, 5) ?: 0
+            val b = bridge != null && bridge != "no"
+            val t = tunnel != null && tunnel != "no" && tunnel != "building_passage"
+            if (ln == 0 && ly == 0 && !b && !t) return highway
+            return "$highway/$ln/${if (b) "b" else ""}${if (t) "t" else ""}${if (ly != 0) ly.toString() else ""}"
+        }
+    }
 }
 
 /** Background shape drawn under the roads (building, park, water). Closed ring of points. */
@@ -116,10 +147,7 @@ class RoadNetwork(val nodes: List<LatLng>, val ways: List<Way>, val areas: List<
                         'W' -> {
                             val head = line.substringBefore('|').split(' ', limit = 6)
                             val ids = line.substringAfter('|').trim().split(' ').map { it.toInt() }.toIntArray()
-                            ways += Way(
-                                RoadClass.fromOsm(head[1]), head[2].toInt(), head[3].toInt(),
-                                head[4] == "1", head.getOrElse(5) { "" }, ids,
-                            )
+                            ways += Way.make(head[1], head[2].toInt(), head[3].toInt(), head[4] == "1", head.getOrElse(5) { "" }, ids)
                         }
                         else -> error("unknown record '${line[0]}'")
                     }

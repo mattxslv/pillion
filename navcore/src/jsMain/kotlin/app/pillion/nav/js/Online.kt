@@ -341,7 +341,8 @@ object Online {
                 val p = raw[id] ?: continue
                 ids += nodeIdx.getOrPut(id) { nodes += p; nodes.size - 1 }
             }
-            if (ids.size >= 2) ways += Way(RoadClass.fromOsm(hw), oneway, ms, rb, name, ids.toIntArray())
+            val tok = Way.token(hw, t.lanes as String?, t.layer as String?, t.bridge as String?, t.tunnel as String?)
+            if (ids.size >= 2) ways += Way.make(tok, oneway, ms, rb, name, ids.toIntArray())
         }
         return if (nodes.isEmpty() || ways.isEmpty()) null else RoadNetwork(nodes, ways, areas)
     }
