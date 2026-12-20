@@ -239,8 +239,13 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     /// Target JPEG size in KB. Bluetooth moves ~50 KB/s (27 ms + 21 ms/KB per frame, maxdash's NMAX
     /// measurements), so this is the main frame-rate lever: 4.5 = fast (blurrier), 6.5 = balanced, 9 = sharp.
     @Published var jpegTargetKB = UserDefaults.standard.object(forKey: "nativenav.jpegTargetKB") as? Double ?? 6.5 {
-        didSet { UserDefaults.standard.set(jpegTargetKB, forKey: "nativenav.jpegTargetKB") }
+        didSet {
+            UserDefaults.standard.set(jpegTargetKB, forKey: "nativenav.jpegTargetKB")
+            let l = Self.styleLite(forTargetKB: jpegTargetKB); engine.queue.async { self.engine.setStyleLite(l) }
+        }
     }
+    /// "Sharp" keeps the full openstreetmap.org look; the smaller targets use the JPEG-light style (~20 % fewer bytes).
+    private static func styleLite(forTargetKB kb: Double) -> Int { kb >= 9 ? 0 : 2 }
     /// No CPU duty limit, up to 30 fps on fast links (frame rate before battery).
     @Published var fullPower = UserDefaults.standard.object(forKey: "nativenav.fullPower") as? Bool ?? true {
         didSet { UserDefaults.standard.set(fullPower, forKey: "nativenav.fullPower") }
@@ -342,6 +347,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         engine.setLayout(full: UserDefaults.standard.object(forKey: "nativenav.fullMap") as? Bool ?? true)
         engine.setPlaces(home: UserDefaults.standard.string(forKey: "nativenav.home") ?? "",
                          work: UserDefaults.standard.string(forKey: "nativenav.work") ?? "")
+        engine.setStyleLite(Self.styleLite(forTargetKB: UserDefaults.standard.object(forKey: "nativenav.jpegTargetKB") as? Double ?? 6.5))
         switch m {
         case .demo: engine.startDemo(kmh: 40)
         case .live: engine.startLive()

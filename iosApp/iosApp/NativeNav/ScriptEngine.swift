@@ -154,6 +154,8 @@ final class ScriptEngine {
     func setLayout(full: Bool) { nav?.setValue(full ? "full" : "panel", forProperty: "layout") }
     /// How long after a frame is drawn the dash shows it (ms); the script moves the rider that far ahead.
     func setDisplayLatency(_ ms: Double) { nav?.setValue(ms, forProperty: "displayLatencyMs") }
+    /// JPEG-light map style level (0 = full OSM look, 2 = softer edges + lighter buildings, ~20 % smaller frames).
+    func setStyleLite(_ level: Int) { nav?.setValue(level, forProperty: "styleLite") }
     /// Handlebar/app command: zoomIn, zoomOut, overview, satellite, start, stop, home, work.
     @discardableResult func command(_ name: String) -> String {
         timed("command \(name)") { nav?.invokeMethod("command", withArguments: [name]) }?.toString() ?? ""

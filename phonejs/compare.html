@@ -83,6 +83,7 @@ async function boot() {
   // This page draws only 4 frames/s, so the automatic detail control (meant for the Bluetooth rate) is off.
   nav.autoDetail = false;
   if (q.get('detail')) nav.mapDetail = +q.get('detail');
+  if (q.get('lite')) nav.styleLite = +q.get('lite');       // JPEG-light style level (size experiments)
   // ?speed=<km/h>&tilt=1: see the riding view (auto zoom by speed, 3D). The reference panels stay north-up 2D.
   const spd = +(q.get('speed') || 0) / 3.6;
   if (q.get('tilt')) nav.command('tilt');

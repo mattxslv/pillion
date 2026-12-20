@@ -26,7 +26,9 @@ per frame, i.e. ~50 KB/s; 12 KB frames = 3–4 fps). Nothing below is verified o
 
 ## Not done / ideas
 
-- [ ] Map style tuned for JPEG size (fewer dark outlines, lighter halos). See "JPEG size" below for measurements.
+- [x] **JPEG-light map style** (`DashRenderer.lite`, used by the Fast / Balanced presets; Sharp keeps the full OSM
+      look): road edges blended 45 % towards the fill, buildings 45 % towards the background. Browser JPEG at
+      quality 0.3, six Metro Manila spots: **3D 9.9 → 7.6 KB (−23 %), 2D 8.0 → 6.0 KB (−25 %)**. Footpaths fainter too.
 - [ ] Half-resolution base map with full-resolution overlays (blurrier roads; only if the above is not enough).
 - [ ] Custom JPEG encoder (quantisation tables / optimised Huffman): ImageIO exposes only quality; a Swift baseline
       encoder would be ~400 lines and gains maybe 5–10 %. Not started.

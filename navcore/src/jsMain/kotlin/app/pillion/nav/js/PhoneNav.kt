@@ -617,6 +617,8 @@ class PhoneNav {
     var autoDetail = true
     /** Set by the app: how long after frame() the dash shows the frame (ms). The rider is drawn that far ahead. */
     var displayLatencyMs = 0.0
+    /** JPEG-light map style, see [DashRenderer.lite]. Default on (the app's "Sharp" preset turns it off). */
+    var styleLite = 2
     private var rateT0 = 0.0
     private var rateFrames = 0
     /** Frames per second reaching the host over the last few seconds (frame() is called once per frame sent). */
@@ -691,6 +693,7 @@ class PhoneNav {
         renderer!!.destinationLabel = if (target != null) targetName.substringBefore(",") else ""
         steerDetail(nowMs)
         renderer!!.detail = mapDetail
+        renderer!!.lite = styleLite
         renderer!!.render(c, s, themeObj, RenderClock(hhmm(now), hhmm(eta)))
         c.flush()
         return "${s.status} next=${s.nextManeuver?.type?.label ?: "-"} ${s.distanceToNextM.toInt()}m rem=${s.remainingM.toInt()}m"

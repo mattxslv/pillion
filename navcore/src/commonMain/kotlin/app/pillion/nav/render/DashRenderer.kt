@@ -192,6 +192,15 @@ class DashRenderer(private val network: RoadNetwork?) {
     /** Map detail: 2 = everything, 1 = no alleys / service roads / footpaths, 0 = also no buildings. Less detail
      *  = smaller JPEG frames = more frames per second over Bluetooth (PhoneNav steers it by the measured rate). */
     var detail = 2
+    /** JPEG-light style (smaller frames = more frames per second), 0 = off. 1 = softer road edges, 2 = also
+     *  lower-contrast buildings, 3 = also no edges on thin side streets. Dark outlines round every road and
+     *  building are the sharp edges a JPEG spends most of its bytes on. */
+    var lite = 0
+    /** [a] mixed towards [b] by [k] (0..1), alpha of [a] kept. */
+    private fun blend(a: Int, b: Int, k: Float): Int {
+        fun ch(s: Int) = (((a shr s) and 0xff) * (1 - k) + ((b shr s) and 0xff) * k + 0.5f).toInt().coerceIn(0, 255)
+        return (a and 0xFF000000.toInt()) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+    }
     /** Last frame's view, for map-accuracy tools: rider x, y (px), metres per px, heading (°), tilt (0..1). */
     var viewInfo = DoubleArray(0); private set
     /** 3-D "look ahead" camera: the map is tilted so you see much further up the road. */
@@ -833,7 +842,7 @@ class DashRenderer(private val network: RoadNetwork?) {
                     MapArea.PARK -> t.park; MapArea.WOOD -> t.wood; MapArea.WATER -> t.water; MapArea.PLAZA -> t.plaza; MapArea.PARKING -> t.parking
                     in MapArea.RESIDENTIAL..MapArea.CAMPUS -> t.landuse[a.kind - MapArea.RESIDENTIAL]
                     in MapArea.GRASS..MapArea.SCRUB -> t.nature[a.kind - MapArea.GRASS]
-                    else -> t.building })
+                    else -> if (lite >= 2) blend(t.building, t.mapBg, 0.45f) else t.building })
             }
             // Waterway lines: rivers / canals about 10 m wide, creeks about 4 m (never thinner than 2 / 1.5 px).
             for ((i, f) in waterXY.withIndex()) {
@@ -892,15 +901,19 @@ class DashRenderer(private val network: RoadNetwork?) {
                 val faint = w.tunnel
                 fun fade(col: Int) = if (faint) (col and 0x00FFFFFF) or (0x70 shl 24) else col
                 if (pass == 0) {
-                    if (w.roadClass != RoadClass.PATH || w.pedestrian) {
+                    if ((w.roadClass != RoadClass.PATH || w.pedestrian) && !(lite >= 3 && width < 3.5f && w.roadClass.drawRank < 3 && !w.bridge)) {
                         // Bridges get a darker, wider edge (OSM draws them with a black outline).
                         val edge = if (w.bridge) max(2.5f, width * 0.18f) else 1.5f
-                        c.polyline(wayPX, wayPY, off, n, width + edge, fade(if (w.bridge) (if (night) 0xFF0C0E10.toInt() else 0xFF6F6F6F.toInt())
-                            else if (w.pedestrian) t.plazaCasing else t.casing(w.roadClass)))
+                        var col = if (w.bridge) (if (night) 0xFF0C0E10.toInt() else 0xFF6F6F6F.toInt())
+                            else if (w.pedestrian) t.plazaCasing else t.casing(w.roadClass)
+                        if (lite >= 1 && !w.bridge) col = blend(col, if (w.pedestrian) t.plaza else t.roadFill(w.roadClass), 0.45f)
+                        c.polyline(wayPX, wayPY, off, n, width + edge, fade(col))
                     }
                 }
                 else if (sat) c.polyline(wayPX, wayPY, off, n, max(1.5f, width * 0.6f), if (w.roadClass.drawRank >= 4) 0x99FFE082.toInt() else 0x66FFFFFF)
-                else c.polyline(wayPX, wayPY, off, n, width, fade(if (w.pedestrian) t.plaza else t.roadFill(w.roadClass)))
+                else c.polyline(wayPX, wayPY, off, n, width, fade(if (w.pedestrian) t.plaza
+                    else if (lite >= 2 && w.roadClass == RoadClass.PATH) blend(t.roadFill(w.roadClass), t.mapBg, 0.5f)   // fainter footpaths
+                    else t.roadFill(w.roadClass)))
             }
         }
 
