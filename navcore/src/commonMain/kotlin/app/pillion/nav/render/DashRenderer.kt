@@ -697,9 +697,13 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             // One line: the dash's own strip under the map already says "Arrived".
             val line = c.fit(if (side.isEmpty()) name else "Destination $side", 16f, true, w - 90f)
             val tw = c.textWidth(line, 16f, true)
-            val x = (w - (36f + tw)) / 2
-            checkBadge(c, x + 14f, 30f, 12f, t)
-            hText(c, line, x + 36f, 36f, 16f, ink(t), true, t)
+            // On a card like the turn card (outlined text straight on the map looked smudged).
+            val cw = 14f + 24f + 10f + tw + 16f; val cx0 = (w - cw) / 2
+            c.fillRoundRect(cx0, 10f, cw, 40f, 12f, (t.panelBg and 0x00FFFFFF) or (0xB8 shl 24))
+            onCard = true
+            checkBadge(c, cx0 + 14f + 12f, 30f, 11f, t)
+            hText(c, line, cx0 + 14f + 24f + 10f, 36f, 16f, ink(t), true, t)
+            onCard = false
             pill(c, w, h - dashBarH, t, listOf(distText(r.length) to t.barText, " trip \u00b7 ${clock.clock}" to t.barSubText))
         } else if (r != null && m != null) {
             // Next turn, top-right, floating on the map (no card behind it).
@@ -763,7 +767,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 val dw = c.textWidth(d2, 13f, true); val lw = c.textWidth("Then", 12f, false)
                 val pw = 10f + lw + 7f + 16f + 7f + dw + 10f
                 val py = bottom + 3f; val ph = 24f
-                c.fillRoundRect(w - 4f - pw, py, pw, ph, ph / 2, (t.panelBg and 0x00FFFFFF) or (0xD0 shl 24))
+                c.fillRoundRect(w - 4f - pw, py, pw, ph, 8f, (t.panelBg and 0x00FFFFFF) or (0xD0 shl 24))   // same rounded corners as the card
                 val y2 = py + ph / 2 + 4.5f
                 var xx = w - 4f - 10f - dw
                 hText(c, d2, xx, y2, 13f, ink(t), true, t); xx -= 7f + 8f
@@ -784,10 +788,13 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         val widths = runs.indices.map { c.textWidth(runs[it].first, sizes[it], it == 0) }
         val pw = widths.sum() + 32f
         val x = (w - pw) / 2; val y = h - 42f
+        // A translucent bar-coloured card (Google's bottom sheet), not outlined text on the map.
+        val ph = 32f
+        c.fillRoundRect(x, y + 2f, pw, ph, 10f, 0x28000000)
+        c.fillRoundRect(x, y, pw, ph, 10f, (t.barBg and 0x00FFFFFF) or (0xEA shl 24))
         var cx = x + 16f
         for (i in runs.indices) {
-            val col = if (satellite && runs[i].second == t.barSubText) subInk(t) else if (satellite && runs[i].second == t.barText) ink(t) else runs[i].second
-            hText(c, runs[i].first, cx, y + 22f, sizes[i], col, i == 0, t); cx += widths[i]
+            c.text(runs[i].first, cx, y + 22f, sizes[i], runs[i].second, i == 0); cx += widths[i]
         }
     }
 
@@ -1575,16 +1582,19 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
 
         fun project(l: Label): SPath = SPath(FloatArray(l.pts.size) { sx(l.pts[it]) }, FloatArray(l.pts.size) { sy(l.pts[it]) }, l.pts)
 
-        // 1) Keep labels where they are if they still fit; otherwise move them along their street.
+        // 1) Keep labels where they are (glued to their stretch of road, like Google Maps) as long as their middle
+        //    is still on the map and nothing overlaps them; a label slides off the edge rather than jumping to a new
+        //    spot. Only when it has left the map, or no longer fits, is it moved along its street.
         for (l in labels.values) {
             val tw = c.textWidth(l.name, size, true)
             val p = project(l)
-            val inside = (0 until p.x.size).all { p.x[it] in l0..r0 && p.y[it] in t0..b0 }
+            val mid0 = p.at(p.length / 2)
+            val inside = mid0[0] in (mapX + 4f)..(mapX + mapW - 4f) && mid0[1] in 4f..(h - dashBarH - 4f)
             if (l.name in names && inside && p.length >= tw * 0.9f && p.maxTurn(0f, p.length) <= maxTurn + 0.2 &&
                 p.totalTurn(0f, p.length) <= maxBend + 0.2) {
                 val box = boxOf(p, 0f, p.length)
                 if (free(box)) {
-                    val mid = p.at(p.length / 2); l.mx = mid[0]; l.my = mid[1]
+                    l.mx = mid0[0]; l.my = mid0[1]
                     l.shown = true; placed += box; continue
                 }
             }
