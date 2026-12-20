@@ -61,7 +61,7 @@ object TurnIcons {
             }
             t == ManeuverType.KEEP_LEFT || t == ManeuverType.KEEP_RIGHT -> {
                 val dir = if (t == ManeuverType.KEEP_LEFT) -1.0 else 1.0
-                stroke(0.0, 0.46); stroke(0.0, 0.06); stroke(-dir * 0.07, -0.30)
+                stroke(0.0, 0.46); stroke(0.0, 0.06); stroke(-dir * 0.08, -0.28)
                 val a = dir * FORK_RAD; val ex = sin(a) * 0.40; val ey = 0.06 - cos(a) * 0.40
                 stroke(ex, ey); head(ex, ey, a)
             }
@@ -91,7 +91,7 @@ object TurnIcons {
         head(c, ex, ey, a, sw, color)
     }
 
-    private val FORK_RAD = Geo.toRad(24.0)
+    private val FORK_RAD = Geo.toRad(30.0)
 
     /**
      * "Keep left/right" the way Google Maps draws it: the road forks, you follow the branch with the arrowhead;
@@ -102,8 +102,9 @@ object TurnIcons {
         val bottom = cy + size * 0.46f
         val jy = cy + size * 0.06f
         c.polyline(floatArrayOf(cx, cx), floatArrayOf(bottom, jy), 2, sw, color)
-        // The other way: a stub, same colour, no head.
-        c.polyline(floatArrayOf(cx, cx - dir * size * 0.07f), floatArrayOf(jy, cy - size * 0.30f), 2, sw * 0.8f, color)
+        // The other way: a faint thin stub, no head (so there is no doubt which branch is ours).
+        val faint = (color and 0x00FFFFFF) or ((((color ushr 24) and 0xFF) * 0.45f).toInt() shl 24)
+        c.polyline(floatArrayOf(cx, cx - dir * size * 0.08f), floatArrayOf(jy, cy - size * 0.28f), 2, sw * 0.6f, faint)
         // Our way: bends gently to the side and carries the head.
         val a = dir * FORK_RAD
         val ex = (cx + sin(a) * size * 0.40).toFloat(); val ey = (jy - cos(a) * size * 0.40).toFloat()

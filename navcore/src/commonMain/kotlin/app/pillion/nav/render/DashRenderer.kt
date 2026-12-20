@@ -1230,8 +1230,18 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val m = sc.next
             if (!overview && m != null && !m.type.isArrival && m.type != ManeuverType.DEPART && sc.distToNext < 400) {
                 val a0 = max(sc.along, m.along - 22.0)
-                val a1 = min(r.length, m.along + 18.0)
-                val pts = r.polyline.slice(a0, a1).map { projection.toXY(it) }
+                val keep = m.type == ManeuverType.KEEP_LEFT || m.type == ManeuverType.KEEP_RIGHT
+                val a1 = min(r.length, m.along + (if (keep) 4.0 else 18.0))
+                val pts = ArrayList(r.polyline.slice(a0, a1).map { projection.toXY(it) })
+                if (keep && pts.size >= 2) {
+                    // Keep left/right: the route is all but straight here, so the arrow itself leans to that side
+                    // (same picture as the fork on the card) instead of pointing straight on.
+                    val side = if (m.type == ManeuverType.KEEP_LEFT) -1.0 else 1.0
+                    val brg = Geo.toRad(r.polyline.bearingAt(m.along) + side * 28.0)
+                    val e = pts.last()
+                    pts += XY(e.x + sin(brg) * 9.0, e.y + cos(brg) * 9.0)
+                    pts += XY(e.x + sin(brg) * 16.0, e.y + cos(brg) * 16.0)
+                }
                 var k = 0
                 for (p in pts) { if (k < bufX.size) { bufX[k] = sx(p); bufY[k] = sy(p); k++ } }
                 if (k >= 2) {
@@ -1614,8 +1624,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val p = project(l)
             val mid0 = p.at(p.length / 2)
             val inside = mid0[0] in (mapX + 4f)..(mapX + mapW - 4f) && mid0[1] in 4f..(h - dashBarH - 4f)
-            val fits = l.name in names && inside && p.length >= tw * 0.9f && p.maxTurn(0f, p.length) <= maxTurn + 0.2 &&
+            val fits = inside && p.length >= tw * 0.9f && p.maxTurn(0f, p.length) <= maxTurn + 0.2 &&
                 p.totalTurn(0f, p.length) <= maxBend + 0.2
+            if (fits && l.name !in names) { l.shown = false; continue }       // out of the visible set for now: fade, keep the spot
             if (fits) {
                 val box = boxOf(p, 0f, p.length)
                 if (free(box)) {
@@ -1639,7 +1650,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val r = findSpot(name, c.textWidth(name, size, true), ccx, ccy) ?: continue
             placed += r[1] as FloatArray
             @Suppress("UNCHECKED_CAST")
-            if (ex != null) { ex.pts = r[0] as List<XY>; ex.mx = r[2] as Float; ex.my = r[3] as Float; ex.alpha = 0f; ex.shown = true; ex.gone = false }
+            if (ex != null) { ex.pts = r[0] as List<XY>; ex.mx = r[2] as Float; ex.my = r[3] as Float; ex.shown = true; ex.gone = false }
             else labels[name] = Label(name, r[0] as List<XY>, 0f, true, r[2] as Float, r[3] as Float)
             active++
         }
@@ -1662,7 +1673,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             fun withAlpha(col: Int) = (col and 0x00FFFFFF) or ((((col ushr 24) and 0xFF) * l.alpha).toInt() shl 24)
             // Big roads: the outline takes the road's own colour, so the name reads as written inside the road.
             val rc = streetClass[l.name]
-            val halo = if (!sat && rc != null && rc.drawRank >= 3) t.roadFill(rc) or (0xFF shl 24) else halo
+            val halo = if (!sat && rc != null && rc.drawRank >= 3 && t.name == "night") t.roadFill(rc) or (0xFF shl 24) else halo
             val tw = c.textWidth(l.name, size, true)
             var s = (p.length - tw) / 2
             for (ch in l.name) {

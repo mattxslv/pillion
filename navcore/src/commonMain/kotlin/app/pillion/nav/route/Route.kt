@@ -67,7 +67,7 @@ class Route(
     val source: String = "unknown",
 ) {
     /** Ordered maneuvers (first = depart, last = arrival). RouteLevels may insert level hints. */
-    var maneuvers: List<Maneuver> = maneuvers
+    var maneuvers: List<Maneuver> = mergeUturns(polyline, maneuvers)
         internal set
     val length: Double get() = polyline.length
     val destination: LatLng get() = polyline.points.last()
@@ -90,4 +90,43 @@ class Route(
         val i = maneuvers.indexOfFirst { it.along > along + epsilon }
         return if (i < 0) maneuvers.lastIndex else i
     }
+}
+
+/**
+ * A U-turn through a slot or loop comes from the router as two turns ("Take the exit on the left", 300 m, "Turn
+ * left onto EDSA"); the rider sees an exit arrow where the road bends back on itself. When two same-side turns
+ * within 400 m together turn the route by 150° or more, they become one U-turn at the first one.
+ */
+internal fun mergeUturns(pl: app.pillion.nav.geo.Polyline, ms: List<Maneuver>): List<Maneuver> {
+    if (ms.size < 3) return ms
+    val lefts = setOf(ManeuverType.EXIT_LEFT, ManeuverType.KEEP_LEFT, ManeuverType.SLIGHT_LEFT, ManeuverType.LEFT, ManeuverType.SHARP_LEFT)
+    val rights = setOf(ManeuverType.EXIT_RIGHT, ManeuverType.KEEP_RIGHT, ManeuverType.SLIGHT_RIGHT, ManeuverType.RIGHT, ManeuverType.SHARP_RIGHT)
+    val out = ArrayList<Maneuver>(ms.size)
+    var i = 0
+    while (i < ms.size) {
+        val a = ms[i]; val b = ms.getOrNull(i + 1)
+        // The first of the pair is the gentle peel-off into the slot (exit / keep / bear); two full turns 60 m
+        // apart round a block corner are two turns, not a U-turn.
+        val gentle = setOf(ManeuverType.EXIT_LEFT, ManeuverType.KEEP_LEFT, ManeuverType.SLIGHT_LEFT,
+            ManeuverType.EXIT_RIGHT, ManeuverType.KEEP_RIGHT, ManeuverType.SLIGHT_RIGHT)
+        if (b != null && a.type in gentle && b.along - a.along in 10.0..400.0 && a.along > 30 && b.along + 30 < pl.length &&
+            ((a.type in lefts && b.type in lefts) || (a.type in rights && b.type in rights))) {
+            val before = pl.bearingAt(a.along - 25); val after = pl.bearingAt(b.along + 25)
+            val turn = app.pillion.nav.geo.Geo.angleDiff(before, after)          // signed, -180..180
+            val left = a.type in lefts
+            // ... and it comes back alongside the road it left (a long bend round a circle is not a U-turn):
+            // the point after B lies within 80 m sideways of the line the route was on before A.
+            val p0 = pl.xyAt(a.along - 25); val p1 = pl.xyAt(b.along + 25)
+            val br = app.pillion.nav.geo.Geo.toRad(before)
+            val lateral = kotlin.math.abs((p1.x - p0.x) * kotlin.math.cos(br) - (p1.y - p0.y) * kotlin.math.sin(br))
+            if (lateral < 80 && kotlin.math.abs(turn) >= 150 && ((left && turn < 0) || (!left && turn > 0) || kotlin.math.abs(turn) >= 170)) {
+                val m = Maneuver(a.along, if (left) ManeuverType.UTURN_LEFT else ManeuverType.UTURN_RIGHT,
+                    b.street.ifEmpty { a.street }, "Make a U-turn" + (if (b.street.isNotEmpty()) " onto ${b.street}" else ""))
+                m.lanes = a.lanes
+                out += m; i += 2; continue
+            }
+        }
+        out += a; i++
+    }
+    return out
 }
