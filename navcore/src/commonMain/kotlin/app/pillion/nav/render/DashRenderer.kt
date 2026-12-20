@@ -464,8 +464,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         val panelW = if (fullScreen) 0f else 164f
         c.resetClip()
         c.fillRect(0f, 0f, c.width.toFloat(), c.height.toFloat(), theme.mapBg)
+        val onRoutePos = if (s.status == NavStatus.NAVIGATING) s.route?.polyline?.pointAt(s.along) else null
         val sc = Scene(
-            s.displayPosition ?: s.position, s.headingDeg, s.status == NavStatus.GPS_LOST, s.speedMps,
+            onRoutePos ?: s.displayPosition ?: s.position, s.headingDeg, s.status == NavStatus.GPS_LOST, s.speedMps,
             listOfNotNull(s.route), 0, s.along, s.nextManeuver, s.distanceToNextM, s.status,
             s.currentStreet, s.timeMs, false,
         )
@@ -564,25 +565,26 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             while (text.length > 1 && c.textWidth(text + "…", 13f, true) > maxTextW) text = text.dropLast(1)
             text = text.trimEnd() + "…"
         }
-        val textW = c.textWidth(text, 13f, true)
-        val pw = 8f + 22f + 8f + textW + dotsW + 14f
-        val ph = 30f
-        val left = left0
-        val x = (left + (right0 + 8f - left - pw) / 2).coerceAtLeast(left)
-        val y = 8f - (1f - inA) * 10f                                              // slides down as it appears
-        c.fillRoundRect(x, y + 2f, pw, ph, ph / 2, al(0x30000000))
-        c.fillRoundRect(x, y, pw, ph, ph / 2, al(bg))
-        val bx = x + 8f + 11f; val by = y + ph / 2
-        c.fillCircle(bx, by, 11f, al(badgeCol))
-        c.text(glyph, bx, by + 4f, if (glyph.length > 1) 9.5f else 13f, al(0xFFFFFFFF.toInt()), true, TextAlign.CENTER)
-        c.text(text, x + 38f, by + 4.5f, 13f, al(fg), true)
+        // Low-key: a small translucent dark pill at the bottom left of the map (clear of the dash's +/- buttons
+        // and of the turn card), 11 px text, zoom level as small dots.
+        val textW = c.textWidth(text, 11f, true)
+        val dotsW2 = if (dotsW > 0f) 7 * 7f + 6f else 0f
+        val pw = 8f + 16f + 6f + textW + dotsW2 + 10f
+        val ph = 22f
+        val x = left0
+        val y = c.height - dashBarH - 6f - ph + (1f - inA) * 6f                      // slides up as it appears
+        c.fillRoundRect(x, y, pw, ph, ph / 2, al(0x8C000000.toInt()))
+        val bx = x + 8f + 8f; val by = y + ph / 2
+        c.fillCircle(bx, by, 8f, al(badgeCol))
+        c.text(glyph, bx, by + 3.2f, if (glyph.length > 1) 7.5f else 10.5f, al(0xFFFFFFFF.toInt()), true, TextAlign.CENTER)
+        c.text(text, x + 8f + 16f + 6f, by + 3.8f, 11f, al(0xFFFFFFFF.toInt()), true)
         if (dotsW > 0f) {
             val level = zoomStep + 3                                                  // 0..6
-            var dx = x + 38f + textW + 12f
+            var dx = x + 8f + 16f + 6f + textW + 8f
             for (i in 0 until 7) {
                 val on = i <= level
-                c.fillCircle(dx + 3f, by, if (i == level) 3.6f else 2.6f, al(if (on) t.route else if (night) 0xFF5F6368.toInt() else 0xFFDADCE0.toInt()))
-                dx += 9f
+                c.fillCircle(dx + 2.5f, by, if (i == level) 2.8f else 2f, al(if (on) 0xFFFFFFFF.toInt() else 0x66FFFFFF))
+                dx += 7f
             }
         }
     }
@@ -1303,7 +1305,13 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         viewInfo = doubleArrayOf(riderX.toDouble(), riderY.toDouble(), mpp, camHeading, camTilt)
         // Turn bubble pinned to the next turn's point (Google style): icon + exit / street, pointer at the spot.
         val bubbleBox = if (!overview && r != null) drawTurnBubble(c, sc, r, t, projection, mapX, mapW, h, riderX, riderY, ::sx, ::sy) else null
-        if (net != null) drawLabels(c, net, visible, t, sat, mpp, mapX, mapW, h, riderX, riderY, ::sx, ::sy, sc.street, bubbleBox)
+        val routeAhead = if (r != null && !overview) {
+            val cum = r.polyline.cumulative
+            val out = ArrayList<XY>(); out += projection.toXY(r.polyline.pointAt(sc.along))
+            for (k in cachedRouteXY.indices) if (cum[k] > sc.along && cum[k] < sc.along + 1500) out += cachedRouteXY[k]
+            out
+        } else null
+        if (net != null) drawLabels(c, net, visible, t, sat, mpp, mapX, mapW, h, riderX, riderY, ::sx, ::sy, sc.street, bubbleBox, routeAhead)
 
         // Route time chips (preview), each placed where its route is furthest from the others.
         val chipBoxes = ArrayList<FloatArray>()
@@ -1592,7 +1600,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
     private fun drawLabels(
         c: DashCanvas, net: RoadNetwork, visible: List<Int>, t: DashTheme, sat: Boolean, mpp: Double,
         mapX: Float, mapW: Float, h: Float, riderX: Float, riderY: Float, sx: (XY) -> Float, sy: (XY) -> Float,
-        currentStreet: String = "", reserved: FloatArray? = null,
+        currentStreet: String = "", reserved: FloatArray? = null, routeAhead: List<XY>? = null,
     ) {
         val size = 12.5f
         val color = if (sat) 0xFFFFFFFF.toInt() else t.label
@@ -1641,8 +1649,11 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         /** On-screen pieces of street [name]: its chains projected and clipped to the map area. */
         fun pieces(name: String): List<SPath> {
             val out = ArrayList<SPath>()
-            for (nodes in streetChains[name] ?: return out) {
-                val wx = nodes.map { net.xy[it] }
+            // The road under the rider: its name goes on the route line (EDSA has two carriageways; the name
+            // on the other one, beside the blue line, looked misplaced).
+            val chains: List<List<XY>> = if (name == currentStreet && routeAhead != null && routeAhead.size >= 2) listOf(routeAhead)
+                else (streetChains[name] ?: return out).map { nodes -> nodes.map { net.xy[it] } }
+            for (wx in chains) {
                 val px = FloatArray(wx.size) { sx(wx[it]) }; val py = FloatArray(wx.size) { sy(wx[it]) }
                 var cx = ArrayList<Float>(); var cy = ArrayList<Float>(); var cw = ArrayList<XY>()
                 fun flush() { if (cx.size >= 2) out += SPath(cx.toFloatArray(), cy.toFloatArray(), cw); cx = ArrayList(); cy = ArrayList(); cw = ArrayList() }
@@ -1736,7 +1747,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         while (iter.hasNext()) {
             val l = iter.next()
             l.alpha = if (l.shown) min(1f, l.alpha + fade) else l.alpha - fade
-            if (l.alpha <= 0f) { iter.remove(); labelCooldown[l.name] = camT + 2000; continue }
+            if (l.alpha <= 0f) { iter.remove(); labelCooldown[l.name] = camT + (if (l.name == currentStreet) 60000 else 2000); continue }
             var p = project(l)
             if (p.x.last() < p.x.first()) {                                       // read left to right
                 val n = p.x.size
