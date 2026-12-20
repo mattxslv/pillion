@@ -448,10 +448,21 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     private func prepare(_ t0: Date) -> Prepared? {
         guard let img = produceImage(now: t0) else { return nil }
         let tR = Date()
-        guard let jpg = jpeg(img, quality: jpegQuality) else { return nil }
-        // Keep frames small: on the bike every KB costs ~21 ms of Bluetooth time (maxdash measurements), so
-        // big busy frames lower the frame rate. Quality drifts between 0.38 and 0.5 to stay near 6-9 KB.
-        if jpg.count > 9000 { jpegQuality = max(0.38, jpegQuality - 0.03) } else if jpg.count < 6000 { jpegQuality = min(0.5, jpegQuality + 0.01) }
+        // Frame rate first: on the bike every KB costs ~21 ms of Bluetooth time on top of ~27 ms per frame
+        // (maxdash measurements), so ~6.5 KB is ~6.5 fps. The phone has CPU to spare (a 480x234 JPEG takes a
+        // few ms), so busy frames are re-encoded at lower quality right away until they fit, instead of
+        // drifting down over many slow frames. Size is roughly linear in quality here (~20 KB per 1.0).
+        let target = 6500, minQ = 0.18
+        var q = jpegQuality
+        guard var jpg = jpeg(img, quality: q) else { return nil }
+        var tries = 0
+        while jpg.count > target && q > minQ && tries < 4 {
+            q = max(minQ, q - max(0.03, Double(jpg.count - target) / 20000))
+            guard let j = jpeg(img, quality: q) else { break }
+            jpg = j; tries += 1
+        }
+        // Simple frames get the quality back slowly (sharper text when the map is quiet).
+        jpegQuality = jpg.count < target * 3 / 4 ? min(0.5, q + 0.02) : q
         return Prepared(img: img, jpg: jpg, renderMs: tR.timeIntervalSince(t0) * 1000, jpegMs: Date().timeIntervalSince(tR) * 1000, at: t0)
     }
 
