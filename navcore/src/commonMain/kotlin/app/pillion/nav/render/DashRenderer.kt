@@ -886,7 +886,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         val sinH = sin(hr); val cosH = cos(hr)
         // Pitched camera ("look ahead"): ground point at X right / Y ahead (px at the focus) is seen at depth
         // z = D + Y·sinθ, so things far ahead shrink toward a horizon. θ = 0 gives the flat 2-D map.
-        val theta = Geo.toRad(64.0 * camTilt)
+        val theta = Geo.toRad(54.0 * camTilt)                      // 64 hid the road ahead on the bike
         val sinT = sin(theta); val cosT = cos(theta)
         val camD = 420.0
         // When tilted, anything well behind the rider is off screen anyway; flatten it onto a line below

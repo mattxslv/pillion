@@ -786,7 +786,17 @@ class PhoneNav {
             if (parked) lastPos?.let { n.onFix(GpsFix(t, it, 0.0, lastHeading, 5.0)) }
         }
         n.tick(t)
-        val s = n.state(t, displayLatencyMs)
+        val s0 = n.state(t, displayLatencyMs)
+        // Free ride: put the arrow on the road it is on (GPS is often 5-15 m to the side). The offset is found
+        // once a second (with the strip's road name) and eased in, so the arrow never jumps.
+        val s = if (s0.route == null && s0.displayPosition != null && roads != null) {
+            freeStreet(s0, nowMs)
+            val k = 0.25
+            shownSnapX += (snapDX - shownSnapX) * k; shownSnapY += (snapDY - shownSnapY) * k
+            val p = s0.displayPosition
+            val mPerLat = 111320.0; val mPerLon = 111320.0 * kotlin.math.cos(p.lat * kotlin.math.PI / 180)
+            s0.copy(displayPosition = LatLng(p.lat + shownSnapY / mPerLat, p.lon + shownSnapX / mPerLon))
+        } else s0
         lastPos?.let { if (!ensureOfflineMap(it) && s.route == null) ensureAreaMap(it) }
         // Index the next map area a slice per frame (same budget as reading it); the current one stays on screen.
         if (skipIndexFrame && renderer != null) skipIndexFrame = false
@@ -865,7 +875,7 @@ class PhoneNav {
         // Road text only (svc 3). No "navigation active" (svc 2): on the bike it made the dash's bottom-left
         // flag box show a garbage number ("32558", cut off) instead of "--:--".
         val frames = listOf(NavInfoPayloads.frame(NavInfoPayloads.SVC_ROAD, app.pillion.protocol.PDT_POINTER,
-            NavInfoPayloads.roadName(txt ?: cornerPad(autoStripText(s, nowMs)))))
+            NavInfoPayloads.roadName(stripSafe(txt ?: cornerPad(autoStripText(s, nowMs))))))
         return frames.map { b -> b.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') } }.toTypedArray()
     }
 
@@ -880,7 +890,15 @@ class PhoneNav {
      * ideographic spaces (U+3000, 24 px each in the dash font, 3 bytes) on both sides to make it "too wide";
      * the dash centres and clips it, so the words stay in the middle. Unverified on the bike.
      */
-    var cornerTrick = true
+    var cornerTrick = false
+
+    /** Bar text the bike's dash shows: plain, at most 30 bytes (the test strip "PILLION TEST hh:mm:ss" worked). */
+    private fun stripSafe(t: String): String {
+        if (cornerTrick || t.encodeToByteArray().size <= 30) return t
+        var s = t
+        while (s.length > 1 && (s + "\u2026").encodeToByteArray().size > 30) s = s.dropLast(1)
+        return s.trimEnd() + "\u2026"
+    }
 
     private fun cornerPad(text: String): String {
         if (!cornerTrick || text.isBlank()) return text
@@ -899,6 +917,11 @@ class PhoneNav {
 
     private var freeStreetAt = 0.0
     private var freeStreetName = ""
+    /** Free ride: metres to add to the raw GPS position to put the arrow on the road (x east, y north). */
+    private var snapDX = 0.0
+    private var snapDY = 0.0
+    private var shownSnapX = 0.0
+    private var shownSnapY = 0.0
     /** Name of the road under [s]'s position: the nearest named road within 25 m running the rider's way. */
     private fun freeStreet(s: NavState, nowMs: Double): String {
         if (nowMs - freeStreetAt < 1000) return freeStreetName
@@ -907,7 +930,7 @@ class PhoneNav {
         val pos = s.displayPosition ?: s.position ?: return freeStreetName
         val p = net.projection.toXY(pos)
         val hd = s.headingDeg
-        var best = 25.0; var name = ""
+        var best = 25.0; var name = ""; var bestEX = 0.0; var bestEY = 0.0
         for (w in net.ways) {
             if (w.name.isBlank() || w.roadClass == app.pillion.nav.map.RoadClass.PATH) continue
             val nd = w.nodes
@@ -926,10 +949,11 @@ class PhoneNav {
                     var dd = kotlin.math.abs(app.pillion.nav.geo.Geo.angleDiff(hd, sb)); if (dd > 90) dd = 180 - dd
                     if (dd > 40) d += 15.0
                 }
-                if (d < best) { best = d; name = w.name }
+                if (d < best) { best = d; name = w.name; bestEX = ex; bestEY = ey }
             }
         }
         freeStreetName = name
+        if (name.isNotEmpty() && best < 20.0) { snapDX = bestEX; snapDY = bestEY } else { snapDX = 0.0; snapDY = 0.0 }
         return name
     }
 

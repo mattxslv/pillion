@@ -513,8 +513,19 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             guard let j = jpeg(img, quality: q) else { break }
             jpg = j; tries += 1
         }
+        // Hard cap: never send a frame over ~9.5 KB (1.5 x the 6.5 KB default target). Busy light-theme frames
+        // came out at ~12 KB at the quality floor; the browser dash shows them, but the bike flashed black
+        // (suspected: the dash drops oversized images). Below the floor if that is what it takes.
+        let hardCap = max(target * 3 / 2, 9500)
+        var capTries = 0
+        while jpg.count > hardCap && q > 0.12 && capTries < 4 {
+            q = max(0.12, q - 0.06)
+            guard let j = jpeg(img, quality: q) else { break }
+            jpg = j; capTries += 1
+        }
+        if capTries > 0 { navLog("jpeg: frame over cap, quality \(String(format: "%.2f", q)) -> \(jpg.count) B") }
         // Simple frames get the quality back slowly (sharper text when the map is quiet).
-        jpegQuality = jpg.count < target * 3 / 4 ? min(0.5, q + 0.02) : q
+        jpegQuality = jpg.count < target * 3 / 4 ? min(0.5, q + 0.02) : max(minQ, q)
         return Prepared(img: img, jpg: jpg, renderMs: tR.timeIntervalSince(t0) * 1000, jpegMs: Date().timeIntervalSince(tR) * 1000, at: t0)
     }
 
