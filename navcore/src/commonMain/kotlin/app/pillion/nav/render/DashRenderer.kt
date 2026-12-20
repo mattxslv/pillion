@@ -1922,8 +1922,12 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             // Big roads: the outline takes the road's own colour, so the name reads as written inside the road.
             val rc = streetClass[l.name]
             val onRoute = !sat && l.name == currentStreet && currentStreet.isNotEmpty()
-            val color = if (onRoute) 0xFFFFFFFF.toInt() else color
-            val halo = if (onRoute) t.routeCasing else if (!sat && rc != null && rc.drawRank >= 3 && t.name == "night") t.roadFill(rc) or (0xFF shl 24) else halo
+            // Day: main roads (the dark slate ones) get white names with a slate halo, like Google; names on the
+            // light streets are dark grey with a white halo.
+            val mainDay = !sat && t.name != "night" && rc != null && rc.drawRank >= 5
+            val color = if (onRoute || mainDay) 0xFFFFFFFF.toInt() else color
+            val halo = if (onRoute) t.routeCasing else if (mainDay) 0xF0607A9C.toInt()
+                else if (!sat && rc != null && rc.drawRank >= 3 && t.name == "night") t.roadFill(rc) or (0xFF shl 24) else halo
             val tw = c.textWidth(l.name, size, true)
             var s = p.arcOf(l.anchor) - tw / 2
             for (ch in l.name) {

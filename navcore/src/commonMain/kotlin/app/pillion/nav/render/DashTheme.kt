@@ -60,13 +60,15 @@ data class DashTheme(
         // near-white F8F7F7 ground, so roads are seen at a glance; the biggest roads only a shade darker.
         // Google Maps light (2024) as sampled from a navigation screenshot: white streets with a light grey edge
         // on a mint D2F8E3 ground, main roads and highways grey EAE8E9 with a darker edge.
-        // Roads grey-blue AAB9C9 with a thin A2ADBD edge (Google Maps, sampled); paths and alleys lighter.
+        // Google Maps light (sampled from the rider's screenshots, 2026-12-20): main roads and highways (EDSA,
+        // C-5, primary / trunk / motorway and their ramps) slate grey-blue 95ACC7; mid roads (Tandang Sora:
+        // secondary / tertiary) light D8E0E7; small streets CFD9E3; on a near-white F5F4F4 ground.
         private val G_FILL = intArrayOf(
-            argb(0xFFDBE0E8), argb(0xFFB9C5D2), argb(0xFFAAB9C9), argb(0xFFAAB9C9), argb(0xFFAAB9C9), argb(0xFFAAB9C9),
-            argb(0xFFAAB9C9), argb(0xFFAAB9C9), argb(0xFFAAB9C9), argb(0xFFAAB9C9), argb(0xFFAAB9C9))
+            argb(0xFFE3E8EE), argb(0xFFD3DCE5), argb(0xFFCFD9E3), argb(0xFFCFD9E3), argb(0xFFCFD9E3), argb(0xFFA9BCD2),
+            argb(0xFFD8E0E7), argb(0xFFD8E0E7), argb(0xFF95ACC7), argb(0xFF95ACC7), argb(0xFF8AA2C0))
         private val G_CASING = intArrayOf(
-            argb(0xFFCFD5DE), argb(0xFFAAB5C3), argb(0xFFA2ADBD), argb(0xFFA2ADBD), argb(0xFFA2ADBD), argb(0xFFA2ADBD),
-            argb(0xFFA2ADBD), argb(0xFFA2ADBD), argb(0xFFA2ADBD), argb(0xFF9AA6B7), argb(0xFF96A2B3))
+            argb(0xFFD7DDE4), argb(0xFFC6D0DB), argb(0xFFC3CEDA), argb(0xFFC3CEDA), argb(0xFFC3CEDA), argb(0xFF93A8C2),
+            argb(0xFFC2CDD7), argb(0xFFC2CDD7), argb(0xFF7F98B8), argb(0xFF7F98B8), argb(0xFF738DB0))
         // Night = Google Maps night navigation (sampled from a screenshot): navy ground 1C3B5A, lighter navy
         // buildings 264B6E, periwinkle streets 6579AC, main roads with a pale edge, cyan route, white labels.
         private val NIGHT_FILL = intArrayOf(
@@ -77,18 +79,18 @@ data class DashTheme(
             argb(0xFF52659A), argb(0xFF5E70A4), argb(0xFFB9C6E0), argb(0xFFC4D0E6), argb(0xFFCCD7E8))
         val DAY = DashTheme(
             "day",
-            mapBg = 0xFFD2F8E3.toInt(), roadMinor = 0xFFAAB9C9.toInt(), roadMajor = 0xFFAAB9C9.toInt(),
-            roadCasing = 0xFFA2ADBD.toInt(), routeTraveled = 0xFFA9B8D0.toInt(), route = 0xFF0F53FE.toInt(),
+            mapBg = 0xFFF5F4F4.toInt(), roadMinor = 0xFFCFD9E3.toInt(), roadMajor = 0xFF95ACC7.toInt(),
+            roadCasing = 0xFFC3CEDA.toInt(), routeTraveled = 0xFFA9B8D0.toInt(), route = 0xFF0F53FE.toInt(),
             routeCasing = 0xFF0321D1.toInt(), maneuverArrow = 0xFFFFFFFF.toInt(), maneuverArrowCasing = 0xFF0321D1.toInt(),
             rider = 0xFF0F53FE.toInt(), riderOutline = 0xFFFFFFFF.toInt(),
             panelBg = 0xFF188238.toInt(), panelText = 0xFFFFFFFF.toInt(), panelSubText = 0xFFCDEBD9.toInt(),
             barBg = 0xFFFFFFFF.toInt(), barText = 0xFF202124.toInt(), barSubText = 0xFF5F6368.toInt(),
             warnBg = 0xFFC5221F.toInt(), warnText = 0xFFFFFFFF.toInt(), okBg = 0xFF0F6B3A.toInt(),
-            building = 0xFFC9D2CE.toInt(), park = 0xFFB9EFD0.toInt(), wood = 0xFFA9E6C2.toInt(), water = 0xFF91D9EF.toInt(),
-            roadPath = 0xFFDBE0E8.toInt(), label = 0xFFFFFFFF.toInt(), labelHalo = 0xE656687E.toInt(),
-            plaza = 0xFFEAEDEB.toInt(), plazaCasing = 0xFFDCE2DE.toInt(), parking = 0xFFE6EBE8.toInt(),
-            landuse = intArrayOf(0xFFE3EEE7.toInt(), 0xFFF2EEE4.toInt(), 0xFFE6ECE8.toInt(), 0xFFE4EBE6.toInt()),
-            nature = intArrayOf(0xFFBFF1D5.toInt(), 0xFFB3ECCB.toInt(), 0xFFC3F0D7.toInt(), 0xFFC8F2DA.toInt()),
+            building = 0xFFE2E4E9.toInt(), park = 0xFFC6EBD0.toInt(), wood = 0xFFB4E2BF.toInt(), water = 0xFF90DAEE.toInt(),
+            roadPath = 0xFFE3E8EE.toInt(), label = 0xFF4A5868.toInt(), labelHalo = 0xF0FFFFFF.toInt(),
+            plaza = 0xFFEDEEF1.toInt(), plazaCasing = 0xFFDFE2E7.toInt(), parking = 0xFFEDEEF1.toInt(),
+            landuse = intArrayOf(0xFFF1F1F2.toInt(), 0xFFFCE8E6.toInt(), 0xFFEEEFF2.toInt(), 0xFFF7EFEE.toInt()),
+            nature = intArrayOf(0xFFD3EDD6.toInt(), 0xFFC6EBD0.toInt(), 0xFFD9EEDC.toInt(), 0xFFDCEFD9.toInt()),
             classFill = G_FILL, classCasing = G_CASING,
         )
         val NIGHT = DashTheme(
