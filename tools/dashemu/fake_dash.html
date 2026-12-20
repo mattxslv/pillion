@@ -3,7 +3,16 @@
 <title>Fake NMAX dash</title>
 <style>
   body { background: #16181c; color: #ddd; font: 14px system-ui, sans-serif; margin: 20px; }
-  #scr { width: 480px; height: 234px; background: #000; border: 10px solid #000; border-radius: 10px; display: block; }
+  /* Real dash screen: 480x272. Top status bar 38 px, the phone's picture (480x234) below it; the dash draws its
+     road bar, arrival box and +/- buttons on top (positions from its UI source). */
+  #dash { position: relative; width: 480px; height: 272px; background: #000; border: 10px solid #000; border-radius: 10px; overflow: hidden; }
+  #scr { position: absolute; left: 0; top: 38px; width: 480px; height: 234px; display: block; }
+  #top { position: absolute; left: 0; top: 0; width: 480px; height: 38px; color: #fff; font: 600 26px system-ui; padding-left: 8px; line-height: 38px; }
+  #bar { position: absolute; top: 226px; height: 46px; right: 0; background: #0c0c0c; color: #fff; font: 600 22px system-ui; line-height: 46px; white-space: nowrap; overflow: hidden; text-align: center; }
+  #eta { position: absolute; left: 0; top: 226px; width: 130px; height: 46px; background: #161F3C; color: #fff; font: 600 20px system-ui; line-height: 46px; padding-left: 8px; box-sizing: border-box; }
+  .zb { position: absolute; width: 40px; height: 40px; background: rgba(230,230,230,.85); color: #333; font: 700 22px system-ui; text-align: center; line-height: 46px; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  .zb.m { clip-path: polygon(0 0, 100% 0, 50% 100%); line-height: 26px; }
+  #layout { margin: 4px 0; color: #aaa; display: block; }
   button { background: #2d3138; color: #eee; border: 0; border-radius: 6px; padding: 9px 13px; margin: 3px; font-size: 14px; cursor: pointer; }
   button:hover { background: #3b414a; }
   button.big { background: #1a73e8; }
@@ -13,7 +22,13 @@
   .note { color: #888; max-width: 760px; }
 </style>
 <h3>Fake NMAX dash <span id="conn"></span></h3>
-<img id="scr" alt="">
+<div id="dash">
+  <div id="top"></div>
+  <img id="scr" alt="">
+  <div id="eta"></div><div id="bar"></div>
+  <div class="zb" id="zin">+</div><div class="zb m" id="zout">&minus;</div>
+</div>
+<label id="layout"><input type="checkbox" id="ovl" checked> Show what the real dash draws on top (road bar, +/&minus; buttons, arrival box)</label>
 <div id="st">waiting…</div>
 <p>Handlebar switches (keyboard keys in the boxes):<br>
   <button class="big" onclick="p(51)">Zoom + <kbd>+</kbd></button>
@@ -28,8 +43,9 @@
   <button onclick="p(99)">Unknown switch = bug mark <kbd>B</kbd></button>
 </p>
 <div id="log"></div>
-<p class="note">This is exactly the picture your phone sends. The real dash also draws its own top bar (clock, icons) and
-  may add its own extras. Wi-Fi is faster than the bike's Bluetooth, so the fps here is higher than on the dash.</p>
+<p class="note">The map is exactly the picture your phone sends. The top bar, dark road bar, +/&minus; buttons and blue
+  arrival box are drawn here the way the real dash draws them (from its UI source); zoom presses are ignored while the
+  +/&minus; buttons are hidden, like on the bike. Wi-Fi is faster than the bike's Bluetooth, so the fps here is higher than on the dash.</p>
 <script>
 const $ = id => document.getElementById(id);
 function p(svc, n) { fetch('/press?svc=' + svc + '&n=' + (n || 1)); }
@@ -55,6 +71,18 @@ setInterval(async () => {
                                         : "— no phone yet (enter this PC's IP in the app: " + s.ips + ')';
     $('st').textContent = `${s.fps} fps · ${s.kb} KB/frame · frames ${s.frames} · longest gap ${s.gap} s · last frame ${s.age} s ago`;
     $('log').textContent = s.log.slice().reverse().join('\n');
+    const o = s.ov || {}, on = $('ovl').checked, nav = o.nav == 1;
+    const d = new Date(); $('top').textContent = on ? d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0') : '';
+    // Navigating: arrival box on the left, road bar and +/- shifted right of it.
+    $('eta').style.display = on && nav ? '' : 'none';
+    let t = '--:--';
+    if (o.eta > 0) { let h = Math.floor(o.eta / 60), m = o.eta % 60, ap = h < 12 ? 'AM' : 'PM'; if (h > 12) h -= 12; t = h + ':' + String(m).padStart(2, '0') + ' ' + ap; }
+    $('eta').textContent = '\u2691 ' + t;
+    $('bar').style.display = on ? '' : 'none';
+    $('bar').style.left = (nav ? 130 : 0) + 'px';
+    $('bar').textContent = '\u25B2 ' + (o.road || '');
+    const show = on && o.imgType != 1, zx = nav ? 130 : 9;
+    for (const [id, y] of [['zin', 122], ['zout', 170]]) { const e = $(id); e.style.display = show ? '' : 'none'; e.style.left = zx + 'px'; e.style.top = y + 'px'; }
   } catch (e) { $('conn').textContent = '— fake dash not running (start run-fake-dash.cmd)'; }
 }, 500);
 </script>

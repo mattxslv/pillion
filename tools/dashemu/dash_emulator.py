@@ -38,6 +38,11 @@ W, H = 480, 234
 
 # Live view for --web: latest frame, current session, recent frame times, event log.
 LIVE = {"jpeg": None, "session": None, "times": [], "sizes": [], "log": []}
+# What the real dash draws on top of the picture (from its UI source, gillwei7/XMAX_RT1172 Navigation.c):
+# road bar text (svc 3), "navigating" (svc 2) -> blue arrival box + ETA (svc 1), +/- buttons hidden while the
+# frame's image type is 1 (junction view), zoom switches only after a zoom-level frame (svc 14).
+OV_DEFAULT = {"road": "Road", "nav": 0, "eta": 0, "imgType": 3, "armed": False}
+LIVE["ov"] = dict(OV_DEFAULT)
 LIVE_LOCK = threading.Lock()
 
 
@@ -98,6 +103,7 @@ class Session:
         live_log("phone connected")
         with LIVE_LOCK:
             LIVE["session"] = self
+        LIVE["ov"] = dict(OV_DEFAULT)
         threading.Thread(target=self.buttons, daemon=True).start()
         self.s.settimeout(1.0)
         while time.time() - T0 < self.a.duration:
@@ -147,7 +153,19 @@ class Session:
             self.auth_t = now
             self.r["events"].append([round(now, 2), "authenticated" if ok else "AUTH FAILED"])
             live_log("login OK" if ok else "LOGIN FAILED")
-        elif svc == 3 and pl:
+        elif svc == 2 and pl:
+            with LIVE_LOCK:
+                LIVE["ov"]["nav"] = pl[0]
+        elif svc == 1 and len(pl) >= 4:
+            with LIVE_LOCK:
+                LIVE["ov"]["eta"] = struct.unpack("<I", pl[:4])[0]
+        elif svc == 14:
+            with LIVE_LOCK:
+                LIVE["ov"]["armed"] = True
+        if svc == 3:
+            with LIVE_LOCK:
+                LIVE["ov"]["road"] = pl.decode("utf-8", "replace") if pl else "Road"
+        if svc == 3 and pl:
             road = pl.decode("utf-8", "replace")
             if road not in self.r["road_names"]:
                 self.r["road_names"].append(road)
@@ -181,6 +199,7 @@ class Session:
             live_log(f"FREEZE: {now - self.last_frame_t:.1f} s without a frame")
         self.last_frame_t = now
         with LIVE_LOCK:
+            LIVE["ov"]["imgType"] = pl[0]
             LIVE["jpeg"] = jpeg
             LIVE["times"].append(time.time())
             LIVE["sizes"].append(len(jpeg))
@@ -265,13 +284,14 @@ class Web(http.server.BaseHTTPRequestHandler):
             r = self.report
             with LIVE_LOCK:
                 t, sz, sess, log = list(LIVE["times"]), list(LIVE["sizes"]), LIVE["session"], list(LIVE["log"])
+                ov = dict(LIVE["ov"])
             now = time.time()
             recent = [x for x in t if now - x < 5]
             last = sz[-20:]
             st = {"connected": sess is not None, "authed": bool(sess and sess.state == "authed"),
                   "fps": round(len(recent) / 5, 1), "kb": round(sum(last) / max(1, len(last)) / 1024, 1),
                   "frames": r["frames"], "gap": r["longest_gap_s"], "age": round(now - t[-1], 1) if t else "-",
-                  "log": log, "ips": self.ips}
+                  "log": log, "ips": self.ips, "ov": ov}
             return self.reply(200, json.dumps(st).encode(), "application/json")
         if path == "/press":
             args = dict(kv.split("=", 1) for kv in q.split("&") if "=" in kv)
@@ -280,6 +300,17 @@ class Web(http.server.BaseHTTPRequestHandler):
                 sess = LIVE["session"]
             if not sess or sess.state != "authed":
                 return self.reply(409, b"no phone", "text/plain")
+            if svc in (51, 52) and n == 1:
+                # Like the real dash: zoom switches do nothing while its +/- buttons are hidden (image type 1),
+                # and each press needs a fresh zoom-level frame (svc 14) from the phone.
+                with LIVE_LOCK:
+                    ov = LIVE["ov"]
+                    why = "buttons hidden" if ov["imgType"] == 1 else ("not armed (no svc 14)" if not ov["armed"] else "")
+                    if not why:
+                        ov["armed"] = False
+                if why:
+                    live_log(f"switch svc {svc} IGNORED by dash: {why}")
+                    return self.reply(200, b"ignored", "text/plain")
 
             def go():
                 for _ in range(n):
