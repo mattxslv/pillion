@@ -711,7 +711,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val num = if (now) "Now" else if (unit0 == "m") d.toInt().toString() else d.toString()
             val unit = if (now) "" else unit0
             val nw = c.textWidth(num, 26f, true)
-            val street = c.fit(m.street.ifEmpty { m.type.label }, 13f, true, turnCardW - 50f)
+            // The card grows leftward to fit its text, so a street line gets up to 210 px (plenty for
+            // "Take the underpass" or most street names) before it is shortened with dots.
+            val street = c.fit(m.street.ifEmpty { m.type.label }, 13f, true, 210f)
             val textW = maxOf(nw + (if (unit.isEmpty()) 0f else 3f + c.textWidth(unit, 14f, true)), c.textWidth(street, 13f, true),
                 if (hint != null) c.textWidth(hint, 13f, true) else 0f)
             // Same gap around the arrow on all four sides; the text right edge keeps that gap too.
