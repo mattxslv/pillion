@@ -757,7 +757,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             // The "Then" pill sits under the card on its own (not inside it).
             val bottom = 8f + ch + (if (showLanes) 26f else 0f) + 8f
             val cardCol = (t.panelBg and 0x00FFFFFF) or (0xC8 shl 24)
-            roundedBox(c, left - 8f, 4f, w - 4f - (left - 8f), bottom - 4f, 12f, 12f, 12f, if (showThen) 0f else 12f, cardCol)
+            roundedBox(c, left - 8f, 4f, w - 4f - (left - 8f), bottom - 4f, 12f, 12f, if (showThen) 0f else 12f, 12f, cardCol)
             onCard = true
             // Big, bold arrow (Google-style).
             hIcon(c, m.type, iconR - inkW / 2, 4f + secH / 2, iconSize, 0xFFFFFFFF.toInt(), m.roundaboutExit, t)
@@ -782,11 +782,11 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 rowY += 26f
             }
             if (showThen) {
-                // Google's "Then" tab: a darker green tab joined to the card's bottom-left edge (square top
+                // Google's "Then" tab (on the right here): a darker green tab joined to the card's bottom-right edge (square top
                 // corners, round bottom ones), "Then" and the following turn's icon, no distance.
                 val lw = c.textWidth("Then", 15f, true)
                 val pw = 12f + lw + 8f + 20f + 12f
-                val tx = left - 8f; val ty = bottom; val ph = 30f
+                val tx = w - 4f - pw; val ty = bottom; val ph = 30f                   // under the card's right edge
                 val tabCol = (blend(t.panelBg, 0xFF000000.toInt(), 0.3f) and 0x00FFFFFF) or (0xD4 shl 24)
                 roundedBox(c, tx, ty, pw, ph, 0f, 0f, 12f, 12f, tabCol)
                 val y2 = ty + ph / 2
@@ -917,7 +917,14 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         // 3D: small streets, paths, buildings and land areas only this close; far ahead they all squeeze into a
         // thin, busy strip under the horizon, which costs a lot of JPEG size (= frames per second) and can't be
         // read anyway. Main roads still go to the horizon.
-        val nearR = (sqrt((mapW * mapW + h * h).toDouble()) * mpp * (if (camTilt > 0.02) 0.85 else 1.0)).toFloat()
+        val nearR = (sqrt((mapW * mapW + h * h).toDouble()) * mpp * (if (camTilt > 0.02) 0.95 else 1.0)).toFloat()
+        /** 3D: 1 well inside [nearR], falling to 0 at its edge (small streets and buildings fade in ahead
+         *  instead of popping up). */
+        fun nearFade(b: FloatArray): Float {
+            if (camTilt < 0.02) return 1f
+            val dx = max(0.0, max(b[0] - ctrX, ctrX - b[2])); val dy = max(0.0, max(b[1] - ctrY, ctrY - b[3]))
+            return ((nearR - sqrt(dx * dx + dy * dy)) / (0.3 * nearR)).toFloat().coerceIn(0f, 1f)
+        }
         fun near(b: FloatArray): Boolean {
             if (camTilt < 0.02) return true
             val dx = max(0.0, max(b[0] - ctrX, ctrX - b[2])); val dy = max(0.0, max(b[1] - ctrY, ctrY - b[3]))
@@ -1003,11 +1010,13 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 }
                 if (budget-- <= 0) break
                 val n = projectPath(areaOutline(i))
-                c.fillPolygon(bufX, bufY, n, when (a.kind) {
+                val areaCol = when (a.kind) {
                     MapArea.PARK -> t.park; MapArea.WOOD -> t.wood; MapArea.WATER -> t.water; MapArea.PLAZA -> t.plaza; MapArea.PARKING -> t.parking
                     in MapArea.RESIDENTIAL..MapArea.CAMPUS -> t.landuse[a.kind - MapArea.RESIDENTIAL]
                     in MapArea.GRASS..MapArea.SCRUB -> t.nature[a.kind - MapArea.GRASS]
-                    else -> if (lite >= 2) blend(t.building, t.mapBg, 0.45f) else t.building })
+                    else -> if (lite >= 2) blend(t.building, t.mapBg, 0.45f) else t.building }
+                val af = nearFade(b)
+                c.fillPolygon(bufX, bufY, n, if (af < 1f) blend(t.mapBg, areaCol, af) else areaCol)
             }
             // Waterway lines: rivers / canals about 10 m wide, creeks about 4 m (never thinner than 2 / 1.5 px).
             for ((i, f) in waterXY.withIndex()) {
@@ -1078,7 +1087,11 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 val width = roadWidth(w, mpp)
                 val n = wayCnt[j]; val off = wayOff[j]
                 val faint = w.tunnel
-                fun fade(col: Int) = if (faint) (col and 0x00FFFFFF) or (0x70 shl 24) else col
+                val nf = if (w.roadClass.drawRank < 3) nearFade(wayBoxes[i]) else 1f
+                fun fade(col0: Int): Int {
+                    val col = if (nf < 1f) blend(t.mapBg, col0, nf) else col0
+                    return if (faint) (col and 0x00FFFFFF) or (0x70 shl 24) else col
+                }
                 if (pass == 0) {
                     if ((w.roadClass != RoadClass.PATH || w.pedestrian) && !wayFar[j] &&
                         !(lite >= 3 && width < 3.5f && w.roadClass.drawRank < 3 && !w.bridge)) {
@@ -1117,22 +1130,32 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         // One-way arrows on streets when zoomed in (like openstreetmap.org).
         val tilted = camTilt > 0.5
         // One-way arrows on the roads: turned off (rider's choice, 2026-12-20); kept behind this flag.
-        if (showOneWay && net != null && !baseMap && !sat && (mpp <= 1.0 || (tilted && mpp <= 1.5))) {
+        if (showOneWay && net != null && !baseMap && !sat && (mpp <= 1.7 && (!tilted || mpp <= 1.5))) {
             val col = if (t.name == "night") 0xFF3E4C78.toInt() else 0xFF687B8F.toInt()
             var budget = 50
             for ((j, i) in visible.withIndex()) {
                 val w = net.ways[i]
                 if (w.oneway == 0 || w.roundabout || w.roadClass == RoadClass.PATH || w.roadClass.drawRank > 5) continue
-                if (roadWidth(w, mpp) < 5f || (tilted && wayFar[j])) continue
-                val n = min(wayCnt[j], bufX.size); val off = wayOff[j]
-                for (k in 0 until n) { bufX[k] = wayPX[off + k]; bufY[k] = wayPY[off + k] }
-                var acc = 45f
-                for (k in 0 until n - 1) {
-                    val x0 = bufX[k]; val y0 = bufY[k]; val dx = bufX[k + 1] - x0; val dy = bufY[k + 1] - y0
-                    val len = sqrt(dx * dx + dy * dy); if (len < 0.5f) continue
-                    var s = 110f - acc
-                    while (s <= len) {
-                        val px = x0 + dx * s / len; val py = y0 + dy * s / len
+                if (roadWidth(w, mpp) < 3.5f || (tilted && wayFar[j])) continue
+                // Placed every P metres along the way from its first node (P from a 2^k ladder near 110 px), so the
+                // arrows are fixed to the road: spacing them along the projected, thinned outline made them slide
+                // whenever the set of drawn points changed.
+                var period = 16.0
+                while (period * 2 <= 110.0 * mpp) period *= 2
+                if (period * 1.4 < 110.0 * mpp) period *= 2
+                val nodes = w.nodes
+                var acc = period / 2                                  // metres to the next arrow
+                for (k in 0 until nodes.size - 1) {
+                    val wa = net.xy[nodes[k]]; val wb = net.xy[nodes[k + 1]]
+                    val lenM = hypot(wb.x - wa.x, wb.y - wa.y); if (lenM < 0.01) continue
+                    if (acc > lenM) { acc -= lenM; continue }
+                    val x0 = sx(wa); val y0 = sy(wa); val dx = sx(wb) - x0; val dy = sy(wb) - y0
+                    val len = sqrt(dx * dx + dy * dy)
+                    var sM = acc
+                    while (sM <= lenM) {
+                        val fr = (sM / lenM).toFloat(); sM += period
+                        if (len < 0.5f) continue
+                        val px = x0 + dx * fr; val py = y0 + dy * fr
                         // 3D: only the near half (above the focus row they shrink into clutter), bigger nearer.
                         if (px > mapX && px < mapX + mapW && py > (if (tilted) cy - 10f else 0f) && py < h - dashBarH) {
                             val dir = if (w.oneway < 0) -1f else 1f
@@ -1145,9 +1168,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                                 floatArrayOf(hy, hy - uy * 3.2f * g - ux * 2.2f * g, hy - uy * 3.2f * g + ux * 2.2f * g), 3, col)
                             budget--
                         }
-                        s += 110f
                     }
-                    acc = (acc + len) % 110f
+                    acc = sM - lenM
                     if (budget <= 0) break
                 }
                 if (budget <= 0) break
@@ -1245,7 +1267,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             // smoothly, with a disc at each bend for the join. Flat map: plain polylines.
             val tanT = if (camTilt > 0.02) sinT / cosT else 0.0
             val zRider = 1.0 - (cy - splitY) * tanT / camD
-            fun wAt(py: Float): Float = if (tanT == 0.0) 1f else ((1.0 - (cy - py) * tanT / camD) / zRider).coerceIn(0.45, 2.4).toFloat()
+            // Half the perspective (square root): the far end of the line stays bold instead of a thread.
+            fun wAt(py: Float): Float = if (tanT == 0.0) 1f else sqrt(((1.0 - (cy - py) * tanT / camD) / zRider).coerceIn(0.45, 2.4)).toFloat().coerceAtLeast(0.75f)
             // The pieces: on-screen segments spanning many rows are cut into ~18 px steps (a straight ground
             // line is straight on screen, so screen-space interpolation stays on the route).
             val pX = ArrayList<Float>(); val pY = ArrayList<Float>(); val pLv = ArrayList<Int>()
@@ -1930,9 +1953,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         val night = t.name == "night"
         val discCol = if (lost) 0xB0DDE1E6.toInt() else if (night) 0xA82B6EBA.toInt() else 0xB8FFFFFF.toInt()
         val arrow = if (lost) 0xFF7A8594.toInt() else if (night) 0xFFFFFFFF.toInt() else 0xFF0F53FE.toInt()
-        disc(y + 1.5f, 20.5f, 0x1E000000)                                               // soft shadow
-        disc(y, 19.5f, discCol)
-        poly(floatArrayOf(0f, 10.5f, 0f, -10.5f), floatArrayOf(-12.5f, 10f, 4.5f, 10f), arrow)
+        disc(y, 22f, discCol)
+        poly(floatArrayOf(0f, 13f, 0f, -13f), floatArrayOf(-15.5f, 12.5f, 5.5f, 12.5f), arrow)
     }
 
     private fun drawPin(c: DashCanvas, x: Float, y: Float, t: DashTheme) {
