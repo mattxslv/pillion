@@ -41,7 +41,7 @@ const results = [];
 for (const s of spots) {
   await cmd('Page.navigate', { url: `http://localhost:8765/compare.html?lat=${s.lat}&lon=${s.lon}&zoom=${zoom}${extra}` });
   let ok = false, info = '';
-  for (let i = 0; i < 240 && !ok; i++) { await sleep(500); ok = await evalJs('window.ready'); info = await evalJs('window.info'); }
+  for (let i = 0; i < +(process.env.WAIT || 240) && !ok; i++) { await sleep(500); ok = await evalJs('window.ready'); info = await evalJs('window.info'); }
   const shot = await cmd('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 1128, height: 830, scale: 1 } });
   const file = join(outDir, `${s.name}.png`);
   writeFileSync(file, Buffer.from(shot.result.data, 'base64'));

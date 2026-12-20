@@ -126,6 +126,9 @@ class DashRenderer(private val network: RoadNetwork?) {
     var overview = false
     /** Satellite imagery under the map (tiles drawn by the host; see [tileUrl]). */
     var satellite = false
+    /** Map detail: 2 = everything, 1 = no alleys / service roads / footpaths, 0 = also no buildings. Less detail
+     *  = smaller JPEG frames = more frames per second over Bluetooth (PhoneNav steers it by the measured rate). */
+    var detail = 2
     /** Last frame's view, for map-accuracy tools: rider x, y (px), metres per px, heading (°), tilt (0..1). */
     var viewInfo = DoubleArray(0); private set
     /** 3-D "look ahead" camera: the map is tilted so you see much further up the road. */
@@ -657,6 +660,15 @@ class DashRenderer(private val network: RoadNetwork?) {
         }
         // Ground radius to draw: further when tilted (we can see much more road ahead).
         val radius = (sqrt((mapW * mapW + h * h).toDouble()) * mpp * (1.0 + 3.0 * camTilt)).toFloat()
+        // 3D: small streets, paths, buildings and land areas only this close; far ahead they all squeeze into a
+        // thin, busy strip under the horizon, which costs a lot of JPEG size (= frames per second) and can't be
+        // read anyway. Main roads still go to the horizon.
+        val nearR = (sqrt((mapW * mapW + h * h).toDouble()) * mpp * 1.2).toFloat()
+        fun near(b: FloatArray): Boolean {
+            if (camTilt < 0.02) return true
+            val dx = max(0.0, max(b[0] - ctrX, ctrX - b[2])); val dy = max(0.0, max(b[1] - ctrY, ctrY - b[3]))
+            return dx * dx + dy * dy <= nearR.toDouble() * nearR
+        }
         val sat = satellite
         val night = t.name == "night"
         // Zoomed far out (overview / route choice) our own road data only covers a corridor, so a plain
@@ -689,10 +701,11 @@ class DashRenderer(private val network: RoadNetwork?) {
             // run out of the allowance on ones just off screen and show gaps).
             var budget = 1100
             var buildings = 900
-            val showBuildings = mpp <= 2.6
+            val showBuildings = mpp <= 2.6 && detail >= 1
             for (i in areaOrder) {
                 val b = areaBoxes[i]
                 if (b[2] < ctrX - radius || b[0] > ctrX + radius || b[3] < ctrY - radius || b[1] > ctrY + radius) continue
+                if (!near(b)) continue
                 val a = net.areas[i]
                 if (a.kind == MapArea.BUILDING) {
                     if (!showBuildings || buildings <= 0 || max(b[2] - b[0], b[3] - b[1]) / mpp < 2.0) continue
@@ -716,6 +729,7 @@ class DashRenderer(private val network: RoadNetwork?) {
             for ((i, f) in waterXY.withIndex()) {
                 val b = waterBoxes[i]
                 if (b[2] < ctrX - radius || b[0] > ctrX + radius || b[3] < ctrY - radius || b[1] > ctrY + radius) continue
+                if (waterLines[i].kind == 3 && !near(b)) continue
                 if (budget-- <= 0) break
                 val n = min(f.size / 2, bufX.size)
                 for (k in 0 until n) { val p = XY(f[2 * k].toDouble(), f[2 * k + 1].toDouble()); bufX[k] = sx(p); bufY[k] = sy(p) }
@@ -726,7 +740,9 @@ class DashRenderer(private val network: RoadNetwork?) {
         if (net != null && !baseMap) {
             visible = drawOrder.filter { i ->
                 val b = wayBoxes[i]
-                b[2] >= ctrX - radius && b[0] <= ctrX + radius && b[3] >= ctrY - radius && b[1] <= ctrY + radius
+                b[2] >= ctrX - radius && b[0] <= ctrX + radius && b[3] >= ctrY - radius && b[1] <= ctrY + radius &&
+                    (net.ways[i].roadClass.drawRank >= 3 || near(b)) &&
+                    (detail >= 2 || net.ways[i].roadClass.drawRank >= 0)
             }
             // Level by level (tunnels, ground, bridges), each with its edges first, so a flyover is drawn over
             // the road it crosses, like on openstreetmap.org. Tunnels are drawn faint.
@@ -1109,6 +1125,18 @@ class DashRenderer(private val network: RoadNetwork?) {
             }
             return m
         }
+        /** Total bend over [s0, s1]: the sum of all direction changes (radians). A name over a tight loop made of
+         *  many small bends gets unreadable even when each bend alone is small. */
+        fun totalTurn(s0: Float, s1: Float): Double {
+            var prev = Double.NaN; var m = 0.0
+            for (i in 1 until x.size) {
+                if (cum[i] <= s0 || cum[i - 1] >= s1 || cum[i] - cum[i - 1] < 0.5f) continue
+                val a = atan2((y[i] - y[i - 1]).toDouble(), (x[i] - x[i - 1]).toDouble())
+                if (!prev.isNaN()) { var d = abs(a - prev); if (d > PI) d = 2 * PI - d; m += d }
+                prev = a
+            }
+            return m
+        }
     }
 
     /**
@@ -1127,6 +1155,7 @@ class DashRenderer(private val network: RoadNetwork?) {
         labelT = camT
         val fade = dt / 0.3f
         val maxTurn = 0.6                                                         // ~35° between pieces
+        val maxBend = 0.8                                                         // ~45° over the whole name
 
         val placed = ArrayList<FloatArray>()
         if (fullScreen) {
@@ -1191,7 +1220,7 @@ class DashRenderer(private val network: RoadNetwork?) {
                 if (p.length < need) continue
                 var s = 0f
                 while (s + need <= p.length) {
-                    if (p.maxTurn(s, s + need) <= maxTurn) {
+                    if (p.maxTurn(s, s + need) <= maxTurn && p.totalTurn(s, s + need) <= maxBend) {
                         val mid = p.at(s + need / 2)
                         val d = hypot(mid[0] - prefX, mid[1] - prefY)
                         if (d < bestD) {
@@ -1212,7 +1241,8 @@ class DashRenderer(private val network: RoadNetwork?) {
             val tw = c.textWidth(l.name, size, true)
             val p = project(l)
             val inside = (0 until p.x.size).all { p.x[it] in l0..r0 && p.y[it] in t0..b0 }
-            if (l.name in names && inside && p.length >= tw * 0.9f && p.maxTurn(0f, p.length) <= maxTurn + 0.2) {
+            if (l.name in names && inside && p.length >= tw * 0.9f && p.maxTurn(0f, p.length) <= maxTurn + 0.2 &&
+                p.totalTurn(0f, p.length) <= maxBend + 0.2) {
                 val box = boxOf(p, 0f, p.length)
                 if (free(box)) {
                     val mid = p.at(p.length / 2); l.mx = mid[0]; l.my = mid[1]

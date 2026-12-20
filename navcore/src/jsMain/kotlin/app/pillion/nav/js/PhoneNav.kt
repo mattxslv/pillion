@@ -536,6 +536,29 @@ class PhoneNav {
     /** Simulate a wrong turn in demo mode. */
     fun deviate(): Boolean = demo?.deviate() ?: false
 
+    /** Map detail (see DashRenderer.detail). [autoDetail]: lowered while frames reach the bike slowly (busy
+     *  maps make big JPEGs, and Bluetooth moves only ~50 KB/s), raised again when there is room. */
+    var mapDetail = 2
+    var autoDetail = true
+    private var rateT0 = 0.0
+    private var rateFrames = 0
+    /** Frames per second reaching the host over the last few seconds (frame() is called once per frame sent). */
+    var measuredFps = 0.0; private set
+    private fun steerDetail(nowMs: Double) {
+        if (rateT0 == 0.0 || nowMs < rateT0) { rateT0 = nowMs; rateFrames = 0; return }
+        rateFrames++
+        val dt = nowMs - rateT0
+        if (dt < 4000) return
+        measuredFps = rateFrames * 1000.0 / dt
+        rateT0 = nowMs; rateFrames = 0
+        if (dt > 15000) return                                    // paused / backgrounded: not a real rate
+        if (!autoDetail) return
+        val old = mapDetail
+        if (measuredFps < 4.0 && mapDetail > 0) mapDetail--
+        else if (measuredFps > 6.5 && mapDetail < 2) mapDetail++
+        if (mapDetail != old) NavHost.log("nav: map detail $old -> $mapDetail (${(measuredFps * 10).toInt() / 10.0} fps)")
+    }
+
     /** Render one frame into the host canvas. Returns a short status line for logs. */
     fun frame(nowMs: Double, width: Int, height: Int): String {
         val c = canvas?.takeIf { it.width == width && it.height == height } ?: JsCanvas(width, height).also { canvas = it }
@@ -589,6 +612,8 @@ class PhoneNav {
         renderer!!.fullScreen = layout == "full"
         renderer!!.tripInDashBar = nowMs - autoBarAt < 3000
         renderer!!.destinationLabel = if (target != null) targetName.substringBefore(",") else ""
+        steerDetail(nowMs)
+        renderer!!.detail = mapDetail
         renderer!!.render(c, s, themeObj, RenderClock(hhmm(now), hhmm(eta)))
         c.flush()
         return "${s.status} next=${s.nextManeuver?.type?.label ?: "-"} ${s.distanceToNextM.toInt()}m rem=${s.remainingM.toInt()}m"

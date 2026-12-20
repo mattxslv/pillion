@@ -18,7 +18,10 @@
 </div>
 <div id="st">loading…</div>
 <script>
-const W = 560, H = 400;
+// ?dash=1: the real dash map size (480×234), so the frame size measured below is what the bike gets.
+const DASH = new URLSearchParams(location.search).get('dash');
+const W = DASH ? 480 : 560, H = DASH ? 234 : 400;
+if (DASH) for (const id of ['ours', 'osm', 'sat', 'mix']) { const e = document.getElementById(id); e.width = W; e.height = H; }
 const cv = document.getElementById('ours'), g = cv.getContext('2d');
 const log = s => console.log(s);
 </script>
@@ -77,6 +80,9 @@ async function boot() {
   nav.areaRadiusM = 1500;
   nav.startLive();
   nav.setZoom(zoom);
+  // This page draws only 4 frames/s, so the automatic detail control (meant for the Bluetooth rate) is off.
+  nav.autoDetail = false;
+  if (q.get('detail')) nav.mapDetail = +q.get('detail');
   // ?speed=<km/h>&tilt=1: see the riding view (auto zoom by speed, 3D). The reference panels stay north-up 2D.
   const spd = +(q.get('speed') || 0) / 3.6;
   if (q.get('tilt')) nav.command('tilt');
@@ -98,7 +104,12 @@ function tick() {
   if (count !== lastCount) { lastCount = count; stableSince = Date.now(); }
   const loaded = count !== baseCount && count > 5 && Date.now() - stableSince > 2500;
   window.ready = loaded && p1 === 0 && p2 === 0;
-  window.info = `${lat.toFixed(5)},${lon.toFixed(5)} zoom ${zoom} · ${mpp.toFixed(2)} m/px · ${count} roads · tiles pending ${p1}+${p2}`;
+  // Size of our picture as the phone would send it (480×234 JPEG, quality 0.45): what limits frames/s.
+  const sc2 = document.createElement('canvas'); sc2.width = 480; sc2.height = 234;
+  if (DASH) sc2.getContext('2d').drawImage(cv, 0, 0); else sc2.getContext('2d').drawImage(cv, 40, 83, 480, 234, 0, 0, 480, 234);
+  const kbq = qq => (sc2.toDataURL('image/jpeg', qq).length * 0.75 / 1024).toFixed(1);
+  const kb = q.get('qs') ? q.get('qs').split(',').map(x => kbq(+x)).join('/') : kbq(0.45);
+  window.info = `${kb} KB · ${lat.toFixed(5)},${lon.toFixed(5)} zoom ${zoom} · ${mpp.toFixed(2)} m/px · ${count} roads · tiles pending ${p1}+${p2}`;
   document.getElementById('st').textContent = (window.ready ? 'READY · ' : 'loading · ') + window.info;
 }
 boot().catch(e => { document.getElementById('st').textContent = 'boot failed: ' + e; });
