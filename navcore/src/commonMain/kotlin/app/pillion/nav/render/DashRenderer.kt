@@ -895,11 +895,11 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         // Ground radius to draw: further when tilted (we can see much more road ahead).
         // Was 4 diagonals: all of it squeezed into the last 50 px under the horizon (a blur, but a third of the
         // frame's draw work and JPEG bytes); a haze band hides the cut-off instead.
-        val radius = (sqrt((mapW * mapW + h * h).toDouble()) * mpp * (1.0 + 1.1 * camTilt)).toFloat()
+        val radius = (sqrt((mapW * mapW + h * h).toDouble()) * mpp * (1.0 + 0.8 * camTilt)).toFloat()
         // 3D: small streets, paths, buildings and land areas only this close; far ahead they all squeeze into a
         // thin, busy strip under the horizon, which costs a lot of JPEG size (= frames per second) and can't be
         // read anyway. Main roads still go to the horizon.
-        val nearR = (sqrt((mapW * mapW + h * h).toDouble()) * mpp * 1.0).toFloat()
+        val nearR = (sqrt((mapW * mapW + h * h).toDouble()) * mpp * (if (camTilt > 0.02) 0.85 else 1.0)).toFloat()
         fun near(b: FloatArray): Boolean {
             if (camTilt < 0.02) return true
             val dx = max(0.0, max(b[0] - ctrX, ctrX - b[2])); val dy = max(0.0, max(b[1] - ctrY, ctrY - b[3]))
@@ -959,7 +959,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val nCand = areaGrid?.collect(vb[0], vb[1], vb[2], vb[3], areaStamp, ++stampMark, rankBuf, 0) ?: 0
             rankBuf.sort(0, nCand)
             val tilted3d = camTilt > 0.02
-            if (tilted3d) buildings = 350                       // far ones are a blur anyway, and cost JPEG bytes
+            if (tilted3d) buildings = 220                       // far ones are a blur anyway, and cost JPEG bytes
             for (ci in 0 until nCand) {
                 val i = areaOrder[rankBuf[ci]]
                 val b = areaBoxes[i]
@@ -972,7 +972,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                         val gyc = (((b[0] + b[2]) * 0.5 - ctrX) * sinH + ((b[1] + b[3]) * 0.5 - ctrY) * cosH) / mpp
                         px *= camD / (camD + max(0.0, gyc) * sinT)
                     }
-                    if (px < 2.2) continue
+                    if (px < (if (tilted3d) 3.0 else 2.2)) continue
                 }
                 if (!near(b)) continue
                 if (!inView(b, 4f)) continue
