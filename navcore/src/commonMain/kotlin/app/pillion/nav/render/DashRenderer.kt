@@ -178,6 +178,9 @@ class DashRenderer(private val network: RoadNetwork?) {
     /** Screen area covered by the top-left card (overview fitting avoids it): right, bottom. */
     private var cardRight = 0f
     private var cardBottom = 0f
+    /** Left edge of that card (the turn card sits top-right, clear of the dash's +/- buttons on the left). */
+    private var cardLeft = 0f
+    private val turnCardW = 168f
     private var camT = 0L
 
     /** Metres per pixel: zoom out with speed, zoom in approaching a maneuver. */
@@ -216,6 +219,8 @@ class DashRenderer(private val network: RoadNetwork?) {
             // (+26 px at the top leaves room for the destination pin, which is drawn above its point.)
             val bottom = h - dashBarH - 50f
             val areas = if (cardRight <= 0f) listOf(floatArrayOf(mapX + 16f, 30f, mapX + mapW - 16f, bottom))
+                else if (cardLeft > 0f) listOf(floatArrayOf(mapX + 16f, cardBottom + 26f, mapX + mapW - 16f, bottom),
+                            floatArrayOf(mapX + 16f, 30f, cardLeft - 12f, bottom))
                 else listOf(floatArrayOf(mapX + 16f, cardBottom + 26f, mapX + mapW - 16f, bottom),
                             floatArrayOf(cardRight + 12f, 30f, mapX + mapW - 12f, bottom))
             var bestMpp = Double.MAX_VALUE
@@ -263,8 +268,12 @@ class DashRenderer(private val network: RoadNetwork?) {
             listOfNotNull(s.route), 0, s.along, s.nextManeuver, s.distanceToNextM, s.status,
             s.currentStreet, s.timeMs, false,
         )
+        cardLeft = 0f
         if (fullScreen && s.route == null) { cardRight = 0f; cardBottom = 0f }
-        else if (fullScreen) { cardRight = 184f; cardBottom = if (s.followingManeuver != null) 92f else 64f } else { cardRight = 0f; cardBottom = 0f }
+        else if (fullScreen) {
+            cardLeft = c.width - turnCardW - 16f; cardRight = c.width.toFloat()
+            cardBottom = if (s.followingManeuver != null) 92f else 64f
+        } else { cardRight = 0f; cardBottom = 0f }
         drawMap(c, theme, panelW, sc)
         if (fullScreen) drawCards(c, s, theme, clock) else drawPanel(c, s, theme, clock, panelW)
         drawToast(c, theme)
@@ -345,9 +354,10 @@ class DashRenderer(private val network: RoadNetwork?) {
             ToastKind.INFO -> "i"
         }
         val dotsW = if (toastKind == ToastKind.ZOOM && !overview) 7 * 9f + 8f else 0f
-        val left0 = if (fullScreen && cardRight > 0f) cardRight + 8f else 8f
+        val left0 = if (fullScreen && cardRight > 0f && cardLeft <= 0f) cardRight + 8f else 8f
+        val right0 = if (fullScreen && cardLeft > 0f) cardLeft - 8f else w - 8f
         // Long messages (e.g. a whole shared address) are cut with "…" so the pill stays on screen.
-        val maxTextW = w - left0 - 8f - (8f + 22f + 8f + dotsW + 14f)
+        val maxTextW = right0 - left0 - (8f + 22f + 8f + dotsW + 14f)
         var text = toast
         if (c.textWidth(text, 13f, true) > maxTextW) {
             while (text.length > 1 && c.textWidth(text + "…", 13f, true) > maxTextW) text = text.dropLast(1)
@@ -357,7 +367,7 @@ class DashRenderer(private val network: RoadNetwork?) {
         val pw = 8f + 22f + 8f + textW + dotsW + 14f
         val ph = 30f
         val left = left0
-        val x = (left + (w - left - pw) / 2).coerceAtLeast(left)
+        val x = (left + (right0 + 8f - left - pw) / 2).coerceAtLeast(left)
         val y = 8f - (1f - inA) * 10f                                              // slides down as it appears
         c.fillRoundRect(x, y + 2f, pw, ph, ph / 2, al(0x30000000))
         c.fillRoundRect(x, y, pw, ph, ph / 2, al(bg))
@@ -438,21 +448,21 @@ class DashRenderer(private val network: RoadNetwork?) {
             pill(c, w, h - dashBarH, t, listOf(distText(r.length) to t.barText, " trip \u00b7 ${clock.clock}" to t.barSubText))
         } else if (r != null && m != null) {
             // Compact, see-through turn card (the map stays visible behind it).
-            val cw = 168f; val ch = 52f
+            val cw = turnCardW; val ch = 52f; val cx = w - cw - 8f
             val glass = (t.panelBg and 0x00FFFFFF) or (0xC0 shl 24)
-            c.fillRoundRect(8f, 8f, cw, ch, 12f, glass)
-            TurnIcons.draw(c, m.type, 8f + 25f, 8f + ch / 2, 34f, t.panelText, m.roundaboutExit)
+            c.fillRoundRect(cx, 8f, cw, ch, 12f, glass)
+            TurnIcons.draw(c, m.type, cx + 25f, 8f + ch / 2, 34f, t.panelText, m.roundaboutExit)
             val (d, unit0) = NavInfoPayloads.formatDistance(s.distanceToNextM)
             val now = s.distanceToNextM < 15
             val num = if (now) "Now" else if (unit0 == "m") d.toInt().toString() else d.toString()
             val unit = if (now) "" else unit0
             val nw = c.textWidth(num, 22f, true)
-            c.text(num, 60f, 32f, 22f, t.panelText, true)
-            c.text(unit, 60f + nw + 3f, 32f, 13f, t.panelSubText, true)
-            c.text(c.fit(m.street.ifEmpty { m.type.label }, 12f, true, cw - 58f), 60f, 51f, 12f, t.panelText, true)
+            c.text(num, cx + 52f, 32f, 22f, t.panelText, true)
+            c.text(unit, cx + 52f + nw + 3f, 32f, 13f, t.panelSubText, true)
+            c.text(c.fit(m.street.ifEmpty { m.type.label }, 12f, true, cw - 58f), cx + 52f, 51f, 12f, t.panelText, true)
             val f = s.followingManeuver
             if (f != null && (f.along - m.along) < 300 && !m.type.isArrival) {
-                thenChip(c, 8f, 8f + ch + 5f, 112f, f, f.along - m.along, t, glass)
+                thenChip(c, w - 112f - 8f, 8f + ch + 5f, 112f, f, f.along - m.along, t, glass)
             }
             val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
             pill(c, w, h - dashBarH, t, listOf(formatMinutes(mins) to t.accent, " \u00b7 ${distText(s.remainingM)} \u00b7 ${clock.eta}" to t.barSubText))
@@ -679,13 +689,6 @@ class DashRenderer(private val network: RoadNetwork?) {
                 c.text(c.fit(street, 12f, true, tw - 16f), mx, chipY + 15.5f, 12f, 0xFFFFFFFF.toInt(), true, TextAlign.CENTER)
             }
 
-            // Speed badge (bottom-left of map); number+unit centred as a group.
-            val bx = mapX + mapW - 32f; val by = h - dashBarH - 30f
-            c.fillCircle(bx, by + 2f, 24f, 0x2E000000)
-            c.fillCircle(bx, by, 24f, t.barBg)
-            c.strokeCircle(bx, by, 23f, 1.5f, t.roadCasing)
-            c.text("${(sc.speedMps * 3.6).toInt()}", bx, by + 2f, 19f, t.barText, true, TextAlign.CENTER)
-            c.text("km/h", bx, by + 13f, 9f, t.barSubText, false, TextAlign.CENTER)
         }
 
         if (baseMap) c.text("© Esri", mapX + mapW - 6f, h - 4f, 8f, if (night) 0xCCFFFFFF.toInt() else 0xCC000000.toInt(), false, TextAlign.RIGHT)
@@ -700,8 +703,8 @@ class DashRenderer(private val network: RoadNetwork?) {
         }
         if (banner != null && !sc.preview) {
             // Full screen: sits right of the maneuver card.
-            val bx0 = if (fullScreen && r != null) 228f else mapX + 8f
-            val bw = mapX + mapW - 8f - bx0
+            val bx0 = mapX + 8f
+            val bw = (if (fullScreen && cardLeft > 0f) cardLeft - 8f else mapX + mapW - 8f) - bx0
             card(c, bx0, 8f, bw, 28f, 14f, t.warnBg)
             c.text(c.fit(banner, 15f, true, bw - 20), bx0 + bw / 2, 27f, 15f, t.warnText, true, TextAlign.CENTER)
         }
@@ -901,10 +904,9 @@ class DashRenderer(private val network: RoadNetwork?) {
 
         val placed = ArrayList<FloatArray>()
         if (fullScreen) {
-            if (cardRight > 0f) placed += floatArrayOf(0f, 0f, cardRight + 4f, cardBottom + 4f)
+            if (cardRight > 0f) placed += floatArrayOf(if (cardLeft > 0f) cardLeft - 4f else 0f, 0f, cardRight + 4f, cardBottom + 4f)
             placed += floatArrayOf(mapX + mapW / 2 - 130f, h - dashBarH - 72f, mapX + mapW / 2 + 130f, h)
         }
-        placed += floatArrayOf(mapX + mapW - 64f, h - dashBarH - 60f, mapX + mapW, h)   // speed badge
         placed += floatArrayOf(mapX, h - dashBarH, mapX + mapW, h)                       // dash road bar
         placed += floatArrayOf(mapX, 64f, mapX + 56f, 152f)                              // dash +/- buttons
         placed += floatArrayOf(riderX - 20f, riderY - 24f, riderX + 20f, riderY + 20f)
