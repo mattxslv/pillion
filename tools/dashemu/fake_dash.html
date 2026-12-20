@@ -40,7 +40,12 @@
   <button onclick="p(50)">View / skip (50) <kbd>V</kbd></button>
   <button onclick="p(53)">Home (53) <kbd>H</kbd></button>
   <button onclick="p(54)">Office (54) <kbd>W</kbd></button>
-  <button onclick="p(99)">Unknown switch = bug mark <kbd>B</kbd></button>
+  <button onclick="p(99)">Unknown switch = bug mark <kbd>B</kbd></button><br>
+  Demo ride speed:
+  <button onclick="p(60)">&minus;10 km/h (60) <kbd>,</kbd></button>
+  <button onclick="p(61)">+10 km/h (61) <kbd>.</kbd></button>
+  <input id="kmh" type="number" min="10" max="120" step="10" value="40" style="width:4em"> km/h
+  <button onclick="setKmh()">Set</button> <span class="note">(sent to the phone as switches 62 + 61 x n; needs a demo running and an app build with these switches)</span>
 </p>
 <div id="log"></div>
 <p class="note">The map is exactly the picture your phone sends. The top bar, dark road bar, +/&minus; buttons and blue
@@ -48,9 +53,13 @@
   +/&minus; buttons are hidden, like on the bike. Wi-Fi is faster than the bike's Bluetooth, so the fps here is higher than on the dash.</p>
 <script>
 const $ = id => document.getElementById(id);
-function p(svc, n) { fetch('/press?svc=' + svc + '&n=' + (n || 1)); }
+function p(svc, n) { return fetch('/press?svc=' + svc + '&n=' + (n || 1)); }
+async function setKmh() {
+  const v = Math.round(Math.min(120, Math.max(10, +$('kmh').value)) / 10) * 10;
+  await p(62); if (v > 10) { await new Promise(r => setTimeout(r, 300)); await p(61, (v - 10) / 10); }
+}
 const keys = { '+': [51], '=': [51], '-': [52], ']': [51, 2], '[': [52, 2], 'Enter': [48], 'Escape': [49],
-               'v': [50], 'h': [53], 'w': [54], 'b': [99] };
+               'v': [50], 'h': [53], 'w': [54], 'b': [99], ',': [60], '.': [61] };
 onkeydown = e => { const k = keys[e.key] || keys[e.key.toLowerCase()]; if (k) { p(k[0], k[1]); e.preventDefault(); } };
 let busy = false;
 setInterval(async () => {

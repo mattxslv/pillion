@@ -32,7 +32,7 @@ class MapLookTest {
         val (lat, lon) = (System.getProperty("maplook.at") ?: "14.6740,121.0795").split(',').map { it.toDouble() }
         val heading = (System.getProperty("maplook.heading") ?: "0").toDouble()
         val nav = NavigationSession(RouteProvider { _, _, _ -> null })
-        nav.onFix(GpsFix(0, LatLng(lat, lon), 0.0, heading, 5.0))
+        nav.onFix(GpsFix(0, LatLng(lat, lon), 8.0, heading, 5.0))
         val r = DashRenderer(net).also { it.fullScreen = true }
         val img = BufferedImage(480, 234, BufferedImage.TYPE_INT_RGB)
         val c = Java2DCanvas(img)

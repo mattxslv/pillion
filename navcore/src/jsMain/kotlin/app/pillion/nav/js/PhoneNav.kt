@@ -357,6 +357,14 @@ class PhoneNav {
             "stop" -> if (pv != null) { preview = null; say("route choice cancelled"); freeRide() } else stopNavigation()
             "home" -> goPlace(homeQuery, "Home")
             "work" -> goPlace(workQuery, "Work")
+            // Demo ride speed (fake-dash switches 60/61/62; the bike has no such switches).
+            "slower", "faster", "speedReset" -> {
+                val d = demo
+                if (d == null) r?.showToast("No demo running") else {
+                    d.cruiseKmh = when (name) { "slower" -> d.cruiseKmh - 10; "faster" -> d.cruiseKmh + 10; else -> 10.0 }.coerceIn(10.0, 120.0)
+                    r?.showToast("Demo ${d.cruiseKmh.toInt()} km/h")
+                }
+            }
             else -> NavHost.log("nav: unknown command $name")
         }
         return status

@@ -691,6 +691,9 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         case 52: name = "zoomOut"
         case 53: name = "home"
         case 54: name = "work"
+        case 60: name = "slower"         // PC test dash only: demo ride speed -10 / +10 / reset to 10 km/h
+        case 61: name = "faster"
+        case 62: name = "speedReset"
         default: name = nil
         }
         // Unmapped requests are logged as BUG MARK: pressing an unused switch while riding marks the

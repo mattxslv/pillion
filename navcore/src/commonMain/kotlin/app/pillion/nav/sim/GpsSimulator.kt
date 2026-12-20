@@ -49,6 +49,8 @@ class GpsSimulator(
     private var signalLostForever = false
     private var nextFixAt = 0L
     private val rnd = Random(config.seed)
+    /** Cruising speed; changed while riding by the demo speed switches. */
+    var cruiseKmh = config.cruiseKmh
 
     val position: LatLng get() = path.pointAt(along)
     val headingDeg: Double get() = path.bearingAt(along)
@@ -134,7 +136,7 @@ class GpsSimulator(
 
     /** Speed limit from the sharpest heading change within braking range ahead. */
     private fun targetSpeed(): Double {
-        val cruise = config.cruiseKmh / 3.6
+        val cruise = cruiseKmh / 3.6
         if (paused) return 0.0
         val remaining = path.length - along
         // Brake to stop at the end of the path.
