@@ -342,6 +342,10 @@ object Online {
             "way(around:$b,$coords)[\"natural\"~\"^(water|wood)$\"];" +
             "way(around:$b,$coords)[\"highway\"=\"pedestrian\"][\"area\"=\"yes\"];" +
             "way(around:$b,$coords)[\"place\"=\"square\"];" +
+            "way(around:$b,$coords)[\"landuse\"~\"^(residential|commercial|retail|industrial|education)$\"];" +
+            "way(around:$b,$coords)[\"amenity\"~\"^(university|college|school|hospital)$\"];" +
+            "rel(around:$b,$coords)[\"type\"=\"multipolygon\"][\"landuse\"~\"^(residential|commercial|retail|industrial|education)$\"];" +
+            "rel(around:$b,$coords)[\"type\"=\"multipolygon\"][\"amenity\"~\"^(university|college|school|hospital)$\"];" +
             "way(around:$b,$coords)[\"amenity\"=\"parking\"][\"parking\"!~\"^(multi-storey|underground|rooftop)$\"];" +
             "way(around:$radiusM,$coords)[\"railway\"~\"^(rail|light_rail|subway|monorail)$\"][!\"service\"];" +
             // Big parks, rivers and lakes are often multipolygon relations (their outlines are member ways).
@@ -380,8 +384,13 @@ object Online {
         fun kindOf(t: dynamic) = when {
             t.building != undefined -> MapArea.BUILDING
             t.natural == "water" -> MapArea.WATER
+            t.natural == "wood" || t.landuse == "forest" -> MapArea.WOOD
             t.highway == "pedestrian" || t.place == "square" -> MapArea.PLAZA
             t.amenity == "parking" -> MapArea.PARKING
+            t.landuse == "residential" -> MapArea.RESIDENTIAL
+            t.landuse == "commercial" || t.landuse == "retail" -> MapArea.COMMERCIAL
+            t.landuse == "industrial" -> MapArea.INDUSTRIAL
+            t.landuse == "education" || t.amenity == "university" || t.amenity == "college" || t.amenity == "school" || t.amenity == "hospital" -> MapArea.CAMPUS
             else -> MapArea.PARK
         }
         // Multipolygon relations: join their outer member ways into rings.

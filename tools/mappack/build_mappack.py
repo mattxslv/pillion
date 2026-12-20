@@ -12,7 +12,7 @@ A cell is 0.01° × 0.01° (~1.1 km). Each cell holds every road / area touching
 crossing cells is repeated; the app merges cells by OSM id and node position). Cell text format (UTF-8):
 
   W <id> <highway> <oneway -1|0|1> <maxspeed> <roundabout 0|1> <name>|<lat>,<lon> <dlat>,<dlon> ...
-  A <id> <kind 0 building|1 park|2 water|3 pedestrian square|4 car park> <lat>,<lon> <dlat>,<dlon> ...
+  A <id> <kind 0 building|1 park|2 water|3 pedestrian square|4 car park|5 residential|6 commercial|7 industrial|8 school/hospital|9 wood> <lat>,<lon> <dlat>,<dlon> ...
   R <id> <kind 0 rail|1 light rail/metro> <layer> <lat>,<lon> <dlat>,<dlon> ...   (railway lines, drawn only)
 
 Areas come from closed ways and from multipolygon relations (outer rings; id "r<relation>_<ring>"). Big areas
@@ -111,12 +111,23 @@ def area_kind(t):
         return 0
     if t.get("natural") == "water" or t.get("waterway") == "riverbank":
         return 2
-    if t.get("leisure") in PARK_LEISURE or t.get("landuse") in PARK_LANDUSE or t.get("natural") == "wood":
+    if t.get("natural") == "wood" or t.get("landuse") == "forest":
+        return 9
+    if t.get("leisure") in PARK_LEISURE or t.get("landuse") in PARK_LANDUSE:
         return 1
     if (t.get("highway") == "pedestrian" and t.get("area") == "yes") or t.get("place") == "square":
         return 3
     if t.get("amenity") == "parking" and t.get("parking") in (None, "surface"):
         return 4
+    lu = t.get("landuse")
+    if lu == "residential":
+        return 5
+    if lu in ("commercial", "retail"):
+        return 6
+    if lu == "industrial":
+        return 7
+    if t.get("amenity") in ("university", "college", "school", "hospital") or lu == "education":
+        return 8
     return None
 
 
@@ -233,6 +244,8 @@ class Collect(osmium.SimpleHandler):
         if a.from_way():
             return
         kind = area_kind(a.tags)
+        if kind is None and a.tags.get("highway") == "pedestrian":
+            kind = 3                      # a multipolygon is an area anyway (no area=yes needed)
         if kind is None:
             return
         try:

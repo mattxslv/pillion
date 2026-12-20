@@ -90,7 +90,13 @@ class DashRenderer(private val network: RoadNetwork?) {
         floatArrayOf(x0, y0, x1, y1)
     }
     // Parks and water first, buildings on top.
-    private val areaOrder: List<Int> = network?.areas?.indices?.sortedBy { if (network.areas[it].kind == MapArea.BUILDING) 1 else 0 } ?: emptyList()
+    // Land use under everything, then parks / woods / water, squares and car parks (they sit inside parks),
+    // buildings on top.
+    private val areaOrder: List<Int> = network?.areas?.indices?.sortedBy {
+        when (network.areas[it].kind) {
+            in MapArea.RESIDENTIAL..MapArea.CAMPUS -> 0; MapArea.PLAZA, MapArea.PARKING -> 2; MapArea.BUILDING -> 3; else -> 1
+        }
+    } ?: emptyList()
     private val drawOrder: List<Int> = network?.ways?.indices?.sortedBy { network.ways[it].roadClass.drawRank } ?: emptyList()
 
     private var cachedRoute: Route? = null
@@ -688,7 +694,8 @@ class DashRenderer(private val network: RoadNetwork?) {
                 val n = min(f.size / 2, bufX.size)
                 for (k in 0 until n) { val p = XY(f[2 * k].toDouble(), f[2 * k + 1].toDouble()); bufX[k] = sx(p); bufY[k] = sy(p) }
                 c.fillPolygon(bufX, bufY, n, when (a.kind) {
-                    MapArea.PARK -> t.park; MapArea.WATER -> t.water; MapArea.PLAZA -> t.plaza; MapArea.PARKING -> t.parking
+                    MapArea.PARK -> t.park; MapArea.WOOD -> t.wood; MapArea.WATER -> t.water; MapArea.PLAZA -> t.plaza; MapArea.PARKING -> t.parking
+                    in MapArea.RESIDENTIAL..MapArea.CAMPUS -> t.landuse[a.kind - MapArea.RESIDENTIAL]
                     else -> t.building })
             }
         }

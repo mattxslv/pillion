@@ -29,6 +29,7 @@ data class DashTheme(
     val accent: Int = 0xFF188038.toInt(),
     val building: Int = 0xFFE8E9ED.toInt(),
     val park: Int = 0xFFCDEBD3.toInt(),
+    val wood: Int = 0xFFADD19E.toInt(),
     val water: Int = 0xFFA6D3F5.toInt(),
     val roadPath: Int = 0xFFDCE2EA.toInt(),
     val label: Int = 0xFF5D7087.toInt(),
@@ -37,6 +38,8 @@ data class DashTheme(
     val plaza: Int = 0xFFDDDDE8.toInt(),
     val plazaCasing: Int = 0xFFA5A5A5.toInt(),
     val parking: Int = 0xFFEEEEEE.toInt(),
+    /** Land use: residential, commercial/retail, industrial, school/university/hospital grounds. */
+    val landuse: IntArray = intArrayOf(0xFFE0DFDF.toInt(), 0xFFF2DAD9.toInt(), 0xFFEBDBE8.toInt(), 0xFFFFFFE5.toInt()),
     /** Optional per-road-class fill / casing colours (indexed by [RoadClass.ordinal]), e.g. OpenStreetMap style. */
     val classFill: IntArray? = null,
     val classCasing: IntArray? = null,
@@ -87,7 +90,8 @@ data class DashTheme(
             barBg = 0xFF111418.toInt(), barText = 0xFFE8EAED.toInt(), barSubText = 0xFF9AA0A6.toInt(),
             warnBg = 0xFFB3261E.toInt(), warnText = 0xFFFFFFFF.toInt(), okBg = 0xFF0B3D22.toInt(),
             accent = 0xFF81C995.toInt(),
-            plaza = 0xFF3A3E4A.toInt(), plazaCasing = 0xFF2A2F36.toInt(), parking = 0xFF2A2E33.toInt(),
+            wood = 0xFF1A2B20.toInt(), plaza = 0xFF3A3E4A.toInt(), plazaCasing = 0xFF2A2F36.toInt(), parking = 0xFF2A2E33.toInt(),
+            landuse = intArrayOf(0xFF23272C.toInt(), 0xFF2B2628.toInt(), 0xFF28252D.toInt(), 0xFF292A25.toInt()),
             building = 0xFF2A2F35.toInt(), park = 0xFF1F3329.toInt(), water = 0xFF15283B.toInt(),
             roadPath = 0xFF2E343C.toInt(), label = 0xFFC4CCD6.toInt(), labelHalo = 0xE61F2428.toInt(),
             classFill = NIGHT_FILL, classCasing = NIGHT_CASING,

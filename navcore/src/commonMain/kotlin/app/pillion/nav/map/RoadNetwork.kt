@@ -78,7 +78,11 @@ class Way(
 
 /** Background shape drawn under the roads (building, park, water). Closed ring of points. */
 class MapArea(val kind: Int, val lat: DoubleArray, val lon: DoubleArray) {
-    companion object { const val BUILDING = 0; const val PARK = 1; const val WATER = 2; const val PLAZA = 3; const val PARKING = 4 }
+    companion object { const val BUILDING = 0; const val PARK = 1; const val WATER = 2; const val PLAZA = 3; const val PARKING = 4
+        /** Land use (openstreetmap.org background colours), drawn under everything else. */
+        const val RESIDENTIAL = 5; const val COMMERCIAL = 6; const val INDUSTRIAL = 7; const val CAMPUS = 8
+        /** Woods / forest (darker green than parks). */
+        const val WOOD = 9 }
 }
 
 /** A drawn-only line (never routed): railways. kind 0 = rail, 1 = light rail / metro; layer < 0 = underground. */
