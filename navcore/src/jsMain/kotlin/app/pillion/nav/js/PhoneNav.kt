@@ -5,6 +5,7 @@ package app.pillion.nav.js
 import app.pillion.nav.geo.LatLng
 import app.pillion.nav.guidance.GpsFix
 import app.pillion.nav.guidance.NavStatus
+import app.pillion.nav.guidance.NavState
 import app.pillion.nav.guidance.NavigationSession
 import app.pillion.nav.link.NavInfoPayloads
 import app.pillion.nav.map.RoadNetwork
@@ -625,8 +626,38 @@ class PhoneNav {
         // Road text only (svc 3). No "navigation active" (svc 2): on the bike it made the dash's bottom-left
         // flag box show a garbage number ("32558", cut off) instead of "--:--".
         val frames = listOf(NavInfoPayloads.frame(NavInfoPayloads.SVC_ROAD, app.pillion.protocol.PDT_POINTER,
-            NavInfoPayloads.roadName(txt ?: s.currentStreet)))
+            NavInfoPayloads.roadName(txt ?: autoStripText(s, nowMs))))
         return frames.map { b -> b.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') } }.toTypedArray()
+    }
+
+    /**
+     * "Auto" text for the dash's bottom bar (about 30 characters fit; plain words, the dash font may lack
+     * arrow symbols): warnings first; on a trip the next turn when it is close, else time / distance /
+     * arrival; on a free ride the current road.
+     */
+    fun autoStripText(s: NavState, nowMs: Double): String {
+        when (s.status) {
+            NavStatus.GPS_LOST -> return "No GPS signal"
+            NavStatus.OFF_ROUTE, NavStatus.REROUTING -> return "Recalculating\u2026"
+            NavStatus.ARRIVED -> return "Arrived"
+            else -> {}
+        }
+        if (s.route == null) return s.currentStreet.ifBlank { " " }
+        val m = s.nextManeuver
+        val d = s.distanceToNextM
+        val (dv, du) = NavInfoPayloads.formatDistance(d)
+        val dist = if (du == "m") "${dv.toInt()} m" else "$dv km"
+        if (m != null && d < 800) {
+            val what = if (m.type.isArrival) "Arrive" else m.type.label
+            val onto = m.street.ifBlank { "" }
+            val t = if (d < 15) "$what now" else "$what in $dist"
+            return if (onto.isEmpty()) t else "$t \u00b7 $onto"
+        }
+        val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
+        val time = if (mins < 60) "$mins min" else "${mins / 60} h ${mins % 60} min"
+        val (rv, ru) = NavInfoPayloads.formatDistance(s.remainingM)
+        val rem = if (ru == "m") "${rv.toInt()} m" else "$rv km"
+        return "$time \u00b7 $rem \u00b7 ${hhmm(Date(nowMs + s.remainingS * 1000))}"
     }
 
     private fun minutesText(r: Route): String {
