@@ -46,7 +46,7 @@ struct NativeNavPanel: View {
                 Toggle("Full screen map (no left panel)", isOn: $session.fullMap)
                 // Dash overlays (EXPERIMENTAL, see NativeNavSession).
                 Picker("Dash text strip", selection: $session.stripMode) {
-                    Text("Blank").tag(0); Text("Road name").tag(1); Text("Original").tag(2)
+                    Text("Blank").tag(0); Text("Auto").tag(1); Text("Original").tag(2)
                 }
                 .pickerStyle(.segmented)
                 Picker("Dash +/− buttons", selection: $session.hideZoomMode) {
