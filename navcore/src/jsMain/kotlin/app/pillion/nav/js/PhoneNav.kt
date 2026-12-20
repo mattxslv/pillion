@@ -648,16 +648,41 @@ class PhoneNav {
         val (dv, du) = NavInfoPayloads.formatDistance(d)
         val dist = if (du == "m") "${dv.toInt()} m" else "$dv km"
         if (m != null && d < 800) {
+            val arrow = stripArrow(m.type)
             val what = if (m.type.isArrival) "Arrive" else m.type.label
-            val onto = m.street.ifBlank { "" }
-            val t = if (d < 15) "$what now" else "$what in $dist"
-            return if (onto.isEmpty()) t else "$t \u00b7 $onto"
+            val head = (if (arrow != null) "$arrow " else "") + (if (d < 15) "$what now" else "$what in $dist")
+            val f = s.followingManeuver
+            if (f != null && (f.along - m.along) < 300 && !m.type.isArrival) {
+                // Two turns close together: both, short ("→ 110 m · then ← 250 m").
+                val (fv, fu) = NavInfoPayloads.formatDistance(f.along - m.along)
+                val fd = if (fu == "m") "${fv.toInt()} m" else "$fv km"
+                val first = if (arrow != null) "$arrow ${if (d < 15) "now" else dist}" else head
+                val then = stripArrow(f.type)?.let { "$it $fd" } ?: "${f.type.label.lowercase()} $fd"
+                return "$first \u00b7 then $then"
+            }
+            val onto = m.street
+            val full = if (onto.isEmpty()) head else "$head \u00b7 $onto"
+            return if (full.length <= 34) full else if (arrow != null && onto.isNotEmpty()) "$arrow $dist \u00b7 $onto".take(34) else head
         }
         val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
         val time = if (mins < 60) "$mins min" else "${mins / 60} h ${mins % 60} min"
         val (rv, ru) = NavInfoPayloads.formatDistance(s.remainingM)
         val rem = if (ru == "m") "${rv.toInt()} m" else "$rv km"
         return "$time \u00b7 $rem \u00b7 ${hhmm(Date(nowMs + s.remainingS * 1000))}"
+    }
+
+    /**
+     * Arrow for the dash's bottom bar. Its font (Noto Sans CJK JP Medium 24, from the dash UI source) only has
+     * the arrows \u2190 and \u2192 (no up / U-turn / roundabout arrows), so other turns are written out.
+     */
+    private fun stripArrow(t: app.pillion.nav.route.ManeuverType): String? = when (t) {
+        app.pillion.nav.route.ManeuverType.LEFT, app.pillion.nav.route.ManeuverType.SHARP_LEFT,
+        app.pillion.nav.route.ManeuverType.SLIGHT_LEFT, app.pillion.nav.route.ManeuverType.KEEP_LEFT,
+        app.pillion.nav.route.ManeuverType.EXIT_LEFT -> "\u2190"
+        app.pillion.nav.route.ManeuverType.RIGHT, app.pillion.nav.route.ManeuverType.SHARP_RIGHT,
+        app.pillion.nav.route.ManeuverType.SLIGHT_RIGHT, app.pillion.nav.route.ManeuverType.KEEP_RIGHT,
+        app.pillion.nav.route.ManeuverType.EXIT_RIGHT -> "\u2192"
+        else -> null
     }
 
     private fun minutesText(r: Route): String {
