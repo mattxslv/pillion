@@ -679,6 +679,20 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         return "${if (u == "m") d.toInt() else d} $u"
     }
 
+    /** Filled box with its own radius per corner (top-left, top-right, bottom-right, bottom-left), one polygon. */
+    private fun roundedBox(c: DashCanvas, x: Float, y: Float, w: Float, h: Float, tl: Float, tr: Float, br: Float, bl: Float, col: Int) {
+        val xs = ArrayList<Float>(); val ys = ArrayList<Float>()
+        fun corner(cx: Float, cy: Float, r: Float, a0: Double) {
+            if (r <= 0f) { xs += cx; ys += cy; return }
+            for (i in 0..6) { val a = a0 + i * PI / 12; xs += (cx + cos(a) * r).toFloat(); ys += (cy + sin(a) * r).toFloat() }
+        }
+        corner(if (tl > 0f) x + tl else x, if (tl > 0f) y + tl else y, tl, PI)
+        corner(if (tr > 0f) x + w - tr else x + w, if (tr > 0f) y + tr else y, tr, 1.5 * PI)
+        corner(if (br > 0f) x + w - br else x + w, if (br > 0f) y + h - br else y + h, br, 0.0)
+        corner(if (bl > 0f) x + bl else x, if (bl > 0f) y + h - bl else y + h, bl, 0.5 * PI)
+        c.fillPolygon(xs.toFloatArray(), ys.toFloatArray(), xs.size, col)
+    }
+
     /** Then-chip content (label, icon, distance), centred in [x, x+w]. */
     private fun thenChip(c: DashCanvas, x: Float, y: Float, w: Float, f: Maneuver, dist: Double, t: DashTheme, bg: Int) {
         val h = 24f
@@ -717,9 +731,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val hint = m.levelHint?.takeIf { it != m.street }
             val ch = 58f + (if (hint != null) 15f else 0f)
             val (d, unit0) = NavInfoPayloads.formatDistance(s.distanceToNextM)
-            val now = s.distanceToNextM < 15
-            val num = if (now) "Now" else if (unit0 == "m") d.toInt().toString() else d.toString()
-            val unit = if (now) "" else unit0
+            val num = if (unit0 == "m") d.toInt().toString() else d.toString()
+            val unit = unit0
             val nw = c.textWidth(num, 26f, true)
             // The card grows leftward to fit its text, so a street line gets up to 210 px (plenty for
             // "Take the underpass" or most street names) before it is shortened with dots.
@@ -743,9 +756,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             if (showLanes) left = min(left, w - 10f - lanes!!.size * 20f)
             // The "Then" pill sits under the card on its own (not inside it).
             val bottom = 8f + ch + (if (showLanes) 26f else 0f) + 8f
-            val cardCol = (t.panelBg and 0x00FFFFFF) or (0xE0 shl 24)
-            c.fillRoundRect(left - 8f, 4f, w - 4f - (left - 8f), bottom - 4f, 12f, cardCol)
-            if (showThen) c.fillRect(left - 8f, bottom - 12f, 12f, 12f, cardCol)              // square corner over the tab
+            val cardCol = (t.panelBg and 0x00FFFFFF) or (0xC8 shl 24)
+            roundedBox(c, left - 8f, 4f, w - 4f - (left - 8f), bottom - 4f, 12f, 12f, 12f, if (showThen) 0f else 12f, cardCol)
             onCard = true
             // Big, bold arrow (Google-style).
             hIcon(c, m.type, iconR - inkW / 2, 4f + secH / 2, iconSize, 0xFFFFFFFF.toInt(), m.roundaboutExit, t)
@@ -775,9 +787,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 val lw = c.textWidth("Then", 15f, true)
                 val pw = 12f + lw + 8f + 20f + 12f
                 val tx = left - 8f; val ty = bottom; val ph = 30f
-                val tabCol = (blend(t.panelBg, 0xFF000000.toInt(), 0.3f) and 0x00FFFFFF) or (0xE8 shl 24)
-                c.fillRoundRect(tx, ty, pw, ph, 12f, tabCol)
-                c.fillRect(tx, ty, pw, 12f, tabCol)                                   // square top corners
+                val tabCol = (blend(t.panelBg, 0xFF000000.toInt(), 0.3f) and 0x00FFFFFF) or (0xD4 shl 24)
+                roundedBox(c, tx, ty, pw, ph, 0f, 0f, 12f, 12f, tabCol)
                 val y2 = ty + ph / 2
                 hText(c, "Then", tx + 12f, y2 + 5.2f, 15f, ink(t), true, t)
                 hIcon(c, f!!.type, tx + 12f + lw + 8f + 10f, y2, 19f, ink(t), f.roundaboutExit, t)
@@ -829,7 +840,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         val sinH = sin(hr); val cosH = cos(hr)
         // Pitched camera ("look ahead"): ground point at X right / Y ahead (px at the focus) is seen at depth
         // z = D + Y·sinθ, so things far ahead shrink toward a horizon. θ = 0 gives the flat 2-D map.
-        val theta = Geo.toRad(58.0 * camTilt)
+        val theta = Geo.toRad(64.0 * camTilt)
         val sinT = sin(theta); val cosT = cos(theta)
         val camD = 420.0
         // When tilted, anything well behind the rider is off screen anyway; flatten it onto a line below
@@ -1380,7 +1391,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         if (r != null) { val d = projection.toXY(r.destination); drawPin(c, sx(d), sy(d), t) }
 
         // Rider chevron, rotated by how far the map heading differs from the travel heading.
-        drawRider(c, riderX, riderY, t, sc.lost, sc.riderHeading - camHeading)
+        drawRider(c, riderX, riderY, t, sc.lost, sc.riderHeading - camHeading, cos(theta).toFloat())
         if (sc.status == NavStatus.ARRIVED && r != null) {
             // Destination on top of the rider, with a halo.
             val d = projection.toXY(r.destination)
@@ -1899,21 +1910,28 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         return (metres / mpp).toFloat().coerceIn(minPx, 14f)
     }
 
-    private fun drawRider(c: DashCanvas, x: Float, y: Float, t: DashTheme, lost: Boolean, angleDeg: Double = 0.0) {
+    private fun drawRider(c: DashCanvas, x: Float, y: Float, t: DashTheme, lost: Boolean, angleDeg: Double = 0.0, flat: Float = 1f) {
         val a = Geo.toRad(angleDeg); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
+        // 3D: the puck lies on the road, so it is squashed vertically like the ground (not all the way: 0.55 min).
+        val sq = flat.coerceIn(0.55f, 1f)
         fun poly(px: FloatArray, py: FloatArray, col: Int) {
             val xs = FloatArray(px.size) { x + px[it] * ca - py[it] * sa }
-            val ys = FloatArray(px.size) { y + px[it] * sa + py[it] * ca }
+            val ys = FloatArray(px.size) { y + (px[it] * sa + py[it] * ca) * sq }
             c.fillPolygon(xs, ys, px.size, col)
+        }
+        fun disc(cy: Float, r: Float, col: Int) {
+            if (sq >= 0.99f) { c.fillCircle(x, cy, r, col); return }
+            val n = 28
+            c.fillPolygon(FloatArray(n) { x + cos(it * 2 * PI / n).toFloat() * r }, FloatArray(n) { cy + sin(it * 2 * PI / n).toFloat() * r * sq }, n, col)
         }
         // Google style: a soft blue disc round the rider, a white chevron with a thin dark-blue edge.
         // Google navigation puck. Day: near-white disc with a soft shadow, solid blue arrow. Night: blue disc,
         // white arrow. Grey when the GPS is lost.
         val night = t.name == "night"
-        val disc = if (lost) 0xFFDDE1E6.toInt() else if (night) 0xFF2B6EBA.toInt() else 0xFFF5FEF9.toInt()
+        val discCol = if (lost) 0xB0DDE1E6.toInt() else if (night) 0xA82B6EBA.toInt() else 0xB8FFFFFF.toInt()
         val arrow = if (lost) 0xFF7A8594.toInt() else if (night) 0xFFFFFFFF.toInt() else 0xFF0F53FE.toInt()
-        c.fillCircle(x, y + 1.5f, 20.5f, 0x33000000)                                   // shadow
-        c.fillCircle(x, y, 19.5f, disc)
+        disc(y + 1.5f, 20.5f, 0x1E000000)                                               // soft shadow
+        disc(y, 19.5f, discCol)
         poly(floatArrayOf(0f, 10.5f, 0f, -10.5f), floatArrayOf(-12.5f, 10f, 4.5f, 10f), arrow)
     }
 
@@ -1962,9 +1980,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         } else {
             TurnIcons.draw(c, m.type, w / 2, 56f, 84f, t.panelText, m.roundaboutExit)
             val (d, unit0) = NavInfoPayloads.formatDistance(s.distanceToNextM)
-            val now = s.distanceToNextM < 15
-            val num = if (now) "Now" else if (unit0 == "m") d.toInt().toString() else d.toString()
-            val unit = if (now) "" else unit0
+            val num = if (unit0 == "m") d.toInt().toString() else d.toString()
+            val unit = unit0
             val numW = c.textWidth(num, 40f, true)
             val unitW = c.textWidth(unit, 20f, true)
             val x0 = (w - numW - 4f - unitW) / 2
