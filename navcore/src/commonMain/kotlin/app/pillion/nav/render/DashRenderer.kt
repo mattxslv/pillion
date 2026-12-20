@@ -400,7 +400,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         var tMpp = if (zoomStep == 0) autoMpp(sc.speedMps, sc.routes.isNotEmpty(), sc.distToNext) else 1.45 * 1.4.pow(-zoomStep)
         var tOffX = 0.0; var tOffY = 0.0
         var tTilt = if (tilt) 1.0 else 0.0
-        var tAnchor = (h - dashBarH) * (if (tilt) 0.64f else if (fullScreen) 0.56f else 0.66f)
+        // The rider sits low on the map (Google: about a quarter up), so most of the screen shows the road ahead.
+        var tAnchor = (h - dashBarH) * (if (tilt) 0.72f else if (fullScreen) 0.74f else 0.66f)
         var tAnchorX = mapX + mapW / 2
         if ((overview || sc.preview) && sc.routes.isNotEmpty()) {
             // Fit the rider + what is left of the route(s) between the cards. Try north-up and "trip runs
@@ -571,7 +572,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         val dotsW2 = if (dotsW > 0f) 7 * 7f + 6f else 0f
         val pw = 8f + 16f + 6f + textW + dotsW2 + 10f
         val ph = 22f
-        val x = (left0 + (right0 - left0 - pw) / 2).coerceAtLeast(left0)            // centred between the cards
+        val x = (w - pw) / 2                                                        // centred on the screen
         val y = c.height - dashBarH - 6f - ph + (1f - inA) * 6f                      // slides up as it appears
         c.fillRoundRect(x, y, pw, ph, ph / 2, al(0x8C000000.toInt()))
         val bx = x + 8f + 8f; val by = y + ph / 2
@@ -1015,6 +1016,10 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             for (ci in 0 until nCand) {
                 val i = drawOrder[rankBuf[ci]]
                 val b = wayBoxes[i]
+                // A closed footway / pedestrian loop is the outline of an area (a station platform, a plaza):
+                // drawn as a road it is a grey capsule ring lying on the street.
+                val wn = net.ways[i].nodes
+                if (net.ways[i].roadClass == RoadClass.PATH && wn.size > 3 && wn[0] == wn[wn.size - 1]) continue
                 if ((net.ways[i].roadClass.drawRank >= 3 || near(b)) &&
                     (detail >= 2 || net.ways[i].roadClass.drawRank >= 0) && inView(b, 24f)) vis.add(i)
             }
@@ -1095,13 +1100,14 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         }
 
         // One-way arrows on streets when zoomed in (like openstreetmap.org).
-        if (net != null && !baseMap && !sat && mpp <= 1.0 && camTilt < 0.5) {
+        val tilted = camTilt > 0.5
+        if (net != null && !baseMap && !sat && (mpp <= 1.0 || (tilted && mpp <= 1.5))) {
             val col = if (t.name == "night") 0xFF7A8290.toInt() else 0xFF8E8E8E.toInt()
             var budget = 70
             for ((j, i) in visible.withIndex()) {
                 val w = net.ways[i]
                 if (w.oneway == 0 || w.roundabout || w.roadClass == RoadClass.PATH || w.roadClass.drawRank > 5) continue
-                if (roadWidth(w, mpp) < 5f) continue
+                if (roadWidth(w, mpp) < 5f || (tilted && wayFar[j])) continue
                 val n = min(wayCnt[j], bufX.size); val off = wayOff[j]
                 for (k in 0 until n) { bufX[k] = wayPX[off + k]; bufY[k] = wayPY[off + k] }
                 var acc = 45f
@@ -1111,11 +1117,13 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                     var s = 90f - acc
                     while (s <= len) {
                         val px = x0 + dx * s / len; val py = y0 + dy * s / len
-                        if (px > mapX && px < mapX + mapW && py > 0f && py < h - dashBarH) {
+                        // 3D: only the near half (above the focus row they shrink into clutter), bigger nearer.
+                        if (px > mapX && px < mapX + mapW && py > (if (tilted) cy - 10f else 0f) && py < h - dashBarH) {
                             val dir = if (w.oneway < 0) -1f else 1f
                             val ux = dx / len * dir; val uy = dy / len * dir
-                            c.polyline(floatArrayOf(px - ux * 3f + uy * 3f, px + ux * 3f, px - ux * 3f - uy * 3f),
-                                floatArrayOf(py - uy * 3f - ux * 3f, py + uy * 3f, py - uy * 3f + ux * 3f), 3, 1.6f, col)
+                            val g = if (tilted) 3f * (1f + (py - cy) / max(1f, h - cy) * 0.8f) else 3f
+                            c.polyline(floatArrayOf(px - ux * g + uy * g, px + ux * g, px - ux * g - uy * g),
+                                floatArrayOf(py - uy * g - ux * g, py + uy * g, py - uy * g + ux * g), 3, 1.6f, col)
                             budget--
                         }
                         s += 90f
@@ -1185,9 +1193,12 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         if (r != null) {
             if (cachedRoute !== r) { cachedRoute = r; cachedRouteXY = r.polyline.points.map { projection.toXY(it) } }
             val cum = r.polyline.cumulative
-            val split = projection.toXY(r.polyline.pointAt(sc.along))
+            // The blue part starts a little behind the rider (under the chevron), so the grey/blue join is hidden
+            // by the chevron instead of cutting across the line at its middle.
+            val backAlong = max(0.0, sc.along - 10.0 * mpp)
+            val split = projection.toXY(r.polyline.pointAt(backAlong))
             var n = 0
-            for (k in cachedRouteXY.indices) if (cum[k] <= sc.along && n < bufX.size - 1) { bufX[n] = sx(cachedRouteXY[k]); bufY[n] = sy(cachedRouteXY[k]); n++ }
+            for (k in cachedRouteXY.indices) if (cum[k] <= backAlong && n < bufX.size - 1) { bufX[n] = sx(cachedRouteXY[k]); bufY[n] = sy(cachedRouteXY[k]); n++ }
             bufX[n] = sx(split); bufY[n] = sy(split); n++
             if (n >= 2) {
                 val tw0 = (11.0 / mpp).toFloat().coerceIn(9f, 18f) + 2f
@@ -1204,7 +1215,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             if (routePX.size < cachedRouteXY.size) { routePX = FloatArray(cachedRouteXY.size); routePY = FloatArray(cachedRouteXY.size) }
             var first = -1
             for (k in cachedRouteXY.indices) {
-                if (cum[k] <= sc.along) continue
+                if (cum[k] <= backAlong) continue
                 if (first < 0) first = k
                 routePX[k] = sx(cachedRouteXY[k]); routePY[k] = sy(cachedRouteXY[k])
             }
@@ -1276,8 +1287,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 val a0 = max(sc.along, m.along - 22.0)
                 val keepType = m.type == ManeuverType.KEEP_LEFT || m.type == ManeuverType.KEEP_RIGHT
                 val bend = if (keepType) Geo.angleDiff(r.polyline.bearingAt(max(0.0, m.along - 10.0)), r.polyline.bearingAt(min(r.length, m.along + 30.0))) else 0.0
-                val keep = keepType && abs(bend) < 12.0
-                val a1 = min(r.length, m.along + (if (keep) 4.0 else 18.0))
+                val keep = false                                   // the arrow stays inside the line (no lean)
+                val a1 = min(r.length, m.along + 18.0)
                 val pts = ArrayList(r.polyline.slice(a0, a1).map { projection.toXY(it) })
                 if (keep && pts.size >= 2) {
                     // Keep left/right: the route is all but straight here, so the arrow itself leans to that side
@@ -1295,10 +1306,11 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                     // Google's arrow: a fat white body inside the blue line (about half its width) ending in a
                     // wide filled head as broad as the line, with a thin dark edge; sized with the line under it.
                     val f = wAt(bufY[k - 1]).coerceIn(0.45f, 1.6f)
-                    val body = routeW * 0.45f * f
+                    val body = routeW * 0.36f * f
                     c.polyline(bufX, bufY, k, body + 2f, t.maneuverArrowCasing)
                     c.polyline(bufX, bufY, k, body, t.maneuverArrow)
-                    arrowHead(c, bufX[k - 2], bufY[k - 2], bufX[k - 1], bufY[k - 1], routeW * 0.62f * f, t.maneuverArrow, t.maneuverArrowCasing)
+                    // Head: 2 x size wide, so 0.4 keeps it (with its edge) inside the line.
+                    arrowHead(c, bufX[k - 2], bufY[k - 2], bufX[k - 1], bufY[k - 1], routeW * 0.4f * f, t.maneuverArrow, t.maneuverArrowCasing)
                 }
             }
         }
@@ -1783,18 +1795,40 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
      * its pointer on the turn's point. Drawn while the turn is 60..1500 m ahead and its point is on the map and
      * clear of the rider and the turn card. Returns the box it covers (so no street name goes under it).
      */
+    /** Turn bubble fade state: alpha, and the last geometry so it can fade out where it was. */
+    private var bubbleA = 0f
+    private var bubbleT = 0L
+    private var bubbleLast: Array<Any>? = null
     private fun drawTurnBubble(
         c: DashCanvas, sc: Scene, r: Route, t: DashTheme, projection: LocalProjection, mapX: Float, mapW: Float, h: Float,
         riderX: Float, riderY: Float, sx: (XY) -> Float, sy: (XY) -> Float,
     ): FloatArray? {
-        val m = sc.next ?: return null
-        if (m.type.isArrival || m.type == ManeuverType.DEPART || sc.distToNext < 60 || sc.distToNext > 1500) return null
-        val p = projection.toXY(r.polyline.pointAt(m.along))
-        val px = sx(p); val py = sy(p)
-        if (px < mapX + 20f || px > mapX + mapW - 20f || py < 20f || py > h - dashBarH - 20f) return null
-        if (hypot(px - riderX, py - riderY) < 30f) return null
-        val text = c.fit(m.street.ifEmpty { m.levelHint ?: m.type.label }, 12f, true, 96f)
-        val tw = c.textWidth(text, 12f, true)
+        val dt = ((sc.timeMs - bubbleT).coerceIn(0L, 500L)) / 1000f
+        bubbleT = sc.timeMs
+        val m = sc.next
+        var px = 0f; var py = 0f
+        val want = m != null && !m.type.isArrival && m.type != ManeuverType.DEPART && sc.distToNext >= 60 && sc.distToNext <= 1500 && run {
+            val p = projection.toXY(r.polyline.pointAt(m.along))
+            px = sx(p); py = sy(p)
+            px >= mapX + 20f && px <= mapX + mapW - 20f && py >= 20f && py <= h - dashBarH - 20f && hypot(px - riderX, py - riderY) >= 30f
+        }
+        if (want) {
+            bubbleA = min(1f, bubbleA + dt / 0.25f)
+            bubbleLast = arrayOf(m!!, px, py)
+        } else {
+            bubbleA = max(0f, bubbleA - dt / 0.35f)
+            if (bubbleA <= 0f) { bubbleLast = null; return null }
+        }
+        return drawBubbleAt(c, bubbleLast ?: return null, t, mapX, mapW, h, bubbleA)
+    }
+    private fun drawBubbleAt(c: DashCanvas, last: Array<Any>, t: DashTheme, mapX: Float, mapW: Float, h: Float, alpha: Float): FloatArray? {
+        val m = last[0] as Maneuver; val px = last[1] as Float; val py = last[2] as Float
+        fun al(col: Int) = (col and 0x00FFFFFF) or ((((col ushr 24) and 0xFF) * alpha).toInt() shl 24)
+        val raw = m.street.ifEmpty { when (m.levelHint) { app.pillion.nav.guidance.RouteLevels.FLYOVER -> "Flyover"; app.pillion.nav.guidance.RouteLevels.UNDERPASS -> "Underpass"; app.pillion.nav.guidance.RouteLevels.GROUND -> "Ground level"; else -> m.type.label } }
+        var fs = 12f
+        var text = raw
+        if (c.textWidth(raw, fs, true) > 150f) { fs = 11f; text = c.fit(raw, fs, true, 150f) }
+        val tw = c.textWidth(text, fs, true)
         val bh = 24f; val bw = 10f + 18f + 6f + tw + 10f
         // Beside the point (right, or left when the turn card is in the way), its pointer on the point, so the
         // arrow drawn on the road stays uncovered.
@@ -1803,13 +1837,13 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         var bx = px + 14f
         if (bx + bw > mapX + mapW - 4f || (cardRight > 0f && bx + bw > (if (cardLeft > 0f) cardLeft else mapX) - 6f && by < cardBottom + 6f)) { right = false; bx = px - 14f - bw }
         if (bx < mapX + 4f) { right = true; bx = px + 14f }
-        val bg = t.maneuverArrowCasing
+        val bg = al(t.maneuverArrowCasing)
         val tipX = if (right) bx else bx + bw
         val cy = (py).coerceIn(by + 8f, by + bh - 8f)
         c.fillPolygon(floatArrayOf(tipX, tipX, px + (if (right) 3f else -3f)), floatArrayOf(cy - 6f, cy + 6f, py), 3, bg)
         c.fillRoundRect(bx, by, bw, bh, 8f, bg)
-        TurnIcons.draw(c, m.type, bx + 10f + 9f, by + bh / 2, 17f, 0xFFFFFFFF.toInt(), m.roundaboutExit)
-        c.text(text, bx + 10f + 18f + 6f, by + bh / 2 + 4.2f, 12f, 0xFFFFFFFF.toInt(), true)
+        TurnIcons.draw(c, m.type, bx + 10f + 9f, by + bh / 2, 17f, al(0xFFFFFFFF.toInt()), m.roundaboutExit)
+        c.text(text, bx + 10f + 18f + 6f, by + bh / 2 + 4.2f, fs, al(0xFFFFFFFF.toInt()), true)
         return floatArrayOf(min(bx, px) - 4f, by - 4f, max(bx + bw, px) + 4f, by + bh + 4f)
     }
 

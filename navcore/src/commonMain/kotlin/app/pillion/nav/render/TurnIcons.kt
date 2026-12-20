@@ -103,8 +103,9 @@ object TurnIcons {
         val jy = cy + size * 0.06f
         c.polyline(floatArrayOf(cx, cx), floatArrayOf(bottom, jy), 2, sw, color)
         // The other way: a faint thin stub, no head (so there is no doubt which branch is ours).
-        val faint = (color and 0x00FFFFFF) or ((((color ushr 24) and 0xFF) * 0.45f).toInt() shl 24)
-        c.polyline(floatArrayOf(cx, cx - dir * size * 0.08f), floatArrayOf(jy, cy - size * 0.28f), 2, sw * 0.6f, faint)
+        // (Never thinner than 1.8 px: at bubble size the stub vanished and the fork read as a plain turn.)
+        val faint = (color and 0x00FFFFFF) or ((((color ushr 24) and 0xFF) * 0.6f).toInt() shl 24)
+        c.polyline(floatArrayOf(cx, cx - dir * size * 0.08f), floatArrayOf(jy, cy - size * 0.28f), 2, maxOf(1.8f, sw * 0.7f), faint)
         // Our way: bends gently to the side and carries the head.
         val a = dir * FORK_RAD
         val ex = (cx + sin(a) * size * 0.40).toFloat(); val ey = (jy - cos(a) * size * 0.40).toFloat()
