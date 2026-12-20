@@ -298,11 +298,19 @@ class PhoneNav {
     /** Where the offline area on screen was loaded for, and whether the rider is now far outside it. */
     private var loadedCenter: LatLng? = null
     private var mapFar = false
+    private var bareHere = false
     /** True while the offline map covers [pos] (the online map download is then skipped). */
     private fun ensureOfflineMap(pos: LatLng): Boolean {
         if (!OfflineMap.covers(pos)) { offlineLoader = null; return false }
         val cell = OfflineMap.cellOf(pos)
-        if (cell != offlineCell) { offlineCell = cell; offlineLoader = OfflineMap.Loader(pos) }
+        if (cell != offlineCell) {
+            offlineCell = cell; offlineLoader = OfflineMap.Loader(pos)
+            // Is there any map under the rider right now? Crossing into the next cell mid-ride there is (the
+            // old 3x3 still covers it): then the old map stays until the new one is complete. After Start
+            // (demo jumped to North Avenue) or a reload far away there is not: read fast, show the first cell.
+            val rd = roads
+            bareHere = rd == null || rd.nodes.none { app.pillion.nav.geo.Geo.distance(it, pos) < 400.0 }
+        }
         val l = offlineLoader ?: return true
         // Read a slice per frame (frames come only ~6 times a second over Bluetooth). With no map on screen yet
         // (just started / script reloaded) read much longer slices and show the rider's own cell as soon as it
@@ -311,7 +319,7 @@ class PhoneNav {
         // The map on screen is somewhere else (Start jumped the demo to North Avenue, or a reload far away):
         // the rider sees bare ground until the new area is in, so read it fast (a few slow frames) rather than
         // in sips meant to keep a usable map smooth.
-        mapFar = !empty && (loadedCenter?.let { app.pillion.nav.geo.Geo.distance(it, pos) > 1500.0 } ?: true)
+        mapFar = !empty && bareHere
         // Loaded map on screen: a slice small enough not to be felt at the current frame rate (~1/3 of a frame).
         l.sliceMs = if (empty) 250.0 else if (mapFar) 120.0 else (1000.0 / kotlin.math.max(measuredFps, 4.0) / 4).coerceIn(8.0, 20.0)
         try {

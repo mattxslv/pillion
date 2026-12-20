@@ -1190,7 +1190,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             for (k in cachedRouteXY.indices) if (cum[k] <= sc.along && n < bufX.size - 1) { bufX[n] = sx(cachedRouteXY[k]); bufY[n] = sy(cachedRouteXY[k]); n++ }
             bufX[n] = sx(split); bufY[n] = sy(split); n++
             if (n >= 2) {
-                val tw0 = (11.0 / mpp).toFloat().coerceIn(9f, 18f) * 0.78f
+                val tw0 = (11.0 / mpp).toFloat().coerceIn(9f, 18f) + 2f
                 val tw = if (camTilt > 0.02) tw0 * (1.0 + (h - bufY[n - 1]) * 0.5 * (sin(theta) / cos(theta)) / camD).coerceIn(1.0, 2.4).toFloat() else tw0
                 c.polyline(bufX, bufY, n, tw, t.routeTraveled)
             }
@@ -1292,10 +1292,13 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 for (p in pts) { if (k < bufX.size) { bufX[k] = sx(p); bufY[k] = sy(p); k++ } }
                 if (k >= 2) {
                     // Sized with the road under it: in 3D a turn far ahead is small, like the line it sits on.
-                    val f = (wAt(bufY[k - 1]) * 0.85f).coerceIn(0.45f, 1.4f)
-                    c.polyline(bufX, bufY, k, 6.5f * f, t.maneuverArrowCasing)
-                    c.polyline(bufX, bufY, k, 3.5f * f, t.maneuverArrow)
-                    arrowHead(c, bufX[k - 2], bufY[k - 2], bufX[k - 1], bufY[k - 1], 8f * f, t.maneuverArrow, t.maneuverArrowCasing)
+                    // Google's arrow: a fat white body inside the blue line (about half its width) ending in a
+                    // wide filled head as broad as the line, with a thin dark edge; sized with the line under it.
+                    val f = wAt(bufY[k - 1]).coerceIn(0.45f, 1.6f)
+                    val body = routeW * 0.45f * f
+                    c.polyline(bufX, bufY, k, body + 2f, t.maneuverArrowCasing)
+                    c.polyline(bufX, bufY, k, body, t.maneuverArrow)
+                    arrowHead(c, bufX[k - 2], bufY[k - 2], bufX[k - 1], bufY[k - 1], routeW * 0.62f * f, t.maneuverArrow, t.maneuverArrowCasing)
                 }
             }
         }
@@ -1849,9 +1852,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             c.fillPolygon(xs, ys, px.size, col)
         }
         // Google style: a soft blue disc round the rider, a white chevron with a thin dark-blue edge.
-        c.fillCircle(x, y, 22f, (t.rider and 0x00FFFFFF) or 0x66000000)
-        poly(floatArrayOf(0f, 13f, 0f, -13f), floatArrayOf(-17f, 12f, 6f, 12f), if (lost) 0xFF5F6B7A.toInt() else 0xFF123A8A.toInt())
-        poly(floatArrayOf(0f, 11f, 0f, -11f), floatArrayOf(-14f, 10f, 4f, 10f), if (lost) 0xFFB8C0CC.toInt() else 0xFFFFFFFF.toInt())
+        c.fillCircle(x, y, 23f, (t.rider and 0x00FFFFFF) or 0x59000000)
+        poly(floatArrayOf(0f, 14.5f, 0f, -14.5f), floatArrayOf(-18.5f, 13.5f, 6.5f, 13.5f), if (lost) 0xFF5F6B7A.toInt() else 0x9A3C4A5C.toInt())
+        poly(floatArrayOf(0f, 12.5f, 0f, -12.5f), floatArrayOf(-16f, 11.5f, 5f, 11.5f), if (lost) 0xFFB8C0CC.toInt() else 0xFFFFFFFF.toInt())
     }
 
     private fun drawPin(c: DashCanvas, x: Float, y: Float, t: DashTheme) {
