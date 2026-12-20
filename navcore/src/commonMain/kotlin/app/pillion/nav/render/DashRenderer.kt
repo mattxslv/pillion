@@ -963,13 +963,21 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         // 3D: small streets, paths, buildings and land areas only this close; far ahead they all squeeze into a
         // thin, busy strip under the horizon, which costs a lot of JPEG size (= frames per second) and can't be
         // read anyway. Main roads still go to the horizon.
-        val nearR = (sqrt((mapW * mapW + h * h).toDouble()) * mpp * (if (camTilt > 0.02) 0.95 else 1.0)).toFloat()
+        // 3D: far enough to reach the top of the screen (the ground row seen at y = 0), so the whole picture has
+        // its streets and buildings; capped at 2 diagonals.
+        val diagM = sqrt((mapW * mapW + h * h).toDouble()) * mpp
+        val topRow = run {
+            val den = cosT * camD - cy * sinT
+            if (camTilt > 0.02 && den > 1.0) cy * camD / den * mpp else diagM * 2
+        }
+        val nearR = (if (camTilt > 0.02) min(diagM * 2.0, topRow * 1.05 + diagM * 0.15) else diagM).toFloat()
+        val buildR = diagM * 1.25
         /** 3D: 1 well inside [nearR], falling to 0 at its edge (small streets and buildings fade in ahead
          *  instead of popping up). */
         fun nearFade(b: FloatArray): Float {
             if (camTilt < 0.02) return 1f
             val dx = max(0.0, max(b[0] - ctrX, ctrX - b[2])); val dy = max(0.0, max(b[1] - ctrY, ctrY - b[3]))
-            return ((nearR - sqrt(dx * dx + dy * dy)) / (0.3 * nearR)).toFloat().coerceIn(0f, 1f)
+            return ((buildR - sqrt(dx * dx + dy * dy)) / (0.3 * buildR)).toFloat().coerceIn(0f, 1f)
         }
         fun near(b: FloatArray): Boolean {
             if (camTilt < 0.02) return true
@@ -1046,6 +1054,12 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                     if (px < (if (tilted3d) 3.0 else 2.2)) continue
                 }
                 if (!near(b)) continue
+                // Buildings in 3D only within ~1.25 diagonals: farther they are specks under the horizon that cost
+                // as much to draw as near ones (streets still go on to the top of the screen).
+                if (a.kind == MapArea.BUILDING && camTilt > 0.02) {
+                    val dx = max(0.0, max(b[0] - ctrX, ctrX - b[2])); val dy = max(0.0, max(b[1] - ctrY, ctrY - b[3]))
+                    if (dx * dx + dy * dy > buildR * buildR) continue
+                }
                 if (!inView(b, 4f)) continue
                 if (a.kind == MapArea.BUILDING) {
                     val mid = XY((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0)
@@ -1077,7 +1091,10 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         }
         if (net != null && !baseMap) {
             val vbMajor = viewBox(radius)
-            val vbMinor = if (camTilt > 0.02) viewBox(nearR) else vbMajor
+            // 3D: residential streets go on past [nearR] as thin plain lines (to 1.7x), so the street grid reaches
+            // toward the horizon instead of ending in a washed-out edge; alleys / paths stop at [nearR].
+            val farR = nearR
+            val vbMinor = if (camTilt > 0.02) viewBox(farR) else vbMajor
             stampMark++
             var nCand = wayGridMajor?.collect(vbMajor[0], vbMajor[1], vbMajor[2], vbMajor[3], wayStamp, stampMark, rankBuf, 0) ?: 0
             nCand = wayGridMinor?.collect(vbMinor[0], vbMinor[1], vbMinor[2], vbMinor[3], wayStamp, stampMark, rankBuf, nCand) ?: nCand
@@ -1087,7 +1104,12 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 val i = drawOrder[rankBuf[ci]]
                 val b = wayBoxes[i]
                 if (ringWay[i]) continue
-                if ((net.ways[i].roadClass.drawRank >= 3 || near(b)) &&
+                val rk = net.ways[i].roadClass.drawRank
+                val farOk = camTilt > 0.02 && rk >= 0 && run {
+                    val dx = max(0.0, max(b[0] - ctrX, ctrX - b[2])); val dy = max(0.0, max(b[1] - ctrY, ctrY - b[3]))
+                    dx * dx + dy * dy <= farR.toDouble() * farR
+                }
+                if ((rk >= 3 || near(b) || farOk) &&
                     (detail >= 2 || net.ways[i].roadClass.drawRank >= 0) && inView(b, 24f)) vis.add(i)
             }
             visible = vis
@@ -1102,7 +1124,11 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 val nodes = net.ways[i].nodes
                 if (total + nodes.size > wayPX.size) { wayPX = wayPX.copyOf(max(wayPX.size * 2, total + nodes.size)); wayPY = wayPY.copyOf(wayPX.size) }
                 val b = wayBoxes[i]
-                wayFar[j] = tilted3d && !near(b)
+                // Far in 3D (beyond one diagonal): fill only, no edge line (half the draw work for the far grid).
+                wayFar[j] = tilted3d && run {
+                    val dx = max(0.0, max(b[0] - ctrX, ctrX - b[2])); val dy = max(0.0, max(b[1] - ctrY, ctrY - b[3]))
+                    dx * dx + dy * dy > diagM * diagM
+                }
                 // Far roads shrink with perspective: thin them by the same factor (0.7 px on screen, not on the ground).
                 var d2 = minD2
                 if (tilted3d) {
@@ -1130,13 +1156,13 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 val width = roadWidth(w, mpp)
                 val n = wayCnt[j]; val off = wayOff[j]
                 val faint = w.tunnel
-                val nf = if (w.roadClass.drawRank < 3) nearFade(wayBoxes[i]) else 1f
+                val nf = 1f
                 fun fade(col0: Int): Int {
                     val col = if (nf < 1f) blend(t.mapBg, col0, nf) else col0
                     return if (faint) (col and 0x00FFFFFF) or (0x70 shl 24) else col
                 }
                 if (pass == 0) {
-                    if ((w.roadClass != RoadClass.PATH || w.pedestrian) && !wayFar[j] &&
+                    if ((w.roadClass != RoadClass.PATH || w.pedestrian) && w.roadClass != RoadClass.SERVICE && !wayFar[j] &&
                         !(lite >= 3 && width < 3.5f && w.roadClass.drawRank < 3 && !w.bridge)) {
                         // Bridges get a darker, wider edge (OSM draws them with a black outline).
                         val edge = if (w.bridge) max(2.5f, width * 0.18f) else 1.5f
@@ -1397,7 +1423,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                         val ext = routeW * 0.55f * wAt(bufY[k - 1]).coerceIn(0.45f, 1.6f)
                         // The other branch: straight on, lighter, no head (drawn first, under ours).
                         val fw = routeW * 0.36f * wAt(bufY[k - 1]).coerceIn(0.45f, 1.6f)
-                        c.polyline(floatArrayOf(bufX[k - 1], bufX[k - 1] + ux * ext * 1.1f), floatArrayOf(bufY[k - 1], bufY[k - 1] + uy * ext * 1.1f), 2, fw, 0x99FFFFFF.toInt())
+                        val b2 = Geo.toRad(24.0).toFloat(); val cb = cos(b2); val sb = sin(b2)
+                        val ox = ux * cb - uy * sgn * sb; val oy = uy * cb + ux * sgn * sb          // other side
+                        c.polyline(floatArrayOf(bufX[k - 1], bufX[k - 1] + ox * ext * 1.1f), floatArrayOf(bufY[k - 1], bufY[k - 1] + oy * ext * 1.1f), 2, fw, 0x99FFFFFF.toInt())
                         bufX[k] = bufX[k - 1] + dx * ext; bufY[k] = bufY[k - 1] + dy * ext; k++
                         headK = 0.3f
                     }
@@ -1807,7 +1835,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                             val box = boxOf(p, s, s + need)
                             // Keep a stretch 1.7x the text (where the road allows): zooming out later must not
                             // make the name "not fit" and lose its place.
-                            val e0 = max(0f, s - need * 0.35f); val e1 = min(p.length, s + need * 1.35f)
+                            // A long stretch (the text is centred on its anchor): later camera moves, zoom and
+                            // perspective must not make the name "not fit" and vanish while it is still on screen.
+                            val e0 = max(0f, s - need * 2f); val e1 = min(p.length, s + need * 3f)
                             // Room to spare preferred; a tight fit (no margin) only if nothing better turns up.
                             val roomy = freeWithMargin(box)
                             val dd = if (roomy) d else d + 400f
@@ -1832,8 +1862,10 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val mid0 = p.at(sa)
             val inside = mid0[0] in (mapX + 4f)..(mapX + mapW - 4f) && mid0[1] in 4f..(h - dashBarH - 4f)
             val s0 = max(0f, sa - tw / 2); val s1 = min(p.length, sa + tw / 2)
-            val fits = inside && s1 - s0 >= tw * 0.8f && p.maxTurn(s0, s1) <= maxTurn + 0.3 && p.totalTurn(s0, s1) <= maxBend + 0.3
-            if (fits && l.name !in names) { l.shown = false; continue }       // out of the visible set for now: fade, keep the spot
+            // A placed name stays as long as its middle is on the map: no length / curve / "road still drawn"
+            // tests any more (each made names vanish in plain view as the camera moved). Only being covered by
+            // the rider, a card, the bubble or an older name hides it.
+            val fits = inside
             if (fits) {
                 val box = boxOf(p, s0, s1)
                 if (free(box)) {
@@ -1852,10 +1884,15 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         // 2) New names in the remaining space, nearest the map centre.
         var active = labels.values.count { it.shown }
         val ccx = mapX + mapW / 2; val ccy = h / 2
+        // At most a few searches per frame (each projects the street's chains): with the whole 3D screen drawn
+        // there are dozens of named streets, and trying all of them every frame cost several ms.
+        var tries = 0
         for (name in names) {
-            if (active >= 10) break
+            if (active >= 10 || tries >= 3) break
             if (labels.containsKey(name)) continue
             if ((labelCooldown[name] ?: 0L) > camT) continue
+            tries++
+            labelCooldown[name] = camT + 700                     // not tried again for a moment if it finds no spot
             val r = findSpot(name, c.textWidth(name, size, true), ccx, ccy) ?: continue
             placed += r[1] as FloatArray
             @Suppress("UNCHECKED_CAST")
