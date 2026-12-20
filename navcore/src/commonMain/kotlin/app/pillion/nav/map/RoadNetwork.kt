@@ -43,6 +43,8 @@ class Way(
     val layer: Int = 0,
     val bridge: Boolean = false,
     val tunnel: Boolean = false,
+    /** highway=pedestrian (a street for walking, drawn grey-lavender and wide like openstreetmap.org). */
+    val pedestrian: Boolean = false,
 ) {
     val speedKmh: Double get() = if (maxKmh > 0) maxKmh.toDouble() else roadClass.defaultKmh
     /** Drawing level: bridges above ground roads, tunnels below. */
@@ -58,7 +60,8 @@ class Way(
             val lanes = p.getOrNull(1)?.toIntOrNull() ?: 0
             val f = p.getOrNull(2) ?: ""
             val layer = f.trimStart('b', 't').toIntOrNull() ?: 0
-            return Way(RoadClass.fromOsm(p[0]), oneway, maxKmh, roundabout, name, nodes, lanes, layer, 'b' in f, 't' in f)
+            return Way(RoadClass.fromOsm(p[0]), oneway, maxKmh, roundabout, name, nodes, lanes, layer, 'b' in f, 't' in f,
+                p[0] == "pedestrian")
         }
 
         /** The token for OSM tags (inverse of [make]). */
@@ -75,7 +78,32 @@ class Way(
 
 /** Background shape drawn under the roads (building, park, water). Closed ring of points. */
 class MapArea(val kind: Int, val lat: DoubleArray, val lon: DoubleArray) {
-    companion object { const val BUILDING = 0; const val PARK = 1; const val WATER = 2 }
+    companion object { const val BUILDING = 0; const val PARK = 1; const val WATER = 2; const val PLAZA = 3; const val PARKING = 4 }
+}
+
+/** A drawn-only line (never routed): railways. kind 0 = rail, 1 = light rail / metro; layer < 0 = underground. */
+class MapLine(val kind: Int, val layer: Int, val lat: DoubleArray, val lon: DoubleArray)
+
+/** Joins way pieces (node-id lists) of a multipolygon into closed rings. Pieces that never close are dropped. */
+object Rings {
+    fun <T> assemble(pieces: List<List<T>>): List<List<T>> {
+        val left = pieces.filter { it.size >= 2 }.toMutableList()
+        val out = ArrayList<List<T>>()
+        while (left.isNotEmpty()) {
+            val ring = ArrayList(left.removeAt(0))
+            var grown = true
+            while (ring.first() != ring.last() && grown) {
+                grown = false
+                val i = left.indexOfFirst { it.first() == ring.last() || it.last() == ring.last() }
+                if (i >= 0) {
+                    val p = left.removeAt(i)
+                    ring.addAll((if (p.first() == ring.last()) p else p.reversed()).drop(1)); grown = true
+                }
+            }
+            if (ring.size >= 4 && ring.first() == ring.last()) out += ring
+        }
+        return out
+    }
 }
 
 /** A directed graph edge between two node indices along one way segment. */
@@ -85,7 +113,10 @@ class Edge(val from: Int, val to: Int, val way: Int, val length: Double)
  * The offline road graph used by the simulator's router and the dash map renderer. Loaded from the
  * compact OSM fixture written by `tools/fixtures/build_fixtures.py`.
  */
-class RoadNetwork(val nodes: List<LatLng>, val ways: List<Way>, val areas: List<MapArea> = emptyList()) {
+class RoadNetwork(
+    val nodes: List<LatLng>, val ways: List<Way>, val areas: List<MapArea> = emptyList(),
+    val lines: List<MapLine> = emptyList(),
+) {
     val projection = LocalProjection(
         LatLng(nodes.sumOf { it.lat } / nodes.size, nodes.sumOf { it.lon } / nodes.size),
     )

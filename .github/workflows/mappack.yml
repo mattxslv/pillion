@@ -34,7 +34,7 @@ jobs:
       - name: Cut the area
         run: |
           IFS=, read S W N E <<< "${{ inputs.bbox || '13.60,119.90,16.50,121.95' }}"
-          osmium extract -b "$W,$S,$E,$N" --strategy=complete_ways ph.osm.pbf -o area.osm.pbf --overwrite
+          osmium extract -b "$W,$S,$E,$N" --strategy=smart ph.osm.pbf -o area.osm.pbf --overwrite
           ls -la area.osm.pbf
       - name: Build pack
         run: python3 tools/mappack/build_mappack.py area.osm.pbf out --bbox "${{ inputs.bbox || '13.60,119.90,16.50,121.95' }}" --name "${{ inputs.name || 'Luzon (Batangas to Baguio)' }}" && cat out/manifest.json && ls -la out

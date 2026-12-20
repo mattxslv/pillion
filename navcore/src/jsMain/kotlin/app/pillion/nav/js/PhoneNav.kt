@@ -521,6 +521,9 @@ class PhoneNav {
     }
 
     /** Map explorer (phonejs/explore.html): set the zoom step directly (no toast). 0 = default, + = closer. */
+    /** Map-accuracy tools (phonejs/compare.html): last frame's view "riderX,riderY,mpp,heading,tilt" and road count. */
+    fun viewInfo(): String = (renderer?.viewInfo?.joinToString(",") ?: "") + "," + (roads?.ways?.size ?: 0)
+
     fun setZoom(step: Int) { renderer?.let { it.zoomStep = step; it.overview = false } }
 
     /** Simulate a wrong turn in demo mode. */

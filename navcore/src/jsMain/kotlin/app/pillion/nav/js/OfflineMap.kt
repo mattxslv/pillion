@@ -193,6 +193,7 @@ object OfflineMap {
         private val seen: dynamic = js("new Set()")
         private val ways = ArrayList<Way>()
         private val areas = ArrayList<MapArea>()
+        private val rails = ArrayList<app.pillion.nav.map.MapLine>()
         private var ms = 0.0
         var result: RoadNetwork? = null; private set
 
@@ -220,7 +221,7 @@ object OfflineMap {
             ms += kotlin.js.Date.now() - t0
             if (todo.isNotEmpty() || lines != null) return false
             if (nodes.isNotEmpty() && ways.isNotEmpty()) {
-                result = RoadNetwork(nodes, ways, areas)
+                result = RoadNetwork(nodes, ways, areas, rails)
                 NavHost.log("nav: offline map ${ways.size} roads, ${areas.size} areas, ${ms.toInt()} ms reading")
             }
             return true
@@ -269,6 +270,21 @@ object OfflineMap {
                         lat[k] = la / 1e6; lon[k] = lo / 1e6
                     }
                     areas += MapArea(f[2].toInt(), lat, lon)
+                } else if (line[0] == 'R' && !roadsOnly) {
+                    val f = line.split(' ')
+                    val key = "r" + f[1]
+                    if (seen.has(key) as Boolean) return
+                    seen.add(key)
+                    val n = f.size - 4
+                    val lat = DoubleArray(n); val lon = DoubleArray(n)
+                    var la = 0; var lo = 0
+                    for (k in 0 until n) {
+                        val c = f[k + 4]; val comma = c.indexOf(',')
+                        val a = c.substring(0, comma).toInt(); val b = c.substring(comma + 1).toInt()
+                        if (k == 0) { la = a; lo = b } else { la += a; lo += b }
+                        lat[k] = la / 1e6; lon[k] = lo / 1e6
+                    }
+                    if (n >= 2) rails += app.pillion.nav.map.MapLine(f[2].toInt(), f[3].toInt(), lat, lon)
                 }
             }
         }

@@ -33,6 +33,10 @@ data class DashTheme(
     val roadPath: Int = 0xFFDCE2EA.toInt(),
     val label: Int = 0xFF5D7087.toInt(),
     val labelHalo: Int = 0xEEF8F7F7.toInt(),
+    /** Pedestrian streets / squares, and car parks (openstreetmap.org colours by day). */
+    val plaza: Int = 0xFFDDDDE8.toInt(),
+    val plazaCasing: Int = 0xFFA5A5A5.toInt(),
+    val parking: Int = 0xFFEEEEEE.toInt(),
     /** Optional per-road-class fill / casing colours (indexed by [RoadClass.ordinal]), e.g. OpenStreetMap style. */
     val classFill: IntArray? = null,
     val classCasing: IntArray? = null,
@@ -83,6 +87,7 @@ data class DashTheme(
             barBg = 0xFF111418.toInt(), barText = 0xFFE8EAED.toInt(), barSubText = 0xFF9AA0A6.toInt(),
             warnBg = 0xFFB3261E.toInt(), warnText = 0xFFFFFFFF.toInt(), okBg = 0xFF0B3D22.toInt(),
             accent = 0xFF81C995.toInt(),
+            plaza = 0xFF3A3E4A.toInt(), plazaCasing = 0xFF2A2F36.toInt(), parking = 0xFF2A2E33.toInt(),
             building = 0xFF2A2F35.toInt(), park = 0xFF1F3329.toInt(), water = 0xFF15283B.toInt(),
             roadPath = 0xFF2E343C.toInt(), label = 0xFFC4CCD6.toInt(), labelHalo = 0xE61F2428.toInt(),
             classFill = NIGHT_FILL, classCasing = NIGHT_CASING,

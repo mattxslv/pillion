@@ -78,6 +78,17 @@ class DashRenderer(private val network: RoadNetwork?) {
             areaXY[i] = f
         }
     }
+    // Railways (above ground only), projected once: [x0, y0, x1, y1, …] and their boxes for culling.
+    private val railXY: List<FloatArray> = network?.lines?.filter { it.layer >= 0 }?.map { l ->
+        FloatArray(l.lat.size * 2).also { f ->
+            for (k in l.lat.indices) { val p = network.projection.toXY(LatLng(l.lat[k], l.lon[k])); f[2 * k] = p.x.toFloat(); f[2 * k + 1] = p.y.toFloat() }
+        }
+    } ?: emptyList()
+    private val railBoxes: List<FloatArray> = railXY.map { f ->
+        var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
+        for (k in 0 until f.size / 2) { x0 = min(x0, f[2 * k]); x1 = max(x1, f[2 * k]); y0 = min(y0, f[2 * k + 1]); y1 = max(y1, f[2 * k + 1]) }
+        floatArrayOf(x0, y0, x1, y1)
+    }
     // Parks and water first, buildings on top.
     private val areaOrder: List<Int> = network?.areas?.indices?.sortedBy { if (network.areas[it].kind == MapArea.BUILDING) 1 else 0 } ?: emptyList()
     private val drawOrder: List<Int> = network?.ways?.indices?.sortedBy { network.ways[it].roadClass.drawRank } ?: emptyList()
@@ -96,6 +107,8 @@ class DashRenderer(private val network: RoadNetwork?) {
     var overview = false
     /** Satellite imagery under the map (tiles drawn by the host; see [tileUrl]). */
     var satellite = false
+    /** Last frame's view, for map-accuracy tools: rider x, y (px), metres per px, heading (°), tilt (0..1). */
+    var viewInfo = DoubleArray(0); private set
     /** 3-D "look ahead" camera: the map is tilted so you see much further up the road. */
     var tilt = false
     /**
@@ -653,25 +666,30 @@ class DashRenderer(private val network: RoadNetwork?) {
         if (net != null && !baseMap && !sat && areaBoxes.isNotEmpty()) {
             // Buildings are the most expensive thing on the map (each is a polygon to draw and makes the JPEG
             // bigger, i.e. fewer frames per second on the bike). Only when slow (< ~15 km/h), flat 2D, close to
-            // the screen, and at most ~500 of them.
-            var budget = 700
-            var buildings = 500
+            // the screen, and at most ~900 of them. Only buildings actually on screen count (dense areas used to
+            // run out of the allowance on ones just off screen and show gaps).
+            var budget = 1100
+            var buildings = 900
             val showBuildings = mpp <= 1.3 && camTilt < 0.02
-            val bR = radius * 0.6f
             for (i in areaOrder) {
                 val b = areaBoxes[i]
                 if (b[2] < ctrX - radius || b[0] > ctrX + radius || b[3] < ctrY - radius || b[1] > ctrY + radius) continue
                 val a = net.areas[i]
                 if (a.kind == MapArea.BUILDING) {
                     if (!showBuildings || buildings <= 0 || max(b[2] - b[0], b[3] - b[1]) / mpp < 2.0) continue
-                    if (b[2] < ctrX - bR || b[0] > ctrX + bR || b[3] < ctrY - bR || b[1] > ctrY + bR) continue
+                    val mid = XY((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0)
+                    val hs = (max(b[2] - b[0], b[3] - b[1]) / mpp * 0.75).toFloat()
+                    val px = sx(mid); val py = sy(mid)
+                    if (px < mapX - hs || px > mapX + mapW + hs || py < -hs || py > h + hs) continue
                     buildings--
                 }
                 if (budget-- <= 0) break
                 val f = areaOutline(i)
                 val n = min(f.size / 2, bufX.size)
                 for (k in 0 until n) { val p = XY(f[2 * k].toDouble(), f[2 * k + 1].toDouble()); bufX[k] = sx(p); bufY[k] = sy(p) }
-                c.fillPolygon(bufX, bufY, n, when (a.kind) { MapArea.PARK -> t.park; MapArea.WATER -> t.water; else -> t.building })
+                c.fillPolygon(bufX, bufY, n, when (a.kind) {
+                    MapArea.PARK -> t.park; MapArea.WATER -> t.water; MapArea.PLAZA -> t.plaza; MapArea.PARKING -> t.parking
+                    else -> t.building })
             }
         }
         if (net != null && !baseMap) {
@@ -691,14 +709,15 @@ class DashRenderer(private val network: RoadNetwork?) {
                 val faint = w.tunnel
                 fun fade(col: Int) = if (faint) (col and 0x00FFFFFF) or (0x70 shl 24) else col
                 if (pass == 0) {
-                    if (w.roadClass != RoadClass.PATH) {
+                    if (w.roadClass != RoadClass.PATH || w.pedestrian) {
                         // Bridges get a darker, wider edge (OSM draws them with a black outline).
                         val edge = if (w.bridge) max(2.5f, width * 0.18f) else 1.5f
-                        c.polyline(bufX, bufY, n, width + edge, fade(if (w.bridge) (if (night) 0xFF0C0E10.toInt() else 0xFF6F6F6F.toInt()) else t.casing(w.roadClass)))
+                        c.polyline(bufX, bufY, n, width + edge, fade(if (w.bridge) (if (night) 0xFF0C0E10.toInt() else 0xFF6F6F6F.toInt())
+                            else if (w.pedestrian) t.plazaCasing else t.casing(w.roadClass)))
                     }
                 }
                 else if (sat) c.polyline(bufX, bufY, n, max(1.5f, width * 0.6f), if (w.roadClass.drawRank >= 4) 0x99FFE082.toInt() else 0x66FFFFFF)
-                else c.polyline(bufX, bufY, n, width, fade(t.roadFill(w.roadClass)))
+                else c.polyline(bufX, bufY, n, width, fade(if (w.pedestrian) t.plaza else t.roadFill(w.roadClass)))
             }
         }
 
@@ -732,6 +751,33 @@ class DashRenderer(private val network: RoadNetwork?) {
                     if (budget <= 0) break
                 }
                 if (budget <= 0) break
+            }
+        }
+
+        // Railways (MRT/LRT/PNR), like openstreetmap.org: grey line with light dashes, over the roads.
+        if (net != null && !baseMap && !sat) {
+            val dark = if (night) 0xFF8D939C.toInt() else 0xFF707070.toInt()
+            val light = if (night) 0xFF2A2F36.toInt() else 0xFFFFFFFF.toInt()
+            for ((i, f) in railXY.withIndex()) {
+                val b = railBoxes[i]
+                if (b[2] < ctrX - radius || b[0] > ctrX + radius || b[3] < ctrY - radius || b[1] > ctrY + radius) continue
+                val n = min(f.size / 2, bufX.size)
+                for (k in 0 until n) { val p = XY(f[2 * k].toDouble(), f[2 * k + 1].toDouble()); bufX[k] = sx(p); bufY[k] = sy(p) }
+                c.polyline(bufX, bufY, n, 3.5f, dark)
+                // Dashes: 8 px on, 8 px off along the line.
+                var acc = 0f
+                for (k in 0 until n - 1) {
+                    val x0 = bufX[k]; val y0 = bufY[k]; val dx = bufX[k + 1] - x0; val dy = bufY[k + 1] - y0
+                    val len = sqrt(dx * dx + dy * dy); if (len < 0.5f) continue
+                    var s = 0f
+                    while (s < len) {
+                        val ph = (acc + s) % 16f
+                        val run = if (ph < 8f) min(8f - ph, len - s) else { s += 16f - ph; continue }
+                        c.polyline(floatArrayOf(x0 + dx * s / len, x0 + dx * (s + run) / len), floatArrayOf(y0 + dy * s / len, y0 + dy * (s + run) / len), 2, 1.4f, light)
+                        s += run
+                    }
+                    acc = (acc + len) % 16f
+                }
             }
         }
 
@@ -784,6 +830,7 @@ class DashRenderer(private val network: RoadNetwork?) {
 
         // Street names along the roads.
         val riderX = sx(me); val riderY = sy(me)
+        viewInfo = doubleArrayOf(riderX.toDouble(), riderY.toDouble(), mpp, camHeading, camTilt)
         if (net != null) drawLabels(c, net, visible, t, sat, mpp, mapX, mapW, h, riderX, riderY, ::sx, ::sy)
 
         // Route time chips (preview), each placed where its route is furthest from the others.
@@ -1200,6 +1247,7 @@ class DashRenderer(private val network: RoadNetwork?) {
      */
     private fun roadWidth(w: Way, mpp: Double): Float {
         val rc = w.roadClass
+        if (w.pedestrian) return roadWidth(RoadClass.RESIDENTIAL, mpp)
         if (w.lanes > 0 && rc != RoadClass.PATH) {
             val metres = w.lanes * 3.2 + 1.2
             val minPx = if (rc == RoadClass.SERVICE) 2f else 2.5f

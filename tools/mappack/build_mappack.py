@@ -12,7 +12,12 @@ A cell is 0.01° × 0.01° (~1.1 km). Each cell holds every road / area touching
 crossing cells is repeated; the app merges cells by OSM id and node position). Cell text format (UTF-8):
 
   W <id> <highway> <oneway -1|0|1> <maxspeed> <roundabout 0|1> <name>|<lat>,<lon> <dlat>,<dlon> ...
-  A <id> <kind 0 building|1 park|2 water> <lat>,<lon> <dlat>,<dlon> ...
+  A <id> <kind 0 building|1 park|2 water|3 pedestrian square|4 car park> <lat>,<lon> <dlat>,<dlon> ...
+  R <id> <kind 0 rail|1 light rail/metro> <layer> <lat>,<lon> <dlat>,<dlon> ...   (railway lines, drawn only)
+
+Areas come from closed ways and from multipolygon relations (outer rings; id "r<relation>_<ring>"). Big areas
+(more than a few cells) are clipped to each cell, so a lake or a large park doesn't repeat its whole outline
+in hundreds of cells.
 
 Coordinates are integers in 1e-6 degrees; after the first point, deltas to the previous point.
 --raw writes uncompressed blobs (for the desktop simulator).
@@ -25,7 +30,9 @@ DRIVABLE = {"motorway", "trunk", "primary", "secondary", "tertiary", "unclassifi
 MINOR = {"service", "track", "pedestrian", "footway", "path", "steps", "cycleway"}
 PARK_LEISURE = {"park", "garden", "pitch", "playground", "golf_course"}
 PARK_LANDUSE = {"grass", "recreation_ground", "cemetery", "forest", "meadow"}
+RAIL = {"rail": 0, "light_rail": 1, "subway": 1, "monorail": 1}
 CELL = 0.01
+BIG_AREA_CELLS = 4
 PART_MAX = 90 * 1024 * 1024
 
 
@@ -58,6 +65,36 @@ def maxspeed(v):
         return 0
 
 
+def clip_ring(pts, s, w, n, e):
+    """Sutherland-Hodgman clip of a closed ring [(lat, lon) ints] to the box (ints). Returns the clipped ring."""
+    def clip(poly, inside, cut):
+        out = []
+        for i in range(len(poly)):
+            a, b = poly[i - 1], poly[i]
+            ia, ib = inside(a), inside(b)
+            if ib:
+                if not ia:
+                    out.append(cut(a, b))
+                out.append(b)
+            elif ia:
+                out.append(cut(a, b))
+        return out
+
+    def at_lat(v):
+        return lambda a, b: (v, int(round(a[1] + (b[1] - a[1]) * (v - a[0]) / ((b[0] - a[0]) or 1))))
+
+    def at_lon(v):
+        return lambda a, b: (int(round(a[0] + (b[0] - a[0]) * (v - a[1]) / ((b[1] - a[1]) or 1))), v)
+
+    poly = pts[:-1] if pts[0] == pts[-1] else list(pts)
+    for inside, cut in ((lambda p: p[0] >= s, at_lat(s)), (lambda p: p[0] <= n, at_lat(n)),
+                        (lambda p: p[1] >= w, at_lon(w)), (lambda p: p[1] <= e, at_lon(e))):
+        if not poly:
+            break
+        poly = clip(poly, inside, cut)
+    return poly
+
+
 def ring_area_m2(pts):
     lat0 = math.radians(pts[0][0] / 1e6)
     k = 111320.0 / 1e6
@@ -69,12 +106,46 @@ def ring_area_m2(pts):
     return abs(a) / 2
 
 
+def area_kind(t):
+    if "building" in t:
+        return 0
+    if t.get("natural") == "water" or t.get("waterway") == "riverbank":
+        return 2
+    if t.get("leisure") in PARK_LEISURE or t.get("landuse") in PARK_LANDUSE or t.get("natural") == "wood":
+        return 1
+    if (t.get("highway") == "pedestrian" and t.get("area") == "yes") or t.get("place") == "square":
+        return 3
+    if t.get("amenity") == "parking" and t.get("parking") in (None, "surface"):
+        return 4
+    return None
+
+
 class Collect(osmium.SimpleHandler):
     def __init__(self, bbox):
         super().__init__()
         self.bbox = bbox
         self.cells = {}          # (latCell, lonCell) -> list of lines
         self.stats = {"roads": 0, "areas": 0, "skipped_small": 0}
+
+    def add_area(self, aid, kind, pts):
+        """An area line in every cell it touches; big ones clipped to each cell (a little margin)."""
+        lats = [p[0] for p in pts]; lons = [p[1] for p in pts]
+        a0, a1 = math.floor(min(lats) / 1e6 / CELL), math.floor(max(lats) / 1e6 / CELL)
+        b0, b1 = math.floor(min(lons) / 1e6 / CELL), math.floor(max(lons) / 1e6 / CELL)
+        if (a1 - a0 + 1) * (b1 - b0 + 1) <= BIG_AREA_CELLS:
+            self.add("A %s %d %s" % (aid, kind, self.coords(pts[:-1] if pts[0] == pts[-1] else pts)), pts, True)
+            return
+        s, w, n, e = self.bbox
+        m = int(CELL * 1e6 * 0.02)
+        for a in range(a0, a1 + 1):
+            for b in range(b0, b1 + 1):
+                cs, cw = int(a * CELL * 1e6), int(b * CELL * 1e6)
+                if cs / 1e6 > n or (cs / 1e6 + CELL) < s or cw / 1e6 > e or (cw / 1e6 + CELL) < w:
+                    continue
+                ring = clip_ring(pts, cs - m, cw - m, cs + int(CELL * 1e6) + m, cw + int(CELL * 1e6) + m)
+                if len(ring) < 3:
+                    continue
+                self.cells.setdefault((a, b), []).append("A %s_%d_%d %d %s" % (aid, a, b, kind, self.coords(ring)))
 
     def add(self, line, pts, area):
         s, w, n, e = self.bbox
@@ -115,6 +186,23 @@ class Collect(osmium.SimpleHandler):
             return
         if len(pts) < 2:
             return
+        rk = RAIL.get(t.get("railway") or "")
+        if hw is None and rk is not None and t.get("service") is None:
+            try:
+                layer = max(-5, min(5, int((t.get("layer") or "0").strip())))
+            except ValueError:
+                layer = 0
+            if t.get("tunnel") not in (None, "no"):
+                layer = min(layer, -1)
+            self.add("R %d %d %d %s" % (w.id, rk, layer, self.coords(pts)), pts, False)
+            self.stats["rails"] = self.stats.get("rails", 0) + 1
+            return
+        if hw is not None and t.get("area") == "yes" and len(pts) >= 4 and pts[0] == pts[-1]:
+            kind = area_kind(t)
+            if kind is not None:
+                self.add_area(str(w.id), kind, pts)
+                self.stats["areas"] += 1
+            return
         if hw is not None:
             ok = hw in DRIVABLE or (hw in MINOR and t.get("footway") not in ("sidewalk", "crossing") and t.get("area") != "yes")
             if not ok:
@@ -131,19 +219,30 @@ class Collect(osmium.SimpleHandler):
             return
         if len(pts) < 4 or pts[0] != pts[-1]:
             return
-        if "building" in t:
-            kind = 0
-        elif t.get("natural") == "water":
-            kind = 2
-        elif t.get("leisure") in PARK_LEISURE or t.get("landuse") in PARK_LANDUSE or t.get("natural") == "wood":
-            kind = 1
-        else:
+        kind = area_kind(t)
+        if kind is None:
             return
         if kind == 0 and ring_area_m2(pts) < 10:
             self.stats["skipped_small"] += 1
             return
-        self.add("A %d %d %s" % (w.id, kind, self.coords(pts[:-1])), pts, True)
+        self.add_area(str(w.id), kind, pts)
         self.stats["areas"] += 1
+
+    def area(self, a):
+        # Multipolygon relations only (closed ways are handled in way()): their outer rings.
+        if a.from_way():
+            return
+        kind = area_kind(a.tags)
+        if kind is None:
+            return
+        try:
+            for k, ring in enumerate(a.outer_rings()):
+                pts = [(int(round(nd.lat * 1e6)), int(round(nd.lon * 1e6))) for nd in ring]
+                if len(pts) >= 4:
+                    self.add_area("r%d_%d" % (a.orig_id(), k), kind, pts)
+                    self.stats["relation_rings"] = self.stats.get("relation_rings", 0) + 1
+        except osmium.InvalidLocationError:
+            return
 
 
 def main():

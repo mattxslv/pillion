@@ -4,6 +4,8 @@ import app.pillion.nav.geo.Geo
 import app.pillion.nav.geo.LatLng
 import app.pillion.nav.geo.Polyline
 import app.pillion.nav.map.MapArea
+import app.pillion.nav.map.MapLine
+import app.pillion.nav.map.Rings
 import app.pillion.nav.map.RoadClass
 import app.pillion.nav.map.RoadNetwork
 import app.pillion.nav.map.Way
@@ -338,6 +340,15 @@ object Online {
             "way(around:$b,$coords)[\"leisure\"~\"^(park|garden|pitch|playground|golf_course)$\"];" +
             "way(around:$b,$coords)[\"landuse\"~\"^(grass|recreation_ground|cemetery|forest|meadow)$\"];" +
             "way(around:$b,$coords)[\"natural\"~\"^(water|wood)$\"];" +
+            "way(around:$b,$coords)[\"highway\"=\"pedestrian\"][\"area\"=\"yes\"];" +
+            "way(around:$b,$coords)[\"place\"=\"square\"];" +
+            "way(around:$b,$coords)[\"amenity\"=\"parking\"][\"parking\"!~\"^(multi-storey|underground|rooftop)$\"];" +
+            "way(around:$radiusM,$coords)[\"railway\"~\"^(rail|light_rail|subway|monorail)$\"][!\"service\"];" +
+            // Big parks, rivers and lakes are often multipolygon relations (their outlines are member ways).
+            "rel(around:$b,$coords)[\"type\"=\"multipolygon\"][\"leisure\"~\"^(park|garden|pitch|playground|golf_course)$\"];" +
+            "rel(around:$b,$coords)[\"type\"=\"multipolygon\"][\"landuse\"~\"^(grass|recreation_ground|cemetery|forest|meadow)$\"];" +
+            "rel(around:$b,$coords)[\"type\"=\"multipolygon\"][\"natural\"~\"^(water|wood)$\"];" +
+            "rel(around:$b,$coords)[\"type\"=\"multipolygon\"][\"building\"];" +
             ");out body qt;>;out skel qt;"
         fun attempt(i: Int) {
             NavHost.fetch("${overpass[i]}?data=${enc(q)}") { body, code ->
@@ -365,17 +376,49 @@ object Online {
         val nodes = ArrayList<LatLng>()
         val ways = ArrayList<Way>()
         val areas = ArrayList<MapArea>()
+        val rails = ArrayList<MapLine>()
+        fun kindOf(t: dynamic) = when {
+            t.building != undefined -> MapArea.BUILDING
+            t.natural == "water" -> MapArea.WATER
+            t.highway == "pedestrian" || t.place == "square" -> MapArea.PLAZA
+            t.amenity == "parking" -> MapArea.PARKING
+            else -> MapArea.PARK
+        }
+        // Multipolygon relations: join their outer member ways into rings.
+        val wayNodes = HashMap<Double, List<Double>>()
+        for (i in 0 until n) {
+            val e = els[i]
+            if (e.type == "way") { val wn = e.nodes; wayNodes[(e.id as Number).toDouble()] = (0 until (wn.length as Int)).map { (wn[it] as Number).toDouble() } }
+        }
+        for (i in 0 until n) {
+            val e = els[i]
+            if (e.type != "relation" || e.tags == undefined) continue
+            val ms = e.members ?: continue
+            val pieces = (0 until (ms.length as Int)).mapNotNull { k ->
+                val m = ms[k]
+                if (m.type == "way" && (m.role == "outer" || m.role == "")) wayNodes[(m.ref as Number).toDouble()] else null
+            }
+            for (ring in Rings.assemble(pieces)) {
+                val pts = ring.mapNotNull { raw[it] }
+                if (pts.size >= 3) areas += MapArea(kindOf(e.tags), DoubleArray(pts.size) { pts[it].lat }, DoubleArray(pts.size) { pts[it].lon })
+            }
+        }
         for (i in 0 until n) {
             val e = els[i]
             if (e.type != "way") continue
             val t = e.tags ?: continue
             val hw = t.highway as String?
-            if (hw == null) {
-                val kind = when {
-                    t.building != undefined -> MapArea.BUILDING
-                    t.natural == "water" -> MapArea.WATER
-                    else -> MapArea.PARK
-                }
+            val rw = t.railway as String?
+            if (hw == null && rw != null) {
+                val wn = e.nodes
+                val pts = (0 until (wn.length as Int)).mapNotNull { raw[(wn[it] as Number).toDouble()] }
+                var layer = ((t.layer as String?) ?: "0").toIntOrNull() ?: 0
+                if (t.tunnel != undefined && t.tunnel != "no") layer = minOf(layer, -1)
+                if (pts.size >= 2) rails += MapLine(if (rw == "rail") 0 else 1, layer, DoubleArray(pts.size) { pts[it].lat }, DoubleArray(pts.size) { pts[it].lon })
+                continue
+            }
+            if (hw == null || t.area == "yes") {
+                val kind = kindOf(t)
                 val wn = e.nodes
                 val pts = (0 until (wn.length as Int)).mapNotNull { raw[(wn[it] as Number).toDouble()] }
                 if (pts.size >= 3) areas += MapArea(kind, DoubleArray(pts.size) { pts[it].lat }, DoubleArray(pts.size) { pts[it].lon })
@@ -397,7 +440,7 @@ object Online {
             val tok = Way.token(hw, t.lanes as String?, t.layer as String?, t.bridge as String?, t.tunnel as String?)
             if (ids.size >= 2) ways += Way.make(tok, oneway, ms, rb, name, ids.toIntArray())
         }
-        return if (nodes.isEmpty() || ways.isEmpty()) null else RoadNetwork(nodes, ways, areas)
+        return if (nodes.isEmpty() || ways.isEmpty()) null else RoadNetwork(nodes, ways, areas, rails)
     }
 
     fun decodePolyline6(s: String): List<LatLng> {

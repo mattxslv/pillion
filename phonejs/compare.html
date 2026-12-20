@@ -1,0 +1,102 @@
+<!doctype html>
+<!-- Map accuracy check: OUR map (navcore.js, live OpenStreetMap data) next to the openstreetmap.org map and
+     satellite imagery of the same spot at the same scale, plus our map laid over the satellite picture.
+     http://localhost:8765/compare.html?lat=14.6518&lon=121.0493&zoom=0   (tools/mapcheck drives it headless) -->
+<html><head><meta charset="utf-8"><title>Pillion map check</title>
+<style>
+ body{margin:0;background:#111;color:#ddd;font:13px system-ui}
+ #grid{display:grid;grid-template-columns:repeat(2,560px);gap:4px;padding:4px}
+ .p{position:relative}.p span{position:absolute;left:6px;top:4px;background:rgba(0,0,0,.65);padding:2px 6px;border-radius:4px}
+ canvas{display:block}
+ #st{padding:4px 8px;font:12px monospace;color:#9fd}
+</style></head><body>
+<div id="grid">
+ <div class="p"><canvas id="ours" width="560" height="400"></canvas><span>Ours (Pillion)</span></div>
+ <div class="p"><canvas id="osm" width="560" height="400"></canvas><span>openstreetmap.org</span></div>
+ <div class="p"><canvas id="sat" width="560" height="400"></canvas><span>Satellite (Esri)</span></div>
+ <div class="p"><canvas id="mix" width="560" height="400"></canvas><span>Ours over satellite</span></div>
+</div>
+<div id="st">loading…</div>
+<script>
+const W = 560, H = 400;
+const cv = document.getElementById('ours'), g = cv.getContext('2d');
+const log = s => console.log(s);
+</script>
+<script src="host.js"></script>
+<script>
+const q = new URLSearchParams(location.search);
+const lat = +(q.get('lat') || 14.6518), lon = +(q.get('lon') || 121.0493), zoom = +(q.get('zoom') || 0);
+window.ready = false; window.info = '';
+// ?pack=1: read the offline map pack from tools/mapcheck/pack_server.py (what the phone uses offline)
+// instead of downloading the area live.
+const PACK = q.get('pack') ? 'http://127.0.0.1:8767' : null;
+if (PACK) {
+  const get = u => { const x = new XMLHttpRequest(); x.open('GET', PACK + u, false); x.send(); return x.status === 200 ? x.responseText : null; };
+  const strip = n => n.replace(/^map-/, '');
+  NavHost.fileSize = n => +(get('/size?file=' + encodeURIComponent(strip(n))) ?? -1);
+  NavHost.readChunk = (n, off, len, inflate) => get(`/read?file=${encodeURIComponent(strip(n))}&off=${off}&len=${len}&inflate=${inflate ? 1 : 0}`);
+}
+let nav, baseCount = -1, lastCount = -1, stableSince = 0;
+
+// Reference tiles at our exact centre and scale (north up).
+const img = new Map();
+function tileImg(url) {
+  let t = img.get(url);
+  if (!t) { t = new Image(); t.crossOrigin = 'anonymous'; t.src = url; img.set(url, t); }
+  return t;
+}
+function drawRef(ctx, urlOf, maxZ, riderX, riderY, mpp) {
+  const cosL = Math.cos(lat * Math.PI / 180);
+  const z = Math.max(1, Math.min(maxZ, Math.round(Math.log2(156543.034 * cosL / mpp))));
+  const n = 2 ** z, tm = 156543.034 * cosL / n, s = tm / mpp;
+  const X = (lon + 180) / 360 * n * 256;
+  const lr = lat * Math.PI / 180, Y = (1 - Math.log(Math.tan(lr) + 1 / Math.cos(lr)) / Math.PI) / 2 * n * 256;
+  const x0 = Math.floor((X - riderX / s) / 256), x1 = Math.floor((X + (W - riderX) / s) / 256);
+  const y0 = Math.floor((Y - riderY / s) / 256), y1 = Math.floor((Y + (H - riderY) / s) / 256);
+  let pending = 0;
+  ctx.fillStyle = '#333'; ctx.fillRect(0, 0, W, H);
+  for (let tx = x0; tx <= x1; tx++) for (let ty = y0; ty <= y1; ty++) {
+    const t = tileImg(urlOf(z, tx, ty));
+    if (t.complete && t.naturalWidth) ctx.drawImage(t, riderX + (tx * 256 - X) * s, riderY + (ty * 256 - Y) * s, 256 * s + 0.5, 256 * s + 0.5);
+    else if (!t.complete) pending++;
+  }
+  return pending;
+}
+const osmUrl = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+const satUrl = (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+
+async function boot() {
+  const s = document.createElement('script'); s.src = 'navcore.js?t=' + Date.now();
+  await new Promise((ok, bad) => { s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  const route = await fetch('qc.route.txt').then(r => r.text());
+  // A dummy two-node road 5 km away: the real roads then come from the live area download around the centre.
+  const d = 0.045;
+  const roads = `N ${lat + d} ${lon + d}\nN ${lat + d + 0.001} ${lon + d}\nW residential 0 0 0 dummy|0 1\n`;
+  nav = new navcore.app.pillion.nav.js.PhoneNav();
+  nav.load(roads, route);
+  nav.areaRadiusM = 1500;
+  nav.startLive();
+  nav.setZoom(zoom);
+  setInterval(() => nav.onLocation(Date.now(), lat, lon, 0, 0, 5), 1000);
+  nav.onLocation(Date.now(), lat, lon, 0, 0, 5);
+  setInterval(tick, 250);
+}
+function tick() {
+  nav.frame(Date.now(), W, H); draw();
+  const v = nav.viewInfo().split(',').map(Number);
+  if (v.length < 6) return;
+  const [rx, ry, mpp, , , count] = v;
+  const p1 = drawRef(document.getElementById('osm').getContext('2d'), osmUrl, 19, rx, ry, mpp);
+  const sc = document.getElementById('sat').getContext('2d');
+  const p2 = drawRef(sc, satUrl, 19, rx, ry, mpp);
+  const mc = document.getElementById('mix').getContext('2d');
+  mc.drawImage(document.getElementById('sat'), 0, 0); mc.globalAlpha = 0.5; mc.drawImage(cv, 0, 0); mc.globalAlpha = 1;
+  if (baseCount < 0) baseCount = count;
+  if (count !== lastCount) { lastCount = count; stableSince = Date.now(); }
+  const loaded = count !== baseCount && count > 5 && Date.now() - stableSince > 2500;
+  window.ready = loaded && p1 === 0 && p2 === 0;
+  window.info = `${lat.toFixed(5)},${lon.toFixed(5)} zoom ${zoom} · ${mpp.toFixed(2)} m/px · ${count} roads · tiles pending ${p1}+${p2}`;
+  document.getElementById('st').textContent = (window.ready ? 'READY · ' : 'loading · ') + window.info;
+}
+boot().catch(e => { document.getElementById('st').textContent = 'boot failed: ' + e; });
+</script></body></html>
