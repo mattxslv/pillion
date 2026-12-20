@@ -222,6 +222,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
 
     private var cachedRoute: Route? = null
     private var cachedRouteXY: List<XY> = emptyList()
+    private var routePX = FloatArray(0); private var routePY = FloatArray(0)
     private val bufX = FloatArray(4096)
     private val bufY = FloatArray(4096)
     // Per-frame cache of the projected points of the visible roads (each road is drawn twice: edge, then
@@ -1183,28 +1184,39 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val hasLevels = r.levels != null
             val up = blend(t.route, 0xFFFFFFFF.toInt(), 0.22f); val upEdge = blend(t.routeCasing, 0xFFFFFFFF.toInt(), 0.55f)
             val down = blend(t.route, t.mapBg, 0.42f); val downEdge = blend(t.routeCasing, t.mapBg, 0.42f)
-            fun flush(cnt: Int, level: Int) {
-                if (cnt < 2) return
-                // Google style: a bold line with a thin darker edge of the same hue (no white outline).
-                c.polyline(bufX, bufY, cnt, 11f, if (level > 0) upEdge else if (level < 0) downEdge else t.routeCasing)
-                c.polyline(bufX, bufY, cnt, 9f, if (level > 0) up else if (level < 0) down else t.route)
-            }
-            n = 0
-            bufX[n] = sx(split); bufY[n] = sy(split); n++
-            var runLevel = if (hasLevels) r.levelAt(sc.along) else 0
+            // Projected once, then drawn in two passes (all edges, then all fills): drawing each run edge+fill in
+            // turn put the next run's edge over this run's fill, a dark notch at every level change.
+            if (routePX.size < cachedRouteXY.size) { routePX = FloatArray(cachedRouteXY.size); routePY = FloatArray(cachedRouteXY.size) }
+            var first = -1
             for (k in cachedRouteXY.indices) {
                 if (cum[k] <= sc.along) continue
-                val lv = if (hasLevels) r.levelAt(cum[k]) else 0
-                val px = sx(cachedRouteXY[k]); val py = sy(cachedRouteXY[k])
-                if (lv != runLevel) {
-                    if (n < bufX.size) { bufX[n] = px; bufY[n] = py; n++ }
-                    flush(n, runLevel)
-                    bufX[0] = px; bufY[0] = py; n = 1; runLevel = lv
-                    continue
-                }
-                if (n < bufX.size) { bufX[n] = px; bufY[n] = py; n++ }
+                if (first < 0) first = k
+                routePX[k] = sx(cachedRouteXY[k]); routePY[k] = sy(cachedRouteXY[k])
             }
-            flush(n, runLevel)
+            val splitX = sx(split); val splitY = sy(split)
+            for (pass in 0..1) {
+                fun flush(cnt: Int, level: Int) {
+                    if (cnt < 2) return
+                    // Google style: a bold line with a thin darker edge of the same hue (no white outline).
+                    if (pass == 0) c.polyline(bufX, bufY, cnt, 11f, if (level > 0) upEdge else if (level < 0) downEdge else t.routeCasing)
+                    else c.polyline(bufX, bufY, cnt, 9f, if (level > 0) up else if (level < 0) down else t.route)
+                }
+                n = 0
+                bufX[n] = splitX; bufY[n] = splitY; n++
+                var runLevel = if (hasLevels) r.levelAt(sc.along) else 0
+                if (first >= 0) for (k in first until cachedRouteXY.size) {
+                    val lv = if (hasLevels) r.levelAt(cum[k]) else 0
+                    val px = routePX[k]; val py = routePY[k]
+                    if (lv != runLevel) {
+                        if (n < bufX.size) { bufX[n] = px; bufY[n] = py; n++ }
+                        flush(n, runLevel)
+                        bufX[0] = px; bufY[0] = py; n = 1; runLevel = lv
+                        continue
+                    }
+                    if (n < bufX.size) { bufX[n] = px; bufY[n] = py; n++ }
+                }
+                flush(n, runLevel)
+            }
             // Next-maneuver arrow drawn on the road (Google-style).
             val m = sc.next
             if (!overview && m != null && !m.type.isArrival && m.type != ManeuverType.DEPART && sc.distToNext < 400) {
