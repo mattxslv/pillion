@@ -49,8 +49,11 @@ struct NativeNavPanel: View {
                     Text("Blank").tag(0); Text("Road name").tag(1); Text("Original").tag(2)
                 }
                 .pickerStyle(.segmented)
-                Toggle("Hide dash +/− buttons (experimental: zoom switches may stop working)", isOn: $session.hideZoomButtons)
-                Text("The dark strip is drawn by the dash and can't be removed; Blank only clears its text. Strip changes apply on reconnect; the +/− setting applies at once.")
+                Picker("Dash +/− buttons", selection: $session.hideZoomMode) {
+                    Text("Show").tag(0); Text("Hide while moving").tag(1); Text("Always hide").tag(2)
+                }
+                .pickerStyle(.segmented)
+                Text("Hidden buttons ignore the zoom switches (dash firmware). \"Hide while moving\" shows them again when you stop; while riding the map zooms by itself with speed. The dark strip is drawn by the dash and can't be removed; Blank only clears its text.")
                     .font(.caption2).foregroundColor(.secondary)
                 Toggle("Also send native dash guidance (svc 1–4)", isOn: $nativeInfo)
                     .onChange(of: nativeInfo) { session.sendNativeInfo = $0 }

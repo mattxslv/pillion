@@ -66,11 +66,15 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published var stripMode = UserDefaults.standard.object(forKey: "nativenav.stripMode") as? Int ?? 0 {
         didSet { UserDefaults.standard.set(stripMode, forKey: "nativenav.stripMode") }
     }
-    /// EXPERIMENTAL: send map frames as image type 1 (junction view) so the dash hides its +/- buttons.
-    /// The dash only forwards the zoom switches while those buttons are visible, so they probably stop working.
-    @Published var hideZoomButtons = UserDefaults.standard.object(forKey: "nativenav.hideZoom") as? Bool ?? false {
-        didSet { UserDefaults.standard.set(hideZoomButtons, forKey: "nativenav.hideZoom") }
+    /// Dash +/- buttons: 0 = shown, 1 = hidden while moving (shown when stopped), 2 = always hidden.
+    /// Hidden = map frames sent as image type 1 (junction view). The dash checks this per frame, and only
+    /// acts on the zoom switches while the buttons are visible (verified on the bike 2026-12-20).
+    @Published var hideZoomMode = UserDefaults.standard.object(forKey: "nativenav.hideZoomMode") as? Int
+        ?? ((UserDefaults.standard.object(forKey: "nativenav.hideZoom") as? Bool ?? false) ? 2 : 0) {
+        didSet { UserDefaults.standard.set(hideZoomMode, forKey: "nativenav.hideZoomMode") }
     }
+    /// Whether the buttons are hidden right now (push loop only).
+    private var zoomHidden = false
     var roadStrip: Bool { stripMode == 1 }
     /// svc 3 payload for the blank / original strip modes (road-name mode starts blank, then the script fills it).
     private var stripPayload: [UInt8] { stripMode == 2 ? [] : [0x20] }
@@ -432,7 +436,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             (14, 1, Self.zoomLevelFrame), (3, 1, stripPayload), (17, 1, NaviLite.hexB("00000000036d7068")),
             (13, 0, [1, 0]), (12, 0, [1, 0])]
         for (s, p, pl) in setup { conn.write(NaviLite.frame(6, s, p, pl)) }
-        navLog("auth + setup done (strip mode \(stripMode), hide +/- \(hideZoomButtons))")
+        navLog("auth + setup done (strip mode \(stripMode), hide +/- mode \(hideZoomMode))")
     }
 
     /// One finished frame (drawn + JPEG-encoded).
@@ -485,15 +489,27 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             lock.lock(); let rs = isPoc ? "test frame" : renderStatus; lock.unlock()
             BugReport.shared.record(jpg, status: rs)
             // Image type 3 = plain map; 1 = junction view (the dash hides its +/- buttons for it).
-            let imageType: UInt8 = hideZoomButtons ? 1 : 3
+            // "While moving": hide above ~11 km/h, show again below ~5 km/h (so the switches work when stopped).
+            lock.lock(); let spd = loc?.speed ?? -1; lock.unlock()
+            let wasHidden = zoomHidden
+            switch hideZoomMode {
+            case 2: zoomHidden = true
+            case 1: if spd > 3 { zoomHidden = true } else if spd < 1.5 { zoomHidden = false }
+            default: zoomHidden = false
+            }
+            if wasHidden && !zoomHidden { conn.write(NaviLite.frame(6, 14, 1, Self.zoomLevelFrame)) }   // re-arm switches
+            let imageType: UInt8 = zoomHidden ? 1 : 3
             var pl: [UInt8] = [imageType, UInt8(seq & 0xff), UInt8((seq >> 8) & 0xff)]; pl.append(contentsOf: jpg); seq = (seq + 1) & 0xffff
             conn.write(NaviLite.frame(6, 0, 1, pl))
             frames += 1
             let scripted = currentMode != .poc && engine.isReady
-            if stripMode == 0 && t0.timeIntervalSince(lastBlank) >= 5 {
-                // Blank strip: re-sent now and then (the dash forgets the text whenever it pauses the stream).
+            if t0.timeIntervalSince(lastBlank) >= 5 {
                 lastBlank = t0
-                conn.write(NaviLite.frame(6, 3, 1, [0x20]))
+                // "Not navigating" (svc 2 = 0): the dash then hides its blue arrival-time box (it showed a broken
+                // "32558") and its text strip runs full width. Our own cards show the guidance.
+                if !sendNativeInfo { conn.write(NaviLite.frame(6, 2, 0, [0, 0])) }
+                // Blank strip: re-sent now and then (the dash forgets the text whenever it pauses the stream).
+                if stripMode == 0 { conn.write(NaviLite.frame(6, 3, 1, [0x20])) }
             }
             if (sendNativeInfo || (scripted && roadStrip)) && t0.timeIntervalSince(lastInfo) >= 1 {
                 lastInfo = t0
@@ -570,6 +586,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         } else if f.svc == 55 {
             // The dash (re)starts the picture: it forgot the strip text and zoom state, so send them again.
             conn?.write(NaviLite.frame(6, 13, 0, [1, 0]))
+            if !sendNativeInfo { conn?.write(NaviLite.frame(6, 2, 0, [0, 0])) }
             conn?.write(NaviLite.frame(6, 14, 1, Self.zoomLevelFrame))
             conn?.write(NaviLite.frame(6, 3, 1, stripPayload))
         }
