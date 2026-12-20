@@ -91,6 +91,10 @@ class NavigationSession(
     private var freeShown: LatLng? = null
     /** Rate of turn from the last two fixes (deg/s, + = right), used to dead-reckon round a bend. */
     private var yawRate = 0.0
+    /** Speed smoothed over ~1 s: the shown position advances with this, not with each fix's reading. */
+    private var smoothSpeed = -1.0
+    /** Easing time of the shown position towards the dead-reckoned fix: slow for GPS-noise-sized errors. */
+    private fun easeK(dt: Double, errM: Double) = 1 - exp(-dt / (if (errM < 6.0) 1.6 else 0.7))
     // The rider's real pace this trip (kept across reroutes): distance ridden / time since the first fix,
     // stops included. Blended into the remaining time once there is enough of it (see [state]).
     private var tripStartMs = -1L
@@ -123,6 +127,8 @@ class NavigationSession(
         // Turn rate between fixes: a straight-line prediction lurches sideways at every fix in a bend (the
         // position AND the map rotation), which shows as a stutter at high frame rates.
         val dts = if (prev != null) (fix.timeMs - prev.timeMs) / 1000.0 else 0.0
+        smoothSpeed = if (smoothSpeed < 0 || prev == null || dts > 3.0) fix.speedMps
+            else smoothSpeed + (fix.speedMps - smoothSpeed) * (1 - exp(-dts / 1.0))
         yawRate = if (prev?.headingDeg != null && fix.headingDeg != null && dts in 0.2..3.0 && fix.speedMps > 2 && prev.speedMps > 2)
             (yawRate + (Geo.angleDiff(prev.headingDeg, fix.headingDeg) / dts).coerceIn(-70.0, 70.0)) / 2 else 0.0
         val r = route ?: return
@@ -209,11 +215,13 @@ class NavigationSession(
                 heading = Geo.normalize(f.headingDeg + turn)
                 val target = Geo.offset(f.position, f.headingDeg + turn / 2, f.speedMps * tau)
                 val prev = freeShown
-                if (prev == null || Geo.distance(prev, target) > 30.0) target
+                val errM = if (prev == null) 0.0 else Geo.distance(prev, target)
+                if (prev == null || errM > 30.0) target
                 else {
-                    // Keep moving at the GPS speed, then ease the remaining error away (~0.7 s).
-                    val moved = Geo.offset(prev, heading, f.speedMps * dt)
-                    val k = 1 - exp(-dt / 0.7)
+                    // Keep moving at the (smoothed) speed, then ease the remaining error away: slowly when it is
+                    // only GPS noise (a few metres), faster when it is real.
+                    val moved = Geo.offset(prev, heading, smoothSpeed * dt)
+                    val k = easeK(dt, errM)
                     LatLng(moved.lat + (target.lat - moved.lat) * k, moved.lon + (target.lon - moved.lon) * k)
                 }
             } else f?.position
@@ -236,7 +244,7 @@ class NavigationSession(
             // waiting for it to catch up (a pause) or jumping to it. Big errors (map-match corrections) snap.
             val err = target - shownAlong
             shownAlong = if (err < -25.0 || err > 40.0) target
-                else min(r.length, shownAlong + f.speedMps * dt + err * (1 - exp(-dt / 0.7)))
+                else min(r.length, shownAlong + smoothSpeed * dt + err * easeK(dt, abs(err)))
         } else shownAlong = along
         val along = shownAlong
         val idx = r.nextManeuverIndex(along)

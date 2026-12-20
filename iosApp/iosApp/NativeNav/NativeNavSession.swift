@@ -499,7 +499,9 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         // (maxdash measurements), so ~6.5 KB is ~6.5 fps. The phone has CPU to spare (a 480x234 JPEG takes a
         // few ms), so busy frames are re-encoded at lower quality right away until they fit, instead of
         // drifting down over many slow frames. Size is roughly linear in quality here (~20 KB per 1.0).
-        let target = Int(max(2.5, min(14.0, UserDefaults.standard.object(forKey: "nativenav.jpegTargetKB") as? Double ?? 6.5)) * 1000), minQ = 0.18
+        // Quality floor per preset: below ~0.3 the map visibly smears; a busy frame may then exceed the target.
+        let kb = max(2.5, min(14.0, UserDefaults.standard.object(forKey: "nativenav.jpegTargetKB") as? Double ?? 6.5))
+        let target = Int(kb * 1000), minQ = kb < 6 ? 0.25 : kb < 9 ? 0.32 : 0.4
         var q = jpegQuality
         guard var jpg = jpeg(img, quality: q) else { return nil }
         var tries = 0
