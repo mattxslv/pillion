@@ -1127,7 +1127,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 // Far in 3D (beyond one diagonal): fill only, no edge line (half the draw work for the far grid).
                 wayFar[j] = tilted3d && run {
                     val dx = max(0.0, max(b[0] - ctrX, ctrX - b[2])); val dy = max(0.0, max(b[1] - ctrY, ctrY - b[3]))
-                    dx * dx + dy * dy > diagM * diagM
+                    dx * dx + dy * dy > 4.0 * diagM * diagM          // only beyond 2 diagonals (off screen)
                 }
                 // Far roads shrink with perspective: thin them by the same factor (0.7 px on screen, not on the ground).
                 var d2 = minD2
@@ -1164,9 +1164,10 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 if (pass == 0) {
                     if ((w.roadClass != RoadClass.PATH || w.pedestrian) && w.roadClass != RoadClass.SERVICE && !wayFar[j] &&
                         !(lite >= 3 && width < 3.5f && w.roadClass.drawRank < 3 && !w.bridge)) {
-                        // Bridges get a darker, wider edge (OSM draws them with a black outline).
-                        val edge = if (w.bridge) max(2.5f, width * 0.18f) else 1.5f
-                        var col = if (w.bridge) (if (night) 0xFF0C0E10.toInt() else 0xFF6F6F6F.toInt())
+                        // Bridges: the normal edge, a shade darker (a black outline made pill shapes wherever a
+                        // flyover's two carriageways split and rejoin).
+                        val edge = if (w.bridge) 2f else 1.5f
+                        var col = if (w.bridge) blend(t.casing(w.roadClass), if (night) 0xFF000000.toInt() else 0xFF56687E.toInt(), 0.25f)
                             else if (w.pedestrian) t.plazaCasing else t.casing(w.roadClass)
                         if (lite >= 1 && !w.bridge) col = blend(col, if (w.pedestrian) t.plaza else t.roadFill(w.roadClass), 0.45f)
                         c.polyline(wayPX, wayPY, off, n, width + edge, fade(col))
@@ -1201,7 +1202,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         // One-way arrows on the roads: turned off (rider's choice, 2026-12-20); kept behind this flag.
         if (showOneWay && net != null && !baseMap && !sat && (mpp <= 1.7 && (!tilted || mpp <= 1.5))) {
             val col = if (t.name == "night") 0xFF3E4C78.toInt() else 0xFF687B8F.toInt()
-            var budget = 50
+            var budget = 160
             for ((j, i) in visible.withIndex()) {
                 val w = net.ways[i]
                 if (w.oneway == 0 || w.roundabout || w.roadClass == RoadClass.PATH || w.roadClass.drawRank > 5) continue
@@ -1226,7 +1227,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                         if (len < 0.5f) continue
                         val px = x0 + dx * fr; val py = y0 + dy * fr
                         // 3D: only the near half (above the focus row they shrink into clutter), bigger nearer.
-                        if (px > mapX && px < mapX + mapW && py > (if (tilted) cy - 10f else 0f) && py < h - dashBarH) {
+                        // Everywhere on the map (3D: smaller with distance, none in the far strip under the horizon).
+                        val gFar = if (tilted) (1f + (py - cy) / max(1f, h - cy) * 0.6f) else 1f
+                        if (px > mapX && px < mapX + mapW && py > 0f && py < h && gFar >= 0.55f) {
                             val dir = if (w.oneway < 0) -1f else 1f
                             val ux = dx / len * dir; val uy = dy / len * dir
                             // Small and quiet: a 1.3 px stem and a filled head, ~8 px long.
@@ -1981,6 +1984,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         var bx = px + 14f
         if (bx + bw > mapX + mapW - 4f || (cardRight > 0f && bx + bw > (if (cardLeft > 0f) cardLeft else mapX) - 6f && by < cardBottom + 6f)) { right = false; bx = px - 14f - bw }
         if (bx < mapX + 4f) { right = true; bx = px + 14f }
+        // Never under the turn card (it was drawn half hidden there).
+        if (cardRight > 0f && by < cardBottom + 4f && bx + bw > (if (cardLeft > 0f) cardLeft else mapX) - 4f && (cardLeft <= 0f || bx < cardRight)) return null
         val bg = al(t.maneuverArrowCasing)
         val tipX = if (right) bx else bx + bw
         val cy = (py).coerceIn(by + 8f, by + bh - 8f)
