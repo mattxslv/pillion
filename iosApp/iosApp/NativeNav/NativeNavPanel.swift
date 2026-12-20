@@ -102,7 +102,6 @@ struct NativeNavPanel: View {
                     Button("Zoom +") { session.command("zoomIn") }
                     Button("Overview") { session.command("overview") }
                     Button("3D") { session.command("tilt") }
-                    Button("Satellite") { session.command("satellite") }
                 }.buttonStyle(.bordered).font(.caption)
                 HStack {
                     Button("Start route") { session.command("start") }

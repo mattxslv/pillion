@@ -1,0 +1,94 @@
+<!doctype html>
+<!-- Map explorer: the SAME navcore.js map the bike shows, on a big screen you can drag and zoom, to check
+     whether roads / names / buildings are right. Open via serve-phone-js.cmd: http://localhost:8765/explore.html -->
+<html><head><meta charset="utf-8"><title>Pillion map explorer</title>
+<style>
+ html,body{margin:0;height:100%;background:#1b1e22;color:#ddd;font:14px system-ui;overflow:hidden}
+ #map{display:block;cursor:grab;touch-action:none}
+ #map.drag{cursor:grabbing}
+ #bar{position:fixed;top:10px;left:10px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:rgba(27,30,34,.9);padding:8px;border-radius:8px;max-width:calc(100% - 40px)}
+ input{background:#2a2f35;color:#fff;border:1px solid #444;padding:6px;border-radius:4px}
+ button{background:#2e7df6;color:#fff;border:0;padding:7px 12px;border-radius:4px;cursor:pointer}
+ button.s{background:#444}
+ #st{font:12px monospace;color:#9fd}
+ #log{display:none}
+ #help{position:fixed;bottom:10px;left:10px;background:rgba(27,30,34,.85);padding:6px 10px;border-radius:6px;font-size:12px;color:#aaa}
+</style></head><body>
+<canvas id="map"></canvas>
+<div id="bar">
+ <input id="q" size="30" placeholder="Go to a place (e.g. UP Diliman) or lat,lon">
+ <button id="go">Go</button>
+ <button class="s" id="me">My location</button>
+ <button class="s" id="zin">+</button><button class="s" id="zout">&minus;</button>
+ <button class="s" id="theme">Colours: day</button>
+ <button class="s" id="osm">Open here on openstreetmap.org</button>
+ <button class="s" id="gm">Open here on Google Maps</button>
+ <span id="st">loading…</span>
+</div>
+<div id="help">Drag to move · scroll to zoom · the blue arrow is the map centre. Roads load around the centre
+ (OpenStreetMap, the same data as the offline map); give it a few seconds after a big move.</div>
+<div id="log"></div>
+<script src="host.js"></script>
+<script>
+const cv = document.getElementById('map'), g = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+const log = s => console.log(s);
+let nav, lat = +(localStorage.exLat || 14.6518), lon = +(localStorage.exLon || 121.0493), zoom = +(localStorage.exZoom || 0);
+const ZMIN = -5, ZMAX = 4;
+
+function size() { cv.width = innerWidth; cv.height = innerHeight; }
+addEventListener('resize', size); size();
+
+async function boot() {
+  const s = document.createElement('script'); s.src = 'navcore.js?t=' + Date.now();
+  await new Promise((ok, bad) => { s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  const [roads, route] = await Promise.all(['qc.roads.txt', 'qc.route.txt'].map(f => fetch(f).then(r => r.text())));
+  nav = new navcore.app.pillion.nav.js.PhoneNav();
+  nav.load(roads, route);
+  nav.areaRadiusM = 2500;
+  nav.startLive();
+  feed(); nav.setZoom(zoom);
+  setInterval(feed, 1000);
+  setInterval(tick, 100);
+}
+function feed() { if (nav) nav.onLocation(Date.now(), lat, lon, 0, 0, 5); save(); }
+function save() { localStorage.exLat = lat; localStorage.exLon = lon; localStorage.exZoom = zoom; }
+function tick() {
+  nav.frame(Date.now(), cv.width, cv.height); draw();
+  $('st').textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)} · zoom ${zoom} · ${nav.mapStatus || ''}`;
+}
+// Metres per pixel at this zoom when parked (the renderer's 0.9 m/px × 1.4^-zoom).
+const mpp = () => 0.9 * Math.pow(1.4, -zoom);
+function moveBy(dx, dy) {
+  const m = mpp();
+  lat += dy * m / 111320;
+  lon -= dx * m / (111320 * Math.cos(lat * Math.PI / 180));
+  feed();
+}
+function setZoom(z) { zoom = Math.max(ZMIN, Math.min(ZMAX, z)); nav && nav.setZoom(zoom); save(); }
+let drag = null;
+cv.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); cv.classList.add('drag'); });
+cv.addEventListener('pointermove', e => { if (!drag) return; moveBy(e.clientX - drag[0], e.clientY - drag[1]); drag = [e.clientX, e.clientY]; });
+cv.addEventListener('pointerup', () => { drag = null; cv.classList.remove('drag'); });
+cv.addEventListener('wheel', e => { e.preventDefault(); setZoom(zoom + (e.deltaY < 0 ? 1 : -1)); }, { passive: false });
+$('zin').onclick = () => setZoom(zoom + 1);
+$('zout').onclick = () => setZoom(zoom - 1);
+const themes = ['day', 'night'];
+$('theme').onclick = () => { const t = themes[(themes.indexOf(nav.theme) + 1) % 2]; nav.theme = t; $('theme').textContent = 'Colours: ' + t; };
+$('osm').onclick = () => open(`https://www.openstreetmap.org/#map=18/${lat.toFixed(5)}/${lon.toFixed(5)}`);
+$('gm').onclick = () => open(`https://www.google.com/maps/@${lat.toFixed(6)},${lon.toFixed(6)},18z`);
+$('me').onclick = () => navigator.geolocation.getCurrentPosition(p => { lat = p.coords.latitude; lon = p.coords.longitude; feed(); }, e => alert('location: ' + e.message));
+async function goTo() {
+  const q = $('q').value.trim(); if (!q) return;
+  const m = q.match(/^\s*(-?\d+(\.\d+)?)\s*,\s*(-?\d+(\.\d+)?)\s*$/);
+  if (m) { lat = +m[1]; lon = +m[3]; feed(); return; }
+  $('st').textContent = 'searching…';
+  try {
+    const r = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ph&q=' + encodeURIComponent(q))).json();
+    if (r[0]) { lat = +r[0].lat; lon = +r[0].lon; feed(); } else alert('not found: ' + q);
+  } catch (e) { alert('search failed: ' + e); }
+}
+$('go').onclick = goTo;
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') goTo(); });
+boot().catch(e => { $('st').textContent = 'boot failed: ' + e; });
+</script></body></html>

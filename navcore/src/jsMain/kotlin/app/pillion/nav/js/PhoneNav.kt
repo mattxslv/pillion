@@ -215,9 +215,10 @@ class PhoneNav {
         val r = renderer
         val pv = preview
         // Double-press zoom + (within 0.45 s): the bike may only have zoom +/-, so this is the "OK" key.
-        // In route choice it starts the route; otherwise it changes the view (2D, 3D, 3D satellite, satellite).
-        //   double +  → satellite (already satellite: toggle 3D)
-        //   double −  → plain map (already map: toggle 3D)
+        // In route choice it starts the route; otherwise it changes the view (satellite was removed: unreadable
+        // on the small TFT).
+        //   double +  → 3D
+        //   double −  → 2D
         // In route choice: double + starts the route, double − cancels the choice.
         val now = Date.now()
         if (name == "zoomIn" && now - lastZoomIn < 450) {
@@ -225,7 +226,7 @@ class PhoneNav {
             if (pv != null) { selectRoute(1); startPreview() }                   // undo the first press, start
             else if (r != null) {
                 r.zoomOut()                                                       // undo the first press
-                if (!r.satellite) r.satellite = true else r.tilt = !r.tilt
+                r.tilt = true
                 r.overview = false; r.showViewToast()
             }
             return status
@@ -235,7 +236,7 @@ class PhoneNav {
             if (pv != null) { preview = null; say("route choice cancelled"); freeRide(); r?.showToast("Route choice cancelled") }
             else if (r != null) {
                 r.zoomIn()                                                        // undo the first press
-                if (r.satellite) r.satellite = false else r.tilt = !r.tilt
+                r.tilt = false
                 r.overview = false; r.showViewToast()
             }
             return status
@@ -246,9 +247,9 @@ class PhoneNav {
             "zoomIn" -> if (pv != null) selectRoute(-1) else r?.zoomIn()
             "zoomOut" -> if (pv != null) selectRoute(1) else r?.zoomOut()
             "overview" -> r?.toggleOverview()
-            "satellite" -> { r?.toggleSatellite(); r?.showViewToast() }
+            "satellite" -> { r?.toggleTilt(); r?.showViewToast() }               // (no satellite any more)
             "tilt" -> { r?.toggleTilt(); r?.showViewToast() }
-            "view" -> { r?.cycleView(); r?.showViewToast() }
+            "view" -> { r?.toggleTilt(); r?.showViewToast() }
             "map" -> { preview = null; target = null; freeRide(); r?.showToast("Map only") }
             "start" -> if (pv != null) startPreview() else r?.showToast("Nothing to start")
             "stop" -> if (pv != null) { preview = null; say("route choice cancelled"); freeRide() } else stopNavigation()
@@ -304,16 +305,19 @@ class PhoneNav {
 
     /** Free ride / far from loaded data: fetch the roads around us (at most one request at a time). */
     private var lastAreaCheck = 0.0
+    /** Radius of the online area map (metres); the map explorer raises it. */
+    var areaRadiusM = 1500
     private fun ensureAreaMap(pos: LatLng) {
         if (areaBusy || Date.now() - lastAreaCheck < 3000) return
         lastAreaCheck = Date.now()
         val net = roads
         val near = net != null && net.nodes.any { app.pillion.nav.geo.Geo.distance(it, pos) < 400 }
         val ac = areaCenter
-        if (near && (ac == null || app.pillion.nav.geo.Geo.distance(ac, pos) < 1200)) return
-        if (ac != null && app.pillion.nav.geo.Geo.distance(ac, pos) < 1200) return
+        val keep = areaRadiusM * 0.8
+        if (near && (ac == null || app.pillion.nav.geo.Geo.distance(ac, pos) < keep)) return
+        if (ac != null && app.pillion.nav.geo.Geo.distance(ac, pos) < keep) return
         areaBusy = true; areaCenter = pos
-        Online.area(pos, 1500) { got, msg ->
+        Online.area(pos, areaRadiusM) { got, msg ->
             areaBusy = false
             if (got == null) {
                 // Forget this attempt so it is retried (after ~15 s) instead of leaving a blank map until restart.
@@ -516,6 +520,9 @@ class PhoneNav {
             courseDeg.takeIf { it >= 0 }, accuracyM))
     }
 
+    /** Map explorer (phonejs/explore.html): set the zoom step directly (no toast). 0 = default, + = closer. */
+    fun setZoom(step: Int) { renderer?.let { it.zoomStep = step; it.overview = false } }
+
     /** Simulate a wrong turn in demo mode. */
     fun deviate(): Boolean = demo?.deviate() ?: false
 
@@ -568,6 +575,7 @@ class PhoneNav {
         }
         val now = Date(nowMs)
         val eta = Date(nowMs + s.remainingS * 1000)
+        renderer!!.satellite = false
         renderer!!.fullScreen = layout == "full"
         renderer!!.tripInDashBar = nowMs - autoBarAt < 3000
         renderer!!.destinationLabel = if (target != null) targetName.substringBefore(",") else ""
