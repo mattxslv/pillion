@@ -1631,8 +1631,10 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val ys = FloatArray(px.size) { y + px[it] * sa + py[it] * ca }
             c.fillPolygon(xs, ys, px.size, col)
         }
-        poly(floatArrayOf(0f, 14f, 0f, -14f), floatArrayOf(-18f, 13f, 7f, 13f), t.riderOutline)
-        poly(floatArrayOf(0f, 11f, 0f, -11f), floatArrayOf(-14f, 10f, 4f, 10f), if (lost) t.routeTraveled else t.rider)
+        // Google style: a soft blue disc round the rider, a white chevron with a thin dark-blue edge.
+        c.fillCircle(x, y, 22f, (t.rider and 0x00FFFFFF) or 0x66000000)
+        poly(floatArrayOf(0f, 13f, 0f, -13f), floatArrayOf(-17f, 12f, 6f, 12f), if (lost) 0xFF5F6B7A.toInt() else 0xFF123A8A.toInt())
+        poly(floatArrayOf(0f, 11f, 0f, -11f), floatArrayOf(-14f, 10f, 4f, 10f), if (lost) 0xFFB8C0CC.toInt() else 0xFFFFFFFF.toInt())
     }
 
     private fun drawPin(c: DashCanvas, x: Float, y: Float, t: DashTheme) {

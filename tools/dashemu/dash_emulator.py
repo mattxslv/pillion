@@ -284,7 +284,12 @@ class Web(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path, _, q = self.path.partition("?")
         if path == "/":
-            return self.reply(200, self.page, "text/html; charset=utf-8")
+            # Read on every request, so edits to the page show on a browser refresh (no emulator restart).
+            try:
+                with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_dash.html"), "rb") as f:
+                    return self.reply(200, f.read(), "text/html; charset=utf-8")
+            except OSError:
+                return self.reply(200, self.page, "text/html; charset=utf-8")
         if path == "/frame.jpg":
             with LIVE_LOCK:
                 j = LIVE["jpeg"]
