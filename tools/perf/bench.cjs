@@ -64,6 +64,7 @@ for (let i = 0; i < frames + warm; i++) {
   const st = nav.frame(now, 480, 234);
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   if (i < warm) loadMs += ms; else { times.push(ms); ops += cmds.length; }
+  if (process.env.SLOW && ms > +process.env.SLOW) console.error(`slow frame #${i} t=${((now - 0) / 1000).toFixed(1)}s ${ms.toFixed(0)} ms · ${st}`);
   if (i === frames + warm - 1 && process.env.VERBOSE) console.error(st, nav.mapInfo ? nav.mapInfo() : '');
 }
 times.sort((a, b) => a - b);

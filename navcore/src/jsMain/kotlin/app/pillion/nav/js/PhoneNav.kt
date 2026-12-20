@@ -271,22 +271,41 @@ class PhoneNav {
         // is done; otherwise the current map stays on screen until the new area is complete.
         val empty = roads?.areas.isNullOrEmpty() && (roads?.ways?.size ?: 0) < 50
         // Loaded map on screen: a slice small enough not to be felt at the current frame rate (~1/3 of a frame).
-        l.sliceMs = if (empty) 250.0 else (1000.0 / kotlin.math.max(measuredFps, 4.0) / 3).coerceIn(12.0, 50.0)
+        l.sliceMs = if (empty) 250.0 else (1000.0 / kotlin.math.max(measuredFps, 4.0) / 3).coerceIn(12.0, 35.0)
         try {
             val before = l.cellsDone
-            if (l.step()) { offlineLoader = null; l.result?.let { useNetwork(it) } }
+            // The last step also assembles the network (~30 ms on a PC): no index slice in that frame as well.
+            if (l.step()) { offlineLoader = null; l.result?.let { useNetwork(it) }; skipIndexFrame = true }
             else if (empty && before == 0 && l.cellsDone >= 1) l.partial()?.let { useNetwork(it) }
         } catch (e: Throwable) { offlineLoader = null; NavHost.log("nav: offline map read failed: ${e.message}") }
         return true
     }
 
-    /** Swap the map data, keeping zoom / overview / satellite choices. */
+    /** The next map area, whose renderer indices are being built a slice per frame (see [stepPendingMap]). */
+    private var pendingNet: RoadNetwork? = null
+    private var pendingRenderer: DashRenderer? = null
+    private var pendingSince = 0.0
+    private var skipIndexFrame = false
+    /** Swap the map data, keeping zoom / overview / satellite choices. The swap happens once the indices are built. */
     private fun useNetwork(net: RoadNetwork) {
+        pendingNet = net; pendingRenderer = DashRenderer(net, eager = false); pendingSince = js("Date.now()") as Double
+        if (renderer == null) stepPendingMap(1e9)                      // nothing on screen yet: build it now
+    }
+    /** Builds the pending renderer for about [budgetMs]; swaps it in when ready. */
+    private fun stepPendingMap(budgetMs: Double) {
+        val pr = pendingRenderer ?: return
+        val net = pendingNet ?: return
+        val st0 = pr.stage; val t0 = js("Date.now()") as Double
+        val done = pr.prepare(budgetMs)
+        val ms = (js("Date.now()") as Double) - t0
+        if (ms > budgetMs * 2 + 10) NavHost.log("nav: index slice stage $st0->${pr.stage} took ${ms.toInt()} ms (budget ${budgetMs.toInt()})")
+        if (!done) return
         val old = renderer
         roads = net; graph = corridorGraph ?: GraphRouter(net)
-        renderer = DashRenderer(net).also { r ->
-            if (old != null) { r.busyText = old.busyText; r.busySub = old.busySub; r.zoomStep = old.zoomStep; r.overview = old.overview; r.satellite = old.satellite; r.tilt = old.tilt; r.tileUrl = old.tileUrl }
-        }
+        if (old != null) { pr.busyText = old.busyText; pr.busySub = old.busySub; pr.zoomStep = old.zoomStep; pr.overview = old.overview; pr.satellite = old.satellite; pr.tilt = old.tilt; pr.tileUrl = old.tileUrl }
+        renderer = pr
+        pendingRenderer = null; pendingNet = null
+        NavHost.log("nav: map area ready (${net.ways.size} roads, ${net.areas.size} shapes, indexed over ${((js("Date.now()") as Double) - pendingSince).toInt()} ms)")
     }
 
     /**
@@ -683,6 +702,9 @@ class PhoneNav {
         n.tick(t)
         val s = n.state(t, displayLatencyMs)
         lastPos?.let { if (!ensureOfflineMap(it) && s.route == null) ensureAreaMap(it) }
+        // Index the next map area a slice per frame (same budget as reading it); the current one stays on screen.
+        if (skipIndexFrame && renderer != null) skipIndexFrame = false
+        else stepPendingMap(if (renderer == null) 250.0 else (1000.0 / kotlin.math.max(measuredFps, 4.0) / 5).coerceIn(8.0, 30.0))
         if (s.route != null) stepOfflineCorridor() else if (corridorGraph != null || corridorLoader != null) {
             corridorGraph = null; corridorLoader = null; roads?.let { graph = GraphRouter(it) }
         }

@@ -224,8 +224,9 @@ object OfflineMap {
             ms += kotlin.js.Date.now() - t0
             if (todo.isNotEmpty() || lines != null) return false
             if (nodes.isNotEmpty() && ways.isNotEmpty()) {
+                val tN = kotlin.js.Date.now()
                 result = RoadNetwork(nodes, ways, areas, rails)
-                NavHost.log("nav: offline map ${ways.size} roads, ${areas.size} areas, ${ms.toInt()} ms reading")
+                NavHost.log("nav: offline map ${ways.size} roads, ${areas.size} areas, ${ms.toInt()} ms reading, network ${(kotlin.js.Date.now() - tN).toInt()} ms")
             }
             return true
         }

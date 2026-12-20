@@ -52,30 +52,36 @@ data class RenderClock(val clock: String, val eta: String)
  * ```
  * Pure function of (state, network, theme, clock) → pixels, so it is deterministic for visual tests.
  */
-class DashRenderer(private val network: RoadNetwork?) {
+/**
+ * [eager] = false: the heavy indices (boxes, draw order, spatial grids, label chains) are NOT built here but in
+ * slices by [prepare], so swapping in a new map area never stalls a frame; [ready] says when it can draw.
+ */
+class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
     private val proj: LocalProjection? = network?.projection
     /** Node coordinates as one flat [x0, y0, x1, y1, ...] array: the road-projection loop reads this, not List<XY>. */
     private val nodeXY: DoubleArray = DoubleArray((network?.xy?.size ?: 0) * 2).also { f ->
         network?.xy?.forEachIndexed { i, p -> f[2 * i] = p.x; f[2 * i + 1] = p.y }
     }
-    private val wayBoxes: List<FloatArray> = network?.ways?.map { w ->
+    private var wayBoxes: List<FloatArray> = emptyList()
+    private fun wayBox(w: Way): FloatArray {
         var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
         for (n in w.nodes) {
-            val p = network.xy[n]
-            x0 = min(x0, p.x.toFloat()); y0 = min(y0, p.y.toFloat()); x1 = max(x1, p.x.toFloat()); y1 = max(y1, p.y.toFloat())
+            val px = nodeXY[2 * n].toFloat(); val py = nodeXY[2 * n + 1].toFloat()
+            x0 = min(x0, px); y0 = min(y0, py); x1 = max(x1, px); y1 = max(y1, py)
         }
-        floatArrayOf(x0, y0, x1, y1)
-    } ?: emptyList()
+        return floatArrayOf(x0, y0, x1, y1)
+    }
     // Background shapes (buildings, parks, water): bounding boxes in map metres for culling (cheap: from the
     // lat/lon extremes), and the projected outline computed only the first time a shape is drawn, so swapping
     // in a new area with tens of thousands of buildings does not stall a frame.
     private val areaXY = arrayOfNulls<FloatArray>(network?.areas?.size ?: 0)
-    private val areaBoxes: List<FloatArray> = network?.areas?.map { a ->
+    private var areaBoxes: List<FloatArray> = emptyList()
+    private fun areaBox(a: MapArea): FloatArray {
         var la0 = Double.MAX_VALUE; var la1 = -Double.MAX_VALUE; var lo0 = Double.MAX_VALUE; var lo1 = -Double.MAX_VALUE
         for (k in a.lat.indices) { la0 = min(la0, a.lat[k]); la1 = max(la1, a.lat[k]); lo0 = min(lo0, a.lon[k]); lo1 = max(lo1, a.lon[k]) }
-        val p0 = network.projection.toXY(LatLng(la0, lo0)); val p1 = network.projection.toXY(LatLng(la1, lo1))
-        floatArrayOf(p0.x.toFloat(), p0.y.toFloat(), p1.x.toFloat(), p1.y.toFloat())
-    } ?: emptyList()
+        val p0 = network!!.projection.toXY(LatLng(la0, lo0)); val p1 = network.projection.toXY(LatLng(la1, lo1))
+        return floatArrayOf(p0.x.toFloat(), p0.y.toFloat(), p1.x.toFloat(), p1.y.toFloat())
+    }
     private fun areaOutline(i: Int): FloatArray = areaXY[i] ?: run {
         val a = network!!.areas[i]
         FloatArray(a.lat.size * 2).also { f ->
@@ -109,12 +115,20 @@ class DashRenderer(private val network: RoadNetwork?) {
     // Land use under everything, then parks / woods / water / other greens, squares and car parks (they sit
     // inside parks), buildings on top. Within a layer the bigger areas first, like openstreetmap.org, so a
     // pitch or a pond inside a park stays visible.
-    private val areaOrder: List<Int> = network?.areas?.indices?.sortedWith(compareBy<Int>({
-        when (network.areas[it].kind) {
-            in MapArea.RESIDENTIAL..MapArea.CAMPUS -> 0; MapArea.PLAZA, MapArea.PARKING -> 2; MapArea.BUILDING -> 3; else -> 1
+    private var areaOrder: List<Int> = emptyList()
+    private var drawOrder: List<Int> = emptyList()
+    private fun sortAreas(): List<Int> {
+        val net = network ?: return emptyList()
+        // One double key per area (layer, then size descending): a plain comparator, no boxed compareBy chain.
+        val key = DoubleArray(net.areas.size) {
+            val layer = when (net.areas[it].kind) {
+                in MapArea.RESIDENTIAL..MapArea.CAMPUS -> 0; MapArea.PLAZA, MapArea.PARKING -> 2; MapArea.BUILDING -> 3; else -> 1
+            }
+            val b = areaBoxes[it]
+            layer * 1e13 - (b[2] - b[0]).toDouble() * (b[3] - b[1])
         }
-    }, { val b = areaBoxes[it]; -(b[2] - b[0]).toDouble() * (b[3] - b[1]) }))?.toList() ?: emptyList()
-    private val drawOrder: List<Int> = network?.ways?.indices?.sortedBy { network.ways[it].roadClass.drawRank } ?: emptyList()
+        return net.areas.indices.sortedBy { key[it] }
+    }
 
     // ---------------------------------------------------------------- spatial grid
     // A frame only visits the shapes and roads in the grid cells it can see. The loaded offline map has tens of
@@ -178,13 +192,13 @@ class DashRenderer(private val network: RoadNetwork?) {
         }
         return Grid(x0, y0, cell, w, h, start, items)
     }
-    private val areaGrid: Grid? = buildGrid(areaBoxes, areaOrder) { true }
+    private var areaGrid: Grid? = null
     /** Main roads (drawn to the horizon in 3D) and the rest (only near the rider in 3D), looked up separately. */
-    private val wayGridMajor: Grid? = buildGrid(wayBoxes, drawOrder) { network!!.ways[it].roadClass.drawRank >= 3 }
-    private val wayGridMinor: Grid? = buildGrid(wayBoxes, drawOrder) { network!!.ways[it].roadClass.drawRank < 3 }
-    private val areaStamp = IntArray(areaOrder.size)
-    private val wayStamp = IntArray(drawOrder.size)
-    private val rankBuf = IntArray(max(areaOrder.size, drawOrder.size))
+    private var wayGridMajor: Grid? = null
+    private var wayGridMinor: Grid? = null
+    private var areaStamp = IntArray(0)
+    private var wayStamp = IntArray(0)
+    private var rankBuf = IntArray(0)
     private var stampMark = 0
 
     private var cachedRoute: Route? = null
@@ -241,6 +255,43 @@ class DashRenderer(private val network: RoadNetwork?) {
     private var toast = ""
     // Popups and the spinner run on a real clock: the map clock restarts when a new session begins.
     private val clock0 = kotlin.time.TimeSource.Monotonic.markNow()
+
+    // ---------------------------------------------------------------- staged index build
+    /** Index build stage 0..8 (8 = ready); for slice timing logs. */
+    var stage = 0; private set
+    private var cursor = 0
+    private val wayBoxList = ArrayList<FloatArray>()
+    private val areaBoxList = ArrayList<FloatArray>()
+    /** True once every index is built (always true for an eager renderer). */
+    val ready: Boolean get() = stage >= 8
+    /**
+     * Builds the indices for about [budgetMs] (a slice per frame on the phone), returns [ready]. A new map area
+     * has tens of thousands of shapes; built in one go this took 0.2-0.3 s on a PC and 1-2 s on the phone
+     * (one frozen frame every time the rider crossed into the next map cell).
+     */
+    fun prepare(budgetMs: Double = Double.MAX_VALUE): Boolean {
+        val net = network
+        if (net == null) { stage = 8; return true }
+        val t0 = clock0.elapsedNow().inWholeMicroseconds
+        fun over() = (clock0.elapsedNow().inWholeMicroseconds - t0) / 1000.0 >= budgetMs
+        while (stage < 8) {
+            when (stage) {
+                0 -> { while (cursor < net.ways.size) { wayBoxList.add(wayBox(net.ways[cursor])); cursor++; if ((cursor and 1023) == 0 && over()) return false }
+                       wayBoxes = wayBoxList; cursor = 0; stage = 1 }
+                1 -> { while (cursor < net.areas.size) { areaBoxList.add(areaBox(net.areas[cursor])); cursor++; if ((cursor and 2047) == 0 && over()) return false }
+                       areaBoxes = areaBoxList; cursor = 0; stage = 2 }
+                2 -> { areaOrder = sortAreas(); stage = 3 }
+                3 -> { drawOrder = net.ways.indices.sortedBy { net.ways[it].roadClass.drawRank }
+                       areaStamp = IntArray(areaOrder.size); wayStamp = IntArray(drawOrder.size); rankBuf = IntArray(max(areaOrder.size, drawOrder.size)); stage = 4 }
+                4 -> { areaGrid = buildGrid(areaBoxes, areaOrder) { true }; stage = 5 }
+                5 -> { wayGridMajor = buildGrid(wayBoxes, drawOrder) { net.ways[it].roadClass.drawRank >= 3 }; stage = 6 }
+                6 -> { wayGridMinor = buildGrid(wayBoxes, drawOrder) { net.ways[it].roadClass.drawRank < 3 }; stage = 7 }
+                7 -> { streetClass.size; streetChains.size; stage = 8 }       // label indices (lazy) forced here, not in a frame
+            }
+            if (stage < 8 && over()) return false
+        }
+        return true
+    }
     private fun wallMs() = clock0.elapsedNow().inWholeMilliseconds
     private var toastUntil = 0L
     /** While set, a "working on it" card with a spinner is shown (search / routing). */
@@ -1669,4 +1720,7 @@ class DashRenderer(private val network: RoadNetwork?) {
     }
 
     private fun formatMinutes(m: Int) = if (m < 60) "$m min" else "${m / 60} h ${m % 60}"
+
+    // Last member on purpose: an eager build touches lazies and buffers declared above.
+    init { if (eager) prepare() }
 }

@@ -32,6 +32,13 @@ per frame, i.e. ~50 KB/s; 12 KB frames = 3–4 fps). Nothing below is verified o
       JPEG strip); far roads drawn without edges and thinned by perspective; 600 buildings in 3D.
 - [x] **Turn prediction**: rate of turn from the last two fixes, dead-reckoning follows the bend (position and
       heading) instead of lurching sideways at every fix (the "stutter when the map turns").
+- [x] **No frozen frame when the rider enters the next map cell** (the "stutters like hell": the PC test dash logged
+      `FREEZE: 2.0 s` at every cell change). The new area's renderer indices (boxes, draw order, grids, label
+      chains) are now built a slice per frame (`DashRenderer.prepare`), the old map stays on screen until ready,
+      read slices capped at 35 ms and never in the same frame as the network build. Longest script frame on a
+      60 km/h PC ride: **486 → 83 ms** (`SLOW=70 WARM=0 node --jitless tools/perf/bench.cjs 800 60`).
+- [x] Even frame pacing option (8 / 10 / 12 fps) in the app, JPEG quality floor per preset (0.25 / 0.32 / 0.40),
+      smoothed speed and slower easing of GPS-noise-sized errors.
 - [x] Auto map detail by measured fps (alleys/footpaths, then buildings) — from the previous round.
 
 ## Not done / ideas
