@@ -684,12 +684,12 @@ class DashRenderer(private val network: RoadNetwork?) {
         var visible: List<Int> = emptyList()
         if (net != null && !baseMap && !sat && areaBoxes.isNotEmpty()) {
             // Buildings are the most expensive thing on the map (each is a polygon to draw and makes the JPEG
-            // bigger, i.e. fewer frames per second on the bike). Only when slow (< ~15 km/h), flat 2D, close to
-            // the screen, and at most ~900 of them. Only buildings actually on screen count (dense areas used to
+            // bigger, i.e. fewer frames per second on the bike). Shown at every riding zoom, 2D and 3D, but at
+            // most ~900 of them and none under 2 px. Only buildings actually on screen count (dense areas used to
             // run out of the allowance on ones just off screen and show gaps).
             var budget = 1100
             var buildings = 900
-            val showBuildings = mpp <= 1.3 && camTilt < 0.02
+            val showBuildings = mpp <= 2.6
             for (i in areaOrder) {
                 val b = areaBoxes[i]
                 if (b[2] < ctrX - radius || b[0] > ctrX + radius || b[3] < ctrY - radius || b[1] > ctrY + radius) continue

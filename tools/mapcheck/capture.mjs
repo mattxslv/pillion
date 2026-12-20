@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 const [spotsFile, outDir, zoomArg] = process.argv.slice(2);
 const zoom = zoomArg ?? '1';
-const extra = process.env.PACK ? '&pack=1' : '';
+const extra = (process.env.PACK ? '&pack=1' : '') + (process.env.EXTRA || '');   // EXTRA='&tilt=1&speed=40'
 mkdirSync(outDir, { recursive: true });
 const spots = readFileSync(spotsFile, 'utf8').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'))
   .map(l => { const [name, ll] = l.split(/\s+/); const [lat, lon] = ll.split(',').map(Number); return { name, lat, lon }; });

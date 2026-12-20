@@ -77,8 +77,11 @@ async function boot() {
   nav.areaRadiusM = 1500;
   nav.startLive();
   nav.setZoom(zoom);
-  setInterval(() => nav.onLocation(Date.now(), lat, lon, 0, 0, 5), 1000);
-  nav.onLocation(Date.now(), lat, lon, 0, 0, 5);
+  // ?speed=<km/h>&tilt=1: see the riding view (auto zoom by speed, 3D). The reference panels stay north-up 2D.
+  const spd = +(q.get('speed') || 0) / 3.6;
+  if (q.get('tilt')) nav.command('tilt');
+  setInterval(() => nav.onLocation(Date.now(), lat, lon, spd, 0, 5), 1000);
+  nav.onLocation(Date.now(), lat, lon, spd, 0, 5);
   setInterval(tick, 250);
 }
 function tick() {
