@@ -299,6 +299,9 @@ object Online {
         if (n > 0) NavHost.log("nav: lane arrows for $n turns")
     }
 
+    private val refLike = Regex("^(AH|N|E|R)?-?[0-9]+[A-Z]?$")
+    private fun isRef(s: String) = refLike.matches(s.trim())
+
     fun parseValhalla(j: dynamic): Route {
         val leg = j.trip.legs[0]
         val poly = Polyline(decodePolyline6(leg.shape as String))
@@ -308,7 +311,11 @@ object Online {
             val m = arr[i]
             val idx = (m.begin_shape_index as Int).coerceIn(0, poly.points.lastIndex)
             val names = m.street_names
-            val street = if (names != undefined && names.length > 0) names[0] as String else ""
+            var street = ""
+            if (names != undefined) {
+                // Prefer a real name over a route number ("1", "AH26", "C-5" stay if nothing else).
+                for (q in 0 until (names.length as Int)) { val nm = names[q] as String; if (street.isEmpty() || (isRef(street) && !isRef(nm))) street = nm }
+            }
             val exit = if (m.roundabout_exit_count != undefined) m.roundabout_exit_count as Int else 0
             ms += Maneuver(poly.cumulative[idx], ValhallaFixture.mapType(m.type as Int), street, m.instruction as String, exit)
         }

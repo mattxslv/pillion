@@ -42,6 +42,8 @@ kotlin {
 tasks.register<Copy>("syncPhoneJs") {
     dependsOn("jsBrowserDistribution")
     from(layout.buildDirectory.file("dist/js/productionExecutable/navcore.js"))
-    from("fixtures") { include("*.txt") }
+    // The phone's built-in demo route = the EDSA fixture (flyovers + the Shaw underpass), under the file names
+    // the app expects; the shorter qc.* fixtures stay for the tests.
+    from("fixtures") { include("edsa.roads.txt", "edsa.route.txt"); rename { it.replace("edsa.", "qc.") } }
     into(rootProject.layout.projectDirectory.dir("phonejs"))
 }

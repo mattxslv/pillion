@@ -245,6 +245,38 @@ object OfflineMap {
             return NavHost.readChunk(parts[e.part], e.offset, e.length, compressed)?.split('\n')
         }
 
+        // Coordinate runs ("lat,lon lat,lon ..." as 1e-6 degrees, delta-coded after the first) are parsed with
+        // a hand-rolled scanner: split + substring + toInt per number was most of the time a map cell took to
+        // read (a third of a second on a PC per cell, three on the phone, all inside frames).
+        private var cLat = 0; private var cLon = 0
+        /** Reads one signed integer from [s] starting at [from]; stops at [stop]; returns the index after it. */
+        private fun scanInt(s: String, from: Int, stop: Char): Int {
+            var i = from; var neg = false; var v = 0
+            if (i < s.length && s[i] == '-') { neg = true; i++ }
+            while (i < s.length) { val c = s[i]; if (c == stop) break; v = v * 10 + (c.code - 48); i++ }
+            scanVal = if (neg) -v else v
+            return i
+        }
+        private var scanVal = 0
+        /** Calls [each] with the absolute lat/lon (1e-6 deg) of every coordinate from [from] on; returns their count. */
+        private inline fun coords(line: String, from: Int, each: (Int, Int) -> Unit): Int {
+            var i = from; var k = 0
+            val n = line.length
+            while (i < n) {
+                if (line[i] == ' ') { i++; continue }
+                i = scanInt(line, i, ','); val a = scanVal
+                i = scanInt(line, i + 1, ' '); val b = scanVal
+                if (k == 0) { cLat = a; cLon = b } else { cLat += a; cLon += b }
+                each(cLat, cLon); k++
+            }
+            return k
+        }
+        /** Index just after the [n]th space of [line] (0 if none). */
+        private fun afterSpaces(line: String, n: Int): Int {
+            var i = 0; var c = 0
+            while (c < n) { i = line.indexOf(' ', i); if (i < 0) return line.length; i++; c++ }
+            return i
+        }
         private fun readLine(line: String) {
             run {
                 if (line.length < 4) return
@@ -255,11 +287,7 @@ object OfflineMap {
                     if (seen.has(key) as Boolean) return
                     seen.add(key)
                     val ids = ArrayList<Int>()
-                    var la = 0; var lo = 0
-                    for ((k, c) in line.substring(bar + 1).split(' ').withIndex()) {
-                        val comma = c.indexOf(',')
-                        val a = c.substring(0, comma).toInt(); val b = c.substring(comma + 1).toInt()
-                        if (k == 0) { la = a; lo = b } else { la += a; lo += b }
+                    coords(line, bar + 1) { la, lo ->
                         val nk = "$la,$lo"
                         var ni = nodeIdx.get(nk)
                         if (ni == undefined) { ni = nodes.size; nodeIdx.set(nk, ni); nodes += LatLng(la / 1e6, lo / 1e6) }
@@ -268,19 +296,14 @@ object OfflineMap {
                     if (ids.size >= 2) ways += Way.make(head[2], head[3].toInt(), head[4].toInt(), head[5] == "1",
                         head.getOrElse(6) { "" }, ids.toIntArray())
                 } else if (line[0] == 'A' && !roadsOnly) {
-                    val f = line.split(' ')
+                    val f = line.split(' ', limit = 4)
                     val key = "a" + f[1]
                     if (seen.has(key) as Boolean) return
                     seen.add(key)
-                    val n = f.size - 3
-                    val lat = DoubleArray(n); val lon = DoubleArray(n)
-                    var la = 0; var lo = 0
-                    for (k in 0 until n) {
-                        val c = f[k + 3]; val comma = c.indexOf(',')
-                        val a = c.substring(0, comma).toInt(); val b = c.substring(comma + 1).toInt()
-                        if (k == 0) { la = a; lo = b } else { la += a; lo += b }
-                        lat[k] = la / 1e6; lon[k] = lo / 1e6
-                    }
+                    val from = afterSpaces(line, 3)
+                    var n = 0; for (q in from until line.length) if (line[q] == ',') n++
+                    val lat = DoubleArray(n); val lon = DoubleArray(n); var k = 0
+                    coords(line, from) { la, lo -> if (k < n) { lat[k] = la / 1e6; lon[k] = lo / 1e6; k++ } }
                     areas += MapArea(f[2].toInt(), lat, lon)
                 } else if ((line[0] == 'R' || line[0] == 'L') && !roadsOnly) {
                     // R = railway, L = waterway line (same fields: id kind layer coords)

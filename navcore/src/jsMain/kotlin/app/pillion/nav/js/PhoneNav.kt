@@ -259,6 +259,11 @@ class PhoneNav {
             if (rd != null && (route !== levelsRoute || rd !== levelsRoads)) hints = RouteLevels.annotate(route, rd)
         } catch (e: Throwable) { NavHost.log("nav: level hints failed: ${e.message}") }
         levelsRoute = route; levelsRoads = rd; levelsCorridor = cn
+        route.levels?.let { lv ->                                          // compact run log: "0x12 1x30 ?x3"
+            val sb = StringBuilder(); var i = 0
+            while (i < lv.size) { var j = i; while (j < lv.size && lv[j] == lv[i]) j++; sb.append(if (lv[i] == 9) "?" else lv[i].toString()).append('x').append(j - i).append(' '); i = j }
+            NavHost.log("nav: route levels (${route.levelStepM.toInt()} m steps): $sb")
+        }
         NavHost.log("nav: level hints: $hints on the route (${(Date.now() - t0).toInt()} ms)" + route.maneuvers.filter { it.levelHint != null }.joinToString("") { " · ${it.along.toInt()} m ${it.type.name} ${it.street}: ${it.levelHint}" })
     }
     private fun startOfflineCorridor(route: Route) {
@@ -270,7 +275,7 @@ class PhoneNav {
     private fun stepOfflineCorridor() {
         val l = corridorLoader ?: return
         if (offlineLoader != null) return                       // the map around the rider first
-        l.sliceMs = (1000.0 / kotlin.math.max(measuredFps, 4.0) / 3).coerceIn(12.0, 40.0)
+        l.sliceMs = (1000.0 / kotlin.math.max(measuredFps, 4.0) / 8).coerceIn(5.0, 12.0)
         try {
             if (l.step()) {
                 corridorLoader = null

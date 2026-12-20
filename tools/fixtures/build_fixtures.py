@@ -34,6 +34,34 @@ def decode_polyline6(s):
     return pts
 
 
+def token(t):
+    """`highway` or `highway/lanes/flags` (b bridge, t tunnel, layer), same as RoadNetwork.Way.token in Kotlin."""
+    hw = t["highway"]
+    try:
+        ln = max(0, min(12, int((t.get("lanes") or "0").split(";")[0].strip())))
+    except ValueError:
+        ln = 0
+    try:
+        ly = max(-5, min(5, int((t.get("layer") or "0").strip())))
+    except ValueError:
+        ly = 0
+    b = t.get("bridge") not in (None, "no")
+    tn = t.get("tunnel") not in (None, "no", "building_passage")
+    if ln == 0 and ly == 0 and not b and not tn:
+        return hw
+    return f"{hw}/{ln}/{'b' if b else ''}{'t' if tn else ''}{ly if ly != 0 else ''}"
+
+
+def pick_name(names):
+    """A real name over a route number ("1", "AH26"), like Online.kt."""
+    import re
+    out = ""
+    for nm in names:
+        if not out or (re.match(r"^(AH|N|E|R)?-?[0-9]+[A-Z]?$", out.strip()) and not re.match(r"^(AH|N|E|R)?-?[0-9]+[A-Z]?$", nm.strip())):
+            out = nm
+    return out
+
+
 def clean(s):
     return (s or "").replace("|", "/").replace("\n", " ").strip()
 
@@ -60,7 +88,7 @@ def main(osm_path, route_path, out_dir, name):
                 used[nid] = len(used)
             ids.append(used[nid])
         if len(ids) >= 2:
-            out_ways.append((t["highway"], oneway, ms, rb, clean(t.get("name") or t.get("ref")), ids))
+            out_ways.append((token(t), oneway, ms, rb, clean(t.get("name") or t.get("ref")), ids))
     with open(f"{out_dir}/{name}.roads.txt", "w", encoding="utf-8", newline="\n") as f:
         f.write("# navcore road fixture v1. Data (c) OpenStreetMap contributors, ODbL 1.0.\n")
         f.write("# N <lat> <lon>   (implicit index = order)\n")
@@ -80,7 +108,7 @@ def main(osm_path, route_path, out_dir, name):
         for la, lo in pts:
             f.write(f"P {la:.6f} {lo:.6f}\n")
         for m in leg["maneuvers"]:
-            street = clean(", ".join((m.get("street_names") or [])[:1]))
+            street = clean(pick_name(m.get("street_names") or []))
             f.write(f"M {m['begin_shape_index']} {m['type']} {street}|{clean(m['instruction'])}\n")
     print(f"{len(used)} nodes, {len(out_ways)} ways, {len(pts)} route points, {len(leg['maneuvers'])} maneuvers")
 

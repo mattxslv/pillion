@@ -118,7 +118,7 @@ object RouteLevels {
         val forks = setOf(ManeuverType.KEEP_LEFT, ManeuverType.KEEP_RIGHT, ManeuverType.SLIGHT_LEFT, ManeuverType.SLIGHT_RIGHT)
         fun place(at: Double, text: String, forkOnly: Boolean) {
             // Already said within 250 m? (re-annotation with another map area, or the same ramp twice)
-            if (ms.any { it.levelHint == text && abs(it.along - at) < 250 }) return
+            if (ms.any { it.levelHint == text && abs(it.along - at) < 600 }) return
             // The fork is a little before the ramp: the router's "keep left/right" there carries the hint.
             val host = ms.filter { !it.type.isArrival && it.type != ManeuverType.DEPART && it.levelHint == null && it.along in (at - 320)..(at + 60) &&
                     (!forkOnly || it.type in forks) }
@@ -133,15 +133,36 @@ object RouteLevels {
             if (idx < 0) ms.add(ms.size - 1, m) else ms.add(idx, m)
             added++
         }
+        // A flyover is often several OSM ways with a short untagged piece between them, and the map may miss
+        // a few samples: runs shorter than 10 samples (~150 m) between two equal levels are treated as that level.
+        val lv2 = levels.copyOf()
+        run {
+            var i = 0
+            while (i < lv2.size) {
+                val v = lv2[i]; var j = i
+                while (j < lv2.size && lv2[j] == v) j++
+                if (j - i < 10 && i > 0) {
+                    val before = lv2[i - 1]
+                    var k2 = j; while (k2 < lv2.size && lv2[k2] == UNKNOWN) k2++
+                    val after = if (k2 < lv2.size) lv2[k2] else UNKNOWN
+                    if (before != UNKNOWN && (after == before || after == UNKNOWN)) for (q in i until j) lv2[q] = before
+                }
+                i = j
+            }
+        }
         var prev = UNKNOWN; var prevAt = 0
         var altRun = 0
-        for (s in levels.indices) {
-            val lv = levels[s]
+        for (s in lv2.indices) {
+            val lv = lv2[s]
             if (lv == UNKNOWN) { altRun = 0; continue }
             if (prev != UNKNOWN && lv != prev && s - prevAt <= 6) {           // a change within ~90 m of the last known sample
                 val at = s * step
-                if (prev == 0 && lv > 0) place(at, FLYOVER, forkOnly = false)
-                else if (prev == 0 && lv < 0) place(at, UNDERPASS, forkOnly = false)
+                // Only where there is a choice: a road at another level runs alongside near the change. A bridge
+                // over a creek or a railway (also tagged bridge) has no ground alternative and gets no hint.
+                var choice = false
+                for (q in max(0, s - 10)..min(alt.size - 1, s + 10)) if (alt[q]) { choice = true; break }
+                if (choice && prev == 0 && lv > 0) place(at, FLYOVER, forkOnly = false)
+                else if (choice && prev == 0 && lv < 0) place(at, UNDERPASS, forkOnly = false)
             }
             // A road at another level starts running alongside while the route stays on the ground: the rider
             // has a choice here, and the ground one is right.
