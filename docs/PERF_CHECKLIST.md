@@ -40,6 +40,21 @@ per frame, i.e. ~50 KB/s; 12 KB frames = 3–4 fps). Nothing below is verified o
 - [x] Even frame pacing option (8 / 10 / 12 fps) in the app, JPEG quality floor per preset (0.25 / 0.32 / 0.40),
       smoothed speed and slower easing of GPS-noise-sized errors.
 - [x] Auto map detail by measured fps (alleys/footpaths, then buildings) — from the previous round.
+- [x] 3D trims (2026-12-20 evening): view radius 1+0.8·tilt diagonals, minor roads / buildings only within the near
+      radius, 220 buildings min 3 px in 3D. PC bench 3D p50 ≈ 12.6 ms (2D ≈ 6.3 ms); fake dash ≈ 11–13 fps in 3D,
+      15 fps in 2D, 0 FREEZE.
+- [x] Demo Start far from the loaded map: the new area is read in 120 ms slices and the first cell shown at once
+      (`mapFar`), instead of sips sized for a map that is not on screen.
+- [x] **Blank-map frames in the demo (fixed 2026-12-20 21:20).** Real GPS fixes kept moving `lastPos` to the phone's
+      place while the demo rode EDSA; the offline map loader restarted on every flip (buildings never finished
+      loading after Start) and, with the fast partial swap, one frame in ~10 showed no map at all. Live fixes are
+      now ignored while a demo runs. Reproduce / check: `DROP=1 DEMO=1 TILT=1 DT=90 node --jitless
+      tools/perf/bench.cjs 400 120` prints every frame whose draw count collapses (none now).
+- [x] Script build stamp: `syncPhoneJs` appends `NAVCORE_BUILD`; the first frame toasts "Script <date time>" so a
+      stale cached script on the phone is obvious.
+- [ ] CI `sim-e2e` gate failed on run 50627921679 (59df001) with one 5 s frame where *draw* took 4.4 s on the
+      simulator runner (script 381 ms); the `ipa` job passed. Looks like a slow runner, not the script — re-check
+      on the next run before chasing it.
 
 ## Not done / ideas
 

@@ -1187,7 +1187,11 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             var n = 0
             for (k in cachedRouteXY.indices) if (cum[k] <= sc.along && n < bufX.size - 1) { bufX[n] = sx(cachedRouteXY[k]); bufY[n] = sy(cachedRouteXY[k]); n++ }
             bufX[n] = sx(split); bufY[n] = sy(split); n++
-            if (n >= 2) c.polyline(bufX, bufY, n, 7f, t.routeTraveled)
+            if (n >= 2) {
+                val tw0 = (11.0 / mpp).toFloat().coerceIn(9f, 18f) * 0.78f
+                val tw = if (camTilt > 0.02) tw0 * (1.0 + (h - bufY[n - 1]) * 0.5 * (sin(theta) / cos(theta)) / camD).coerceIn(1.0, 2.4).toFloat() else tw0
+                c.polyline(bufX, bufY, n, tw, t.routeTraveled)
+            }
             // Remaining route in runs of one level: flyovers a little brighter with a light edge, underpasses
             // dimmer, so the line is seen to climb or dive before the ramp.
             val hasLevels = r.levels != null
@@ -1203,34 +1207,52 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 routePX[k] = sx(cachedRouteXY[k]); routePY[k] = sy(cachedRouteXY[k])
             }
             val splitX = sx(split); val splitY = sy(split)
+            // Tilted: the ground is magnified toward the bottom of the screen (roads there are drawn wide), so
+            // the line follows suit: its width scales with the perspective factor of each row relative to the
+            // rider's row, in steps of ~20 % (one polyline per step, splitting at a shared vertex).
+            // Zoomed close (auto zoom at low speed, manual +), a 9 px line is a thread down a 20 m carriageway
+            // drawn at its real width: the line is at least ~11 m wide on the ground there, up to 2x.
+            val routeW = (11.0 / mpp).toFloat().coerceIn(9f, 18f)
+            val tanT = if (camTilt > 0.02) sinT / cosT else 0.0
+            val zRider = 1.0 - (cy - splitY) * tanT / camD
+            fun band(py: Float): Int = if (tanT == 0.0) 0 else {
+                val z = (1.0 - (cy - py) * tanT / camD) / zRider
+                (ln(z.coerceIn(0.45, 2.4)) / ln(1.2)).let { if (it >= 0) (it + 0.5).toInt() else -((-it + 0.5).toInt()) }
+            }
+            fun wScale(b: Int): Float = 1.2.pow(b).toFloat()
             for (pass in 0..1) {
-                fun flush(cnt: Int, level: Int) {
+                fun flush(cnt: Int, level: Int, b: Int) {
                     if (cnt < 2) return
+                    val ws = wScale(b)
                     // Google style: a bold line with a thin darker edge of the same hue (no white outline).
-                    if (pass == 0) c.polyline(bufX, bufY, cnt, 11f, if (level > 0) upEdge else if (level < 0) downEdge else t.routeCasing)
-                    else c.polyline(bufX, bufY, cnt, 9f, if (level > 0) up else if (level < 0) down else t.route)
+                    if (pass == 0) c.polyline(bufX, bufY, cnt, (routeW + 2f) * ws, if (level > 0) upEdge else if (level < 0) downEdge else t.routeCasing)
+                    else c.polyline(bufX, bufY, cnt, routeW * ws, if (level > 0) up else if (level < 0) down else t.route)
                 }
                 n = 0
                 bufX[n] = splitX; bufY[n] = splitY; n++
                 var runLevel = if (hasLevels) r.levelAt(sc.along) else 0
+                var runBand = 0
                 if (first >= 0) for (k in first until cachedRouteXY.size) {
                     val lv = if (hasLevels) r.levelAt(cum[k]) else 0
                     val px = routePX[k]; val py = routePY[k]
-                    if (lv != runLevel) {
+                    val bd = band(py)
+                    if (lv != runLevel || bd != runBand) {
                         if (n < bufX.size) { bufX[n] = px; bufY[n] = py; n++ }
-                        flush(n, runLevel)
-                        bufX[0] = px; bufY[0] = py; n = 1; runLevel = lv
+                        flush(n, runLevel, runBand)
+                        bufX[0] = px; bufY[0] = py; n = 1; runLevel = lv; runBand = bd
                         continue
                     }
                     if (n < bufX.size) { bufX[n] = px; bufY[n] = py; n++ }
                 }
-                flush(n, runLevel)
+                flush(n, runLevel, runBand)
             }
             // Next-maneuver arrow drawn on the road (Google-style).
             val m = sc.next
             if (!overview && m != null && !m.type.isArrival && m.type != ManeuverType.DEPART && sc.distToNext < 400) {
                 val a0 = max(sc.along, m.along - 22.0)
-                val keep = m.type == ManeuverType.KEEP_LEFT || m.type == ManeuverType.KEEP_RIGHT
+                val keepType = m.type == ManeuverType.KEEP_LEFT || m.type == ManeuverType.KEEP_RIGHT
+                val bend = if (keepType) Geo.angleDiff(r.polyline.bearingAt(max(0.0, m.along - 10.0)), r.polyline.bearingAt(min(r.length, m.along + 30.0))) else 0.0
+                val keep = keepType && abs(bend) < 12.0
                 val a1 = min(r.length, m.along + (if (keep) 4.0 else 18.0))
                 val pts = ArrayList(r.polyline.slice(a0, a1).map { projection.toXY(it) })
                 if (keep && pts.size >= 2) {

@@ -120,7 +120,7 @@ internal fun mergeUturns(pl: app.pillion.nav.geo.Polyline, ms: List<Maneuver>): 
             val br = app.pillion.nav.geo.Geo.toRad(before)
             val lateral = kotlin.math.abs((p1.x - p0.x) * kotlin.math.cos(br) - (p1.y - p0.y) * kotlin.math.sin(br))
             if (lateral < 80 && kotlin.math.abs(turn) >= 150 && ((left && turn < 0) || (!left && turn > 0) || kotlin.math.abs(turn) >= 170)) {
-                val m = Maneuver(a.along, if (left) ManeuverType.UTURN_LEFT else ManeuverType.UTURN_RIGHT,
+                val m = Maneuver(b.along, if (left) ManeuverType.UTURN_LEFT else ManeuverType.UTURN_RIGHT,
                     b.street.ifEmpty { a.street }, "Make a U-turn" + (if (b.street.isNotEmpty()) " onto ${b.street}" else ""))
                 m.lanes = a.lanes
                 out += m; i += 2; continue

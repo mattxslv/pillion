@@ -52,7 +52,7 @@ const dtMs = +(process.env.DT || 150), mps = kmh / 3.6;
 if (pack && !process.env.DEMO) nav.startLive(); else nav.startDemo(kmh);
 let now = Date.now(), lastFix = 0;
 const times = [], warm = pack ? +(process.env.WARM || 300) : 10;
-let loadMs = 0;
+let loadMs = 0, prevOps = 0;
 for (let i = 0; i < frames + warm; i++) {
   now += dtMs;
   if (pack && now - lastFix >= 1000) {
@@ -65,6 +65,9 @@ for (let i = 0; i < frames + warm; i++) {
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
   if (i < warm) loadMs += ms; else { times.push(ms); ops += cmds.length; }
   if (process.env.SLOW && ms > +process.env.SLOW) console.error(`slow frame #${i} t=${((now - 0) / 1000).toFixed(1)}s ${ms.toFixed(0)} ms · ${st}`);
+  // DROP=1: frames whose draw-op count collapses or jumps (a blank map for a frame shows up here).
+  if (process.env.DROP && i > warm && (cmds.length < prevOps * 0.35 || cmds.length > prevOps * 3)) console.error(`ops #${i} ${prevOps} -> ${cmds.length} · ${st}`);
+  prevOps = cmds.length;
   if (i === frames + warm - 1 && process.env.VERBOSE) console.error(st, nav.mapInfo ? nav.mapInfo() : '');
 }
 times.sort((a, b) => a - b);

@@ -32,11 +32,21 @@ class MapLookTest {
         val (lat, lon) = (System.getProperty("maplook.at") ?: "14.6740,121.0795").split(',').map { it.toDouble() }
         val heading = (System.getProperty("maplook.heading") ?: "0").toDouble()
         val nav = NavigationSession(RouteProvider { _, _, _ -> null })
-        nav.onFix(GpsFix(0, LatLng(lat, lon), 8.0, heading, 5.0))
+        // -Dmaplook.route=<route fixture>: navigate it (the rider is snapped to it, the next turn's arrow drawn).
+        val route = System.getProperty("maplook.route")?.takeIf { it.isNotBlank() }?.let { app.pillion.nav.route.ValhallaFixture.parse(File(it).readText()) }
+        var t0 = 0L
+        if (route != null) {
+            // Ride the route from its start up to the given point first (1 Hz fixes), so the session is locked on.
+            nav.start(route)
+            val at = route.polyline.project(LatLng(lat, lon)).along
+            var a = 0.0
+            while (a < at) { nav.onFix(GpsFix(t0, route.polyline.pointAt(a), 8.0, route.polyline.bearingAt(a), 5.0)); nav.tick(t0); t0 += 1000; a += 20.0 }
+        }
+        nav.onFix(GpsFix(t0, LatLng(lat, lon), 8.0, heading, 5.0))
         val r = DashRenderer(net).also { it.fullScreen = true; it.tilt = System.getProperty("maplook.tilt") == "1" }
         val img = BufferedImage(480, 234, BufferedImage.TYPE_INT_RGB)
         val c = Java2DCanvas(img)
-        for (t in 0L..3000L step 100L) r.render(c, nav.state(t), if (System.getProperty("maplook.theme") == "night") DashTheme.NIGHT else DashTheme.DAY, RenderClock("12:00", "12:30"))
+        for (t in t0..t0 + 3000L step 100L) r.render(c, nav.state(t), if (System.getProperty("maplook.theme") == "night") DashTheme.NIGHT else DashTheme.DAY, RenderClock("12:00", "12:30"))
         val out = File(System.getProperty("maplook.out") ?: "build/maplook.png")
         ImageIO.write(img, "png", out)
         println("wrote ${out.absolutePath}: ${net.ways.size} roads, ${areas.size} areas")

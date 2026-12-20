@@ -684,10 +684,12 @@ class PhoneNav {
      * map (and the arrow in overview) turns with the bike at a standstill instead of keeping the last course.
      */
     fun onLocation(timeMs: Double, lat: Double, lon: Double, speedMps: Double, courseDeg: Double, accuracyM: Double, compassDeg: Double = -1.0) {
+        // A demo ride owns the position: the real fix (the phone at home) must not move the map or restart the
+        // offline map loader for another cell every second.
+        if (demo != null) return
         lastPos = LatLng(lat, lon)
         passVia(LatLng(lat, lon))
         if (courseDeg >= 0 && speedMps > 2) lastHeading = courseDeg
-        if (demo != null) return
         if (liveT0 < 0) liveT0 = timeMs
         val compass = if (compassDeg == undefined || compassDeg.isNaN()) -1.0 else compassDeg
         val heading = when {
