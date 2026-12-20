@@ -295,6 +295,9 @@ class PhoneNav {
         } catch (e: Throwable) { corridorLoader = null; NavHost.log("nav: corridor read failed: ${e.message}") }
     }
     private var offlineLoader: OfflineMap.Loader? = null
+    /** Where the offline area on screen was loaded for, and whether the rider is now far outside it. */
+    private var loadedCenter: LatLng? = null
+    private var mapFar = false
     /** True while the offline map covers [pos] (the online map download is then skipped). */
     private fun ensureOfflineMap(pos: LatLng): Boolean {
         if (!OfflineMap.covers(pos)) { offlineLoader = null; return false }
@@ -305,13 +308,17 @@ class PhoneNav {
         // (just started / script reloaded) read much longer slices and show the rider's own cell as soon as it
         // is done; otherwise the current map stays on screen until the new area is complete.
         val empty = roads?.areas.isNullOrEmpty() && (roads?.ways?.size ?: 0) < 50
+        // The map on screen is somewhere else (Start jumped the demo to North Avenue, or a reload far away):
+        // the rider sees bare ground until the new area is in, so read it fast (a few slow frames) rather than
+        // in sips meant to keep a usable map smooth.
+        mapFar = !empty && (loadedCenter?.let { app.pillion.nav.geo.Geo.distance(it, pos) > 1500.0 } ?: true)
         // Loaded map on screen: a slice small enough not to be felt at the current frame rate (~1/3 of a frame).
-        l.sliceMs = if (empty) 250.0 else (1000.0 / kotlin.math.max(measuredFps, 4.0) / 4).coerceIn(8.0, 20.0)
+        l.sliceMs = if (empty) 250.0 else if (mapFar) 120.0 else (1000.0 / kotlin.math.max(measuredFps, 4.0) / 4).coerceIn(8.0, 20.0)
         try {
             val before = l.cellsDone
             // The last step also assembles the network (~30 ms on a PC): no index slice in that frame as well.
-            if (l.step()) { offlineLoader = null; l.result?.let { useNetwork(it) }; skipIndexFrame = true }
-            else if (empty && before == 0 && l.cellsDone >= 1) l.partial()?.let { useNetwork(it) }
+            if (l.step()) { offlineLoader = null; loadedCenter = pos; mapFar = false; l.result?.let { useNetwork(it) }; skipIndexFrame = true }
+            else if ((empty || mapFar) && before == 0 && l.cellsDone >= 1) l.partial()?.let { loadedCenter = pos; useNetwork(it) }
         } catch (e: Throwable) { offlineLoader = null; NavHost.log("nav: offline map read failed: ${e.message}") }
         return true
     }
@@ -408,6 +415,7 @@ class PhoneNav {
     private var lastZoomIn = 0.0
     /** The last 3D / zoom choice, kept across restarts (the dash used to come back in 2D + Auto zoom every time). */
     private var savedView = ""
+    private var buildShown = false
     private fun restoreView(r: DashRenderer) {
         val v = Prefs.get("view") ?: return
         savedView = v
@@ -772,13 +780,14 @@ class PhoneNav {
         lastPos?.let { if (!ensureOfflineMap(it) && s.route == null) ensureAreaMap(it) }
         // Index the next map area a slice per frame (same budget as reading it); the current one stays on screen.
         if (skipIndexFrame && renderer != null) skipIndexFrame = false
-        else stepPendingMap(if (renderer == null) 250.0 else (1000.0 / kotlin.math.max(measuredFps, 4.0) / 5).coerceIn(8.0, 30.0))
+        else stepPendingMap(if (renderer == null) 250.0 else if (mapFar) 120.0 else (1000.0 / kotlin.math.max(measuredFps, 4.0) / 5).coerceIn(8.0, 30.0))
         stepRouteLevels(s.route)
         if (s.route != null) stepOfflineCorridor() else if (corridorGraph != null || corridorLoader != null) {
             corridorGraph = null; corridorNet = null; corridorLoader = null; roads?.let { graph = GraphRouter(it) }
         }
         val now = Date(nowMs)
         val eta = Date(nowMs + s.remainingS * 1000)
+        if (!buildShown) { buildShown = true; scriptBuild().takeIf { it.isNotEmpty() }?.let { renderer!!.showToast("Script $it") } }
         renderer!!.satellite = false
         renderer!!.fullScreen = layout == "full"
         renderer!!.tripInDashBar = nowMs - autoBarAt < 3000
@@ -945,5 +954,8 @@ class PhoneNav {
 
 /** Script entry: expose a ready instance for the host (`navcore.app.pillion.nav.js.PhoneNav`). */
 fun main() {
-    NavHost.log("navcore.js ready")
+    NavHost.log("navcore.js ready, build ${scriptBuild()}")
 }
+
+/** Build stamp appended to navcore.js by the syncPhoneJs task ("" for dev builds). */
+fun scriptBuild(): String = (js("typeof NAVCORE_BUILD === 'string' ? NAVCORE_BUILD : ''") as String)

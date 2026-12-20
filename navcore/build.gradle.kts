@@ -1,3 +1,5 @@
+import java.text.SimpleDateFormat
+import java.util.Date
 // navcore — the platform-free native-navigation engine (geo, routing, guidance, dash rendering
 // model, NaviLite nav payloads, link simulation). Pure Kotlin: no Android/iOS/AWT dependencies in
 // commonMain, so the same engine can run in the Windows simulator (jvm) and later in the iOS app.
@@ -46,4 +48,10 @@ tasks.register<Copy>("syncPhoneJs") {
     // the app expects; the shorter qc.* fixtures stay for the tests.
     from("fixtures") { include("edsa.roads.txt", "edsa.route.txt"); rename { it.replace("edsa.", "qc.") } }
     into(rootProject.layout.projectDirectory.dir("phonejs"))
+    // Build stamp (shown as a toast on the dash's first frame and in the log), so a stale script is obvious.
+    doLast {
+        val f = rootProject.layout.projectDirectory.file("phonejs/navcore.js").asFile
+        val stamp = SimpleDateFormat("MMM d HH:mm").format(Date())
+        f.appendText("\n;globalThis.NAVCORE_BUILD=\"$stamp\";\n")
+    }
 }
