@@ -1434,7 +1434,10 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
     }
 
     /** A street name laid along a piece of road (world coordinates), so it moves and bends with the map. */
-    private class Label(val name: String, var pts: List<XY>, var alpha: Float, var shown: Boolean, var mx: Float, var my: Float)
+    private class Label(val name: String, var pts: List<XY>, var alpha: Float, var shown: Boolean, var mx: Float, var my: Float) {
+        /** Off the map or no longer fitting: a new stretch may be chosen for the name (while this one fades). */
+        var gone = false
+    }
     private val labels = LinkedHashMap<String, Label>()
     private var labelT = 0L
 
@@ -1590,20 +1593,19 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val p = project(l)
             val mid0 = p.at(p.length / 2)
             val inside = mid0[0] in (mapX + 4f)..(mapX + mapW - 4f) && mid0[1] in 4f..(h - dashBarH - 4f)
-            if (l.name in names && inside && p.length >= tw * 0.9f && p.maxTurn(0f, p.length) <= maxTurn + 0.2 &&
-                p.totalTurn(0f, p.length) <= maxBend + 0.2) {
+            val fits = l.name in names && inside && p.length >= tw * 0.9f && p.maxTurn(0f, p.length) <= maxTurn + 0.2 &&
+                p.totalTurn(0f, p.length) <= maxBend + 0.2
+            if (fits) {
                 val box = boxOf(p, 0f, p.length)
                 if (free(box)) {
                     l.mx = mid0[0]; l.my = mid0[1]
-                    l.shown = true; placed += box; continue
+                    l.shown = true; l.gone = false; placed += box; continue
                 }
+                // Under the rider, a card or another name: fade out where it is (it comes back once clear). Moving
+                // it to the nearest free stretch instead made names crawl along the road beside the rider.
+                l.shown = false; continue
             }
-            val r = if (l.name in names) findSpot(l.name, tw, l.mx, l.my) else null
-            if (r != null) {
-                @Suppress("UNCHECKED_CAST")
-                l.pts = r[0] as List<XY>; l.mx = r[2] as Float; l.my = r[3] as Float
-                l.shown = true; placed += r[1] as FloatArray
-            } else l.shown = false
+            l.shown = false; l.gone = true
         }
 
         // 2) New names in the remaining space, nearest the map centre.
@@ -1611,11 +1613,13 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         val ccx = mapX + mapW / 2; val ccy = h / 2
         for (name in names) {
             if (active >= 10) break
-            if (labels.containsKey(name)) continue
+            val ex = labels[name]
+            if (ex != null && !ex.gone) continue
             val r = findSpot(name, c.textWidth(name, size, true), ccx, ccy) ?: continue
             placed += r[1] as FloatArray
             @Suppress("UNCHECKED_CAST")
-            labels[name] = Label(name, r[0] as List<XY>, 0f, true, r[2] as Float, r[3] as Float)
+            if (ex != null) { ex.pts = r[0] as List<XY>; ex.mx = r[2] as Float; ex.my = r[3] as Float; ex.alpha = 0f; ex.shown = true; ex.gone = false }
+            else labels[name] = Label(name, r[0] as List<XY>, 0f, true, r[2] as Float, r[3] as Float)
             active++
         }
 
