@@ -264,6 +264,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
      * by the dash on top of the frame and not removable). Our cards, badge and labels stay above it.
      */
     var dashBarH = 48f
+    /** Small one-way arrows along one-way streets (off by default). */
+    var showOneWay = false
     /** Esri World Imagery (no key; attribution shown). {z}/{y}/{x} are substituted. */
     var tileUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
     /** Plain background map for zoomed-out views (Esri Canvas, matches day/night), and its place-name layer. */
@@ -736,12 +738,14 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val lanes = m.lanes
             val showLanes = lanes != null && s.distanceToNextM < 600
             val f = s.followingManeuver
-            val showThen = f != null && (f.along - m.along) < 300 && !m.type.isArrival
+            val showThen = f != null && (f.along - m.along) < 500 && !m.type.isArrival
             var left = cx
             if (showLanes) left = min(left, w - 10f - lanes!!.size * 20f)
             // The "Then" pill sits under the card on its own (not inside it).
             val bottom = 8f + ch + (if (showLanes) 26f else 0f) + 8f
-            c.fillRoundRect(left - 8f, 4f, w - 4f - (left - 8f), bottom - 4f, 12f, (t.panelBg and 0x00FFFFFF) or (0xB8 shl 24))
+            val cardCol = (t.panelBg and 0x00FFFFFF) or (0xE0 shl 24)
+            c.fillRoundRect(left - 8f, 4f, w - 4f - (left - 8f), bottom - 4f, 12f, cardCol)
+            if (showThen) c.fillRect(left - 8f, bottom - 12f, 12f, 12f, cardCol)              // square corner over the tab
             onCard = true
             // Big, bold arrow (Google-style).
             hIcon(c, m.type, iconR - inkW / 2, 4f + secH / 2, iconSize, 0xFFFFFFFF.toInt(), m.roundaboutExit, t)
@@ -766,17 +770,17 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 rowY += 26f
             }
             if (showThen) {
-                // "Then <icon> 250 m": its own translucent green pill, right-aligned just under the card.
-                val d2 = distText(f!!.along - m.along)
-                val dw = c.textWidth(d2, 13f, true); val lw = c.textWidth("Then", 12f, false)
-                val pw = 10f + lw + 7f + 16f + 7f + dw + 10f
-                val py = bottom + 3f; val ph = 24f
-                c.fillRoundRect(w - 4f - pw, py, pw, ph, 8f, (t.panelBg and 0x00FFFFFF) or (0xD0 shl 24))   // same rounded corners as the card
-                val y2 = py + ph / 2 + 4.5f
-                var xx = w - 4f - 10f - dw
-                hText(c, d2, xx, y2, 13f, ink(t), true, t); xx -= 7f + 8f
-                hIcon(c, f.type, xx, y2 - 4.5f, 16f, ink(t), f.roundaboutExit, t); xx -= 8f + 7f + lw
-                hText(c, "Then", xx, y2, 12f, subInk(t), false, t)
+                // Google's "Then" tab: a darker green tab joined to the card's bottom-left edge (square top
+                // corners, round bottom ones), "Then" and the following turn's icon, no distance.
+                val lw = c.textWidth("Then", 15f, true)
+                val pw = 12f + lw + 8f + 20f + 12f
+                val tx = left - 8f; val ty = bottom; val ph = 30f
+                val tabCol = (blend(t.panelBg, 0xFF000000.toInt(), 0.3f) and 0x00FFFFFF) or (0xE8 shl 24)
+                c.fillRoundRect(tx, ty, pw, ph, 12f, tabCol)
+                c.fillRect(tx, ty, pw, 12f, tabCol)                                   // square top corners
+                val y2 = ty + ph / 2
+                hText(c, "Then", tx + 12f, y2 + 5.2f, 15f, ink(t), true, t)
+                hIcon(c, f!!.type, tx + 12f + lw + 8f + 10f, y2, 19f, ink(t), f.roundaboutExit, t)
             }
             onCard = false
             val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
@@ -1101,7 +1105,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
 
         // One-way arrows on streets when zoomed in (like openstreetmap.org).
         val tilted = camTilt > 0.5
-        if (net != null && !baseMap && !sat && (mpp <= 1.0 || (tilted && mpp <= 1.5))) {
+        // One-way arrows on the roads: turned off (rider's choice, 2026-12-20); kept behind this flag.
+        if (showOneWay && net != null && !baseMap && !sat && (mpp <= 1.0 || (tilted && mpp <= 1.5))) {
             val col = if (t.name == "night") 0xFF7A8290.toInt() else 0xFF8E8E8E.toInt()
             var budget = 70
             for ((j, i) in visible.withIndex()) {
@@ -1208,8 +1213,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             // Remaining route in runs of one level: flyovers a little brighter with a light edge, underpasses
             // dimmer, so the line is seen to climb or dive before the ramp.
             val hasLevels = r.levels != null
-            val up = blend(t.route, 0xFFFFFFFF.toInt(), 0.22f); val upEdge = blend(t.routeCasing, 0xFFFFFFFF.toInt(), 0.55f)
-            val down = blend(t.route, t.mapBg, 0.42f); val downEdge = blend(t.routeCasing, t.mapBg, 0.42f)
+            // One colour on every level (a lighter flyover run read as a different, broken route).
+            val up = t.route; val upEdge = t.routeCasing
+            val down = t.route; val downEdge = t.routeCasing
             // Projected once, then drawn in two passes (all edges, then all fills): drawing each run edge+fill in
             // turn put the next run's edge over this run's fill, a dark notch at every level change.
             if (routePX.size < cachedRouteXY.size) { routePX = FloatArray(cachedRouteXY.size); routePY = FloatArray(cachedRouteXY.size) }
@@ -1288,7 +1294,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 val keepType = m.type == ManeuverType.KEEP_LEFT || m.type == ManeuverType.KEEP_RIGHT
                 val bend = if (keepType) Geo.angleDiff(r.polyline.bearingAt(max(0.0, m.along - 10.0)), r.polyline.bearingAt(min(r.length, m.along + 30.0))) else 0.0
                 val keep = false                                   // the arrow stays inside the line (no lean)
-                val a1 = min(r.length, m.along + 18.0)
+                val a1 = min(r.length, m.along + (if (keepType) 0.0 else 18.0))
                 val pts = ArrayList(r.polyline.slice(a0, a1).map { projection.toXY(it) })
                 if (keep && pts.size >= 2) {
                     // Keep left/right: the route is all but straight here, so the arrow itself leans to that side
@@ -1301,6 +1307,22 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 }
                 var k = 0
                 for (p in pts) { if (k < bufX.size) { bufX[k] = sx(p); bufY[k] = sy(p); k++ } }
+                // Keep left/right (the card shows a fork): the tip bends 28 deg toward that side on screen, short
+                // enough that the head stays inside the blue line.
+                var headK = 0.4f
+                if (keepType && k >= 2 && k < bufX.size) {
+                    var ux = bufX[k - 1] - bufX[k - 2]; var uy = bufY[k - 1] - bufY[k - 2]
+                    val ul = sqrt(ux * ux + uy * uy)
+                    if (ul > 0.01f) {
+                        ux /= ul; uy /= ul
+                        val sgn = if (m.type == ManeuverType.KEEP_LEFT) 1f else -1f      // left of travel = (uy, -ux)
+                        val a = Geo.toRad(28.0).toFloat(); val ca = cos(a); val sa = sin(a)
+                        val dx = ux * ca + uy * sgn * sa; val dy = uy * ca - ux * sgn * sa
+                        val ext = routeW * 0.55f * wAt(bufY[k - 1]).coerceIn(0.45f, 1.6f)
+                        bufX[k] = bufX[k - 1] + dx * ext; bufY[k] = bufY[k - 1] + dy * ext; k++
+                        headK = 0.3f
+                    }
+                }
                 if (k >= 2) {
                     // Sized with the road under it: in 3D a turn far ahead is small, like the line it sits on.
                     // Google's arrow: a fat white body inside the blue line (about half its width) ending in a
@@ -1310,7 +1332,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                     c.polyline(bufX, bufY, k, body + 2f, t.maneuverArrowCasing)
                     c.polyline(bufX, bufY, k, body, t.maneuverArrow)
                     // Head: 2 x size wide, so 0.4 keeps it (with its edge) inside the line.
-                    arrowHead(c, bufX[k - 2], bufY[k - 2], bufX[k - 1], bufY[k - 1], routeW * 0.4f * f, t.maneuverArrow, t.maneuverArrowCasing)
+                    arrowHead(c, bufX[k - 2], bufY[k - 2], bufX[k - 1], bufY[k - 1], routeW * headK * f, t.maneuverArrow, t.maneuverArrowCasing)
                 }
             }
         }
@@ -1886,9 +1908,14 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             c.fillPolygon(xs, ys, px.size, col)
         }
         // Google style: a soft blue disc round the rider, a white chevron with a thin dark-blue edge.
-        c.fillCircle(x, y, 23f, (t.rider and 0x00FFFFFF) or 0x59000000)
-        poly(floatArrayOf(0f, 14.5f, 0f, -14.5f), floatArrayOf(-18.5f, 13.5f, 6.5f, 13.5f), if (lost) 0xFF5F6B7A.toInt() else 0x9A3C4A5C.toInt())
-        poly(floatArrayOf(0f, 12.5f, 0f, -12.5f), floatArrayOf(-16f, 11.5f, 5f, 11.5f), if (lost) 0xFFB8C0CC.toInt() else 0xFFFFFFFF.toInt())
+        // Google navigation puck. Day: near-white disc with a soft shadow, solid blue arrow. Night: blue disc,
+        // white arrow. Grey when the GPS is lost.
+        val night = t.name == "night"
+        val disc = if (lost) 0xFFDDE1E6.toInt() else if (night) 0xFF2B6EBA.toInt() else 0xFFF5FEF9.toInt()
+        val arrow = if (lost) 0xFF7A8594.toInt() else if (night) 0xFFFFFFFF.toInt() else 0xFF0F53FE.toInt()
+        c.fillCircle(x, y + 1.5f, 20.5f, 0x33000000)                                   // shadow
+        c.fillCircle(x, y, 19.5f, disc)
+        poly(floatArrayOf(0f, 10.5f, 0f, -10.5f), floatArrayOf(-12.5f, 10f, 4.5f, 10f), arrow)
     }
 
     private fun drawPin(c: DashCanvas, x: Float, y: Float, t: DashTheme) {
@@ -1949,7 +1976,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val hint = m.levelHint?.takeIf { it != m.street }
             if (hint != null) c.text(c.fit(hint, 13f, true, w - 14), w / 2, 176f, 13f, 0xFFFFD54F.toInt(), true, TextAlign.CENTER)
             val f = s.followingManeuver
-            if (f != null && (f.along - m.along) < 300 && !m.type.isArrival) {
+            if (f != null && (f.along - m.along) < 500 && !m.type.isArrival) {
                 // "Then" chip for closely spaced maneuvers, content centred.
                 thenChip(c, 12f, if (hint != null) 182f else 166f, w - 24f, f, f.along - m.along, t, 0x38000000)
             }

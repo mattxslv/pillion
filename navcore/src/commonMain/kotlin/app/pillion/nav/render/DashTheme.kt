@@ -80,7 +80,7 @@ data class DashTheme(
             roadCasing = 0xFFE2E2E2.toInt(), routeTraveled = 0xFFA9B8D0.toInt(), route = 0xFF0F53FE.toInt(),
             routeCasing = 0xFF0321D1.toInt(), maneuverArrow = 0xFFFFFFFF.toInt(), maneuverArrowCasing = 0xFF0321D1.toInt(),
             rider = 0xFF0F53FE.toInt(), riderOutline = 0xFFFFFFFF.toInt(),
-            panelBg = 0xFF0F6B3A.toInt(), panelText = 0xFFFFFFFF.toInt(), panelSubText = 0xFFCDEBD9.toInt(),
+            panelBg = 0xFF188238.toInt(), panelText = 0xFFFFFFFF.toInt(), panelSubText = 0xFFCDEBD9.toInt(),
             barBg = 0xFFFFFFFF.toInt(), barText = 0xFF202124.toInt(), barSubText = 0xFF5F6368.toInt(),
             warnBg = 0xFFC5221F.toInt(), warnText = 0xFFFFFFFF.toInt(), okBg = 0xFF0F6B3A.toInt(),
             building = 0xFFDBE4DF.toInt(), park = 0xFFB9EFD0.toInt(), wood = 0xFFA9E6C2.toInt(), water = 0xFF91D9EF.toInt(),
