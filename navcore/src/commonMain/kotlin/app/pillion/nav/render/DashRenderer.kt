@@ -520,11 +520,11 @@ class DashRenderer(private val network: RoadNetwork?) {
             var left = cx
             if (showLanes) left = min(left, w - 10f - lanes!!.size * 20f)
             // The "Then" pill sits under the card on its own (not inside it).
-            val bottom = 8f + ch + (if (showLanes) 26f else 0f) + 4f
+            val bottom = 8f + ch + (if (showLanes) 26f else 0f) + 8f
             c.fillRoundRect(left - 8f, 4f, w - 4f - (left - 8f), bottom - 4f, 12f, (t.panelBg and 0x00FFFFFF) or (0xB8 shl 24))
             onCard = true
             // Big, bold arrow (Google-style).
-            hIcon(c, m.type, cx + 28f, 4f + (ch + 8f) / 2, 44f, 0xFFFFFFFF.toInt(), m.roundaboutExit, t)
+            hIcon(c, m.type, cx + 28f, 4f + (ch + 12f) / 2, 44f, 0xFFFFFFFF.toInt(), m.roundaboutExit, t)
             hText(c, num, cx + 62f, 36f, 26f, ink(t), true, t)
             hText(c, unit, cx + 62f + nw + 3f, 36f, 14f, subInk(t), true, t)
             hText(c, street, cx + 62f, 57f, 13f, ink(t), true, t)

@@ -38,19 +38,19 @@ object TurnIcons {
         fun headYs(ey: Double, a: Double) = listOf(ey - cos(a) * hl, ey + sin(a) * hw, ey - sin(a) * hw)
         val ys: List<Double> = when {
             t.isArrival -> listOf(-0.1 - 0.24, 0.42)
-            t == ManeuverType.UTURN_LEFT || t == ManeuverType.UTURN_RIGHT -> listOf(-0.12 - 0.18 - sw / 2, 0.46)
+            t == ManeuverType.UTURN_LEFT || t == ManeuverType.UTURN_RIGHT -> listOf(-0.12 - 0.18 - sw / 2, 0.46 + sw / 2)
             t == ManeuverType.ROUNDABOUT || t == ManeuverType.ROUNDABOUT_EXIT -> {
                 val deg = if (exit <= 0) 0.0 else (90.0 - (exit - 1) * 90.0).coerceIn(-90.0, 90.0)
                 val a = Geo.toRad(deg); val ry = -0.02
                 val ey = ry - cos(a) * 0.40
-                listOf(ry - 0.2 - sw * 0.4, 0.46) + headYs(ey, a)
+                listOf(ry - 0.2 - sw * 0.4, 0.46 + sw / 2) + headYs(ey, a)
             }
             else -> {
                 val deg = angle(t); val a = Geo.toRad(deg)
                 val jointY = if (deg == 0.0) 0.05 else 0.08
                 val len = if (deg == 0.0) 0.36 else 0.34
                 val ey = jointY - cos(a) * len
-                listOf(0.46, jointY - sw / 2, ey) + headYs(ey, a)
+                listOf(0.46 + sw / 2, jointY - sw / 2, ey) + headYs(ey, a)
             }
         }
         return ((ys.min() + ys.max()) / 2).toFloat()
