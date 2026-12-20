@@ -511,7 +511,14 @@ class DashRenderer(private val network: RoadNetwork?) {
             val nw = c.textWidth(num, 26f, true)
             val street = c.fit(m.street.ifEmpty { m.type.label }, 13f, true, turnCardW - 50f)
             val textW = maxOf(nw + (if (unit.isEmpty()) 0f else 3f + c.textWidth(unit, 14f, true)), c.textWidth(street, 13f, true))
-            val cw = 62f + textW + 4f; val cx = w - cw - 8f
+            // Same gap around the arrow on all four sides; the text right edge keeps that gap too.
+            val iconSize = 44f; val secH = ch + 12f
+            val box = TurnIcons.inkBox(m.type, m.roundaboutExit)
+            val inkW = ((box[1] - box[0]) * iconSize).toFloat(); val inkH = ((box[3] - box[2]) * iconSize).toFloat()
+            val pad = (secH - inkH) / 2
+            val textX = w - 4f - pad - textW
+            val iconR = textX - 12f
+            val cx = iconR - inkW - pad + 8f          // card left edge = cx - 8
             // Translucent green card behind the whole block (turn, lanes, "then"), sized to its content.
             val lanes = m.lanes
             val showLanes = lanes != null && s.distanceToNextM < 600
@@ -524,10 +531,10 @@ class DashRenderer(private val network: RoadNetwork?) {
             c.fillRoundRect(left - 8f, 4f, w - 4f - (left - 8f), bottom - 4f, 12f, (t.panelBg and 0x00FFFFFF) or (0xB8 shl 24))
             onCard = true
             // Big, bold arrow (Google-style).
-            hIcon(c, m.type, cx + 28f, 4f + (ch + 12f) / 2, 44f, 0xFFFFFFFF.toInt(), m.roundaboutExit, t)
-            hText(c, num, cx + 62f, 36f, 26f, ink(t), true, t)
-            hText(c, unit, cx + 62f + nw + 3f, 36f, 14f, subInk(t), true, t)
-            hText(c, street, cx + 62f, 57f, 13f, ink(t), true, t)
+            hIcon(c, m.type, iconR - inkW / 2, 4f + secH / 2, iconSize, 0xFFFFFFFF.toInt(), m.roundaboutExit, t)
+            hText(c, num, textX, 36f, 26f, ink(t), true, t)
+            hText(c, unit, textX + nw + 3f, 36f, 14f, subInk(t), true, t)
+            hText(c, street, textX, 57f, 13f, ink(t), true, t)
             var rowY = 8f + ch
             // Lane arrows (when the router knows them): lanes for this turn bold, the others faint.
             if (showLanes) {

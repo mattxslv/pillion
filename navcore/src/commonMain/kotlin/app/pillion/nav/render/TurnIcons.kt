@@ -20,10 +20,12 @@ object TurnIcons {
         else -> 0.0
     }
 
-    fun draw(c: DashCanvas, t: ManeuverType, cx: Float, cy0: Float, size: Float, color: Int, exitNumber: Int) {
+    fun draw(c: DashCanvas, t: ManeuverType, cx0: Float, cy0: Float, size: Float, color: Int, exitNumber: Int) {
         val sw = size * 0.14f
         // Centre the glyph's visible ink (not its drawing origin) on cy, so every arrow sits mid-box.
-        val cy = cy0 - inkMid(t, exitNumber) * size
+        val box = inkBox(t, exitNumber)
+        val cy = cy0 - ((box[2] + box[3]) / 2 * size).toFloat()
+        val cx = cx0 - ((box[0] + box[1]) / 2 * size).toFloat()
         when {
             t.isArrival -> pin(c, cx, cy, size, color)
             t == ManeuverType.UTURN_LEFT || t == ManeuverType.UTURN_RIGHT -> uturn(c, cx, cy, size, sw, color, t == ManeuverType.UTURN_LEFT)
@@ -32,28 +34,40 @@ object TurnIcons {
         }
     }
 
-    /** Middle of the glyph's ink, top to bottom, for size 1 drawn at cy = 0. */
-    private fun inkMid(t: ManeuverType, exit: Int): Float {
+    /** The glyph's ink box [xmin, xmax, ymin, ymax] for size 1 drawn at (0, 0) (before centring). */
+    fun inkBox(t: ManeuverType, exit: Int): DoubleArray {
         val sw = 0.14; val hl = sw * 2.0; val hw = sw * 1.6
-        fun headYs(ey: Double, a: Double) = listOf(ey - cos(a) * hl, ey + sin(a) * hw, ey - sin(a) * hw)
-        val ys: List<Double> = when {
-            t.isArrival -> listOf(-0.1 - 0.24, 0.42)
-            t == ManeuverType.UTURN_LEFT || t == ManeuverType.UTURN_RIGHT -> listOf(-0.12 - 0.18 - sw / 2, 0.46 + sw / 2)
+        val xs = ArrayList<Double>(); val ys = ArrayList<Double>()
+        fun pt(x: Double, y: Double) { xs += x; ys += y }
+        fun stroke(x: Double, y: Double) { pt(x - sw / 2, y - sw / 2); pt(x + sw / 2, y + sw / 2) }
+        fun head(ex: Double, ey: Double, a: Double) {
+            val ux = sin(a); val uy = -cos(a)
+            pt(ex + ux * hl, ey + uy * hl); pt(ex - uy * hw, ey + ux * hw); pt(ex + uy * hw, ey - ux * hw)
+        }
+        when {
+            t.isArrival -> { pt(-0.24, -0.34); pt(0.24, 0.42) }
+            t == ManeuverType.UTURN_LEFT || t == ManeuverType.UTURN_RIGHT -> {
+                val dir = if (t == ManeuverType.UTURN_LEFT) -1.0 else 1.0
+                stroke(-dir * 0.18, 0.46); stroke(dir * 0.18, -0.12); stroke(0.0, -0.30); stroke(-0.18, -0.12); stroke(0.18, -0.12)
+                head(dir * 0.18, 0.12, kotlin.math.PI)
+            }
             t == ManeuverType.ROUNDABOUT || t == ManeuverType.ROUNDABOUT_EXIT -> {
                 val deg = if (exit <= 0) 0.0 else (90.0 - (exit - 1) * 90.0).coerceIn(-90.0, 90.0)
-                val a = Geo.toRad(deg); val ry = -0.02
-                val ey = ry - cos(a) * 0.40
-                listOf(ry - 0.2 - sw * 0.4, 0.46 + sw / 2) + headYs(ey, a)
+                val a = Geo.toRad(deg); val ry = -0.02; val r = 0.2 + sw * 0.4
+                pt(-r, ry - r); pt(r, ry + r); stroke(0.0, 0.46)
+                val ex = sin(a) * 0.40; val ey = ry - cos(a) * 0.40
+                stroke(ex, ey); head(ex, ey, a)
             }
             else -> {
                 val deg = angle(t); val a = Geo.toRad(deg)
                 val jointY = if (deg == 0.0) 0.05 else 0.08
                 val len = if (deg == 0.0) 0.36 else 0.34
-                val ey = jointY - cos(a) * len
-                listOf(0.46 + sw / 2, jointY - sw / 2, ey) + headYs(ey, a)
+                val jx = -sin(a) * 0.14
+                val ex = jx + sin(a) * len; val ey = jointY - cos(a) * len
+                stroke(jx, 0.46); stroke(jx, jointY); stroke(ex, ey); head(ex, ey, a)
             }
         }
-        return ((ys.min() + ys.max()) / 2).toFloat()
+        return doubleArrayOf(xs.min(), xs.max(), ys.min(), ys.max())
     }
 
     private fun bent(c: DashCanvas, cx: Float, cy: Float, size: Float, sw: Float, color: Int, deg: Double) {
