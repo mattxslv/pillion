@@ -89,6 +89,8 @@ class NavigationSession(
     // fix, so a new GPS fix (once a second) never shows as a jump or a pause at 15 fps.
     private var shownT = 0L
     private var freeShown: LatLng? = null
+    /** Rate of turn from the last two fixes (deg/s, + = right), used to dead-reckon round a bend. */
+    private var yawRate = 0.0
     // The rider's real pace this trip (kept across reroutes): distance ridden / time since the first fix,
     // stops included. Blended into the remaining time once there is enough of it (see [state]).
     private var tripStartMs = -1L
@@ -118,6 +120,11 @@ class NavigationSession(
         val prev = lastFix
         lastFix = fix
         lastTick = max(lastTick, fix.timeMs)
+        // Turn rate between fixes: a straight-line prediction lurches sideways at every fix in a bend (the
+        // position AND the map rotation), which shows as a stutter at high frame rates.
+        val dts = if (prev != null) (fix.timeMs - prev.timeMs) / 1000.0 else 0.0
+        yawRate = if (prev?.headingDeg != null && fix.headingDeg != null && dts in 0.2..3.0 && fix.speedMps > 2 && prev.speedMps > 2)
+            (yawRate + (Geo.angleDiff(prev.headingDeg, fix.headingDeg) / dts).coerceIn(-70.0, 70.0)) / 2 else 0.0
         val r = route ?: return
         if (tripStartMs < 0) tripStartMs = fix.timeMs
         else if (prev != null && fix.accuracyM < 30) {
@@ -194,13 +201,18 @@ class NavigationSession(
             // Free ride: glide along the heading between fixes (capped) instead of jumping once per fix.
             val dt = if (shownT == 0L) 0.0 else ((nowMs - shownT).coerceIn(0L, 1000L)) / 1000.0
             shownT = nowMs
+            var heading = f?.headingDeg ?: 0.0
             val shown = if (f != null && !gpsLost && f.speedMps > 2 && f.headingDeg != null) {
-                val target = Geo.offset(f.position, f.headingDeg, f.speedMps * ((nowMs - f.timeMs).coerceIn(0L, 1200L) + look) / 1000.0)
+                // Dead-reckon along the current bend (heading keeps turning at the measured rate, capped).
+                val tau = ((nowMs - f.timeMs).coerceIn(0L, 1200L) + look) / 1000.0
+                val turn = (yawRate * tau).coerceIn(-90.0, 90.0)
+                heading = Geo.normalize(f.headingDeg + turn)
+                val target = Geo.offset(f.position, f.headingDeg + turn / 2, f.speedMps * tau)
                 val prev = freeShown
                 if (prev == null || Geo.distance(prev, target) > 30.0) target
                 else {
                     // Keep moving at the GPS speed, then ease the remaining error away (~0.7 s).
-                    val moved = Geo.offset(prev, f.headingDeg, f.speedMps * dt)
+                    val moved = Geo.offset(prev, heading, f.speedMps * dt)
                     val k = 1 - exp(-dt / 0.7)
                     LatLng(moved.lat + (target.lat - moved.lat) * k, moved.lon + (target.lon - moved.lon) * k)
                 }
@@ -208,7 +220,7 @@ class NavigationSession(
             freeShown = shown
             return NavState(
                 if (gpsLost) NavStatus.GPS_LOST else NavStatus.IDLE, nowMs, f?.position, shown,
-                f?.headingDeg ?: 0.0, f?.speedMps ?: 0.0, null, 0.0, null, null, 0.0, 0.0, 0.0, "", 0.0,
+                heading, f?.speedMps ?: 0.0, null, 0.0, null, null, 0.0, 0.0, 0.0, "", 0.0,
                 gpsAge, rerouteCount, lastEvent,
             )
         }

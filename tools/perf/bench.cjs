@@ -14,7 +14,7 @@ const fds = new Map();
 const fd = n => { if (!fds.has(n)) fds.set(n, fs.openSync(path.join(pack, n), 'r')); return fds.get(n); };
 globalThis.NavHost = {
   submit(a, b) { cmds = a; strs = b; },
-  submitTyped(a, n, b) { cmds = { length: n }; strs = b; },
+  submitTyped(a, n, b) { cmds = { length: n }; strs = b; if (process.env.HIST) hist(a, n); },
   textWidth(s, z, b) { return s.length * z * (b ? 0.6 : 0.55); },
   log(s) { if (process.env.VERBOSE) console.error('js:', s); },
   fetch(url, cb) { setTimeout(() => cb(null, 0), 0); },
@@ -27,6 +27,20 @@ globalThis.NavHost = {
   },
   download(u, n, cb) { cb(true, 0, 'offline'); },
 };
+// HIST=1: numbers per draw op (3 = polyline, 4 = polygon, 7/11 = text, 1 = rect ...), and polyline numbers by stroke width.
+const H = {}, HW = {};
+function hist(c, n) {
+  let i = 0;
+  const size = { 1: 6, 2: 7, 5: 5, 6: 6, 7: 8, 8: 5, 9: 1, 10: 15, 11: 9 };
+  while (i < n) {
+    const op = c[i]; let k;
+    if (op === 3) { const pts = c[i + 1], w = c[i + 2]; k = 4 + 2 * pts; const wb = w.toFixed(1) + ' #' + ((c[i + 3] >>> 0).toString(16)); HW[wb] = (HW[wb] || 0) + k; }
+    else if (op === 4) k = 3 + 2 * c[i + 1];
+    else k = size[op] || 1;
+    H[op] = (H[op] || 0) + k; i += k;
+  }
+}
+process.on('exit', () => { if (process.env.HIST) console.log('numbers by op', H, 'polyline by width/colour (top)', Object.entries(HW).sort((x, y) => y[1] - x[1]).slice(0, 12)); });
 const navcore = require(process.env.JS ? path.resolve(process.env.JS) : path.join(root, 'phonejs', 'navcore.js'));   // JS=<dev build> for readable profiles
 const nav = new navcore.app.pillion.nav.js.PhoneNav();
 const rd = f => fs.readFileSync(path.join(root, 'phonejs', f), 'utf8');

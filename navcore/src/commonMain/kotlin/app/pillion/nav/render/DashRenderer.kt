@@ -179,6 +179,8 @@ class DashRenderer(private val network: RoadNetwork?) {
     private var wayPY = FloatArray(1 shl 15)
     private var wayOff = IntArray(256)
     private var wayCnt = IntArray(256)
+    /** 3D: road is beyond [nearR] (drawn without edges, thinned harder). */
+    private var wayFar = BooleanArray(256)
 
     // ---------------------------------------------------------------- view options
 
@@ -745,7 +747,17 @@ class DashRenderer(private val network: RoadNetwork?) {
          * the ground (2D) or a trapezoid opening up to the horizon (3D); the old "within one diagonal of the centre"
          * circle covered ~8x the screen's ground area, so most of what was projected was never visible.
          */
+        val mapMidX = mapX + mapW / 2
         fun inView(b: FloatArray, m: Float): Boolean {
+            // Cheap first: the box's centre and a radius that covers it (one rotation, not four). Most candidates
+            // (thousands of buildings a frame) are thrown out here.
+            val rb = ((b[2] - b[0]) + (b[3] - b[1])) * 0.5 / mpp
+            val cdx = (b[0] + b[2]) * 0.5 - ctrX; val cdy = (b[1] + b[3]) * 0.5 - ctrY
+            val gyc = (cdx * sinH + cdy * cosH) / mpp
+            if (gyc + rb < (cy - h - m) / cosT) return false                  // behind the rider
+            val gxc = (cdx * cosH - cdy * sinH) / mpp
+            val halfW = (mapW / 2 + abs(cx - mapMidX) + m) * (camD + max(0.0, gyc + rb) * sinT) / camD
+            if (abs(gxc) - rb > halfW) return false                            // beside the screen
             var gx0 = Double.MAX_VALUE; var gx1 = -Double.MAX_VALUE; var gy0 = Double.MAX_VALUE; var gy1 = -Double.MAX_VALUE
             for (q in 0 until 4) {
                 val dx = (if (q and 1 == 0) b[0] else b[2]) - ctrX; val dy = (if (q < 2) b[1] else b[3]) - ctrY
@@ -775,7 +787,9 @@ class DashRenderer(private val network: RoadNetwork?) {
             return k
         }
         // Ground radius to draw: further when tilted (we can see much more road ahead).
-        val radius = (sqrt((mapW * mapW + h * h).toDouble()) * mpp * (1.0 + 3.0 * camTilt)).toFloat()
+        // Was 4 diagonals: all of it squeezed into the last 50 px under the horizon (a blur, but a third of the
+        // frame's draw work and JPEG bytes); a haze band hides the cut-off instead.
+        val radius = (sqrt((mapW * mapW + h * h).toDouble()) * mpp * (1.0 + 1.3 * camTilt)).toFloat()
         // 3D: small streets, paths, buildings and land areas only this close; far ahead they all squeeze into a
         // thin, busy strip under the horizon, which costs a lot of JPEG size (= frames per second) and can't be
         // read anyway. Main roads still go to the horizon.
@@ -784,6 +798,23 @@ class DashRenderer(private val network: RoadNetwork?) {
             if (camTilt < 0.02) return true
             val dx = max(0.0, max(b[0] - ctrX, ctrX - b[2])); val dy = max(0.0, max(b[1] - ctrY, ctrY - b[3]))
             return dx * dx + dy * dy <= nearR.toDouble() * nearR
+        }
+        /**
+         * Map-space box (x0, y0, x1, y1) round the ground the screen can show, at most [aheadM] metres ahead and
+         * to the sides. A rotated screen's box is much smaller than the "one diagonal every way" square the grid
+         * used to be asked for (2D: about a quarter of the candidates; 3D: nothing behind the rider).
+         */
+        fun viewBox(aheadM: Float): FloatArray {
+            val behind = (h - cy + 24f) / cosT * mpp
+            val ahead = min(aheadM.toDouble(), if (sinT < 0.05) (cy + 24f) / cosT * mpp else aheadM.toDouble())
+            val halfW = min(aheadM.toDouble(), (mapW / 2 + abs(cx - mapMidX) + 24f) * (camD + ahead / mpp * sinT) / camD * mpp)
+            var x0 = Double.MAX_VALUE; var y0 = Double.MAX_VALUE; var x1 = -Double.MAX_VALUE; var y1 = -Double.MAX_VALUE
+            for (q in 0 until 4) {
+                val gx = if (q and 1 == 0) -halfW else halfW; val gy = if (q < 2) -behind else ahead
+                val dx = gx * cosH + gy * sinH; val dy = -gx * sinH + gy * cosH
+                x0 = min(x0, dx); x1 = max(x1, dx); y0 = min(y0, dy); y1 = max(y1, dy)
+            }
+            return floatArrayOf((ctrX + x0).toFloat(), (ctrY + y0).toFloat(), (ctrX + x1).toFloat(), (ctrY + y1).toFloat())
         }
         val sat = satellite
         val night = t.name == "night"
@@ -818,18 +849,28 @@ class DashRenderer(private val network: RoadNetwork?) {
             var budget = 1100
             var buildings = 900
             val showBuildings = mpp <= 2.6 && detail >= 1
-            val qr = if (camTilt > 0.02) nearR else radius
-            val fx = ctrX.toFloat(); val fy = ctrY.toFloat()
-            val nCand = areaGrid?.collect(fx - qr, fy - qr, fx + qr, fy + qr, areaStamp, ++stampMark, rankBuf, 0) ?: 0
+            val vb = viewBox(if (camTilt > 0.02) nearR else radius)
+            val nCand = areaGrid?.collect(vb[0], vb[1], vb[2], vb[3], areaStamp, ++stampMark, rankBuf, 0) ?: 0
             rankBuf.sort(0, nCand)
+            val tilted3d = camTilt > 0.02
+            if (tilted3d) buildings = 600                       // far ones are a blur anyway, and cost JPEG bytes
             for (ci in 0 until nCand) {
                 val i = areaOrder[rankBuf[ci]]
                 val b = areaBoxes[i]
-                if (!inView(b, 4f)) continue
-                if (!near(b)) continue
                 val a = net.areas[i]
                 if (a.kind == MapArea.BUILDING) {
-                    if (!showBuildings || buildings <= 0 || max(b[2] - b[0], b[3] - b[1]) / mpp < 2.0) continue
+                    // Cheap tests first (thousands of candidates): too small on screen, counting perspective.
+                    if (!showBuildings || buildings <= 0) continue
+                    var px = max(b[2] - b[0], b[3] - b[1]) / mpp
+                    if (tilted3d) {
+                        val gyc = (((b[0] + b[2]) * 0.5 - ctrX) * sinH + ((b[1] + b[3]) * 0.5 - ctrY) * cosH) / mpp
+                        px *= camD / (camD + max(0.0, gyc) * sinT)
+                    }
+                    if (px < 2.2) continue
+                }
+                if (!near(b)) continue
+                if (!inView(b, 4f)) continue
+                if (a.kind == MapArea.BUILDING) {
                     val mid = XY((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0)
                     val hs = (max(b[2] - b[0], b[3] - b[1]) / mpp * 0.75).toFloat()
                     val px = sx(mid); val py = sy(mid)
@@ -856,11 +897,11 @@ class DashRenderer(private val network: RoadNetwork?) {
             }
         }
         if (net != null && !baseMap) {
-            val fx = ctrX.toFloat(); val fy = ctrY.toFloat()
-            val qr = if (camTilt > 0.02) nearR else radius
+            val vbMajor = viewBox(radius)
+            val vbMinor = if (camTilt > 0.02) viewBox(nearR) else vbMajor
             stampMark++
-            var nCand = wayGridMajor?.collect(fx - radius, fy - radius, fx + radius, fy + radius, wayStamp, stampMark, rankBuf, 0) ?: 0
-            nCand = wayGridMinor?.collect(fx - qr, fy - qr, fx + qr, fy + qr, wayStamp, stampMark, rankBuf, nCand) ?: nCand
+            var nCand = wayGridMajor?.collect(vbMajor[0], vbMajor[1], vbMajor[2], vbMajor[3], wayStamp, stampMark, rankBuf, 0) ?: 0
+            nCand = wayGridMinor?.collect(vbMinor[0], vbMinor[1], vbMinor[2], vbMinor[3], wayStamp, stampMark, rankBuf, nCand) ?: nCand
             rankBuf.sort(0, nCand)
             val vis = ArrayList<Int>(nCand)
             for (ci in 0 until nCand) {
@@ -874,17 +915,27 @@ class DashRenderer(private val network: RoadNetwork?) {
             // the road it crosses, like on openstreetmap.org. Tunnels are drawn faint.
             val levels = visible.map { net.ways[it].level }.distinct().sorted()
             // Project every visible road once (thinned), into the per-frame cache.
-            if (wayOff.size < visible.size) { wayOff = IntArray(visible.size * 2); wayCnt = IntArray(visible.size * 2) }
+            if (wayOff.size < visible.size) { wayOff = IntArray(visible.size * 2); wayCnt = IntArray(visible.size * 2); wayFar = BooleanArray(visible.size * 2) }
             var total = 0
+            val tilted3d = camTilt > 0.02
             for ((j, i) in visible.withIndex()) {
                 val nodes = net.ways[i].nodes
                 if (total + nodes.size > wayPX.size) { wayPX = wayPX.copyOf(max(wayPX.size * 2, total + nodes.size)); wayPY = wayPY.copyOf(wayPX.size) }
+                val b = wayBoxes[i]
+                wayFar[j] = tilted3d && !near(b)
+                // Far roads shrink with perspective: thin them by the same factor (0.7 px on screen, not on the ground).
+                var d2 = minD2
+                if (tilted3d) {
+                    val gyC = ((b[0] + b[2]) * 0.5 - ctrX) * sinH + ((b[1] + b[3]) * 0.5 - ctrY) * cosH
+                    val zc = (camD / (camD + max(0.0, gyC / mpp) * sinT)).coerceAtLeast(0.25)
+                    d2 = minD2 / (zc * zc)
+                }
                 var k = 0
                 var lx = 0.0; var ly = 0.0
                 val last = nodes.size - 1
                 for (q in 0..last) {
                     val px = nodeXY[2 * nodes[q]]; val py = nodeXY[2 * nodes[q] + 1]
-                    if (k > 0 && q < last) { val ddx = px - lx; val ddy = py - ly; if (ddx * ddx + ddy * ddy < minD2) continue }
+                    if (k > 0 && q < last) { val ddx = px - lx; val ddy = py - ly; if (ddx * ddx + ddy * ddy < d2) continue }
                     val dx = px - ctrX; val dy = py - ctrY
                     val gx = (dx * cosH - dy * sinH) / mpp; val gy = max(gyMin, (dx * sinH + dy * cosH) / mpp)
                     val z = camD / max(camD + gy * sinT, camD * 0.12)
@@ -901,7 +952,8 @@ class DashRenderer(private val network: RoadNetwork?) {
                 val faint = w.tunnel
                 fun fade(col: Int) = if (faint) (col and 0x00FFFFFF) or (0x70 shl 24) else col
                 if (pass == 0) {
-                    if ((w.roadClass != RoadClass.PATH || w.pedestrian) && !(lite >= 3 && width < 3.5f && w.roadClass.drawRank < 3 && !w.bridge)) {
+                    if ((w.roadClass != RoadClass.PATH || w.pedestrian) && !wayFar[j] &&
+                        !(lite >= 3 && width < 3.5f && w.roadClass.drawRank < 3 && !w.bridge)) {
                         // Bridges get a darker, wider edge (OSM draws them with a black outline).
                         val edge = if (w.bridge) max(2.5f, width * 0.18f) else 1.5f
                         var col = if (w.bridge) (if (night) 0xFF0C0E10.toInt() else 0xFF6F6F6F.toInt())
@@ -914,6 +966,23 @@ class DashRenderer(private val network: RoadNetwork?) {
                 else c.polyline(wayPX, wayPY, off, n, width, fade(if (w.pedestrian) t.plaza
                     else if (lite >= 2 && w.roadClass == RoadClass.PATH) blend(t.roadFill(w.roadClass), t.mapBg, 0.5f)   // fainter footpaths
                     else t.roadFill(w.roadClass)))
+            }
+        }
+
+        // 3D: distance haze under the horizon. Hides where the far roads stop and takes the busiest (most JPEG
+        // bytes per pixel) strip of the frame out of the picture.
+        if (!sat && camTilt > 0.3 && sinT > 0.05) {
+            val yH = cy - (camD * cosT / sinT).toFloat()             // horizon row
+            val band = 56f
+            if (yH + band > 0f) {
+                val bg = t.mapBg and 0x00FFFFFF
+                if (yH > 0f) c.fillRect(mapX, 0f, mapW, yH, t.mapBg)
+                val steps = 7
+                for (q in 0 until steps) {
+                    val y0 = yH + band * q / steps
+                    val a = (255 * (1.0 - (q + 0.5) / steps)).toInt().coerceIn(0, 255)
+                    c.fillRect(mapX, y0, mapW, band / steps + 0.5f, bg or (a shl 24))
+                }
             }
         }
 
@@ -954,23 +1023,29 @@ class DashRenderer(private val network: RoadNetwork?) {
         if (net != null && !baseMap && !sat) {
             val dark = if (night) 0xFF8D939C.toInt() else 0xFF707070.toInt()
             val light = if (night) 0xFF2A2F36.toInt() else 0xFFFFFFFF.toInt()
+            // Each dash is one draw command, so only segments that can be on screen get them (a line's off-screen
+            // kilometres used to be dashed too: thousands of strokes per frame, most of the 3D frame's cost).
+            var dashes = 500
+            val sx0 = mapX - 4f; val sx1 = mapX + mapW + 4f; val sy1 = h + 4f
             for ((i, f) in railXY.withIndex()) {
                 val b = railBoxes[i]
-                if (b[2] < ctrX - radius || b[0] > ctrX + radius || b[3] < ctrY - radius || b[1] > ctrY + radius) continue
-                val n = min(f.size / 2, bufX.size)
-                for (k in 0 until n) { val p = XY(f[2 * k].toDouble(), f[2 * k + 1].toDouble()); bufX[k] = sx(p); bufY[k] = sy(p) }
+                if (!inView(b, 8f)) continue
+                val n = projectPath(f)
                 c.polyline(bufX, bufY, n, 3.5f, dark)
                 // Dashes: 8 px on, 8 px off along the line.
                 var acc = 0f
                 for (k in 0 until n - 1) {
                     val x0 = bufX[k]; val y0 = bufY[k]; val dx = bufX[k + 1] - x0; val dy = bufY[k + 1] - y0
                     val len = sqrt(dx * dx + dy * dy); if (len < 0.5f) continue
+                    val x1 = x0 + dx; val y1 = y0 + dy
+                    if ((x0 < sx0 && x1 < sx0) || (x0 > sx1 && x1 > sx1) || (y0 < -4f && y1 < -4f) || (y0 > sy1 && y1 > sy1)) { acc = (acc + len) % 16f; continue }
+                    if (dashes <= 0) break
                     var s = 0f
                     while (s < len) {
                         val ph = (acc + s) % 16f
                         val run = if (ph < 8f) min(8f - ph, len - s) else { s += 16f - ph; continue }
                         c.polyline(floatArrayOf(x0 + dx * s / len, x0 + dx * (s + run) / len), floatArrayOf(y0 + dy * s / len, y0 + dy * (s + run) / len), 2, 1.4f, light)
-                        s += run
+                        s += run; dashes--
                     }
                     acc = (acc + len) % 16f
                 }

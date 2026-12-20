@@ -22,6 +22,16 @@ per frame, i.e. ~50 KB/s; 12 KB frames = 3–4 fps). Nothing below is verified o
       lines ("Per-frame timing in the log").
 - [x] **Experimental pipelining** (off by default): up to 2 image frames in flight before waiting for an ACK; falls
       back to stop-and-wait for the session after the first missing ACK. UNVERIFIED on the NMAX.
+- [x] **Railway dashes clipped to the screen** (the biggest single cost, found with `HIST=1 tools/perf/bench.cjs`):
+      every 8 px dash is one draw command and they were generated along the whole line out to the far radius.
+      Draw numbers per frame 3D 57k → 24k, 2D 21k → 9k.
+- [x] **Grid queries use the screen's ground footprint** (rotated rectangle / trapezoid, nothing behind the rider)
+      instead of a one-diagonal square; cheap centre/radius pre-test before the exact view test; buildings tested
+      for on-screen size (with perspective) before anything else. Script time 2D 10 → 5.9 ms, 3D 24 → 18 ms.
+- [x] **3D far radius** 4 → 2.3 diagonals with a haze band under the horizon (hides the cut, removes the busiest
+      JPEG strip); far roads drawn without edges and thinned by perspective; 600 buildings in 3D.
+- [x] **Turn prediction**: rate of turn from the last two fixes, dead-reckoning follows the bend (position and
+      heading) instead of lurching sideways at every fix (the "stutter when the map turns").
 - [x] Auto map detail by measured fps (alleys/footpaths, then buildings) — from the previous round.
 
 ## Not done / ideas
