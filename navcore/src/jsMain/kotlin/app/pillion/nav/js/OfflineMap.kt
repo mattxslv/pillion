@@ -188,6 +188,8 @@ object OfflineMap {
             ?: (-ring..ring).flatMap { a -> (-ring..ring).map { b -> a to b } }
                 .sortedBy { maxOf(kotlin.math.abs(it.first), kotlin.math.abs(it.second)) }).toMutableList()
         val cellCount = todo.size
+        /** Cells completely read so far. */
+        var cellsDone = 0; private set
         private val nodes = ArrayList<LatLng>()
         private val nodeIdx: dynamic = js("new Map()")
         private val seen: dynamic = js("new Set()")
@@ -212,11 +214,12 @@ object OfflineMap {
                     if (todo.isEmpty()) break
                     val (da, db) = todo.removeAt(0)
                     lines = cellLines(ca + da, cb + db); lineIdx = 0
+                    if (lines == null) cellsDone++
                     continue
                 }
                 var k = 0
                 while (lineIdx < cur.size && k < 200) { readLine(cur[lineIdx]); lineIdx++; k++ }
-                if (lineIdx >= cur.size) lines = null
+                if (lineIdx >= cur.size) { lines = null; cellsDone++ }
             }
             ms += kotlin.js.Date.now() - t0
             if (todo.isNotEmpty() || lines != null) return false
@@ -226,6 +229,10 @@ object OfflineMap {
             }
             return true
         }
+
+        /** What is read so far, as its own network (copies: reading goes on into the same lists). */
+        fun partial(): RoadNetwork? =
+            if (nodes.isEmpty() || ways.isEmpty()) null else RoadNetwork(ArrayList(nodes), ArrayList(ways), ArrayList(areas), ArrayList(rails))
 
         private fun cellLines(a: Int, b: Int): List<String>? {
             if (!ready) return null

@@ -176,6 +176,7 @@ class PhoneNav {
     private fun stepOfflineCorridor() {
         val l = corridorLoader ?: return
         if (offlineLoader != null) return                       // the map around the rider first
+        l.sliceMs = 40.0
         try {
             if (l.step()) {
                 corridorLoader = null
@@ -190,9 +191,15 @@ class PhoneNav {
         val cell = OfflineMap.cellOf(pos)
         if (cell != offlineCell) { offlineCell = cell; offlineLoader = OfflineMap.Loader(pos) }
         val l = offlineLoader ?: return true
-        // One cell per frame; the current map stays on screen until the new area is complete.
+        // Read a slice per frame (frames come only ~6 times a second over Bluetooth). With no map on screen yet
+        // (just started / script reloaded) read much longer slices and show the rider's own cell as soon as it
+        // is done; otherwise the current map stays on screen until the new area is complete.
+        val empty = roads?.areas.isNullOrEmpty() && (roads?.ways?.size ?: 0) < 50
+        l.sliceMs = if (empty) 250.0 else 50.0
         try {
+            val before = l.cellsDone
             if (l.step()) { offlineLoader = null; l.result?.let { useNetwork(it) } }
+            else if (empty && before == 0 && l.cellsDone >= 1) l.partial()?.let { useNetwork(it) }
         } catch (e: Throwable) { offlineLoader = null; NavHost.log("nav: offline map read failed: ${e.message}") }
         return true
     }
