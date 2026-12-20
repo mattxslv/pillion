@@ -406,6 +406,8 @@ class DashRenderer(private val network: RoadNetwork?) {
     private fun hText(c: DashCanvas, s: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean,
                       t: DashTheme, align: TextAlign = TextAlign.LEFT) {
         if (s.isEmpty()) return
+        // On the green card the text is clean white, no outline (an outline there looked smudged).
+        if (onCard) { c.text(s, x, y, size, color, bold, align); return }
         val tw = c.textWidth(s, size, bold)
         val cx = when (align) { TextAlign.LEFT -> x + tw / 2; TextAlign.CENTER -> x; else -> x - tw / 2 }
         c.textHalo(s, cx, y - size * 0.35f, size, color, bold, 0f, haloOf(t))
@@ -437,6 +439,7 @@ class DashRenderer(private val network: RoadNetwork?) {
 
     /** Turn arrow with an outline. */
     private fun hIcon(c: DashCanvas, type: ManeuverType, x: Float, y: Float, size: Float, color: Int, exit: Int, t: DashTheme) {
+        if (onCard) { TurnIcons.draw(c, type, x, y, size, color, exit); return }
         val o = size * 0.06f; val halo = haloOf(t)
         for ((dx, dy) in listOf(-o to 0f, o to 0f, 0f to -o, 0f to o, -o to -o, o to o, -o to o, o to -o))
             TurnIcons.draw(c, type, x + dx, y + dy, size, halo, exit)
@@ -521,7 +524,7 @@ class DashRenderer(private val network: RoadNetwork?) {
             c.fillRoundRect(left - 8f, 4f, w - 4f - (left - 8f), bottom - 4f, 12f, (t.panelBg and 0x00FFFFFF) or (0xB8 shl 24))
             onCard = true
             // Big, bold arrow (Google-style).
-            hIcon(c, m.type, cx + 28f, 8f + ch / 2, 48f, 0xFFFFFFFF.toInt(), m.roundaboutExit, t)
+            hIcon(c, m.type, cx + 28f, 8f + ch / 2 + 3f, 40f, 0xFFFFFFFF.toInt(), m.roundaboutExit, t)
             hText(c, num, cx + 62f, 36f, 26f, ink(t), true, t)
             hText(c, unit, cx + 62f + nw + 3f, 36f, 14f, subInk(t), true, t)
             hText(c, street, cx + 62f, 57f, 13f, ink(t), true, t)
