@@ -519,8 +519,8 @@ class DashRenderer(private val network: RoadNetwork?) {
             val showThen = f != null && (f.along - m.along) < 300 && !m.type.isArrival
             var left = cx
             if (showLanes) left = min(left, w - 10f - lanes!!.size * 20f)
-            if (showThen) left = min(left, w - 10f - c.textWidth(distText(f!!.along - m.along), 13f, true) - 30f - c.textWidth("Then", 12f, false))
-            val bottom = 8f + ch + (if (showLanes) 26f else 0f) + (if (showThen) 24f else 0f) + 4f
+            if (showThen) left = min(left, w - 10f - c.textWidth(distText(f!!.along - m.along), 13f, true) - 30f - c.textWidth("Then", 12f, false) - 8f)
+            val bottom = 8f + ch + (if (showLanes) 26f else 0f) + (if (showThen) 26f else 0f) + 4f
             c.fillRoundRect(left - 8f, 4f, w - 4f - (left - 8f), bottom - 4f, 12f, (t.panelBg and 0x00FFFFFF) or (0xB8 shl 24))
             onCard = true
             // Big, bold arrow (Google-style).
@@ -548,6 +548,9 @@ class DashRenderer(private val network: RoadNetwork?) {
                 val d2 = distText(f.along - m.along); val y2 = rowY + 17f
                 val dw = c.textWidth(d2, 13f, true); val lw = c.textWidth("Then", 12f, false)
                 var xx = w - 10f - dw
+                // Its own darker chip, like the old green card's "Then" strip.
+                val chipL = xx - 30f - lw - 8f
+                c.fillRoundRect(chipL, y2 - 15f, w - 10f + 6f - chipL, 21f, 10.5f, 0x40000000)
                 hText(c, d2, xx, y2, 13f, ink(t), true, t); xx -= 7f + 8f
                 hIcon(c, f!!.type, xx, y2 - 4.5f, 16f, ink(t), f.roundaboutExit, t); xx -= 8f + 7f + lw
                 hText(c, "Then", xx, y2, 12f, subInk(t), false, t)
