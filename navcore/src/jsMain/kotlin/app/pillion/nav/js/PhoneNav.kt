@@ -621,12 +621,11 @@ class PhoneNav {
 
     fun nativeFramesHex(nowMs: Double): Array<String> {
         val s = nav?.state() ?: return emptyArray()
-        val eta = etaMinutes(nowMs).coerceAtLeast(0)
         val txt = stripText
-        val frames = if (txt == null) NavInfoPayloads.framesFor(s, eta) else listOf(
-            NavInfoPayloads.frame(NavInfoPayloads.SVC_NAV_STATUS, app.pillion.protocol.PDT_VALUE, NavInfoPayloads.navStatus(true)),
-            NavInfoPayloads.frame(NavInfoPayloads.SVC_ROAD, app.pillion.protocol.PDT_POINTER, NavInfoPayloads.roadName(txt)),
-        )
+        // Road text only (svc 3). No "navigation active" (svc 2): on the bike it made the dash's bottom-left
+        // flag box show a garbage number ("32558", cut off) instead of "--:--".
+        val frames = listOf(NavInfoPayloads.frame(NavInfoPayloads.SVC_ROAD, app.pillion.protocol.PDT_POINTER,
+            NavInfoPayloads.roadName(txt ?: s.currentStreet)))
         return frames.map { b -> b.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') } }.toTypedArray()
     }
 

@@ -264,7 +264,7 @@ class DashRenderer(private val network: RoadNetwork?) {
             s.currentStreet, s.timeMs, false,
         )
         if (fullScreen && s.route == null) { cardRight = 0f; cardBottom = 0f }
-        else if (fullScreen) { cardRight = 228f; cardBottom = if (s.followingManeuver != null) 108f else 80f } else { cardRight = 0f; cardBottom = 0f }
+        else if (fullScreen) { cardRight = 184f; cardBottom = if (s.followingManeuver != null) 92f else 64f } else { cardRight = 0f; cardBottom = 0f }
         drawMap(c, theme, panelW, sc)
         if (fullScreen) drawCards(c, s, theme, clock) else drawPanel(c, s, theme, clock, panelW)
         drawToast(c, theme)
@@ -437,21 +437,22 @@ class DashRenderer(private val network: RoadNetwork?) {
             c.text(c.fit(if (side.isEmpty()) name else "$name \u00b7 $side", 13f, false, cw - 66f), x + 56f, 51f, 13f, t.panelSubText, false)
             pill(c, w, h - dashBarH, t, listOf(distText(r.length) to t.barText, " trip \u00b7 ${clock.clock}" to t.barSubText))
         } else if (r != null && m != null) {
-            val cw = 212f; val ch = 68f
-            card(c, 8f, 8f, cw, ch, 14f, t.panelBg)
-            TurnIcons.draw(c, m.type, 8f + 34f, 8f + ch / 2, 46f, t.panelText, m.roundaboutExit)
+            // Compact, see-through turn card (the map stays visible behind it).
+            val cw = 168f; val ch = 52f
+            val glass = (t.panelBg and 0x00FFFFFF) or (0xC0 shl 24)
+            c.fillRoundRect(8f, 8f, cw, ch, 12f, glass)
+            TurnIcons.draw(c, m.type, 8f + 25f, 8f + ch / 2, 34f, t.panelText, m.roundaboutExit)
             val (d, unit0) = NavInfoPayloads.formatDistance(s.distanceToNextM)
             val now = s.distanceToNextM < 15
             val num = if (now) "Now" else if (unit0 == "m") d.toInt().toString() else d.toString()
             val unit = if (now) "" else unit0
-            val nw = c.textWidth(num, 28f, true)
-            c.text(num, 74f, 40f, 28f, t.panelText, true)
-            c.text(unit, 74f + nw + 3f, 40f, 15f, t.panelSubText, true)
-            c.text(c.fit(m.street.ifEmpty { m.type.label }, 14f, true, cw - 72f), 74f, 62f, 14f, t.panelText, true)
+            val nw = c.textWidth(num, 22f, true)
+            c.text(num, 60f, 32f, 22f, t.panelText, true)
+            c.text(unit, 60f + nw + 3f, 32f, 13f, t.panelSubText, true)
+            c.text(c.fit(m.street.ifEmpty { m.type.label }, 12f, true, cw - 58f), 60f, 51f, 12f, t.panelText, true)
             val f = s.followingManeuver
             if (f != null && (f.along - m.along) < 300 && !m.type.isArrival) {
-                card(c, 8f, 8f + ch + 6f, 120f, 24f, 12f, t.panelBg)
-                thenChip(c, 8f, 8f + ch + 6f, 120f, f, f.along - m.along, t, 0x00000000)
+                thenChip(c, 8f, 8f + ch + 5f, 112f, f, f.along - m.along, t, glass)
             }
             val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
             pill(c, w, h - dashBarH, t, listOf(formatMinutes(mins) to t.accent, " \u00b7 ${distText(s.remainingM)} \u00b7 ${clock.eta}" to t.barSubText))
