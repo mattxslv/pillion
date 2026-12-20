@@ -62,17 +62,19 @@ data class DashTheme(
         private val G_CASING = intArrayOf(
             argb(0xFFE4E7EC), argb(0xFFE2E5EA), argb(0xFFE2E5EA), argb(0xFFDDE0E6), argb(0xFFDDE0E6), argb(0xFFA3AEC2),
             argb(0xFFD6DAE2), argb(0xFFCBD1DC), argb(0xFFB9C2D1), argb(0xFF7D8DA9), argb(0xFF6E7F9D))
+        // Night = Google Maps night navigation (sampled from a screenshot): navy ground 1C3B5A, lighter navy
+        // buildings 264B6E, periwinkle streets 6579AC, main roads with a pale edge, cyan route, white labels.
         private val NIGHT_FILL = intArrayOf(
-            argb(0xFF2B333F), argb(0xFF343D4B), argb(0xFF343D4B), argb(0xFF3A4452), argb(0xFF3A4452), argb(0xFF4E5D75),
-            argb(0xFF3F4958), argb(0xFF46526A), argb(0xFF4E5D75), argb(0xFF5C6E8E), argb(0xFF657899))
+            argb(0xFF3D5A77), argb(0xFF56699A), argb(0xFF56699A), argb(0xFF6579AC), argb(0xFF6579AC), argb(0xFF7B88AE),
+            argb(0xFF6E81B5), argb(0xFF7585B8), argb(0xFF7B88AE), argb(0xFF8390B8), argb(0xFF8A97C0))
         private val NIGHT_CASING = intArrayOf(
-            argb(0xFF2B333F), argb(0xFF262D38), argb(0xFF262D38), argb(0xFF262D38), argb(0xFF262D38), argb(0xFF3C4A60),
-            argb(0xFF2A323E), argb(0xFF333D4F), argb(0xFF3C4A60), argb(0xFF485874), argb(0xFF4F607E))
+            argb(0xFF3D5A77), argb(0xFF4D5F8C), argb(0xFF4D5F8C), argb(0xFF4D5F8C), argb(0xFF4D5F8C), argb(0xFFB9C6E0),
+            argb(0xFF52659A), argb(0xFF5E70A4), argb(0xFFB9C6E0), argb(0xFFC4D0E6), argb(0xFFCCD7E8))
         val DAY = DashTheme(
             "day",
             mapBg = 0xFFF2F3F5.toInt(), roadMinor = 0xFFFFFFFF.toInt(), roadMajor = 0xFFD0D7E2.toInt(),
-            roadCasing = 0xFFDDE0E6.toInt(), routeTraveled = 0xFF9AA0A6.toInt(), route = 0xFF1A73E8.toInt(),
-            routeCasing = 0xFF0B4FB3.toInt(), maneuverArrow = 0xFFFFFFFF.toInt(), maneuverArrowCasing = 0xFF0B3D91.toInt(),
+            roadCasing = 0xFFDDE0E6.toInt(), routeTraveled = 0xFFA9B4C4.toInt(), route = 0xFF4285F4.toInt(),
+            routeCasing = 0xFF1967D2.toInt(), maneuverArrow = 0xFFFFFFFF.toInt(), maneuverArrowCasing = 0xFF0B3D91.toInt(),
             rider = 0xFF1A73E8.toInt(), riderOutline = 0xFFFFFFFF.toInt(),
             panelBg = 0xFF0F6B3A.toInt(), panelText = 0xFFFFFFFF.toInt(), panelSubText = 0xFFCDEBD9.toInt(),
             barBg = 0xFFFFFFFF.toInt(), barText = 0xFF202124.toInt(), barSubText = 0xFF5F6368.toInt(),
@@ -86,19 +88,19 @@ data class DashTheme(
         )
         val NIGHT = DashTheme(
             "night",
-            mapBg = 0xFF1C2330.toInt(), roadMinor = 0xFF3A4452.toInt(), roadMajor = 0xFF4E5D75.toInt(),
-            roadCasing = 0xFF262D38.toInt(), routeTraveled = 0xFF4A4F57.toInt(), route = 0xFF4C8DF6.toInt(),
-            routeCasing = 0xFF1D4F9E.toInt(), maneuverArrow = 0xFFFFFFFF.toInt(), maneuverArrowCasing = 0xFF0B2A5E.toInt(),
-            rider = 0xFF7FB2FF.toInt(), riderOutline = 0xFF0B1020.toInt(),
-            panelBg = 0xFF0B3D22.toInt(), panelText = 0xFFFFFFFF.toInt(), panelSubText = 0xFF9FD3B5.toInt(),
+            mapBg = 0xFF1C3B5A.toInt(), roadMinor = 0xFF6579AC.toInt(), roadMajor = 0xFF7B88AE.toInt(),
+            roadCasing = 0xFF4D5F8C.toInt(), routeTraveled = 0xFF4A6A8F.toInt(), route = 0xFF00E8FF.toInt(),
+            routeCasing = 0xFF0A8FA6.toInt(), maneuverArrow = 0xFFFFFFFF.toInt(), maneuverArrowCasing = 0xFF0D3CAB.toInt(),
+            rider = 0xFF3D59BE.toInt(), riderOutline = 0xFFFFFFFF.toInt(),
+            panelBg = 0xFF015F61.toInt(), panelText = 0xFFFFFFFF.toInt(), panelSubText = 0xFFA8DEDA.toInt(),
             barBg = 0xFF111418.toInt(), barText = 0xFFE8EAED.toInt(), barSubText = 0xFF9AA0A6.toInt(),
-            warnBg = 0xFFB3261E.toInt(), warnText = 0xFFFFFFFF.toInt(), okBg = 0xFF0B3D22.toInt(),
-            accent = 0xFF81C995.toInt(),
-            wood = 0xFF1A2D24.toInt(), plaza = 0xFF2A3240.toInt(), plazaCasing = 0xFF1F2630.toInt(), parking = 0xFF242B36.toInt(),
-            landuse = intArrayOf(0xFF202834.toInt(), 0xFF2B2A33.toInt(), 0xFF242A33.toInt(), 0xFF262B33.toInt()),
-            nature = intArrayOf(0xFF1F3027.toInt(), 0xFF1C3229.toInt(), 0xFF222C27.toInt(), 0xFF242E24.toInt()),
-            building = 0xFF262E3A.toInt(), park = 0xFF1E3328.toInt(), water = 0xFF0F2440.toInt(),
-            roadPath = 0xFF2B333F.toInt(), label = 0xFFAAB4C2.toInt(), labelHalo = 0xE61C2330.toInt(),
+            warnBg = 0xFFB3261E.toInt(), warnText = 0xFFFFFFFF.toInt(), okBg = 0xFF015F61.toInt(),
+            accent = 0xFF7BE0D6.toInt(),
+            wood = 0xFF1A3C48.toInt(), plaza = 0xFF2A4A6A.toInt(), plazaCasing = 0xFF1C3B5A.toInt(), parking = 0xFF22425F.toInt(),
+            landuse = intArrayOf(0xFF1F3E5E.toInt(), 0xFF234060.toInt(), 0xFF203E5C.toInt(), 0xFF22405F.toInt()),
+            nature = intArrayOf(0xFF1E4350.toInt(), 0xFF1B4448.toInt(), 0xFF203F52.toInt(), 0xFF214252.toInt()),
+            building = 0xFF264B6E.toInt(), park = 0xFF1E4350.toInt(), water = 0xFF12304F.toInt(),
+            roadPath = 0xFF3D5A77.toInt(), label = 0xFFFFFFFF.toInt(), labelHalo = 0xE61C3B5A.toInt(),
             classFill = NIGHT_FILL, classCasing = NIGHT_CASING,
         )
     }

@@ -1146,10 +1146,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             bufX[n] = sx(split); bufY[n] = sy(split); n++
             for (k in cachedRouteXY.indices) if (cum[k] > sc.along && n < bufX.size) { bufX[n] = sx(cachedRouteXY[k]); bufY[n] = sy(cachedRouteXY[k]); n++ }
             if (n >= 2) {
-                // Wide blue line with a white edge (thin dark rim outside it so it also stands out on white roads).
-                val day = t.name == "day"
-                c.polyline(bufX, bufY, n, 15f, if (day) 0x55000000 else 0xFF0B1020.toInt())
-                c.polyline(bufX, bufY, n, 13f, if (day) 0xFFFFFFFF.toInt() else 0xFFC9D6EA.toInt())
+                // Google style: a bold line with a thin darker edge of the same hue (no white outline).
+                c.polyline(bufX, bufY, n, 11f, t.routeCasing)
                 c.polyline(bufX, bufY, n, 9f, t.route)
             }
             // Next-maneuver arrow drawn on the road (Google-style).
