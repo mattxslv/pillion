@@ -90,6 +90,52 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         }
     }
     // Railways (above ground only), projected once: [x0, y0, x1, y1, …] and their boxes for culling.
+    /**
+     * Small rings of service roads / footpaths (driveway and turnaround loops under flyovers, round stations,
+     * platform outlines): drawn as roads they look like a grey capsule outline lying on the street. A ring is
+     * one closed way, or several service/path ways that join only each other end to end (every node of the
+     * group has exactly two of them), under 800 m in all. Found once per map area, for every such loop.
+     */
+    private val ringWay: BooleanArray by lazy {
+        val net = network ?: return@lazy BooleanArray(0)
+        val out = BooleanArray(net.ways.size)
+        fun small(rc: RoadClass) = rc == RoadClass.SERVICE || rc == RoadClass.PATH
+        val deg = HashMap<Int, Int>()
+        val ends = HashMap<Int, MutableList<Int>>()
+        for ((i, w) in net.ways.withIndex()) {
+            if (!small(w.roadClass) || w.nodes.size < 2) continue
+            val a = w.nodes[0]; val b = w.nodes[w.nodes.size - 1]
+            if (a == b) {
+                var len = 0.0
+                for (k in 0 until w.nodes.size - 1) { val p = net.xy[w.nodes[k]]; val q = net.xy[w.nodes[k + 1]]; len += hypot(q.x - p.x, q.y - p.y) }
+                if (w.nodes.size > 3 && len < 800) out[i] = true
+                continue
+            }
+            deg[a] = (deg[a] ?: 0) + 1; deg[b] = (deg[b] ?: 0) + 1
+            ends.getOrPut(a) { ArrayList() }.add(i); ends.getOrPut(b) { ArrayList() }.add(i)
+        }
+        // Middle nodes of other roads joining a candidate also count (a loop that a street runs into is not
+        // a ring of its own only if that street attaches at its *ends*, which is what [ends] tracks).
+        val seen = BooleanArray(net.ways.size)
+        for ((i, w) in net.ways.withIndex()) {
+            if (seen[i] || out[i] || !small(w.roadClass) || w.nodes.size < 2 || w.nodes[0] == w.nodes[w.nodes.size - 1]) continue
+            // Walk the group of small ways joined end to end.
+            val group = ArrayList<Int>(); val stack = ArrayList<Int>(); stack += i; seen[i] = true
+            var ring = true; var len = 0.0
+            while (stack.isNotEmpty() && group.size < 40) {
+                val g = stack.removeAt(stack.size - 1); group += g
+                val gw = net.ways[g]
+                for (k in 0 until gw.nodes.size - 1) { val p = net.xy[gw.nodes[k]]; val q = net.xy[gw.nodes[k + 1]]; len += hypot(q.x - p.x, q.y - p.y) }
+                for (e in intArrayOf(gw.nodes[0], gw.nodes[gw.nodes.size - 1])) {
+                    if (deg[e] != 2) ring = false
+                    for (o in ends[e] ?: emptyList()) if (!seen[o]) { seen[o] = true; stack += o }
+                }
+            }
+            if (ring && group.size >= 2 && stack.isEmpty() && len < 800) for (g in group) out[g] = true
+        }
+        out
+    }
+
     private val railXY: List<FloatArray> = network?.lines?.filter { it.kind < 2 && it.layer >= 0 }?.map { l ->
         FloatArray(l.lat.size * 2).also { f ->
             for (k in l.lat.indices) { val p = network.projection.toXY(LatLng(l.lat[k], l.lon[k])); f[2 * k] = p.x.toFloat(); f[2 * k + 1] = p.y.toFloat() }
@@ -1040,10 +1086,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             for (ci in 0 until nCand) {
                 val i = drawOrder[rankBuf[ci]]
                 val b = wayBoxes[i]
-                // A closed footway / pedestrian loop is the outline of an area (a station platform, a plaza):
-                // drawn as a road it is a grey capsule ring lying on the street.
-                val wn = net.ways[i].nodes
-                if (net.ways[i].roadClass == RoadClass.PATH && wn.size > 3 && wn[0] == wn[wn.size - 1]) continue
+                if (ringWay[i]) continue
                 if ((net.ways[i].roadClass.drawRank >= 3 || near(b)) &&
                     (detail >= 2 || net.ways[i].roadClass.drawRank >= 0) && inView(b, 24f)) vis.add(i)
             }
@@ -1352,6 +1395,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                         val a = Geo.toRad(28.0).toFloat(); val ca = cos(a); val sa = sin(a)
                         val dx = ux * ca + uy * sgn * sa; val dy = uy * ca - ux * sgn * sa
                         val ext = routeW * 0.55f * wAt(bufY[k - 1]).coerceIn(0.45f, 1.6f)
+                        // The other branch: straight on, lighter, no head (drawn first, under ours).
+                        val fw = routeW * 0.36f * wAt(bufY[k - 1]).coerceIn(0.45f, 1.6f)
+                        c.polyline(floatArrayOf(bufX[k - 1], bufX[k - 1] + ux * ext * 1.1f), floatArrayOf(bufY[k - 1], bufY[k - 1] + uy * ext * 1.1f), 2, fw, 0x99FFFFFF.toInt())
                         bufX[k] = bufX[k - 1] + dx * ext; bufY[k] = bufY[k - 1] + dy * ext; k++
                         headK = 0.3f
                     }
@@ -1684,7 +1730,10 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         val placed = ArrayList<FloatArray>()
         if (fullScreen) {
             if (cardRight > 0f) placed += floatArrayOf(if (cardLeft > 0f) cardLeft - 4f else 0f, 0f, cardRight + 4f, cardBottom + 4f)
-            placed += floatArrayOf(mapX + mapW / 2 - 130f, h - dashBarH - 72f, mapX + mapW / 2 + 130f, h)
+            // The trip pill (only while navigating with the trip not on the dash's own bar): its real size. A
+            // fixed 260 x 120 px box here, kept even in free ride, covered the rider's road and the lower map,
+            // so most streets never got a name.
+            if (cardRight > 0f && !tripInDashBar) placed += floatArrayOf(mapX + mapW / 2 - 110f, h - dashBarH - 46f, mapX + mapW / 2 + 110f, h)
         }
         placed += floatArrayOf(mapX, h - dashBarH, mapX + mapW, h)                       // dash road bar
         if (reserved != null) placed += reserved                                         // turn bubble
@@ -1759,7 +1808,10 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                             // Keep a stretch 1.7x the text (where the road allows): zooming out later must not
                             // make the name "not fit" and lose its place.
                             val e0 = max(0f, s - need * 0.35f); val e1 = min(p.length, s + need * 1.35f)
-                            if (freeWithMargin(box)) { bestD = d; best = arrayOf(p.worldSlice(e0, e1), box, mid[0], mid[1], p.worldAt(s + need / 2)) }
+                            // Room to spare preferred; a tight fit (no margin) only if nothing better turns up.
+                            val roomy = freeWithMargin(box)
+                            val dd = if (roomy) d else d + 400f
+                            if (dd < bestD && (roomy || free(box))) { bestD = dd; best = arrayOf(p.worldSlice(e0, e1), box, mid[0], mid[1], p.worldAt(s + need / 2)) }
                         }
                     }
                     s += 12f

@@ -897,6 +897,42 @@ class PhoneNav {
     /** false (default): on a trip the bar always shows time / distance / arrival; true: also the next turn. */
     var showTurnsInBar = false
 
+    private var freeStreetAt = 0.0
+    private var freeStreetName = ""
+    /** Name of the road under [s]'s position: the nearest named road within 25 m running the rider's way. */
+    private fun freeStreet(s: NavState, nowMs: Double): String {
+        if (nowMs - freeStreetAt < 1000) return freeStreetName
+        freeStreetAt = nowMs
+        val net = roads ?: return freeStreetName
+        val pos = s.displayPosition ?: s.position ?: return freeStreetName
+        val p = net.projection.toXY(pos)
+        val hd = s.headingDeg
+        var best = 25.0; var name = ""
+        for (w in net.ways) {
+            if (w.name.isBlank() || w.roadClass == app.pillion.nav.map.RoadClass.PATH) continue
+            val nd = w.nodes
+            for (k in 0 until nd.size - 1) {
+                val a = net.xy[nd[k]]; val b = net.xy[nd[k + 1]]
+                // Cheap box test first (tens of thousands of segments).
+                if (p.x < minOf(a.x, b.x) - best || p.x > maxOf(a.x, b.x) + best || p.y < minOf(a.y, b.y) - best || p.y > maxOf(a.y, b.y) + best) continue
+                val dx = b.x - a.x; val dy = b.y - a.y; val l2 = dx * dx + dy * dy
+                if (l2 < 1e-6) continue
+                val t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).coerceIn(0.0, 1.0)
+                val ex = a.x + dx * t - p.x; val ey = a.y + dy * t - p.y
+                var d = kotlin.math.sqrt(ex * ex + ey * ey)
+                if (!hd.isNaN()) {
+                    // A crossing street at the junction is not "the road you are on": penalise other directions.
+                    val sb = app.pillion.nav.geo.Geo.normalize(app.pillion.nav.geo.Geo.toDeg(kotlin.math.atan2(dx, dy)))
+                    var dd = kotlin.math.abs(app.pillion.nav.geo.Geo.angleDiff(hd, sb)); if (dd > 90) dd = 180 - dd
+                    if (dd > 40) d += 15.0
+                }
+                if (d < best) { best = d; name = w.name }
+            }
+        }
+        freeStreetName = name
+        return name
+    }
+
     fun autoStripText(s: NavState, nowMs: Double): String {
         when (s.status) {
             NavStatus.GPS_LOST -> return "No GPS signal"
@@ -905,12 +941,9 @@ class PhoneNav {
             else -> {}
         }
         if (s.route == null) {
-            // Free ride: the road you are on and which way you are heading ("Calle Siete · heading N").
-            val dirs = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
-            val hd = s.headingDeg
-            val dir = if (hd.isNaN()) "" else "heading " + dirs[(((hd % 360 + 360) % 360 + 22.5) / 45).toInt() % 8]
-            val st = s.currentStreet
-            return if (st.isBlank() && dir.isEmpty()) " " else if (st.isBlank()) dir else if (dir.isEmpty()) st else "$st · $dir"
+            // Free ride: just the name of the road you are on (looked up in the loaded map, once a second).
+            val st = s.currentStreet.ifBlank { freeStreet(s, nowMs) }
+            return st.ifBlank { " " }
         }
         val m = s.nextManeuver
         val d = s.distanceToNextM

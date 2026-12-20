@@ -84,7 +84,7 @@ data class DashTheme(
             panelBg = 0xFF188238.toInt(), panelText = 0xFFFFFFFF.toInt(), panelSubText = 0xFFCDEBD9.toInt(),
             barBg = 0xFFFFFFFF.toInt(), barText = 0xFF202124.toInt(), barSubText = 0xFF5F6368.toInt(),
             warnBg = 0xFFC5221F.toInt(), warnText = 0xFFFFFFFF.toInt(), okBg = 0xFF0F6B3A.toInt(),
-            building = 0xFFDBE4DF.toInt(), park = 0xFFB9EFD0.toInt(), wood = 0xFFA9E6C2.toInt(), water = 0xFF91D9EF.toInt(),
+            building = 0xFFC9D2CE.toInt(), park = 0xFFB9EFD0.toInt(), wood = 0xFFA9E6C2.toInt(), water = 0xFF91D9EF.toInt(),
             roadPath = 0xFFDBE0E8.toInt(), label = 0xFFFFFFFF.toInt(), labelHalo = 0xE656687E.toInt(),
             plaza = 0xFFEAEDEB.toInt(), plazaCasing = 0xFFDCE2DE.toInt(), parking = 0xFFE6EBE8.toInt(),
             landuse = intArrayOf(0xFFE3EEE7.toInt(), 0xFFF2EEE4.toInt(), 0xFFE6ECE8.toInt(), 0xFFE4EBE6.toInt()),
