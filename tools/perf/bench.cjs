@@ -49,7 +49,7 @@ nav.layout = 'full'; nav.autoDetail = false; nav.mapDetail = +(process.env.DETAI
 if (process.env.TILT) nav.command('view');
 let lat = +(process.env.LAT || 14.5986), lon = +(process.env.LON || 120.9842); const course = +(process.env.COURSE || 90);
 const dtMs = +(process.env.DT || 150), mps = kmh / 3.6;
-if (pack) nav.startLive(); else nav.startDemo(kmh);
+if (pack && !process.env.DEMO) nav.startLive(); else nav.startDemo(kmh);
 let now = Date.now(), lastFix = 0;
 const times = [], warm = pack ? +(process.env.WARM || 300) : 10;
 let loadMs = 0;

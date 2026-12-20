@@ -48,6 +48,8 @@ data class Maneuver(
 ) {
     /** Lanes at this turn, left to right, when the router knows them (filled in after routing). */
     var lanes: List<Lane>? = null
+    /** "Take the flyover" / "Take the underpass" / "Stay at ground level" (see RouteLevels), or null. */
+    var levelHint: String? = null
 }
 
 /**
@@ -59,13 +61,29 @@ class Lane(val arrows: List<String>, val use: Boolean)
 /** A computed route: geometry + ordered maneuvers (first = depart, last = arrival). */
 class Route(
     val polyline: Polyline,
-    val maneuvers: List<Maneuver>,
+    maneuvers: List<Maneuver>,
     /** Router's duration estimate in seconds, if it gave one (used for ETA before speed data exists). */
     val durationS: Double? = null,
     val source: String = "unknown",
 ) {
+    /** Ordered maneuvers (first = depart, last = arrival). RouteLevels may insert level hints. */
+    var maneuvers: List<Maneuver> = maneuvers
+        internal set
     val length: Double get() = polyline.length
     val destination: LatLng get() = polyline.points.last()
+
+    /** Level of the road under the route every [levelStepM] (RouteLevels.UNKNOWN where no map), or null. */
+    var levels: IntArray? = null
+    /** Per sample: another level runs alongside here (a ramp splitting off). */
+    var levelAlt: BooleanArray? = null
+    val levelStepM: Double get() = kotlin.math.max(15.0, length / 4000)
+    /** Level at [along]: > 0 flyover / bridge, < 0 underpass / tunnel, 0 ground or unknown. */
+    fun levelAt(along: Double): Int {
+        val l = levels ?: return 0
+        val i = (along / levelStepM).toInt().coerceIn(0, l.size - 1)
+        val v = l[i]
+        return if (v == 9) 0 else v
+    }
 
     /** Index of the first maneuver strictly ahead of [along] (+[epsilon]); last index if none. */
     fun nextManeuverIndex(along: Double, epsilon: Double = 1.0): Int {

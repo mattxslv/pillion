@@ -692,22 +692,26 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         val r = s.route; val m = s.nextManeuver
         if (r != null && s.status == NavStatus.ARRIVED) {
             val (name, side) = arrivalLines(r, m)
-            val cw = 280f; val x = (w - cw) / 2
-            checkBadge(c, x + 30f, 36f, 15f, t)
-            hText(c, "You\u2019ve arrived", x + 56f, 31f, 18f, ink(t), true, t)
-            hText(c, c.fit(if (side.isEmpty()) name else "$name \u00b7 $side", 13f, false, cw - 66f), x + 56f, 51f, 13f, subInk(t), false, t)
+            // One line: the dash's own strip under the map already says "Arrived".
+            val line = c.fit(if (side.isEmpty()) name else "Destination $side", 16f, true, w - 90f)
+            val tw = c.textWidth(line, 16f, true)
+            val x = (w - (36f + tw)) / 2
+            checkBadge(c, x + 14f, 30f, 12f, t)
+            hText(c, line, x + 36f, 36f, 16f, ink(t), true, t)
             pill(c, w, h - dashBarH, t, listOf(distText(r.length) to t.barText, " trip \u00b7 ${clock.clock}" to t.barSubText))
         } else if (r != null && m != null) {
             // Next turn, top-right, floating on the map (no card behind it).
             // Right-aligned: the block is as wide as its text, so short text hugs the right edge.
-            val ch = 58f
+            val hint = m.levelHint?.takeIf { it != m.street }
+            val ch = 58f + (if (hint != null) 15f else 0f)
             val (d, unit0) = NavInfoPayloads.formatDistance(s.distanceToNextM)
             val now = s.distanceToNextM < 15
             val num = if (now) "Now" else if (unit0 == "m") d.toInt().toString() else d.toString()
             val unit = if (now) "" else unit0
             val nw = c.textWidth(num, 26f, true)
             val street = c.fit(m.street.ifEmpty { m.type.label }, 13f, true, turnCardW - 50f)
-            val textW = maxOf(nw + (if (unit.isEmpty()) 0f else 3f + c.textWidth(unit, 14f, true)), c.textWidth(street, 13f, true))
+            val textW = maxOf(nw + (if (unit.isEmpty()) 0f else 3f + c.textWidth(unit, 14f, true)), c.textWidth(street, 13f, true),
+                if (hint != null) c.textWidth(hint, 13f, true) else 0f)
             // Same gap around the arrow on all four sides; the text right edge keeps that gap too.
             val iconSize = 44f; val secH = ch + 12f
             val box = TurnIcons.inkBox(m.type, m.roundaboutExit)
@@ -732,6 +736,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             hText(c, num, textX, 36f, 26f, ink(t), true, t)
             hText(c, unit, textX + nw + 3f, 36f, 14f, subInk(t), true, t)
             hText(c, street, textX, 57f, 13f, ink(t), true, t)
+            // Level hint ("Take the flyover"): the one thing "keep left" does not tell you at an interchange.
+            if (hint != null) hText(c, hint, textX, 72f, 13f, 0xFFFFD54F.toInt(), true, t)
             var rowY = 8f + ch
             // Lane arrows (when the router knows them): lanes for this turn bold, the others faint.
             if (showLanes) {
@@ -1161,14 +1167,33 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             for (k in cachedRouteXY.indices) if (cum[k] <= sc.along && n < bufX.size - 1) { bufX[n] = sx(cachedRouteXY[k]); bufY[n] = sy(cachedRouteXY[k]); n++ }
             bufX[n] = sx(split); bufY[n] = sy(split); n++
             if (n >= 2) c.polyline(bufX, bufY, n, 7f, t.routeTraveled)
+            // Remaining route in runs of one level: flyovers a little brighter with a light edge, underpasses
+            // dimmer, so the line is seen to climb or dive before the ramp.
+            val hasLevels = r.levels != null
+            val up = blend(t.route, 0xFFFFFFFF.toInt(), 0.22f); val upEdge = blend(t.routeCasing, 0xFFFFFFFF.toInt(), 0.55f)
+            val down = blend(t.route, t.mapBg, 0.42f); val downEdge = blend(t.routeCasing, t.mapBg, 0.42f)
+            fun flush(cnt: Int, level: Int) {
+                if (cnt < 2) return
+                // Google style: a bold line with a thin darker edge of the same hue (no white outline).
+                c.polyline(bufX, bufY, cnt, 11f, if (level > 0) upEdge else if (level < 0) downEdge else t.routeCasing)
+                c.polyline(bufX, bufY, cnt, 9f, if (level > 0) up else if (level < 0) down else t.route)
+            }
             n = 0
             bufX[n] = sx(split); bufY[n] = sy(split); n++
-            for (k in cachedRouteXY.indices) if (cum[k] > sc.along && n < bufX.size) { bufX[n] = sx(cachedRouteXY[k]); bufY[n] = sy(cachedRouteXY[k]); n++ }
-            if (n >= 2) {
-                // Google style: a bold line with a thin darker edge of the same hue (no white outline).
-                c.polyline(bufX, bufY, n, 11f, t.routeCasing)
-                c.polyline(bufX, bufY, n, 9f, t.route)
+            var runLevel = if (hasLevels) r.levelAt(sc.along) else 0
+            for (k in cachedRouteXY.indices) {
+                if (cum[k] <= sc.along) continue
+                val lv = if (hasLevels) r.levelAt(cum[k]) else 0
+                val px = sx(cachedRouteXY[k]); val py = sy(cachedRouteXY[k])
+                if (lv != runLevel) {
+                    if (n < bufX.size) { bufX[n] = px; bufY[n] = py; n++ }
+                    flush(n, runLevel)
+                    bufX[0] = px; bufY[0] = py; n = 1; runLevel = lv
+                    continue
+                }
+                if (n < bufX.size) { bufX[n] = px; bufY[n] = py; n++ }
             }
+            flush(n, runLevel)
             // Next-maneuver arrow drawn on the road (Google-style).
             val m = sc.next
             if (!overview && m != null && !m.type.isArrival && m.type != ManeuverType.DEPART && sc.distToNext < 400) {
@@ -1711,10 +1736,12 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             c.text(unit, x0 + numW + 4f, 138f, 20f, t.panelSubText, true)
             val street = m.street.ifEmpty { m.type.label }
             c.text(c.fit(street, 17f, true, w - 14), w / 2, 160f, 17f, t.panelText, true, TextAlign.CENTER)
+            val hint = m.levelHint?.takeIf { it != m.street }
+            if (hint != null) c.text(c.fit(hint, 13f, true, w - 14), w / 2, 176f, 13f, 0xFFFFD54F.toInt(), true, TextAlign.CENTER)
             val f = s.followingManeuver
             if (f != null && (f.along - m.along) < 300 && !m.type.isArrival) {
                 // "Then" chip for closely spaced maneuvers, content centred.
-                thenChip(c, 12f, 166f, w - 24f, f, f.along - m.along, t, 0x38000000)
+                thenChip(c, 12f, if (hint != null) 182f else 166f, w - 24f, f, f.along - m.along, t, 0x38000000)
             }
         }
 

@@ -10,6 +10,7 @@ import app.pillion.nav.guidance.GpsFix
 import app.pillion.nav.guidance.NavStatus
 import app.pillion.nav.guidance.NavState
 import app.pillion.nav.guidance.NavigationSession
+import app.pillion.nav.guidance.RouteLevels
 import app.pillion.nav.link.NavInfoPayloads
 import app.pillion.nav.map.RoadNetwork
 import app.pillion.nav.render.DashCanvas
@@ -242,8 +243,26 @@ class PhoneNav {
     /** Offline reroutes: roads along the whole current route (from the offline map), loaded a cell per frame. */
     private var corridorLoader: OfflineMap.Loader? = null
     private var corridorGraph: GraphRouter? = null
+    private var corridorNet: RoadNetwork? = null
+    /** Flyover / underpass hints: (re)derived when the route or a map (area or corridor) changes. */
+    private var levelsRoute: Route? = null
+    private var levelsRoads: RoadNetwork? = null
+    private var levelsCorridor: RoadNetwork? = null
+    private fun stepRouteLevels(route: Route?) {
+        if (route == null) { levelsRoute = null; return }
+        val rd = roads; val cn = corridorNet
+        if (route === levelsRoute && rd === levelsRoads && cn === levelsCorridor) return
+        val t0 = Date.now()
+        var hints = 0
+        try {
+            if (cn != null && (route !== levelsRoute || cn !== levelsCorridor)) hints = RouteLevels.annotate(route, cn)
+            if (rd != null && (route !== levelsRoute || rd !== levelsRoads)) hints = RouteLevels.annotate(route, rd)
+        } catch (e: Throwable) { NavHost.log("nav: level hints failed: ${e.message}") }
+        levelsRoute = route; levelsRoads = rd; levelsCorridor = cn
+        NavHost.log("nav: level hints: $hints on the route (${(Date.now() - t0).toInt()} ms)" + route.maneuvers.filter { it.levelHint != null }.joinToString("") { " · ${it.along.toInt()} m ${it.type.name} ${it.street}: ${it.levelHint}" })
+    }
     private fun startOfflineCorridor(route: Route) {
-        corridorGraph = null
+        corridorGraph = null; corridorNet = null
         val cells = OfflineMap.cellsAlong(route.polyline.points)
         corridorLoader = if (cells.isEmpty()) null else OfflineMap.Loader(route.polyline.points[0], cells = cells, roadsOnly = true)
         NavHost.log("nav: offline route corridor: ${cells.size} cells")
@@ -255,7 +274,7 @@ class PhoneNav {
         try {
             if (l.step()) {
                 corridorLoader = null
-                l.result?.let { corridorGraph = GraphRouter(it); graph = corridorGraph; NavHost.log("nav: offline reroute ready (${it.ways.size} roads along the route)") }
+                l.result?.let { corridorNet = it; corridorGraph = GraphRouter(it); graph = corridorGraph; NavHost.log("nav: offline reroute ready (${it.ways.size} roads along the route)") }
             }
         } catch (e: Throwable) { corridorLoader = null; NavHost.log("nav: corridor read failed: ${e.message}") }
     }
@@ -713,8 +732,9 @@ class PhoneNav {
         // Index the next map area a slice per frame (same budget as reading it); the current one stays on screen.
         if (skipIndexFrame && renderer != null) skipIndexFrame = false
         else stepPendingMap(if (renderer == null) 250.0 else (1000.0 / kotlin.math.max(measuredFps, 4.0) / 5).coerceIn(8.0, 30.0))
+        stepRouteLevels(s.route)
         if (s.route != null) stepOfflineCorridor() else if (corridorGraph != null || corridorLoader != null) {
-            corridorGraph = null; corridorLoader = null; roads?.let { graph = GraphRouter(it) }
+            corridorGraph = null; corridorNet = null; corridorLoader = null; roads?.let { graph = GraphRouter(it) }
         }
         val now = Date(nowMs)
         val eta = Date(nowMs + s.remainingS * 1000)
