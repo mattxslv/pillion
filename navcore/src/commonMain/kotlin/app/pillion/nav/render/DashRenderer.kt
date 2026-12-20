@@ -571,7 +571,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         val dotsW2 = if (dotsW > 0f) 7 * 7f + 6f else 0f
         val pw = 8f + 16f + 6f + textW + dotsW2 + 10f
         val ph = 22f
-        val x = left0
+        val x = (left0 + (right0 - left0 - pw) / 2).coerceAtLeast(left0)            // centred between the cards
         val y = c.height - dashBarH - 6f - ph + (1f - inA) * 6f                      // slides up as it appears
         c.fillRoundRect(x, y, pw, ph, ph / 2, al(0x8C000000.toInt()))
         val bx = x + 8f + 8f; val by = y + ph / 2
