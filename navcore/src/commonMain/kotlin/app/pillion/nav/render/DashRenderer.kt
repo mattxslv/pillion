@@ -1138,22 +1138,31 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 if (!inView(b, 8f)) continue
                 val n = projectPath(f)
                 c.polyline(bufX, bufY, n, 3.5f, dark)
-                // Dashes: 8 px on, 8 px off along the line.
-                var acc = 0f
-                for (k in 0 until n - 1) {
-                    val x0 = bufX[k]; val y0 = bufY[k]; val dx = bufX[k + 1] - x0; val dy = bufY[k + 1] - y0
-                    val len = sqrt(dx * dx + dy * dy); if (len < 0.5f) continue
-                    val x1 = x0 + dx; val y1 = y0 + dy
-                    if ((x0 < sx0 && x1 < sx0) || (x0 > sx1 && x1 > sx1) || (y0 < -4f && y1 < -4f) || (y0 > sy1 && y1 > sy1)) { acc = (acc + len) % 16f; continue }
+                // Ties: fixed to the ground (every P metres along the line, P from a 2^k ladder near 16 px), so
+                // they ride with the map instead of crawling with the screen as the zoom or the simplified
+                // point set changes.
+                var period = 4f
+                while (period * 2f <= 16f * mpp) period *= 2f
+                if (period * 1.4f < 16f * mpp) period *= 2f
+                val half = period / 2f
+                var accM = 0f
+                val n0 = f.size / 2
+                for (k in 0 until n0 - 1) {
+                    val wx0 = f[2 * k]; val wy0 = f[2 * k + 1]; val wdx = f[2 * k + 2] - wx0; val wdy = f[2 * k + 3] - wy0
+                    val lenM = sqrt(wdx * wdx + wdy * wdy); if (lenM < 0.01f) continue
+                    val x0 = sx(XY(wx0.toDouble(), wy0.toDouble())); val y0 = sy(XY(wx0.toDouble(), wy0.toDouble()))
+                    val x1 = sx(XY((wx0 + wdx).toDouble(), (wy0 + wdy).toDouble())); val y1 = sy(XY((wx0 + wdx).toDouble(), (wy0 + wdy).toDouble()))
+                    if ((x0 < sx0 && x1 < sx0) || (x0 > sx1 && x1 > sx1) || (y0 < -4f && y1 < -4f) || (y0 > sy1 && y1 > sy1)) { accM = (accM + lenM) % period; continue }
                     if (dashes <= 0) break
                     var s = 0f
-                    while (s < len) {
-                        val ph = (acc + s) % 16f
-                        val run = if (ph < 8f) min(8f - ph, len - s) else { s += 16f - ph; continue }
-                        c.polyline(floatArrayOf(x0 + dx * s / len, x0 + dx * (s + run) / len), floatArrayOf(y0 + dy * s / len, y0 + dy * (s + run) / len), 2, 1.4f, light)
+                    while (s < lenM) {
+                        val ph = (accM + s) % period
+                        val run = if (ph < half) min(half - ph, lenM - s) else { s += period - ph; continue }
+                        val f0 = s / lenM; val f1 = (s + run) / lenM
+                        c.polyline(floatArrayOf(x0 + (x1 - x0) * f0, x0 + (x1 - x0) * f1), floatArrayOf(y0 + (y1 - y0) * f0, y0 + (y1 - y0) * f1), 2, 1.4f, light)
                         s += run; dashes--
                     }
-                    acc = (acc + len) % 16f
+                    accM = (accM + lenM) % period
                 }
             }
         }

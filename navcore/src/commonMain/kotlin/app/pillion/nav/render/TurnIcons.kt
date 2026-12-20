@@ -30,6 +30,7 @@ object TurnIcons {
             t.isArrival -> pin(c, cx, cy, size, color)
             t == ManeuverType.UTURN_LEFT || t == ManeuverType.UTURN_RIGHT -> uturn(c, cx, cy, size, sw, color, t == ManeuverType.UTURN_LEFT)
             t == ManeuverType.ROUNDABOUT || t == ManeuverType.ROUNDABOUT_EXIT -> roundabout(c, cx, cy, size, sw, color, exitNumber)
+            t == ManeuverType.KEEP_LEFT || t == ManeuverType.KEEP_RIGHT -> fork(c, cx, cy, size, sw, color, t == ManeuverType.KEEP_LEFT)
             else -> bent(c, cx, cy, size, sw, color, angle(t))
         }
     }
@@ -58,6 +59,12 @@ object TurnIcons {
                 val ex = sin(a) * 0.40; val ey = ry - cos(a) * 0.40
                 stroke(ex, ey); head(ex, ey, a)
             }
+            t == ManeuverType.KEEP_LEFT || t == ManeuverType.KEEP_RIGHT -> {
+                val dir = if (t == ManeuverType.KEEP_LEFT) -1.0 else 1.0
+                stroke(0.0, 0.46); stroke(0.0, 0.06); stroke(-dir * 0.07, -0.30)
+                val a = dir * FORK_RAD; val ex = sin(a) * 0.40; val ey = 0.06 - cos(a) * 0.40
+                stroke(ex, ey); head(ex, ey, a)
+            }
             else -> {
                 val deg = angle(t); val a = Geo.toRad(deg)
                 val jointY = if (deg == 0.0) 0.05 else 0.08
@@ -81,6 +88,26 @@ object TurnIcons {
         val ex = (jx + sin(a) * len).toFloat()
         val ey = (jointY - cos(a) * len).toFloat()
         c.polyline(floatArrayOf(jx, jx, ex), floatArrayOf(bottom, jointY, ey), 3, sw, color)
+        head(c, ex, ey, a, sw, color)
+    }
+
+    private val FORK_RAD = Geo.toRad(24.0)
+
+    /**
+     * "Keep left/right" the way Google Maps draws it: the road forks, you follow the branch with the arrowhead;
+     * the other branch (a little bent the other way) stays a plain stub. Not a turn: just pick that side of the fork.
+     */
+    private fun fork(c: DashCanvas, cx: Float, cy: Float, size: Float, sw: Float, color: Int, left: Boolean) {
+        val dir = if (left) -1f else 1f
+        val bottom = cy + size * 0.46f
+        val jy = cy + size * 0.06f
+        c.polyline(floatArrayOf(cx, cx), floatArrayOf(bottom, jy), 2, sw, color)
+        // The other way: a stub, same colour, no head.
+        c.polyline(floatArrayOf(cx, cx - dir * size * 0.07f), floatArrayOf(jy, cy - size * 0.30f), 2, sw * 0.8f, color)
+        // Our way: bends gently to the side and carries the head.
+        val a = dir * FORK_RAD
+        val ex = (cx + sin(a) * size * 0.40).toFloat(); val ey = (jy - cos(a) * size * 0.40).toFloat()
+        c.polyline(floatArrayOf(cx, ex), floatArrayOf(jy, ey), 2, sw, color)
         head(c, ex, ey, a, sw, color)
     }
 
