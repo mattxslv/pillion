@@ -630,7 +630,7 @@ class PhoneNav {
         // Road text only (svc 3). No "navigation active" (svc 2): on the bike it made the dash's bottom-left
         // flag box show a garbage number ("32558", cut off) instead of "--:--".
         val frames = listOf(NavInfoPayloads.frame(NavInfoPayloads.SVC_ROAD, app.pillion.protocol.PDT_POINTER,
-            NavInfoPayloads.roadName(txt ?: autoStripText(s, nowMs))))
+            NavInfoPayloads.roadName(txt ?: cornerPad(autoStripText(s, nowMs)))))
         return frames.map { b -> b.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') } }.toTypedArray()
     }
 
@@ -639,6 +639,26 @@ class PhoneNav {
      * arrow symbols): warnings first; on a trip the next turn when it is close, else time / distance /
      * arrival; on a free ride the current road.
      */
+    /**
+     * EXPERIMENT "corner trick": the dash draws its ▲ just left of the bar text when the text fits, but at the
+     * bar's far-left corner when the text is wider than the bar (436 px). So the text gets equal padding of
+     * ideographic spaces (U+3000, 24 px each in the dash font, 3 bytes) on both sides to make it "too wide";
+     * the dash centres and clips it, so the words stay in the middle. Unverified on the bike.
+     */
+    var cornerTrick = true
+
+    private fun cornerPad(text: String): String {
+        if (!cornerTrick || text.isBlank()) return text
+        // Approximate width in the dash font (Noto Sans CJK JP Medium 24): digits/letters ~13 px, spaces 6, dots 7.
+        val w = text.sumOf { ch -> when { ch == ' ' -> 6; ch == '\u00b7' -> 7; ch.code > 0x2000 -> 24; else -> 13 }.toInt() }
+        var n = ((500 - w + 47) / 48).coerceAtLeast(1)          // spaces per side (aim for ~500 px total)
+        val bytes = text.encodeToByteArray().size
+        while (n > 0 && bytes + 6 * n > 64) n--                  // svc 3 holds 64 bytes
+        if (n == 0) return text
+        val pad = "\u3000".repeat(n)
+        return pad + text + pad
+    }
+
     /** false (default): on a trip the bar always shows time / distance / arrival; true: also the next turn. */
     var showTurnsInBar = false
 

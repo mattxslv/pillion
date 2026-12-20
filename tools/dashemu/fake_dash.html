@@ -80,7 +80,20 @@ setInterval(async () => {
     $('eta').textContent = '\u2691 ' + t;
     $('bar').style.display = on ? '' : 'none';
     $('bar').style.left = (nav ? 130 : 0) + 'px';
-    $('bar').textContent = '\u25B2 ' + (o.road || '');
+    // Like the dash: the ▲ sits just left of the text when it fits the bar (436 px), else at the far-left corner
+    // and the (centred) text is clipped.
+    const road = o.road || '';
+    const cv = window._cv || (window._cv = document.createElement('canvas').getContext('2d'));
+    cv.font = '600 22px system-ui';
+    const avail = (nav ? 330 : 436), wide = cv.measureText(road).width > avail;
+    $('bar').innerHTML = '';
+    if (wide) {
+      const tri = document.createElement('span'); tri.textContent = '\u25B2';
+      tri.style.cssText = 'position:absolute;left:10px;top:0';
+      const tx = document.createElement('div'); tx.textContent = road;
+      tx.style.cssText = 'position:absolute;left:24px;width:' + avail + 'px;top:0;overflow:hidden;white-space:pre;text-align:center;display:flex;justify-content:center';
+      $('bar').append(tri, tx);
+    } else $('bar').textContent = '\u25B2 ' + road;
     const show = on && o.imgType != 1, zx = nav ? 130 : 9;
     for (const [id, y] of [['zin', 122], ['zout', 170]]) { const e = $(id); e.style.display = show ? '' : 'none'; e.style.left = zx + 'px'; e.style.top = y + 'px'; }
   } catch (e) { $('conn').textContent = '— fake dash not running (start run-fake-dash.cmd)'; }
