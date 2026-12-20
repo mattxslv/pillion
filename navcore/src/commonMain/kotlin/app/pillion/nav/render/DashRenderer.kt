@@ -7,6 +7,7 @@ import app.pillion.nav.guidance.NavState
 import app.pillion.nav.guidance.NavStatus
 import app.pillion.nav.link.NavInfoPayloads
 import app.pillion.nav.map.MapArea
+import app.pillion.nav.map.MapLine
 import app.pillion.nav.map.RoadClass
 import app.pillion.nav.map.RoadNetwork
 import app.pillion.nav.map.Way
@@ -79,7 +80,7 @@ class DashRenderer(private val network: RoadNetwork?) {
         }
     }
     // Railways (above ground only), projected once: [x0, y0, x1, y1, …] and their boxes for culling.
-    private val railXY: List<FloatArray> = network?.lines?.filter { it.layer >= 0 }?.map { l ->
+    private val railXY: List<FloatArray> = network?.lines?.filter { it.kind < 2 && it.layer >= 0 }?.map { l ->
         FloatArray(l.lat.size * 2).also { f ->
             for (k in l.lat.indices) { val p = network.projection.toXY(LatLng(l.lat[k], l.lon[k])); f[2 * k] = p.x.toFloat(); f[2 * k + 1] = p.y.toFloat() }
         }
@@ -89,14 +90,26 @@ class DashRenderer(private val network: RoadNetwork?) {
         for (k in 0 until f.size / 2) { x0 = min(x0, f[2 * k]); x1 = max(x1, f[2 * k]); y0 = min(y0, f[2 * k + 1]); y1 = max(y1, f[2 * k + 1]) }
         floatArrayOf(x0, y0, x1, y1)
     }
-    // Parks and water first, buildings on top.
-    // Land use under everything, then parks / woods / water, squares and car parks (they sit inside parks),
-    // buildings on top.
-    private val areaOrder: List<Int> = network?.areas?.indices?.sortedBy {
+    // Creeks, esteros and rivers mapped as lines (blue, under the roads), projected once, with their boxes.
+    private val waterLines: List<MapLine> = network?.lines?.filter { it.kind >= 2 } ?: emptyList()
+    private val waterXY: List<FloatArray> = waterLines.map { l ->
+        FloatArray(l.lat.size * 2).also { f ->
+            for (k in l.lat.indices) { val p = network!!.projection.toXY(LatLng(l.lat[k], l.lon[k])); f[2 * k] = p.x.toFloat(); f[2 * k + 1] = p.y.toFloat() }
+        }
+    }
+    private val waterBoxes: List<FloatArray> = waterXY.map { f ->
+        var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
+        for (k in 0 until f.size / 2) { x0 = min(x0, f[2 * k]); x1 = max(x1, f[2 * k]); y0 = min(y0, f[2 * k + 1]); y1 = max(y1, f[2 * k + 1]) }
+        floatArrayOf(x0, y0, x1, y1)
+    }
+    // Land use under everything, then parks / woods / water / other greens, squares and car parks (they sit
+    // inside parks), buildings on top. Within a layer the bigger areas first, like openstreetmap.org, so a
+    // pitch or a pond inside a park stays visible.
+    private val areaOrder: List<Int> = network?.areas?.indices?.sortedWith(compareBy<Int>({
         when (network.areas[it].kind) {
             in MapArea.RESIDENTIAL..MapArea.CAMPUS -> 0; MapArea.PLAZA, MapArea.PARKING -> 2; MapArea.BUILDING -> 3; else -> 1
         }
-    } ?: emptyList()
+    }, { val b = areaBoxes[it]; -(b[2] - b[0]).toDouble() * (b[3] - b[1]) }))?.toList() ?: emptyList()
     private val drawOrder: List<Int> = network?.ways?.indices?.sortedBy { network.ways[it].roadClass.drawRank } ?: emptyList()
 
     private var cachedRoute: Route? = null
@@ -696,7 +709,18 @@ class DashRenderer(private val network: RoadNetwork?) {
                 c.fillPolygon(bufX, bufY, n, when (a.kind) {
                     MapArea.PARK -> t.park; MapArea.WOOD -> t.wood; MapArea.WATER -> t.water; MapArea.PLAZA -> t.plaza; MapArea.PARKING -> t.parking
                     in MapArea.RESIDENTIAL..MapArea.CAMPUS -> t.landuse[a.kind - MapArea.RESIDENTIAL]
+                    in MapArea.GRASS..MapArea.SCRUB -> t.nature[a.kind - MapArea.GRASS]
                     else -> t.building })
+            }
+            // Waterway lines: rivers / canals about 10 m wide, creeks about 4 m (never thinner than 2 / 1.5 px).
+            for ((i, f) in waterXY.withIndex()) {
+                val b = waterBoxes[i]
+                if (b[2] < ctrX - radius || b[0] > ctrX + radius || b[3] < ctrY - radius || b[1] > ctrY + radius) continue
+                if (budget-- <= 0) break
+                val n = min(f.size / 2, bufX.size)
+                for (k in 0 until n) { val p = XY(f[2 * k].toDouble(), f[2 * k + 1].toDouble()); bufX[k] = sx(p); bufY[k] = sy(p) }
+                val wide = waterLines[i].kind == 2
+                c.polyline(bufX, bufY, n, max(if (wide) 2f else 1.5f, ((if (wide) 10.0 else 4.0) / mpp).toFloat()), t.water)
             }
         }
         if (net != null && !baseMap) {

@@ -339,7 +339,10 @@ object Online {
             "way(around:$b,$coords)[\"building\"];" +
             "way(around:$b,$coords)[\"leisure\"~\"^(park|garden|pitch|playground|golf_course)$\"];" +
             "way(around:$b,$coords)[\"landuse\"~\"^(grass|recreation_ground|cemetery|forest|meadow)$\"];" +
-            "way(around:$b,$coords)[\"natural\"~\"^(water|wood)$\"];" +
+            "way(around:$b,$coords)[\"natural\"~\"^(water|wood|scrub|grassland)$\"];" +
+            "way(around:$b,$coords)[\"landuse\"=\"village_green\"];" +
+            "way(around:$b,$coords)[\"leisure\"=\"track\"][\"area\"=\"yes\"];" +
+            "way(around:$b,$coords)[\"waterway\"~\"^(river|canal|stream|drain|ditch)$\"][\"tunnel\"!~\".\"];" +
             "way(around:$b,$coords)[\"highway\"=\"pedestrian\"][\"area\"=\"yes\"];" +
             "way(around:$b,$coords)[\"place\"=\"square\"];" +
             "way(around:$b,$coords)[\"landuse\"~\"^(residential|commercial|retail|industrial|education)$\"];" +
@@ -351,7 +354,7 @@ object Online {
             // Big parks, rivers and lakes are often multipolygon relations (their outlines are member ways).
             "rel(around:$b,$coords)[\"type\"=\"multipolygon\"][\"leisure\"~\"^(park|garden|pitch|playground|golf_course)$\"];" +
             "rel(around:$b,$coords)[\"type\"=\"multipolygon\"][\"landuse\"~\"^(grass|recreation_ground|cemetery|forest|meadow)$\"];" +
-            "rel(around:$b,$coords)[\"type\"=\"multipolygon\"][\"natural\"~\"^(water|wood)$\"];" +
+            "rel(around:$b,$coords)[\"type\"=\"multipolygon\"][\"natural\"~\"^(water|wood|scrub|grassland)$\"];" +
             "rel(around:$b,$coords)[\"type\"=\"multipolygon\"][\"building\"];" +
             ");out body qt;>;out skel qt;"
         fun attempt(i: Int) {
@@ -391,6 +394,10 @@ object Online {
             t.landuse == "commercial" || t.landuse == "retail" -> MapArea.COMMERCIAL
             t.landuse == "industrial" -> MapArea.INDUSTRIAL
             t.landuse == "education" || t.amenity == "university" || t.amenity == "college" || t.amenity == "school" || t.amenity == "hospital" -> MapArea.CAMPUS
+            t.leisure == "pitch" || t.leisure == "track" -> MapArea.PITCH
+            t.landuse == "cemetery" -> MapArea.CEMETERY
+            t.natural == "scrub" -> MapArea.SCRUB
+            t.landuse == "grass" || t.landuse == "meadow" || t.landuse == "village_green" || t.natural == "grassland" -> MapArea.GRASS
             else -> MapArea.PARK
         }
         // Multipolygon relations: join their outer member ways into rings.
@@ -424,6 +431,13 @@ object Online {
                 var layer = ((t.layer as String?) ?: "0").toIntOrNull() ?: 0
                 if (t.tunnel != undefined && t.tunnel != "no") layer = minOf(layer, -1)
                 if (pts.size >= 2) rails += MapLine(if (rw == "rail") 0 else 1, layer, DoubleArray(pts.size) { pts[it].lat }, DoubleArray(pts.size) { pts[it].lon })
+                continue
+            }
+            val ww = t.waterway as String?
+            if (hw == null && t.natural == undefined && ww in setOf("river", "canal", "stream", "drain", "ditch")) {
+                val wn = e.nodes
+                val pts = (0 until (wn.length as Int)).mapNotNull { raw[(wn[it] as Number).toDouble()] }
+                if (pts.size >= 2) rails += MapLine(if (ww == "river" || ww == "canal") 2 else 3, 0, DoubleArray(pts.size) { pts[it].lat }, DoubleArray(pts.size) { pts[it].lon })
                 continue
             }
             if (hw == null || t.area == "yes") {

@@ -14,6 +14,9 @@ crossing cells is repeated; the app merges cells by OSM id and node position). C
   W <id> <highway> <oneway -1|0|1> <maxspeed> <roundabout 0|1> <name>|<lat>,<lon> <dlat>,<dlon> ...
   A <id> <kind 0 building|1 park|2 water|3 pedestrian square|4 car park|5 residential|6 commercial|7 industrial|8 school/hospital|9 wood> <lat>,<lon> <dlat>,<dlon> ...
   R <id> <kind 0 rail|1 light rail/metro> <layer> <lat>,<lon> <dlat>,<dlon> ...   (railway lines, drawn only)
+  L <id> <kind 2 river/canal|3 stream/drain/ditch> 0 <lat>,<lon> <dlat>,<dlon> ...   (waterway lines, drawn only)
+Area kinds: 0 building, 1 park, 2 water, 3 pedestrian square, 4 car park, 5 residential, 6 commercial,
+7 industrial, 8 school/hospital, 9 wood, 10 grass/meadow, 11 sports pitch, 12 cemetery, 13 scrub.
 
 Areas come from closed ways and from multipolygon relations (outer rings; id "r<relation>_<ring>"). Big areas
 (more than a few cells) are clipped to each cell, so a lake or a large park doesn't repeat its whole outline
@@ -31,6 +34,7 @@ MINOR = {"service", "track", "pedestrian", "footway", "path", "steps", "cycleway
 PARK_LEISURE = {"park", "garden", "pitch", "playground", "golf_course"}
 PARK_LANDUSE = {"grass", "recreation_ground", "cemetery", "forest", "meadow"}
 RAIL = {"rail": 0, "light_rail": 1, "subway": 1, "monorail": 1}
+WATERWAY = {"river": 2, "canal": 2, "stream": 3, "drain": 3, "ditch": 3}
 CELL = 0.01
 BIG_AREA_CELLS = 4
 PART_MAX = 90 * 1024 * 1024
@@ -113,6 +117,14 @@ def area_kind(t):
         return 2
     if t.get("natural") == "wood" or t.get("landuse") == "forest":
         return 9
+    if t.get("leisure") in ("pitch", "track"):
+        return 11
+    if t.get("landuse") == "cemetery":
+        return 12
+    if t.get("natural") == "scrub":
+        return 13
+    if t.get("landuse") in ("grass", "meadow", "village_green") or t.get("natural") == "grassland":
+        return 10
     if t.get("leisure") in PARK_LEISURE or t.get("landuse") in PARK_LANDUSE:
         return 1
     if (t.get("highway") == "pedestrian" and t.get("area") == "yes") or t.get("place") == "square":
@@ -207,6 +219,11 @@ class Collect(osmium.SimpleHandler):
                 layer = min(layer, -1)
             self.add("R %d %d %d %s" % (w.id, rk, layer, self.coords(pts)), pts, False)
             self.stats["rails"] = self.stats.get("rails", 0) + 1
+            return
+        wk = WATERWAY.get(t.get("waterway") or "")
+        if hw is None and wk is not None and t.get("tunnel") is None and "natural" not in t:
+            self.add("L %d %d 0 %s" % (w.id, wk, self.coords(pts)), pts, False)
+            self.stats["waterways"] = self.stats.get("waterways", 0) + 1
             return
         if hw is not None and t.get("area") == "yes" and len(pts) >= 4 and pts[0] == pts[-1]:
             kind = area_kind(t)

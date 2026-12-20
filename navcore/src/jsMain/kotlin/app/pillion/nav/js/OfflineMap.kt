@@ -270,9 +270,10 @@ object OfflineMap {
                         lat[k] = la / 1e6; lon[k] = lo / 1e6
                     }
                     areas += MapArea(f[2].toInt(), lat, lon)
-                } else if (line[0] == 'R' && !roadsOnly) {
+                } else if ((line[0] == 'R' || line[0] == 'L') && !roadsOnly) {
+                    // R = railway, L = waterway line (same fields: id kind layer coords)
                     val f = line.split(' ')
-                    val key = "r" + f[1]
+                    val key = line[0].toString() + f[1]
                     if (seen.has(key) as Boolean) return
                     seen.add(key)
                     val n = f.size - 4

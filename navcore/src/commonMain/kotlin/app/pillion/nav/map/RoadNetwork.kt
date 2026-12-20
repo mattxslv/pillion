@@ -82,10 +82,13 @@ class MapArea(val kind: Int, val lat: DoubleArray, val lon: DoubleArray) {
         /** Land use (openstreetmap.org background colours), drawn under everything else. */
         const val RESIDENTIAL = 5; const val COMMERCIAL = 6; const val INDUSTRIAL = 7; const val CAMPUS = 8
         /** Woods / forest (darker green than parks). */
-        const val WOOD = 9 }
+        const val WOOD = 9
+        /** Other greens, each its own openstreetmap.org shade: grass / meadow, sports pitches, cemeteries, scrub. */
+        const val GRASS = 10; const val PITCH = 11; const val CEMETERY = 12; const val SCRUB = 13 }
 }
 
-/** A drawn-only line (never routed): railways. kind 0 = rail, 1 = light rail / metro; layer < 0 = underground. */
+/** A drawn-only line (never routed). kind 0 = rail, 1 = light rail / metro (layer < 0 = underground),
+ *  2 = river / canal, 3 = stream / drain / ditch (creeks and esteros mapped as lines). */
 class MapLine(val kind: Int, val layer: Int, val lat: DoubleArray, val lon: DoubleArray)
 
 /** Joins way pieces (node-id lists) of a multipolygon into closed rings. Pieces that never close are dropped. */
