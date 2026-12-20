@@ -56,6 +56,16 @@ per frame, i.e. ~50 KB/s; 12 KB frames = 3–4 fps). Nothing below is verified o
       simulator runner (script 381 ms); the `ipa` job passed. Looks like a slow runner, not the script — re-check
       on the next run before chasing it.
 
+- [x] **Late evening 2026-12-20 (commits up to the "Google street names" one):** Google light palette (main roads
+      95ACC7, streets B1C0CF, ground F8F7F7), puck per theme, Then tab, one route colour, rings of service roads /
+      footpaths hidden everywhere (`ringWay`), no edge line on service roads, bridge edge no longer black, 3D near
+      range sized to the top of the screen, street names stay while on the map, at most 3 label searches per frame,
+      Google-style short names (St / Ave / Rd ...), one-way arrows fixed to the road. PC bench: 2D p50 ~5 ms, 3D
+      ~16-17 ms. Tools: `../tmp-scripts/dumpframe.cjs` (+ `raster.py`) renders one frame over the offline pack
+      (LIVE=1 LAT LON COURSE for free ride, TILT, ZOOMIN, STRIP); `dumpseq.cjs` writes consecutive frames.
+- [ ] Map jumps forward about every 0.4 s in the rider's 23:00 video (whole picture moves at once): a skipped
+      or late frame on the phone side, not map data. Look at the app's frame pacing / `replaced` count.
+
 ## Not done / ideas
 
 - [x] **JPEG-light map style** (`DashRenderer.lite`, used by the Fast / Balanced presets; Sharp keeps the full OSM

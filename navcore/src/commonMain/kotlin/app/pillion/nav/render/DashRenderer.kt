@@ -1676,6 +1676,16 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         var gone = false
     }
     private val labels = LinkedHashMap<String, Label>()
+    private val shortNames = HashMap<String, String>()
+    /** Street name as Google writes it on the map: "Tandang Sora Avenue" -> "Tandang Sora Ave", "Street" -> "St". */
+    private fun shortName(n: String): String = shortNames.getOrPut(n) {
+        var s = n.trim()
+        val words = listOf("Street" to "St", "Avenue" to "Ave", "Road" to "Rd", "Boulevard" to "Blvd", "Drive" to "Dr",
+            "Extension" to "Ext", "Highway" to "Hwy", "Circle" to "Cir", "Lane" to "Ln", "Expressway" to "Expy",
+            "Northbound" to "NB", "Southbound" to "SB", "Service Road" to "Service Rd")
+        for ((a, b) in words) s = s.replace(Regex("\\b$a\\b"), b)
+        s
+    }
     private var labelT = 0L
     /** Names that just faded out: no new spot before this time (a name that leaves comes back later, not at once). */
     private val labelCooldown = HashMap<String, Long>()
@@ -1751,13 +1761,16 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         currentStreet: String = "", reserved: FloatArray? = null, routeAhead: List<XY>? = null,
     ) {
         val size = 12.5f
+        // Small streets get Google's smaller label text, so their names fit on short blocks.
+        fun sizeOf(name: String): Float = if ((streetClass[name]?.drawRank ?: 0) >= 3) size else 10.5f
+        fun tw(name: String) = c.textWidth(shortName(name), sizeOf(name), true)
         val color = if (sat) 0xFFFFFFFF.toInt() else t.label
         val halo = if (sat) 0xD0000000.toInt() else t.labelHalo
         val dt = ((camT - labelT).coerceIn(0L, 500L)) / 1000f
         labelT = camT
         val fade = dt / 0.3f
-        val maxTurn = 0.6                                                         // ~35° between pieces
-        val maxBend = 0.8                                                         // ~45° over the whole name
+        val maxTurn = 0.75                                                        // ~43° between pieces
+        val maxBend = 1.1                                                         // ~63° over the whole name
 
         val placed = ArrayList<FloatArray>()
         if (fullScreen) {
@@ -1860,7 +1873,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         //    is still on the map and nothing overlaps them; a label slides off the edge rather than jumping to a new
         //    spot. Only when it has left the map, or no longer fits, is it moved along its street.
         for (l in labels.values) {
-            val tw = c.textWidth(l.name, size, true)
+            val tw = tw(l.name)
             val p = project(l)
             val sa = p.arcOf(l.anchor)
             val mid0 = p.at(sa)
@@ -1892,12 +1905,12 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         // there are dozens of named streets, and trying all of them every frame cost several ms.
         var tries = 0
         for (name in names) {
-            if (active >= 10 || tries >= 3) break
+            if (active >= 14 || tries >= 3) break
             if (labels.containsKey(name)) continue
             if ((labelCooldown[name] ?: 0L) > camT) continue
             tries++
             labelCooldown[name] = camT + 700                     // not tried again for a moment if it finds no spot
-            val r = findSpot(name, c.textWidth(name, size, true), ccx, ccy) ?: continue
+            val r = findSpot(name, tw(name), ccx, ccy) ?: continue
             placed += r[1] as FloatArray
             @Suppress("UNCHECKED_CAST")
             labels[name] = Label(name, r[0] as List<XY>, 0f, true, r[2] as Float, r[3] as Float).also { it.anchor = r[4] as XY }
@@ -1929,14 +1942,16 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val color = if (onRoute || mainDay) 0xFFFFFFFF.toInt() else color
             val halo = if (onRoute) t.routeCasing else if (mainDay) 0xF0607A9C.toInt()
                 else if (!sat && rc != null && rc.drawRank >= 3 && t.name == "night") t.roadFill(rc) or (0xFF shl 24) else halo
-            val tw = c.textWidth(l.name, size, true)
+            val lsz = sizeOf(l.name)
+            val shown = shortName(l.name)
+            val tw = c.textWidth(shown, lsz, true)
             var s = p.arcOf(l.anchor) - tw / 2
-            for (ch in l.name) {
+            for (ch in shown) {
                 val str = ch.toString()
-                val cw = c.textWidth(str, size, true)
+                val cw = c.textWidth(str, lsz, true)
                 val a = p.at((s + cw / 2).coerceIn(0f, p.length))
-                if (pass == 0) c.textHalo(str, a[0], a[1], size, 0, true, a[2], withAlpha(halo))
-                else c.textHalo(str, a[0], a[1], size, withAlpha(color), true, a[2], 0)
+                if (pass == 0) c.textHalo(str, a[0], a[1], lsz, 0, true, a[2], withAlpha(halo))
+                else c.textHalo(str, a[0], a[1], lsz, withAlpha(color), true, a[2], 0)
                 s += cw
             }
         }
