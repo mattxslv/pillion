@@ -53,6 +53,13 @@ data class DashTheme(
         private val OSM_CASING = intArrayOf(
             argb(0xFFF6A59B), argb(0xFFBBBBBB), argb(0xFFC6C6C6), argb(0xFFBBBBBB), argb(0xFFBBBBBB), argb(0xFFA06B00),
             argb(0xFF8F8F8F), argb(0xFF707D05), argb(0xFFA06B00), argb(0xFFC84E2F), argb(0xFFDC2A67))
+        // Night = the same colour coding, darkened (so roads are still told apart by colour in dark mode).
+        private val NIGHT_FILL = intArrayOf(
+            argb(0xFF6E4A47), argb(0xFF3D4450), argb(0xFF363C46), argb(0xFF46505C), argb(0xFF46505C), argb(0xFF7A6340),
+            argb(0xFF56606C), argb(0xFF6B6E3E), argb(0xFF8A6A3A), argb(0xFF8C5444), argb(0xFF8E4A5C))
+        private val NIGHT_CASING = intArrayOf(
+            argb(0xFF6E4A47), argb(0xFF2A2F36), argb(0xFF2A2F36), argb(0xFF2A2F36), argb(0xFF2A2F36), argb(0xFF4A3A20),
+            argb(0xFF2A2F36), argb(0xFF3E4020), argb(0xFF4A3A20), argb(0xFF4E2C22), argb(0xFF4E2232))
         val DAY = DashTheme(
             "day",
             mapBg = 0xFFF2EFE9.toInt(), roadMinor = 0xFFFFFFFF.toInt(), roadMajor = 0xFFFCD6A4.toInt(),
@@ -77,7 +84,8 @@ data class DashTheme(
             warnBg = 0xFFB3261E.toInt(), warnText = 0xFFFFFFFF.toInt(), okBg = 0xFF0B3D22.toInt(),
             accent = 0xFF81C995.toInt(),
             building = 0xFF2A2F35.toInt(), park = 0xFF1F3329.toInt(), water = 0xFF15283B.toInt(),
-            roadPath = 0xFF2E343C.toInt(), label = 0xFFAAB3BF.toInt(), labelHalo = 0xE61F2428.toInt(),
+            roadPath = 0xFF2E343C.toInt(), label = 0xFFC4CCD6.toInt(), labelHalo = 0xE61F2428.toInt(),
+            classFill = NIGHT_FILL, classCasing = NIGHT_CASING,
         )
     }
 }

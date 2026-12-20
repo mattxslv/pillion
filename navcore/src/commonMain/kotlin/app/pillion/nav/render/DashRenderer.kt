@@ -396,9 +396,11 @@ class DashRenderer(private val network: RoadNetwork?) {
 
     // Guidance text floats on the map with an outline (no card behind it): dark text + light outline on the
     // day map, light text + dark outline at night and on satellite.
-    private fun ink(t: DashTheme) = if (satellite) 0xFFFFFFFF.toInt() else t.barText
-    private fun subInk(t: DashTheme) = if (satellite) 0xFFE8EAED.toInt() else t.barSubText
-    private fun haloOf(t: DashTheme) = if (satellite) 0xD0000000.toInt() else (t.labelHalo or (0xFF shl 24))
+    // On the translucent green turn card: white text with a soft dark outline.
+    private var onCard = false
+    private fun ink(t: DashTheme) = if (satellite || onCard) 0xFFFFFFFF.toInt() else t.barText
+    private fun subInk(t: DashTheme) = if (onCard) t.panelSubText else if (satellite) 0xFFE8EAED.toInt() else t.barSubText
+    private fun haloOf(t: DashTheme) = if (onCard) 0x50000000 else if (satellite) 0xD0000000.toInt() else (t.labelHalo or (0xFF shl 24))
 
     /** Text with its baseline at [y] and an outline, aligned like [DashCanvas.text]. */
     private fun hText(c: DashCanvas, s: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean,
@@ -507,19 +509,29 @@ class DashRenderer(private val network: RoadNetwork?) {
             val street = c.fit(m.street.ifEmpty { m.type.label }, 13f, true, turnCardW - 50f)
             val textW = maxOf(nw + (if (unit.isEmpty()) 0f else 3f + c.textWidth(unit, 14f, true)), c.textWidth(street, 13f, true))
             val cw = 62f + textW + 4f; val cx = w - cw - 8f
+            // Translucent green card behind the whole block (turn, lanes, "then"), sized to its content.
+            val lanes = m.lanes
+            val showLanes = lanes != null && s.distanceToNextM < 600
+            val f = s.followingManeuver
+            val showThen = f != null && (f.along - m.along) < 300 && !m.type.isArrival
+            var left = cx
+            if (showLanes) left = min(left, w - 10f - lanes!!.size * 20f)
+            if (showThen) left = min(left, w - 10f - c.textWidth(distText(f!!.along - m.along), 13f, true) - 30f - c.textWidth("Then", 12f, false))
+            val bottom = 8f + ch + (if (showLanes) 26f else 0f) + (if (showThen) 24f else 0f) + 4f
+            c.fillRoundRect(left - 8f, 4f, w - 4f - (left - 8f), bottom - 4f, 12f, (t.panelBg and 0x00FFFFFF) or (0xB8 shl 24))
+            onCard = true
             // Big, bold arrow (Google-style).
-            hIcon(c, m.type, cx + 28f, 8f + ch / 2, 48f, t.route, m.roundaboutExit, t)
+            hIcon(c, m.type, cx + 28f, 8f + ch / 2, 48f, 0xFFFFFFFF.toInt(), m.roundaboutExit, t)
             hText(c, num, cx + 62f, 36f, 26f, ink(t), true, t)
             hText(c, unit, cx + 62f + nw + 3f, 36f, 14f, subInk(t), true, t)
             hText(c, street, cx + 62f, 57f, 13f, ink(t), true, t)
             var rowY = 8f + ch
             // Lane arrows (when the router knows them): lanes for this turn bold, the others faint.
-            val lanes = m.lanes
-            if (lanes != null && s.distanceToNextM < 600) {
+            if (showLanes) {
                 val lw = 20f; val total = lanes.size * lw
                 var lx = w - 10f - total
                 val ly = rowY + 14f
-                for (ln in lanes) {
+                for (ln in lanes!!) {
                     val type = laneType(ln, m.type)
                     val col = if (ln.use) ink(t) else ((subInk(t) and 0x00FFFFFF) or (0x80 shl 24))
                     if (ln.use) hIcon(c, type, lx + lw / 2, ly, 17f, col, 0, t)
@@ -528,16 +540,16 @@ class DashRenderer(private val network: RoadNetwork?) {
                 }
                 rowY += 26f
             }
-            val f = s.followingManeuver
-            if (f != null && (f.along - m.along) < 300 && !m.type.isArrival) {
+            if (showThen) {
                 // "Then <icon> 250 m", right-aligned under the turn.
                 val d2 = distText(f.along - m.along); val y2 = rowY + 17f
                 val dw = c.textWidth(d2, 13f, true); val lw = c.textWidth("Then", 12f, false)
                 var xx = w - 10f - dw
                 hText(c, d2, xx, y2, 13f, ink(t), true, t); xx -= 7f + 8f
-                hIcon(c, f.type, xx, y2 - 4.5f, 16f, ink(t), f.roundaboutExit, t); xx -= 8f + 7f + lw
+                hIcon(c, f!!.type, xx, y2 - 4.5f, 16f, ink(t), f.roundaboutExit, t); xx -= 8f + 7f + lw
                 hText(c, "Then", xx, y2, 12f, subInk(t), false, t)
             }
+            onCard = false
             val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
             if (!tripInDashBar) pill(c, w, h - dashBarH, t, listOf(formatMinutes(mins) to t.accent, " \u00b7 ${distText(s.remainingM)} \u00b7 ${clock.eta}" to t.barSubText))
         } else {
@@ -668,7 +680,7 @@ class DashRenderer(private val network: RoadNetwork?) {
                     if (w.roadClass != RoadClass.PATH) {
                         // Bridges get a darker, wider edge (OSM draws them with a black outline).
                         val edge = if (w.bridge) max(2.5f, width * 0.18f) else 1.5f
-                        c.polyline(bufX, bufY, n, width + edge, fade(if (w.bridge) 0xFF6F6F6F.toInt() else t.casing(w.roadClass)))
+                        c.polyline(bufX, bufY, n, width + edge, fade(if (w.bridge) (if (night) 0xFF0C0E10.toInt() else 0xFF6F6F6F.toInt()) else t.casing(w.roadClass)))
                     }
                 }
                 else if (sat) c.polyline(bufX, bufY, n, max(1.5f, width * 0.6f), if (w.roadClass.drawRank >= 4) 0x99FFE082.toInt() else 0x66FFFFFF)
@@ -736,8 +748,8 @@ class DashRenderer(private val network: RoadNetwork?) {
             if (n >= 2) {
                 // Wide blue line with a white edge (thin dark rim outside it so it also stands out on white roads).
                 val day = t.name == "day"
-                c.polyline(bufX, bufY, n, 15f, if (day) 0x55000000 else t.routeCasing)
-                c.polyline(bufX, bufY, n, 13f, if (day) 0xFFFFFFFF.toInt() else t.routeCasing)
+                c.polyline(bufX, bufY, n, 15f, if (day) 0x55000000 else 0xFF0B1020.toInt())
+                c.polyline(bufX, bufY, n, 13f, if (day) 0xFFFFFFFF.toInt() else 0xFFC9D6EA.toInt())
                 c.polyline(bufX, bufY, n, 9f, t.route)
             }
             // Next-maneuver arrow drawn on the road (Google-style).
