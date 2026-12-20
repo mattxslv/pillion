@@ -388,6 +388,8 @@ class DashRenderer(private val network: RoadNetwork?) {
 
     /** true = map fills the screen and guidance floats on cards (no left panel). */
     var fullScreen = true
+    /** Trip time / distance / arrival is shown on the dash's own bottom bar: no trip pill on the map. */
+    var tripInDashBar = false
     /** Destination name for the arrival screen (empty = use the street from the route). */
     var destinationLabel = ""
 
@@ -470,16 +472,20 @@ class DashRenderer(private val network: RoadNetwork?) {
             pill(c, w, h - dashBarH, t, listOf(distText(r.length) to t.barText, " trip \u00b7 ${clock.clock}" to t.barSubText))
         } else if (r != null && m != null) {
             // Next turn, top-right, floating on the map (no card behind it).
-            val cw = turnCardW; val ch = 52f; val cx = w - cw - 8f
-            hIcon(c, m.type, cx + 25f, 8f + ch / 2, 34f, t.route, m.roundaboutExit, t)
+            // Right-aligned: the block is as wide as its text, so short text hugs the right edge.
+            val ch = 52f
             val (d, unit0) = NavInfoPayloads.formatDistance(s.distanceToNextM)
             val now = s.distanceToNextM < 15
             val num = if (now) "Now" else if (unit0 == "m") d.toInt().toString() else d.toString()
             val unit = if (now) "" else unit0
             val nw = c.textWidth(num, 22f, true)
+            val street = c.fit(m.street.ifEmpty { m.type.label }, 12f, true, turnCardW - 58f)
+            val textW = maxOf(nw + (if (unit.isEmpty()) 0f else 3f + c.textWidth(unit, 13f, true)), c.textWidth(street, 12f, true))
+            val cw = 52f + textW + 4f; val cx = w - cw - 8f
+            hIcon(c, m.type, cx + 25f, 8f + ch / 2, 34f, t.route, m.roundaboutExit, t)
             hText(c, num, cx + 52f, 32f, 22f, ink(t), true, t)
             hText(c, unit, cx + 52f + nw + 3f, 32f, 13f, subInk(t), true, t)
-            hText(c, c.fit(m.street.ifEmpty { m.type.label }, 12f, true, cw - 58f), cx + 52f, 51f, 12f, ink(t), true, t)
+            hText(c, street, cx + 52f, 51f, 12f, ink(t), true, t)
             val f = s.followingManeuver
             if (f != null && (f.along - m.along) < 300 && !m.type.isArrival) {
                 // "Then <icon> 250 m", right-aligned under the turn.
@@ -491,7 +497,7 @@ class DashRenderer(private val network: RoadNetwork?) {
                 hText(c, "Then", xx, y2, 12f, subInk(t), false, t)
             }
             val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
-            pill(c, w, h - dashBarH, t, listOf(formatMinutes(mins) to t.accent, " \u00b7 ${distText(s.remainingM)} \u00b7 ${clock.eta}" to t.barSubText))
+            if (!tripInDashBar) pill(c, w, h - dashBarH, t, listOf(formatMinutes(mins) to t.accent, " \u00b7 ${distText(s.remainingM)} \u00b7 ${clock.eta}" to t.barSubText))
         } else {
             // Map only (no destination): nothing (the dash's own status bar already shows the clock).
         }
@@ -706,14 +712,7 @@ class DashRenderer(private val network: RoadNetwork?) {
         }
 
         if (!sc.preview) {
-            // Current road (Google-style chip above the trip pill / at the bottom of the map).
-            val street = sc.street
-            if (street.isNotBlank() && sc.status != NavStatus.ARRIVED) {
-                val tw = minOf(c.textWidth(street, 12f, true) + 22f, mapW - 140f)
-                val chipY = if (fullScreen && sc.routes.isNotEmpty()) h - dashBarH - 66f else h - dashBarH - 32f
-                val mx = mapX + mapW / 2
-                hText(c, c.fit(street, 12f, true, tw - 16f), mx, chipY + 15.5f, 12f, ink(t), true, t, TextAlign.CENTER)
-            }
+            // (No current-road label under the rider: the road names are on the map itself.)
 
         }
 

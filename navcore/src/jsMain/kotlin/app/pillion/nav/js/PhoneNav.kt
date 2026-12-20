@@ -569,6 +569,7 @@ class PhoneNav {
         val now = Date(nowMs)
         val eta = Date(nowMs + s.remainingS * 1000)
         renderer!!.fullScreen = layout == "full"
+        renderer!!.tripInDashBar = nowMs - autoBarAt < 3000
         renderer!!.destinationLabel = if (target != null) targetName.substringBefore(",") else ""
         renderer!!.render(c, s, themeObj, RenderClock(hhmm(now), hhmm(eta)))
         c.flush()
@@ -619,10 +620,13 @@ class PhoneNav {
      * sent the dash shows its placeholder "▲ Road".
      */
     var stripText: String? = " "
+    /** When the host last asked for the Auto bar text (the map then leaves the trip pill out). */
+    private var autoBarAt = -1e12
 
     fun nativeFramesHex(nowMs: Double): Array<String> {
         val s = nav?.state() ?: return emptyArray()
         val txt = stripText
+        if (txt == null) autoBarAt = nowMs
         // Road text only (svc 3). No "navigation active" (svc 2): on the bike it made the dash's bottom-left
         // flag box show a garbage number ("32558", cut off) instead of "--:--".
         val frames = listOf(NavInfoPayloads.frame(NavInfoPayloads.SVC_ROAD, app.pillion.protocol.PDT_POINTER,
@@ -635,6 +639,9 @@ class PhoneNav {
      * arrow symbols): warnings first; on a trip the next turn when it is close, else time / distance /
      * arrival; on a free ride the current road.
      */
+    /** false (default): on a trip the bar always shows time / distance / arrival; true: also the next turn. */
+    var showTurnsInBar = false
+
     fun autoStripText(s: NavState, nowMs: Double): String {
         when (s.status) {
             NavStatus.GPS_LOST -> return "No GPS signal"
@@ -647,7 +654,7 @@ class PhoneNav {
         val d = s.distanceToNextM
         val (dv, du) = NavInfoPayloads.formatDistance(d)
         val dist = if (du == "m") "${dv.toInt()} m" else "$dv km"
-        if (m != null && d < 800) {
+        if (showTurnsInBar && m != null && d < 800) {
             val arrow = stripArrow(m.type)
             val what = if (m.type.isArrival) "Arrive" else m.type.label
             val head = (if (arrow != null) "$arrow " else "") + (if (d < 15) "$what now" else "$what in $dist")
