@@ -55,3 +55,4 @@ build_*.log
 
 # navsim output
 navsim-out/
+build-ipa/
