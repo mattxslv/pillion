@@ -408,9 +408,12 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let l = locations.last else { return }
+        lock.lock()
         let f = CLLocationLike(timeMs: l.timestamp.timeIntervalSince1970 * 1000, lat: l.coordinate.latitude,
-                               lon: l.coordinate.longitude, speed: l.speed, course: l.course, accuracy: l.horizontalAccuracy)
-        lock.lock(); loc = l; pendingFixes.append(f); if pendingFixes.count > 30 { pendingFixes.removeFirst() }; lock.unlock()
+                               lon: l.coordinate.longitude, speed: l.speed, course: l.course, accuracy: l.horizontalAccuracy,
+                               compass: heading)
+        loc = l; pendingFixes.append(f); if pendingFixes.count > 30 { pendingFixes.removeFirst() }
+        lock.unlock()
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {

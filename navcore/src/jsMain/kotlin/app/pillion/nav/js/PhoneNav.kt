@@ -48,6 +48,16 @@ external object NavHost {
     fun readChunk(name: String, offset: Double, length: Double, inflate: Boolean): String?
     /** Download to a file; cb(done, bytesSoFar, error) with progress calls (done = false) about twice a second. */
     fun download(url: String, name: String, cb: (Boolean, Double, String?) -> Unit)
+    // Settings kept across restarts (newer app builds only; check with Prefs.supported()).
+    fun getPref(key: String): String?
+    fun setPref(key: String, value: String)
+}
+
+/** Script settings that survive a restart (3D, zoom step), when the app build has the store. */
+object Prefs {
+    fun supported(): Boolean = js("typeof NavHost.getPref === 'function'") as Boolean
+    fun get(key: String): String? = if (supported()) NavHost.getPref(key) else null
+    fun set(key: String, value: String) { if (supported()) NavHost.setPref(key, value) }
 }
 
 /**
@@ -218,6 +228,7 @@ class PhoneNav {
         val r = RoadNetwork.parse(roadsText)
         val route = ValhallaFixture.parse(routeText)
         roads = r; baseRoute = route; renderer = DashRenderer(r); graph = GraphRouter(r)
+        restoreView(renderer!!)
         try { OfflineMap.open() } catch (e: Throwable) { NavHost.log("nav: offline map: ${e.message}") }
         return "navcore loaded: ${r.ways.size} roads, route ${(route.length / 100).toInt() / 10.0} km"
     }
@@ -395,6 +406,21 @@ class PhoneNav {
     }
 
     private var lastZoomIn = 0.0
+    /** The last 3D / zoom choice, kept across restarts (the dash used to come back in 2D + Auto zoom every time). */
+    private var savedView = ""
+    private fun restoreView(r: DashRenderer) {
+        val v = Prefs.get("view") ?: return
+        savedView = v
+        val parts = v.split(' ')
+        r.tilt = parts.getOrNull(0) == "3D"
+        r.zoomStep = parts.getOrNull(1)?.toIntOrNull() ?: 0
+        NavHost.log("nav: view restored: $v")
+    }
+    private fun rememberView(r: DashRenderer) {
+        if (r.overview) return                                        // a passing look at the route, not a setting
+        val v = "${if (r.tilt) "3D" else "2D"} ${r.zoomStep}"
+        if (v != savedView) { savedView = v; Prefs.set("view", v) }
+    }
     private var lastZoomOut = 0.0
     /** Parked test while searching / choosing: stand still at the start with a steady (simulated) fix. */
     private var parked = false
@@ -644,14 +670,24 @@ class PhoneNav {
         say("map only (demo)")
     }
 
-    fun onLocation(timeMs: Double, lat: Double, lon: Double, speedMps: Double, courseDeg: Double, accuracyM: Double) {
+    /**
+     * A GPS fix from the phone. [compassDeg] (newer app builds, else undefined / -1) is the phone's compass: like
+     * Google Maps, the heading is the GPS course once moving and the compass when stopped or crawling, so the
+     * map (and the arrow in overview) turns with the bike at a standstill instead of keeping the last course.
+     */
+    fun onLocation(timeMs: Double, lat: Double, lon: Double, speedMps: Double, courseDeg: Double, accuracyM: Double, compassDeg: Double = -1.0) {
         lastPos = LatLng(lat, lon)
         passVia(LatLng(lat, lon))
         if (courseDeg >= 0 && speedMps > 2) lastHeading = courseDeg
         if (demo != null) return
         if (liveT0 < 0) liveT0 = timeMs
-        nav?.onFix(GpsFix((timeMs - liveT0).toLong(), LatLng(lat, lon), speedMps.coerceAtLeast(0.0),
-            courseDeg.takeIf { it >= 0 }, accuracyM))
+        val compass = if (compassDeg == undefined || compassDeg.isNaN()) -1.0 else compassDeg
+        val heading = when {
+            courseDeg >= 0 && speedMps > 1.5 -> courseDeg
+            compass >= 0 -> compass
+            else -> courseDeg.takeIf { it >= 0 }
+        }
+        nav?.onFix(GpsFix((timeMs - liveT0).toLong(), LatLng(lat, lon), speedMps.coerceAtLeast(0.0), heading, accuracyM))
     }
 
     /** Map explorer (phonejs/explore.html): set the zoom step directly (no toast). 0 = default, + = closer. */
@@ -750,6 +786,7 @@ class PhoneNav {
         steerDetail(nowMs)
         renderer!!.detail = mapDetail
         renderer!!.lite = styleLite
+        rememberView(renderer!!)
         renderer!!.render(c, s, themeObj, RenderClock(hhmm(now), hhmm(eta)))
         c.flush()
         return "${s.status} next=${s.nextManeuver?.type?.label ?: "-"} ${s.distanceToNextM.toInt()}m rem=${s.remainingM.toInt()}m"
@@ -848,7 +885,14 @@ class PhoneNav {
             NavStatus.ARRIVED -> return "Arrived"
             else -> {}
         }
-        if (s.route == null) return s.currentStreet.ifBlank { " " }
+        if (s.route == null) {
+            // Free ride: the road you are on and which way you are heading ("Calle Siete · heading N").
+            val dirs = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+            val hd = s.headingDeg
+            val dir = if (hd.isNaN()) "" else "heading " + dirs[(((hd % 360 + 360) % 360 + 22.5) / 45).toInt() % 8]
+            val st = s.currentStreet
+            return if (st.isBlank() && dir.isEmpty()) " " else if (st.isBlank()) dir else if (dir.isEmpty()) st else "$st · $dir"
+        }
         val m = s.nextManeuver
         val d = s.distanceToNextM
         val (dv, du) = NavInfoPayloads.formatDistance(d)

@@ -90,6 +90,16 @@ final class ScriptEngine {
         host.setObject(submitTyped, forKeyedSubscript: "submitTyped" as NSString)
         host.setObject(textWidth, forKeyedSubscript: "textWidth" as NSString)
         host.setObject(log, forKeyedSubscript: "log" as NSString)
+        // Small settings the script wants kept across restarts (3D, zoom step): "nativenav.script.<key>".
+        let getPref: @convention(block) (String) -> Any = { key in
+            UserDefaults.standard.string(forKey: "nativenav.script.\(key)") ?? NSNull()
+        }
+        let setPref: @convention(block) (String, String) -> Void = { key, value in
+            guard key.count < 40 && value.count < 2000 else { return }
+            UserDefaults.standard.set(value, forKey: "nativenav.script.\(key)")
+        }
+        host.setObject(getPref, forKeyedSubscript: "getPref" as NSString)
+        host.setObject(setPref, forKeyedSubscript: "setPref" as NSString)
         // Async GET for the online services (search/routing/map). The callback runs on `queue`.
         // Callbacks are held STRONGLY in `pending` until the request finishes: a JSManagedValue owned by
         // this (Swift-only) object is not kept alive by JS, so the garbage collector could drop the callback
@@ -205,7 +215,7 @@ final class ScriptEngine {
     func deviate() -> Bool { nav?.invokeMethod("deviate", withArguments: [])?.toBool() ?? false }
 
     func onLocation(_ l: CLLocationLike) {
-        nav?.invokeMethod("onLocation", withArguments: [l.timeMs, l.lat, l.lon, l.speed, l.course, l.accuracy])
+        nav?.invokeMethod("onLocation", withArguments: [l.timeMs, l.lat, l.lon, l.speed, l.course, l.accuracy, l.compass])
     }
 
     func nativeFrames(nowMs: Double) -> [[UInt8]] {
@@ -448,4 +458,6 @@ extension ScriptEngine {
 /// Plain values copied off a CLLocation on the main thread, safe to hand to the script queue.
 struct CLLocationLike {
     let timeMs: Double, lat: Double, lon: Double, speed: Double, course: Double, accuracy: Double
+    /** Compass (true heading when available), degrees, or -1. */
+    var compass: Double = -1
 }
