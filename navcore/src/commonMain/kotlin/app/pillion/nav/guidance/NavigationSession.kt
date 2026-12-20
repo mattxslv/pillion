@@ -6,6 +6,7 @@ import app.pillion.nav.route.Maneuver
 import app.pillion.nav.route.Route
 import app.pillion.nav.route.RouteProvider
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 
@@ -84,6 +85,10 @@ class NavigationSession(
     private var lastTick = 0L
     /** Smoothed progress for display: extrapolated between 1 Hz fixes, never moves backwards. */
     private var shownAlong = 0.0
+    // Smooth shown position: advances with the speed every frame and is eased towards the dead-reckoned
+    // fix, so a new GPS fix (once a second) never shows as a jump or a pause at 15 fps.
+    private var shownT = 0L
+    private var freeShown: LatLng? = null
     // The rider's real pace this trip (kept across reroutes): distance ridden / time since the first fix,
     // stops included. Blended into the remaining time once there is enough of it (see [state]).
     private var tripStartMs = -1L
@@ -187,9 +192,20 @@ class NavigationSession(
         val gpsLost = f != null && gpsAge > timeout
         if (r == null) {
             // Free ride: glide along the heading between fixes (capped) instead of jumping once per fix.
-            val shown = if (f != null && !gpsLost && f.speedMps > 2 && f.headingDeg != null)
-                Geo.offset(f.position, f.headingDeg, f.speedMps * ((nowMs - f.timeMs).coerceIn(0L, 1200L) + look) / 1000.0)
-            else f?.position
+            val dt = if (shownT == 0L) 0.0 else ((nowMs - shownT).coerceIn(0L, 1000L)) / 1000.0
+            shownT = nowMs
+            val shown = if (f != null && !gpsLost && f.speedMps > 2 && f.headingDeg != null) {
+                val target = Geo.offset(f.position, f.headingDeg, f.speedMps * ((nowMs - f.timeMs).coerceIn(0L, 1200L) + look) / 1000.0)
+                val prev = freeShown
+                if (prev == null || Geo.distance(prev, target) > 30.0) target
+                else {
+                    // Keep moving at the GPS speed, then ease the remaining error away (~0.7 s).
+                    val moved = Geo.offset(prev, f.headingDeg, f.speedMps * dt)
+                    val k = 1 - exp(-dt / 0.7)
+                    LatLng(moved.lat + (target.lat - moved.lat) * k, moved.lon + (target.lon - moved.lon) * k)
+                }
+            } else f?.position
+            freeShown = shown
             return NavState(
                 if (gpsLost) NavStatus.GPS_LOST else NavStatus.IDLE, nowMs, f?.position, shown,
                 f?.headingDeg ?: 0.0, f?.speedMps ?: 0.0, null, 0.0, null, null, 0.0, 0.0, 0.0, "", 0.0,
@@ -199,10 +215,16 @@ class NavigationSession(
         val onRoute = offCount == 0
         // Glide between fixes: dead-reckon from the last fix (capped), so the map moves smoothly at
         // any frame rate instead of jumping once per GPS fix.
+        val dt = if (shownT == 0L) 0.0 else ((nowMs - shownT).coerceIn(0L, 1000L)) / 1000.0
+        shownT = nowMs
         if (onRoute && !arrived && f != null && !gpsLost) {
             val ext = f.speedMps * ((nowMs - f.timeMs).coerceIn(0L, 1500L) + look) / 1000.0
             val target = min(r.length, along + ext)
-            shownAlong = if (target < shownAlong - 25.0) target else max(shownAlong, target)
+            // Advance at the GPS speed every frame; ease towards the dead-reckoned fix (~0.7 s) instead of
+            // waiting for it to catch up (a pause) or jumping to it. Big errors (map-match corrections) snap.
+            val err = target - shownAlong
+            shownAlong = if (err < -25.0 || err > 40.0) target
+                else min(r.length, shownAlong + f.speedMps * dt + err * (1 - exp(-dt / 0.7)))
         } else shownAlong = along
         val along = shownAlong
         val idx = r.nextManeuverIndex(along)

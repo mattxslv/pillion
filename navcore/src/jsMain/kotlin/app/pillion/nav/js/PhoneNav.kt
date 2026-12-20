@@ -251,7 +251,7 @@ class PhoneNav {
     private fun stepOfflineCorridor() {
         val l = corridorLoader ?: return
         if (offlineLoader != null) return                       // the map around the rider first
-        l.sliceMs = 40.0
+        l.sliceMs = (1000.0 / max(measuredFps, 4.0) / 3).coerceIn(12.0, 40.0)
         try {
             if (l.step()) {
                 corridorLoader = null
@@ -270,7 +270,8 @@ class PhoneNav {
         // (just started / script reloaded) read much longer slices and show the rider's own cell as soon as it
         // is done; otherwise the current map stays on screen until the new area is complete.
         val empty = roads?.areas.isNullOrEmpty() && (roads?.ways?.size ?: 0) < 50
-        l.sliceMs = if (empty) 250.0 else 50.0
+        // Loaded map on screen: a slice small enough not to be felt at the current frame rate (~1/3 of a frame).
+        l.sliceMs = if (empty) 250.0 else (1000.0 / max(measuredFps, 4.0) / 3).coerceIn(12.0, 50.0)
         try {
             val before = l.cellsDone
             if (l.step()) { offlineLoader = null; l.result?.let { useNetwork(it) } }
