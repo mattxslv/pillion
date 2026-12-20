@@ -409,6 +409,30 @@ class DashRenderer(private val network: RoadNetwork?) {
         c.textHalo(s, cx, y - size * 0.35f, size, color, bold, 0f, haloOf(t))
     }
 
+    /** Arrow to draw for a lane: the lane's arrow matching the turn if it has one, else its first. */
+    private fun laneType(l: app.pillion.nav.route.Lane, turn: ManeuverType): ManeuverType {
+        fun of(a: String) = when (a) {
+            "left" -> ManeuverType.LEFT; "slight left" -> ManeuverType.SLIGHT_LEFT; "sharp left" -> ManeuverType.SHARP_LEFT
+            "right" -> ManeuverType.RIGHT; "slight right" -> ManeuverType.SLIGHT_RIGHT; "sharp right" -> ManeuverType.SHARP_RIGHT
+            "uturn" -> ManeuverType.UTURN_LEFT
+            else -> ManeuverType.CONTINUE
+        }
+        val types = l.arrows.map { of(it) }
+        if (l.use) {
+            val side = when (turn) {
+                ManeuverType.LEFT, ManeuverType.SLIGHT_LEFT, ManeuverType.SHARP_LEFT, ManeuverType.KEEP_LEFT, ManeuverType.EXIT_LEFT -> -1
+                ManeuverType.RIGHT, ManeuverType.SLIGHT_RIGHT, ManeuverType.SHARP_RIGHT, ManeuverType.KEEP_RIGHT, ManeuverType.EXIT_RIGHT -> 1
+                else -> 0
+            }
+            types.firstOrNull { tt ->
+                val ts = when (tt) { ManeuverType.LEFT, ManeuverType.SLIGHT_LEFT, ManeuverType.SHARP_LEFT, ManeuverType.UTURN_LEFT -> -1
+                    ManeuverType.RIGHT, ManeuverType.SLIGHT_RIGHT, ManeuverType.SHARP_RIGHT -> 1; else -> 0 }
+                ts == side
+            }?.let { return it }
+        }
+        return types.firstOrNull() ?: ManeuverType.CONTINUE
+    }
+
     /** Turn arrow with an outline. */
     private fun hIcon(c: DashCanvas, type: ManeuverType, x: Float, y: Float, size: Float, color: Int, exit: Int, t: DashTheme) {
         val o = size * 0.06f; val halo = haloOf(t)
@@ -474,23 +498,40 @@ class DashRenderer(private val network: RoadNetwork?) {
         } else if (r != null && m != null) {
             // Next turn, top-right, floating on the map (no card behind it).
             // Right-aligned: the block is as wide as its text, so short text hugs the right edge.
-            val ch = 52f
+            val ch = 58f
             val (d, unit0) = NavInfoPayloads.formatDistance(s.distanceToNextM)
             val now = s.distanceToNextM < 15
             val num = if (now) "Now" else if (unit0 == "m") d.toInt().toString() else d.toString()
             val unit = if (now) "" else unit0
-            val nw = c.textWidth(num, 22f, true)
-            val street = c.fit(m.street.ifEmpty { m.type.label }, 12f, true, turnCardW - 58f)
-            val textW = maxOf(nw + (if (unit.isEmpty()) 0f else 3f + c.textWidth(unit, 13f, true)), c.textWidth(street, 12f, true))
-            val cw = 52f + textW + 4f; val cx = w - cw - 8f
-            hIcon(c, m.type, cx + 25f, 8f + ch / 2, 34f, t.route, m.roundaboutExit, t)
-            hText(c, num, cx + 52f, 32f, 22f, ink(t), true, t)
-            hText(c, unit, cx + 52f + nw + 3f, 32f, 13f, subInk(t), true, t)
-            hText(c, street, cx + 52f, 51f, 12f, ink(t), true, t)
+            val nw = c.textWidth(num, 26f, true)
+            val street = c.fit(m.street.ifEmpty { m.type.label }, 13f, true, turnCardW - 50f)
+            val textW = maxOf(nw + (if (unit.isEmpty()) 0f else 3f + c.textWidth(unit, 14f, true)), c.textWidth(street, 13f, true))
+            val cw = 62f + textW + 4f; val cx = w - cw - 8f
+            // Big, bold arrow (Google-style).
+            hIcon(c, m.type, cx + 28f, 8f + ch / 2, 48f, t.route, m.roundaboutExit, t)
+            hText(c, num, cx + 62f, 36f, 26f, ink(t), true, t)
+            hText(c, unit, cx + 62f + nw + 3f, 36f, 14f, subInk(t), true, t)
+            hText(c, street, cx + 62f, 57f, 13f, ink(t), true, t)
+            var rowY = 8f + ch
+            // Lane arrows (when the router knows them): lanes for this turn bold, the others faint.
+            val lanes = m.lanes
+            if (lanes != null && s.distanceToNextM < 600) {
+                val lw = 20f; val total = lanes.size * lw
+                var lx = w - 10f - total
+                val ly = rowY + 14f
+                for (ln in lanes) {
+                    val type = laneType(ln, m.type)
+                    val col = if (ln.use) ink(t) else ((subInk(t) and 0x00FFFFFF) or (0x80 shl 24))
+                    if (ln.use) hIcon(c, type, lx + lw / 2, ly, 17f, col, 0, t)
+                    else TurnIcons.draw(c, type, lx + lw / 2, ly, 17f, col, 0)
+                    lx += lw
+                }
+                rowY += 26f
+            }
             val f = s.followingManeuver
             if (f != null && (f.along - m.along) < 300 && !m.type.isArrival) {
                 // "Then <icon> 250 m", right-aligned under the turn.
-                val d2 = distText(f.along - m.along); val y2 = 8f + ch + 19f
+                val d2 = distText(f.along - m.along); val y2 = rowY + 17f
                 val dw = c.textWidth(d2, 13f, true); val lw = c.textWidth("Then", 12f, false)
                 var xx = w - 10f - dw
                 hText(c, d2, xx, y2, 13f, ink(t), true, t); xx -= 7f + 8f
@@ -635,6 +676,39 @@ class DashRenderer(private val network: RoadNetwork?) {
             }
         }
 
+        // One-way arrows on streets when zoomed in (like openstreetmap.org).
+        if (net != null && !baseMap && !sat && mpp <= 1.0 && camTilt < 0.5) {
+            val col = if (t.name == "night") 0xFF7A8290.toInt() else 0xFF8E8E8E.toInt()
+            var budget = 70
+            for (i in visible) {
+                val w = net.ways[i]
+                if (w.oneway == 0 || w.roundabout || w.roadClass == RoadClass.PATH || w.roadClass.drawRank > 5) continue
+                if (roadWidth(w, mpp) < 5f) continue
+                val n = min(w.nodes.size, bufX.size)
+                for (k in 0 until n) { val p = net.xy[w.nodes[k]]; bufX[k] = sx(p); bufY[k] = sy(p) }
+                var acc = 45f
+                for (k in 0 until n - 1) {
+                    val x0 = bufX[k]; val y0 = bufY[k]; val dx = bufX[k + 1] - x0; val dy = bufY[k + 1] - y0
+                    val len = sqrt(dx * dx + dy * dy); if (len < 0.5f) continue
+                    var s = 90f - acc
+                    while (s <= len) {
+                        val px = x0 + dx * s / len; val py = y0 + dy * s / len
+                        if (px > mapX && px < mapX + mapW && py > 0f && py < h - dashBarH) {
+                            val dir = if (w.oneway < 0) -1f else 1f
+                            val ux = dx / len * dir; val uy = dy / len * dir
+                            c.polyline(floatArrayOf(px - ux * 3f + uy * 3f, px + ux * 3f, px - ux * 3f - uy * 3f),
+                                floatArrayOf(py - uy * 3f - ux * 3f, py + uy * 3f, py - uy * 3f + ux * 3f), 3, 1.6f, col)
+                            budget--
+                        }
+                        s += 90f
+                    }
+                    acc = (acc + len) % 90f
+                    if (budget <= 0) break
+                }
+                if (budget <= 0) break
+            }
+        }
+
         // Alternative routes (preview) under the selected one.
         val altFill = if (t.name == "night") 0xFF6B7380.toInt() else 0xFFAAB2BD.toInt()
         val altCasing = if (t.name == "night") 0xFF2E333A.toInt() else 0xFF7C8591.toInt()
@@ -660,8 +734,11 @@ class DashRenderer(private val network: RoadNetwork?) {
             bufX[n] = sx(split); bufY[n] = sy(split); n++
             for (k in cachedRouteXY.indices) if (cum[k] > sc.along && n < bufX.size) { bufX[n] = sx(cachedRouteXY[k]); bufY[n] = sy(cachedRouteXY[k]); n++ }
             if (n >= 2) {
-                c.polyline(bufX, bufY, n, 11f, t.routeCasing)
-                c.polyline(bufX, bufY, n, 8f, t.route)
+                // Wide blue line with a white edge (thin dark rim outside it so it also stands out on white roads).
+                val day = t.name == "day"
+                c.polyline(bufX, bufY, n, 15f, if (day) 0x55000000 else t.routeCasing)
+                c.polyline(bufX, bufY, n, 13f, if (day) 0xFFFFFFFF.toInt() else t.routeCasing)
+                c.polyline(bufX, bufY, n, 9f, t.route)
             }
             // Next-maneuver arrow drawn on the road (Google-style).
             val m = sc.next
@@ -850,6 +927,13 @@ class DashRenderer(private val network: RoadNetwork?) {
      * Each street joined into continuous node chains (OSM splits one street into many short ways, often each
      * too short for its own name). Built once per network.
      */
+    /** Highest road class of each street name. */
+    private val streetClass: Map<String, RoadClass> by lazy {
+        val out = HashMap<String, RoadClass>()
+        network?.ways?.forEach { w -> if (w.name.isNotBlank()) { val o = out[w.name]; if (o == null || w.roadClass.drawRank > o.drawRank) out[w.name] = w.roadClass } }
+        out
+    }
+
     private val streetChains: Map<String, List<IntArray>> by lazy {
         val out = HashMap<String, List<IntArray>>()
         val net = network ?: return@lazy out
@@ -1068,6 +1152,9 @@ class DashRenderer(private val network: RoadNetwork?) {
         }
         for (pass in 0..1) for ((l, p) in draw) {
             fun withAlpha(col: Int) = (col and 0x00FFFFFF) or ((((col ushr 24) and 0xFF) * l.alpha).toInt() shl 24)
+            // Big roads: the outline takes the road's own colour, so the name reads as written inside the road.
+            val rc = streetClass[l.name]
+            val halo = if (!sat && rc != null && rc.drawRank >= 3) t.roadFill(rc) or (0xFF shl 24) else halo
             val tw = c.textWidth(l.name, size, true)
             var s = (p.length - tw) / 2
             for (ch in l.name) {

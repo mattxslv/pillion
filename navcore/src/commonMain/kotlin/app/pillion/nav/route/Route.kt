@@ -45,7 +45,16 @@ data class Maneuver(
     val street: String,
     val instruction: String,
     val roundaboutExit: Int = 0,
-)
+) {
+    /** Lanes at this turn, left to right, when the router knows them (filled in after routing). */
+    var lanes: List<Lane>? = null
+}
+
+/**
+ * One lane at a turn. [arrows]: OSM turn directions ("left", "slight right", "straight", "uturn", ...);
+ * [use]: this lane is right for the turn.
+ */
+class Lane(val arrows: List<String>, val use: Boolean)
 
 /** A computed route: geometry + ordered maneuvers (first = depart, last = arrival). */
 class Route(

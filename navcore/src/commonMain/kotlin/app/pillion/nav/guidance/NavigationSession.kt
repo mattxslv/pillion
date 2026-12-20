@@ -180,8 +180,12 @@ class NavigationSession(
         // "Lost" only after we had a fix; before the first one the map just says "Waiting for GPS…".
         val gpsLost = f != null && gpsAge > timeout
         if (r == null) {
+            // Free ride: glide along the heading between fixes (capped) instead of jumping once per fix.
+            val shown = if (f != null && !gpsLost && f.speedMps > 2 && f.headingDeg != null)
+                Geo.offset(f.position, f.headingDeg, f.speedMps * (nowMs - f.timeMs).coerceIn(0L, 1200L) / 1000.0)
+            else f?.position
             return NavState(
-                if (gpsLost) NavStatus.GPS_LOST else NavStatus.IDLE, nowMs, f?.position, f?.position,
+                if (gpsLost) NavStatus.GPS_LOST else NavStatus.IDLE, nowMs, f?.position, shown,
                 f?.headingDeg ?: 0.0, f?.speedMps ?: 0.0, null, 0.0, null, null, 0.0, 0.0, 0.0, "", 0.0,
                 gpsAge, rerouteCount, lastEvent,
             )

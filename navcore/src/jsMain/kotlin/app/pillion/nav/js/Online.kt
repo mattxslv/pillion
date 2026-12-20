@@ -7,6 +7,7 @@ import app.pillion.nav.map.MapArea
 import app.pillion.nav.map.RoadClass
 import app.pillion.nav.map.RoadNetwork
 import app.pillion.nav.map.Way
+import app.pillion.nav.route.Lane
 import app.pillion.nav.route.Maneuver
 import app.pillion.nav.route.Route
 import app.pillion.nav.route.ValhallaFixture
@@ -241,7 +242,59 @@ object Online {
                 try { out += parseValhalla(alts[i]) } catch (e: Throwable) { NavHost.log("nav: bad alternate: ${e.message}") }
             }
             cb(out, "ok")
+            // Lane arrows: the same request in OSRM format carries lane data; attach it to the turns afterwards
+            // (guidance does not wait for it).
+            NavHost.fetch("${valhalla}route?json=${enc(req.replace(alt, "").dropLast(1) + ""","format":"osrm"}""")}") { b2, c2 ->
+                if (b2 == null || c2 != 200) return@fetch
+                try { attachLanes(JSON.parse<dynamic>(b2), out) } catch (e: Throwable) { NavHost.log("nav: lanes: ${e.message}") }
+            }
         }
+    }
+
+    /**
+     * Copies lane data from an OSRM-format route onto the matching turns of [routes]. The lanes for a turn are
+     * on the last intersection with lanes before it (within 150 m) or on the turn itself. Only kept when they
+     * say something (some lanes are wrong for the turn).
+     */
+    fun attachLanes(j: dynamic, routes: List<Route>) {
+        val legs = j.routes[0].legs
+        class Hint(val at: LatLng, val lanes: List<Lane>)
+        val hints = ArrayList<Hint>()
+        for (li in 0 until (legs.length as Int)) {
+            val steps = legs[li].steps
+            var carry: Pair<LatLng, List<Lane>>? = null
+            for (k in 0 until (steps.length as Int)) {
+                val st = steps[k]
+                val loc = st.maneuver.location
+                val at = LatLng((loc[1] as Number).toDouble(), (loc[0] as Number).toDouble())
+                val ints = st.intersections
+                fun lanesOf(ix: dynamic): List<Lane>? {
+                    val ls = ix.lanes ?: return null
+                    return (0 until (ls.length as Int)).map { q ->
+                        val ind = ls[q].indications
+                        Lane((0 until (ind.length as Int)).map { ind[it] as String }, ls[q].valid as Boolean)
+                    }
+                }
+                val own = if (ints != undefined && (ints.length as Int) > 0) lanesOf(ints[0]) else null
+                val prev = carry?.takeIf { app.pillion.nav.geo.Geo.distance(it.first, at) < 150 }?.second
+                val ls = own ?: prev
+                if (ls != null && ls.size >= 2 && ls.any { !it.use } && ls.any { it.use }) hints += Hint(at, ls)
+                carry = null
+                if (ints != undefined) for (q in (ints.length as Int) - 1 downTo 1) {
+                    val l2 = lanesOf(ints[q]) ?: continue
+                    val p = ints[q].location
+                    carry = LatLng((p[1] as Number).toDouble(), (p[0] as Number).toDouble()) to l2
+                    break
+                }
+            }
+        }
+        var n = 0
+        for (r in routes) for (m in r.maneuvers) {
+            val p = r.polyline.pointAt(m.along)
+            val h = hints.minByOrNull { app.pillion.nav.geo.Geo.distance(it.at, p) } ?: continue
+            if (app.pillion.nav.geo.Geo.distance(h.at, p) < 25) { m.lanes = h.lanes; n++ }
+        }
+        if (n > 0) NavHost.log("nav: lane arrows for $n turns")
     }
 
     fun parseValhalla(j: dynamic): Route {
