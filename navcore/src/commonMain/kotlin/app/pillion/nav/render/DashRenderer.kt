@@ -265,7 +265,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
      */
     var dashBarH = 48f
     /** Small one-way arrows along one-way streets (off by default). */
-    var showOneWay = false
+    var showOneWay = true
     /** Esri World Imagery (no key; attribution shown). {z}/{y}/{x} are substituted. */
     var tileUrl = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
     /** Plain background map for zoomed-out views (Esri Canvas, matches day/night), and its place-name layer. */
@@ -1107,8 +1107,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         val tilted = camTilt > 0.5
         // One-way arrows on the roads: turned off (rider's choice, 2026-12-20); kept behind this flag.
         if (showOneWay && net != null && !baseMap && !sat && (mpp <= 1.0 || (tilted && mpp <= 1.5))) {
-            val col = if (t.name == "night") 0xFF7A8290.toInt() else 0xFF8E8E8E.toInt()
-            var budget = 70
+            val col = if (t.name == "night") 0xFF3E4C78.toInt() else 0xFF687B8F.toInt()
+            var budget = 50
             for ((j, i) in visible.withIndex()) {
                 val w = net.ways[i]
                 if (w.oneway == 0 || w.roundabout || w.roadClass == RoadClass.PATH || w.roadClass.drawRank > 5) continue
@@ -1119,47 +1119,45 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 for (k in 0 until n - 1) {
                     val x0 = bufX[k]; val y0 = bufY[k]; val dx = bufX[k + 1] - x0; val dy = bufY[k + 1] - y0
                     val len = sqrt(dx * dx + dy * dy); if (len < 0.5f) continue
-                    var s = 90f - acc
+                    var s = 110f - acc
                     while (s <= len) {
                         val px = x0 + dx * s / len; val py = y0 + dy * s / len
                         // 3D: only the near half (above the focus row they shrink into clutter), bigger nearer.
                         if (px > mapX && px < mapX + mapW && py > (if (tilted) cy - 10f else 0f) && py < h - dashBarH) {
                             val dir = if (w.oneway < 0) -1f else 1f
                             val ux = dx / len * dir; val uy = dy / len * dir
-                            val g = if (tilted) 3f * (1f + (py - cy) / max(1f, h - cy) * 0.8f) else 3f
-                            c.polyline(floatArrayOf(px - ux * g + uy * g, px + ux * g, px - ux * g - uy * g),
-                                floatArrayOf(py - uy * g - ux * g, py + uy * g, py - uy * g + ux * g), 3, 1.6f, col)
+                            // Small and quiet: a 1.3 px stem and a filled head, ~8 px long.
+                            val g = if (tilted) (1f + (py - cy) / max(1f, h - cy) * 0.6f) else 1f
+                            val hx = px + ux * 4f * g; val hy = py + uy * 4f * g
+                            c.polyline(floatArrayOf(px - ux * 4f * g, hx - ux * 1.5f * g), floatArrayOf(py - uy * 4f * g, hy - uy * 1.5f * g), 2, 1.3f * g, col)
+                            c.fillPolygon(floatArrayOf(hx, hx - ux * 3.2f * g + uy * 2.2f * g, hx - ux * 3.2f * g - uy * 2.2f * g),
+                                floatArrayOf(hy, hy - uy * 3.2f * g - ux * 2.2f * g, hy - uy * 3.2f * g + ux * 2.2f * g), 3, col)
                             budget--
                         }
-                        s += 90f
+                        s += 110f
                     }
-                    acc = (acc + len) % 90f
+                    acc = (acc + len) % 110f
                     if (budget <= 0) break
                 }
                 if (budget <= 0) break
             }
         }
 
-        // Railways (MRT/LRT/PNR), like openstreetmap.org: grey line with light dashes, over the roads.
+        // Railways (MRT/LRT/PNR), like Google Maps: a thin light-grey line with small cross ties.
         if (net != null && !baseMap && !sat) {
-            val dark = if (night) 0xFF8D939C.toInt() else 0xFF707070.toInt()
-            val light = if (night) 0xFF2A2F36.toInt() else 0xFFFFFFFF.toInt()
-            // Each dash is one draw command, so only segments that can be on screen get them (a line's off-screen
-            // kilometres used to be dashed too: thousands of strokes per frame, most of the 3D frame's cost).
-            var dashes = 500
+            val railCol = if (night) 0xFF5E6A80.toInt() else 0xFFC3C7CD.toInt()
+            // Each tie is one draw command, so only segments that can be on screen get them.
+            var ties = 600
             val sx0 = mapX - 4f; val sx1 = mapX + mapW + 4f; val sy1 = h + 4f
             for ((i, f) in railXY.withIndex()) {
                 val b = railBoxes[i]
                 if (!inView(b, 8f)) continue
                 val n = projectPath(f)
-                c.polyline(bufX, bufY, n, 3.5f, dark)
-                // Ties: fixed to the ground (every P metres along the line, P from a 2^k ladder near 16 px), so
-                // they ride with the map instead of crawling with the screen as the zoom or the simplified
-                // point set changes.
-                var period = 4f
-                while (period * 2f <= 16f * mpp) period *= 2f
-                if (period * 1.4f < 16f * mpp) period *= 2f
-                val half = period / 2f
+                c.polyline(bufX, bufY, n, 1.2f, railCol)
+                // Ties fixed to the ground (every P metres, P from a 2^k ladder near 7 px) so they ride with the map.
+                var period = 2f
+                while (period * 2f <= 7f * mpp) period *= 2f
+                if (period * 1.4f < 7f * mpp) period *= 2f
                 var accM = 0f
                 val n0 = f.size / 2
                 for (k in 0 until n0 - 1) {
@@ -1168,14 +1166,15 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                     val x0 = sx(XY(wx0.toDouble(), wy0.toDouble())); val y0 = sy(XY(wx0.toDouble(), wy0.toDouble()))
                     val x1 = sx(XY((wx0 + wdx).toDouble(), (wy0 + wdy).toDouble())); val y1 = sy(XY((wx0 + wdx).toDouble(), (wy0 + wdy).toDouble()))
                     if ((x0 < sx0 && x1 < sx0) || (x0 > sx1 && x1 > sx1) || (y0 < -4f && y1 < -4f) || (y0 > sy1 && y1 > sy1)) { accM = (accM + lenM) % period; continue }
-                    if (dashes <= 0) break
-                    var s = 0f
-                    while (s < lenM) {
-                        val ph = (accM + s) % period
-                        val run = if (ph < half) min(half - ph, lenM - s) else { s += period - ph; continue }
-                        val f0 = s / lenM; val f1 = (s + run) / lenM
-                        c.polyline(floatArrayOf(x0 + (x1 - x0) * f0, x0 + (x1 - x0) * f1), floatArrayOf(y0 + (y1 - y0) * f0, y0 + (y1 - y0) * f1), 2, 1.4f, light)
-                        s += run; dashes--
+                    if (ties <= 0) break
+                    val sl = hypot(x1 - x0, y1 - y0); if (sl < 0.01f) { accM = (accM + lenM) % period; continue }
+                    val nx = -(y1 - y0) / sl * 2.4f; val ny = (x1 - x0) / sl * 2.4f      // half a tie, across the line
+                    var s = (period - accM % period) % period
+                    while (s < lenM && ties > 0) {
+                        val fr = s / lenM
+                        val px = x0 + (x1 - x0) * fr; val py = y0 + (y1 - y0) * fr
+                        c.polyline(floatArrayOf(px - nx, px + nx), floatArrayOf(py - ny, py + ny), 2, 1f, railCol)
+                        s += period; ties--
                     }
                     accM = (accM + lenM) % period
                 }
