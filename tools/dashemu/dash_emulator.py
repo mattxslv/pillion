@@ -106,11 +106,20 @@ class Session:
         LIVE["ov"] = dict(OV_DEFAULT)
         threading.Thread(target=self.buttons, daemon=True).start()
         self.s.settimeout(1.0)
+        last_rx = time.time()
         while time.time() - T0 < self.a.duration:
             try:
                 d = self.s.recv(65536)
             except socket.timeout:
+                # Desk testing: a phone that walked off Wi-Fi never closes its connection; drop it after 8 s of
+                # silence so the next connection is served.
+                if self.a.web and time.time() - last_rx > 8:
+                    live_log("phone silent for 8 s - dropping the connection")
+                    break
                 continue
+            except OSError:
+                break
+            last_rx = time.time()
             if not d:
                 break
             self.buf += d
@@ -367,6 +376,25 @@ def main():
         except socket.timeout:
             continue
         report["sessions"] += 1
+        if a.web:
+            # Desk testing: a new connection replaces the old one (the phone reconnected).
+            with LIVE_LOCK:
+                old = LIVE["session"]
+            if old is not None:
+                try:
+                    old.s.close()
+                except OSError:
+                    pass
+
+            def serve(c=c):
+                try:
+                    Session(c, a, report).run()
+                except OSError as e:
+                    report["events"].append([round(time.time() - T0, 2), f"socket error {e}"])
+                finally:
+                    c.close()
+            threading.Thread(target=serve, daemon=True).start()
+            continue
         try:
             Session(c, a, report).run()
         except OSError as e:

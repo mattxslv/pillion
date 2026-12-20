@@ -616,7 +616,7 @@ class DashRenderer(private val network: RoadNetwork?) {
                 val width = roadWidth(w.roadClass, mpp)
                 val n = min(w.nodes.size, bufX.size)
                 for (k in 0 until n) { val p = net.xy[w.nodes[k]]; bufX[k] = sx(p); bufY[k] = sy(p) }
-                if (pass == 0) { if (w.roadClass != RoadClass.PATH) c.polyline(bufX, bufY, n, width + 1.5f, t.roadCasing) }
+                if (pass == 0) { if (w.roadClass != RoadClass.PATH) c.polyline(bufX, bufY, n, width + 1.5f, t.casing(w.roadClass)) }
                 else if (sat) c.polyline(bufX, bufY, n, max(1.5f, width * 0.6f), if (w.roadClass.drawRank >= 4) 0x99FFE082.toInt() else 0x66FFFFFF)
                 else c.polyline(bufX, bufY, n, width, t.roadFill(w.roadClass))
             }

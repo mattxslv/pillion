@@ -33,19 +33,38 @@ data class DashTheme(
     val roadPath: Int = 0xFFDCE2EA.toInt(),
     val label: Int = 0xFF5D7087.toInt(),
     val labelHalo: Int = 0xEEF8F7F7.toInt(),
+    /** Optional per-road-class fill / casing colours (indexed by [RoadClass.ordinal]), e.g. OpenStreetMap style. */
+    val classFill: IntArray? = null,
+    val classCasing: IntArray? = null,
 ) {
-    fun roadFill(c: RoadClass) = if (c == RoadClass.PATH) roadPath else if (c.drawRank >= 4) roadMajor else roadMinor
+    fun roadFill(c: RoadClass) = classFill?.get(c.ordinal)
+        ?: if (c == RoadClass.PATH) roadPath else if (c.drawRank >= 4) roadMajor else roadMinor
+    fun casing(c: RoadClass) = classCasing?.get(c.ordinal) ?: roadCasing
 
     companion object {
+        // Day = the openstreetmap.org "Standard" (OSM Carto) look: cream background, roads coloured by class
+        // (motorway pink, trunk salmon, primary orange, secondary yellow, tertiary/residential white with grey
+        // edges), green parks, blue water, tan buildings.
+        private fun argb(v: Long) = v.toInt()
+        // Order = RoadClass: PATH, SERVICE, LIVING, RESIDENTIAL, UNCLASSIFIED, LINK, TERTIARY, SECONDARY, PRIMARY, TRUNK, MOTORWAY
+        private val OSM_FILL = intArrayOf(
+            argb(0xFFF6A59B), argb(0xFFFFFFFF), argb(0xFFEDEDED), argb(0xFFFFFFFF), argb(0xFFFFFFFF), argb(0xFFFCD6A4),
+            argb(0xFFFFFFFF), argb(0xFFF7FABF), argb(0xFFFCD6A4), argb(0xFFF9B29C), argb(0xFFE892A2))
+        private val OSM_CASING = intArrayOf(
+            argb(0xFFF6A59B), argb(0xFFBBBBBB), argb(0xFFC6C6C6), argb(0xFFBBBBBB), argb(0xFFBBBBBB), argb(0xFFA06B00),
+            argb(0xFF8F8F8F), argb(0xFF707D05), argb(0xFFA06B00), argb(0xFFC84E2F), argb(0xFFDC2A67))
         val DAY = DashTheme(
             "day",
-            mapBg = 0xFFF8F7F7.toInt(), roadMinor = 0xFFCAD8E5.toInt(), roadMajor = 0xFFBBCADB.toInt(),
-            roadCasing = 0xFFC2D0DE.toInt(), routeTraveled = 0xFF9AA0A6.toInt(), route = 0xFF1A73E8.toInt(),
+            mapBg = 0xFFF2EFE9.toInt(), roadMinor = 0xFFFFFFFF.toInt(), roadMajor = 0xFFFCD6A4.toInt(),
+            roadCasing = 0xFFBBBBBB.toInt(), routeTraveled = 0xFF9AA0A6.toInt(), route = 0xFF1A73E8.toInt(),
             routeCasing = 0xFF0B4FB3.toInt(), maneuverArrow = 0xFFFFFFFF.toInt(), maneuverArrowCasing = 0xFF0B3D91.toInt(),
             rider = 0xFF1A73E8.toInt(), riderOutline = 0xFFFFFFFF.toInt(),
             panelBg = 0xFF0F6B3A.toInt(), panelText = 0xFFFFFFFF.toInt(), panelSubText = 0xFFCDEBD9.toInt(),
             barBg = 0xFFFFFFFF.toInt(), barText = 0xFF202124.toInt(), barSubText = 0xFF5F6368.toInt(),
             warnBg = 0xFFC5221F.toInt(), warnText = 0xFFFFFFFF.toInt(), okBg = 0xFF0F6B3A.toInt(),
+            building = 0xFFD9D0C9.toInt(), park = 0xFFC8FACC.toInt(), water = 0xFFAAD3DF.toInt(),
+            roadPath = 0xFFF6A59B.toInt(), label = 0xFF222222.toInt(), labelHalo = 0xEEFFFFFF.toInt(),
+            classFill = OSM_FILL, classCasing = OSM_CASING,
         )
         val NIGHT = DashTheme(
             "night",
