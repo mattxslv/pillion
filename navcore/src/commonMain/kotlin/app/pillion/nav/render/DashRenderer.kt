@@ -120,7 +120,7 @@ class DashRenderer(private val network: RoadNetwork?) {
     // A frame only visits the shapes and roads in the grid cells it can see. The loaded offline map has tens of
     // thousands of buildings; testing every box every frame was a large part of the phone's frame time.
     /** Cells of [cell] m holding item RANKS (positions in a draw-order list), each cell's ranks ascending. */
-    private class Grid(val x0: Float, val y0: Float, val cell: Float, val w: Int, val h: Int, val cells: Array<IntArray>) {
+    private class Grid(val x0: Float, val y0: Float, val cell: Float, val w: Int, val h: Int, val start: IntArray, val items: IntArray) {
         /**
          * Appends the ranks of the items whose box touches the query box to [out] from [from] (each at most once:
          * [stamp] per rank, [mark] = this query). Returns the new count. Caller sorts.
@@ -130,9 +130,9 @@ class DashRenderer(private val network: RoadNetwork?) {
             val cy0 = max(0, floor((qy0 - y0) / cell).toInt()); val cy1 = min(h - 1, floor((qy1 - y0) / cell).toInt())
             var n = from
             for (cy in cy0..cy1) for (cx in cx0..cx1) {
-                val list = cells[cy * w + cx]
-                for (q in list.indices) {
-                    val r = list[q]
+                val c = cy * w + cx
+                for (q in start[c] until start[c + 1]) {
+                    val r = items[q]
                     if (stamp[r] == mark) continue
                     stamp[r] = mark
                     if (n < out.size) out[n++] = r
@@ -141,24 +141,42 @@ class DashRenderer(private val network: RoadNetwork?) {
             return n
         }
     }
+    /** Built with a counting sort on flat int arrays: this runs when a map opens, inside a frame, on a phone without JIT. */
     private fun buildGrid(boxes: List<FloatArray>, order: List<Int>, keep: (Int) -> Boolean): Grid? {
         if (order.isEmpty()) return null
+        val n = order.size
+        val kept = BooleanArray(n)
         var x0 = Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
         var any = false
-        for (i in order) if (keep(i)) { val b = boxes[i]; x0 = min(x0, b[0]); y0 = min(y0, b[1]); x1 = max(x1, b[2]); y1 = max(y1, b[3]); any = true }
+        for (rank in 0 until n) {
+            val i = order[rank]
+            if (!keep(i)) continue
+            kept[rank] = true
+            val b = boxes[i]; x0 = min(x0, b[0]); y0 = min(y0, b[1]); x1 = max(x1, b[2]); y1 = max(y1, b[3]); any = true
+        }
         if (!any) return null
         var cell = 200f
         while (((x1 - x0) / cell + 1) * ((y1 - y0) / cell + 1) > 60000) cell *= 2   // huge corridors: coarser cells
         val w = floor((x1 - x0) / cell).toInt() + 1; val h = floor((y1 - y0) / cell).toInt() + 1
-        val lists = Array(w * h) { ArrayList<Int>() }
-        for ((rank, i) in order.withIndex()) {
-            if (!keep(i)) continue
-            val b = boxes[i]
+        // Cell range of every kept item, once (4 ints each), then count, prefix-sum, fill.
+        val cr = IntArray(n * 4)
+        val start = IntArray(w * h + 1)
+        for (rank in 0 until n) {
+            if (!kept[rank]) continue
+            val b = boxes[order[rank]]
             val cx0 = floor((b[0] - x0) / cell).toInt(); val cx1 = min(w - 1, floor((b[2] - x0) / cell).toInt())
             val cy0 = floor((b[1] - y0) / cell).toInt(); val cy1 = min(h - 1, floor((b[3] - y0) / cell).toInt())
-            for (cy in cy0..cy1) for (cx in cx0..cx1) lists[cy * w + cx].add(rank)
+            cr[rank * 4] = cx0; cr[rank * 4 + 1] = cx1; cr[rank * 4 + 2] = cy0; cr[rank * 4 + 3] = cy1
+            for (cy in cy0..cy1) for (cx in cx0..cx1) start[cy * w + cx + 1]++
         }
-        return Grid(x0, y0, cell, w, h, Array(w * h) { lists[it].toIntArray() })
+        for (c in 1..w * h) start[c] += start[c - 1]
+        val fill = start.copyOf(w * h)
+        val items = IntArray(start[w * h])
+        for (rank in 0 until n) {
+            if (!kept[rank]) continue
+            for (cy in cr[rank * 4 + 2]..cr[rank * 4 + 3]) for (cx in cr[rank * 4]..cr[rank * 4 + 1]) { val c = cy * w + cx; items[fill[c]++] = rank }
+        }
+        return Grid(x0, y0, cell, w, h, start, items)
     }
     private val areaGrid: Grid? = buildGrid(areaBoxes, areaOrder) { true }
     /** Main roads (drawn to the horizon in 3D) and the rest (only near the rider in 3D), looked up separately. */

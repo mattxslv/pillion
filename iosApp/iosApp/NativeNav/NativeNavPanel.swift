@@ -80,12 +80,16 @@ struct NativeNavPanel: View {
                 .pickerStyle(.segmented)
                 Toggle("Use all phone power (no CPU limit)", isOn: $session.fullPower)
                 Toggle("Draw for when the frame is seen (latency compensation)", isOn: $session.latencyComp)
+                Picker("Even pacing", selection: $session.fpsCap) {
+                    Text("Max").tag(0); Text("12 fps").tag(12); Text("10 fps").tag(10); Text("8 fps").tag(8)
+                }
+                .pickerStyle(.segmented)
                 Picker("Bluetooth pipelining", selection: $session.pipelineDepth) {
                     Text("Off (stop-and-wait)").tag(1); Text("2 frames — EXPERIMENTAL").tag(2)
                 }
                 .pickerStyle(.segmented)
                 Toggle("Per-frame timing in the log", isOn: $session.diag)
-                Text("Bluetooth moves about 50 KB/s, so the frame size sets the frame rate (6.5 KB ≈ 6 fps, 4.5 KB ≈ 8 fps). Pipelining sends the next frame before the dash has acknowledged the last one (unverified on the NMAX; it falls back by itself if the dash stops answering, and applies on the next connection).")
+                Text("Bluetooth moves about 50 KB/s, so the frame size sets the frame rate (6.5 KB ≈ 6 fps, 4.5 KB ≈ 8 fps). Even pacing sends frames on a fixed clock: try 10 or 12 fps if the maximum rate looks jerky. Pipelining sends the next frame before the dash has acknowledged the last one (unverified on the NMAX; it falls back by itself if the dash stops answering, and applies on the next connection).")
                     .font(.caption2).foregroundColor(.secondary)
                 if !session.perfLine.isEmpty { Text(session.perfLine).font(.caption2.monospaced()) }
 

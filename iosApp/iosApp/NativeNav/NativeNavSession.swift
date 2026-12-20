@@ -257,6 +257,11 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published var pipelineDepth = UserDefaults.standard.object(forKey: "nativenav.pipeline") as? Int ?? 1 {
         didSet { UserDefaults.standard.set(pipelineDepth, forKey: "nativenav.pipeline") }
     }
+    /// Even pacing: frames at a fixed rate (0 = as fast as the link allows). A steady 10 fps can look smoother
+    /// than an uneven 15 if the dash repaints on its own clock or the Bluetooth time per frame jitters.
+    @Published var fpsCap = UserDefaults.standard.object(forKey: "nativenav.fpsCap") as? Int ?? 0 {
+        didSet { UserDefaults.standard.set(fpsCap, forKey: "nativenav.fpsCap") }
+    }
     /// Draw the map for the moment the frame will be SEEN (measured draw + Bluetooth + decode delay), not for now.
     @Published var latencyComp = UserDefaults.standard.object(forKey: "nativenav.latencyComp") as? Bool ?? true {
         didSet { UserDefaults.standard.set(latencyComp, forKey: "nativenav.latencyComp") }
@@ -527,6 +532,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         var pipelineFailed = false
         var latencyMs = 250.0               // frame drawn -> ACK seen (EMA): about when the dash shows it
         var latencySent = -1.0
+        var nextTick = Date()               // even pacing (fpsCap)
         if depth > 1 { navLog("EXPERIMENTAL pipelining: up to \(depth) frames in flight (unverified on the bike)") }
         defer { if aheadPending { aheadReady.wait() } }   // never leave a draw running into the next session
         while running {
@@ -642,7 +648,16 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             // covers both, so this only bites on fast links (PC test dash).
             let spent = Date().timeIntervalSince(t0)
             let work = (renderMs + jpegMs) / 1000
-            let rest = fullPower ? (1.0 / 30 - spent) : min(max(1.0 / 20 - spent, work / 0.6 - spent), 1.0)
+            var rest = fullPower ? (1.0 / 30 - spent) : min(max(1.0 / 20 - spent, work / 0.6 - spent), 1.0)
+            let cap = UserDefaults.standard.object(forKey: "nativenav.fpsCap") as? Int ?? 0
+            if cap > 0 {
+                // Fixed-interval schedule: wait for the next tick; if the link fell behind, restart from now.
+                let period = 1.0 / Double(cap)
+                let now = Date()
+                if nextTick.timeIntervalSince(now) < -period { nextTick = now }
+                rest = max(rest, nextTick.timeIntervalSince(now))
+                nextTick = nextTick.addingTimeInterval(period)
+            }
             if rest > 0 { usleep(UInt32(rest * 1_000_000)) }
         }
     }
