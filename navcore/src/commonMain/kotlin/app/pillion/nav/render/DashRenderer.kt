@@ -467,8 +467,7 @@ class DashRenderer(private val network: RoadNetwork?) {
             val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
             pill(c, w, h - dashBarH, t, listOf(formatMinutes(mins) to t.accent, " \u00b7 ${distText(s.remainingM)} \u00b7 ${clock.eta}" to t.barSubText))
         } else {
-            // Map only (no destination): just the clock; the road name chip sits above it.
-            pill(c, w, h - dashBarH, t, listOf(clock.clock to t.barText))
+            // Map only (no destination): nothing (the dash's own status bar already shows the clock).
         }
     }
 
