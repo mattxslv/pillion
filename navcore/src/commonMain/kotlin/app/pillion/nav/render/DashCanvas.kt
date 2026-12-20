@@ -13,6 +13,9 @@ interface DashCanvas {
     fun fillRect(x: Float, y: Float, w: Float, h: Float, color: Int)
     fun fillRoundRect(x: Float, y: Float, w: Float, h: Float, radius: Float, color: Int)
     fun polyline(xs: FloatArray, ys: FloatArray, n: Int, width: Float, color: Int)
+    /** Same, for the [n] points starting at index [from] (lets a renderer keep many paths in one buffer). */
+    fun polyline(xs: FloatArray, ys: FloatArray, from: Int, n: Int, width: Float, color: Int) =
+        polyline(xs.copyOfRange(from, from + n), ys.copyOfRange(from, from + n), n, width, color)
     fun fillPolygon(xs: FloatArray, ys: FloatArray, n: Int, color: Int)
     fun fillCircle(cx: Float, cy: Float, r: Float, color: Int)
     fun strokeCircle(cx: Float, cy: Float, r: Float, width: Float, color: Int)

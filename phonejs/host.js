@@ -7,6 +7,7 @@ const col = v => { v = v >>> 0; return `rgba(${(v >> 16) & 255},${(v >> 8) & 255
 // Browser stand-in for the Swift host in iosApp ScriptEngine.swift.
 globalThis.NavHost = {
   submit(a, b) { cmds = a; strs = b; },
+  submitTyped(a, n, b) { cmds = a.subarray(0, n); strs = b; },   // newer scripts: Float64Array + count
   textWidth(s, z, b) { g.font = font(b, z); return g.measureText(s).width; },
   log(s) { log(s); },
   resolve(url, cb) {   // the phone follows redirects natively; here the local server does it

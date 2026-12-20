@@ -2,6 +2,9 @@
 
 package app.pillion.nav.js
 
+import org.khronos.webgl.Float64Array
+import org.khronos.webgl.set
+
 import app.pillion.nav.geo.LatLng
 import app.pillion.nav.guidance.GpsFix
 import app.pillion.nav.guidance.NavStatus
@@ -27,7 +30,10 @@ import kotlin.js.Date
  * Drawing is batched: one [submit] per frame keeps JS↔native crossings to a minimum.
  */
 external object NavHost {
+    /** Plain-array drawing list (older app builds; see [JsCanvas.flush]). */
     fun submit(cmds: dynamic, strs: dynamic)
+    /** Float64Array drawing list: the first [count] numbers of [cmds] (newer app builds). */
+    fun submitTyped(cmds: Float64Array, count: Int, strs: dynamic)
     fun textWidth(s: String, size: Double, bold: Boolean): Double
     fun log(s: String)
     /** Async HTTP GET; cb(body or null, httpStatus) runs later on the script queue. */
@@ -43,46 +49,115 @@ external object NavHost {
     fun download(url: String, name: String, cb: (Boolean, Double, String?) -> Unit)
 }
 
-/** Records [DashCanvas] calls into a flat number array + string table for [NavHost.submit]. */
+/**
+ * Records [DashCanvas] calls into one flat Float64Array + string table for [NavHost.submitTyped].
+ *
+ * Performance notes (the phone's JavaScriptCore has no JIT, and every number used to cross to Swift
+ * as a boxed NSNumber): numbers go into a reused typed array that Swift reads in one memcpy, and
+ * polylines / polygons are thinned before they are recorded: points closer than ~0.7 px to the last
+ * kept one are dropped (invisible at this size) and so are points whose neighbouring segments lie
+ * entirely off one side of the screen (nothing of them is drawn). On a dense offline map in 3D this
+ * roughly halves the numbers per frame and the CoreGraphics work with it.
+ */
 class JsCanvas(override val width: Int, override val height: Int) : DashCanvas {
-    private var cmds: dynamic = js("[]")
+    private var buf = Float64Array(1 shl 15)
+    private var n = 0
     private var strs: dynamic = js("[]")
     private val widthCache = HashMap<String, Float>()
+    /** Points (pairs of numbers) recorded this frame before / after thinning, for diagnostics. */
+    var pointsIn = 0; private set
+    var pointsOut = 0; private set
 
-    private fun push(vararg v: Number) { for (x in v) cmds.push(x) }
+    private fun ensure(k: Int) {
+        if (n + k <= buf.length) return
+        var len = buf.length
+        while (n + k > len) len *= 2
+        val nb = Float64Array(len); nb.set(buf); buf = nb
+    }
+    private fun put(v: Double) { buf[n++] = v }
+    private fun put(v: Float) { buf[n++] = v.toDouble() }
+    private fun put(v: Int) { buf[n++] = v.toDouble() }
 
-    override fun fillRect(x: Float, y: Float, w: Float, h: Float, color: Int) = push(1, x, y, w, h, color)
-    override fun fillRoundRect(x: Float, y: Float, w: Float, h: Float, radius: Float, color: Int) = push(2, x, y, w, h, radius, color)
-    override fun polyline(xs: FloatArray, ys: FloatArray, n: Int, width: Float, color: Int) {
+    override fun fillRect(x: Float, y: Float, w: Float, h: Float, color: Int) { ensure(6); put(1); put(x); put(y); put(w); put(h); put(color) }
+    override fun fillRoundRect(x: Float, y: Float, w: Float, h: Float, radius: Float, color: Int) { ensure(7); put(2); put(x); put(y); put(w); put(h); put(radius); put(color) }
+
+    /** Which sides of the screen (plus [m] px) a point is beyond: 1 left, 2 right, 4 top, 8 bottom. */
+    private fun outcode(x: Float, y: Float, m: Float): Int =
+        (if (x < -m) 1 else if (x > width + m) 2 else 0) or (if (y < -m) 4 else if (y > height + m) 8 else 0)
+
+    /**
+     * Writes the thinned points of a path after a header of [headerLen] numbers; returns how many points
+     * were written (the count is patched into buf[countAt]). First and last points are always kept.
+     */
+    private fun putPoints(xs: FloatArray, ys: FloatArray, from: Int, n0: Int, margin: Float, countAt: Int): Int {
+        ensure(2 * n0)
+        pointsIn += n0
+        var kept = 0
+        var lx = 0f; var ly = 0f; var lcode = 0
+        for (k in from until from + n0) {
+            val x = xs[k]; val y = ys[k]
+            val code = outcode(x, y, margin)
+            if (kept > 0 && k < from + n0 - 1) {
+                val dx = x - lx; val dy = y - ly
+                if (dx * dx + dy * dy < 0.5f) continue                           // < ~0.7 px: invisible
+                if (code and lcode and outcode(xs[k + 1], ys[k + 1], margin) != 0) continue   // off one side with both neighbours
+            }
+            put(x); put(y); kept++
+            lx = x; ly = y; lcode = code
+        }
+        buf[countAt] = kept.toDouble()
+        pointsOut += kept
+        return kept
+    }
+
+    override fun polyline(xs: FloatArray, ys: FloatArray, n: Int, width: Float, color: Int) = polyline(xs, ys, 0, n, width, color)
+    override fun polyline(xs: FloatArray, ys: FloatArray, from: Int, n: Int, width: Float, color: Int) {
         if (n < 2) return
-        push(3, n, width, color); for (i in 0 until n) push(xs[i], ys[i])
+        ensure(4)
+        val mark = this.n
+        put(3); val countAt = this.n; put(n); put(width); put(color)
+        if (putPoints(xs, ys, from, n, width + 2f, countAt) < 2) this.n = mark
     }
     override fun fillPolygon(xs: FloatArray, ys: FloatArray, n: Int, color: Int) {
-        push(4, n, color); for (i in 0 until n) push(xs[i], ys[i])
+        if (n < 3) return
+        ensure(3)
+        val mark = this.n
+        put(4); val countAt = this.n; put(n); put(color)
+        if (putPoints(xs, ys, 0, n, 1f, countAt) < 3) this.n = mark
     }
-    override fun fillCircle(cx: Float, cy: Float, r: Float, color: Int) = push(5, cx, cy, r, color)
-    override fun strokeCircle(cx: Float, cy: Float, r: Float, width: Float, color: Int) = push(6, cx, cy, r, width, color)
+    override fun fillCircle(cx: Float, cy: Float, r: Float, color: Int) { ensure(5); put(5); put(cx); put(cy); put(r); put(color) }
+    override fun strokeCircle(cx: Float, cy: Float, r: Float, width: Float, color: Int) { ensure(6); put(6); put(cx); put(cy); put(r); put(width); put(color) }
     override fun text(s: String, x: Float, y: Float, sizePx: Float, color: Int, bold: Boolean, align: TextAlign) {
         strs.push(s)
-        push(7, (strs.length as Int) - 1, x, y, sizePx, color, if (bold) 1 else 0, align.ordinal)
+        ensure(8); put(7); put((strs.length as Int) - 1); put(x); put(y); put(sizePx); put(color); put(if (bold) 1 else 0); put(align.ordinal)
     }
     override fun textWidth(s: String, sizePx: Float, bold: Boolean): Float =
         widthCache.getOrPut("$bold|$sizePx|$s") { NavHost.textWidth(s, sizePx.toDouble(), bold).toFloat() }
-    override fun clip(x: Float, y: Float, w: Float, h: Float) = push(8, x, y, w, h)
-    override fun resetClip() = push(9)
+    override fun clip(x: Float, y: Float, w: Float, h: Float) { ensure(5); put(8); put(x); put(y); put(w); put(h) }
+    override fun resetClip() { ensure(1); put(9) }
     override fun tile(url: String, u0: Float, v0: Float, u1: Float, v1: Float, u2: Float, v2: Float,
                       a: Float, b: Float, c: Float, d: Float, e: Float, f: Float, quad: Boolean) {
         strs.push(url)
-        push(10, (strs.length as Int) - 1, if (quad) 1 else 0, u0, v0, u1, v1, u2, v2, a, b, c, d, e, f)
+        ensure(16); put(10); put((strs.length as Int) - 1); put(if (quad) 1 else 0)
+        put(u0); put(v0); put(u1); put(v1); put(u2); put(v2); put(a); put(b); put(c); put(d); put(e); put(f)
     }
     override fun textHalo(s: String, cx: Float, cy: Float, sizePx: Float, color: Int, bold: Boolean, angleRad: Float, halo: Int) {
         strs.push(s)
-        push(11, (strs.length as Int) - 1, cx, cy, sizePx, color, if (bold) 1 else 0, angleRad, halo)
+        ensure(9); put(11); put((strs.length as Int) - 1); put(cx); put(cy); put(sizePx); put(color); put(if (bold) 1 else 0); put(angleRad); put(halo)
     }
 
+    /** Numbers recorded this frame (after thinning). */
+    val count: Int get() = n
+
     fun flush() {
-        NavHost.submit(cmds, strs)
-        cmds = js("[]"); strs = js("[]")
+        val host: dynamic = NavHost
+        if (jsTypeOf(host.submitTyped) == "function") host.submitTyped(buf, n, strs)
+        else {
+            // Older hosts (plain arrays): copy out — slower, but the picture is the same.
+            val sub = buf.asDynamic().subarray(0, n)
+            NavHost.submit(js("Array").from(sub), strs)
+        }
+        n = 0; strs = js("[]")
         if (widthCache.size > 2000) widthCache.clear()
     }
 }
