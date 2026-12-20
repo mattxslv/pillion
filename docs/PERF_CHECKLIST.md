@@ -1,0 +1,46 @@
+# Frame-rate work — progress checklist
+
+Goal: more frames per second on the NMAX TFT over Bluetooth (measured on the bike: ~27 ms + ~21 ms per KB
+per frame, i.e. ~50 KB/s; 12 KB frames = 3–4 fps). Nothing below is verified on the bike unless marked.
+
+## Done (local, measured on the PC)
+
+- [x] **Script render time** (navcore.js in JavaScriptCore, no JIT on the phone): view-frustum culling instead of a
+      one-diagonal circle, spatial grid for shapes/roads, one projection per point (cached for the two road
+      passes), flat node array, polyline thinning. `node --jitless tools/perf/bench.cjs` with the Luzon pack,
+      30 km/h: **3D 48 → 24 ms, 2D 30 → 10 ms per frame**; numbers per frame 3D 101k → 57k, 2D 51k → 21k.
+- [x] **Draw list as Float64Array** (`NavHost.submitTyped`): no NSNumber boxing on the Swift side; falls back to
+      plain arrays for older app builds. Needs the new IPA to take effect.
+- [x] **JPEG size control**: busy frames re-encoded straight away (up to 4 tries) down to quality 0.18 until they
+      fit the target; quality climbs back on quiet frames. Target selectable: 4.5 / 6.5 / 9 KB.
+- [x] **No CPU duty limit** ("Use all phone power", default on): the old loop slept so drawing used ≤ 60 % of the
+      time and capped 20 fps; with slow renders that alone held the PC test dash at ~4 fps.
+- [x] **Latency compensation** (default on): the app measures frame-drawn → IMAGE_ACK (≈ when the dash shows it)
+      and the script dead-reckons the rider that far ahead (capped 700 ms, only while moving with a heading).
+- [x] **Instrumentation**: every 10 s a `perf …` log line and panel line (acked fps, KB/frame, KB/s, render / jpeg /
+      ack ms, shown-after latency, quality, replaced stale frames, timeouts, pipeline depth); optional per-frame
+      lines ("Per-frame timing in the log").
+- [x] **Experimental pipelining** (off by default): up to 2 image frames in flight before waiting for an ACK; falls
+      back to stop-and-wait for the session after the first missing ACK. UNVERIFIED on the NMAX.
+- [x] Auto map detail by measured fps (alleys/footpaths, then buildings) — from the previous round.
+
+## Not done / ideas
+
+- [ ] Map style tuned for JPEG size (fewer dark outlines, lighter halos). See "JPEG size" below for measurements.
+- [ ] Half-resolution base map with full-resolution overlays (blurrier roads; only if the above is not enough).
+- [ ] Custom JPEG encoder (quantisation tables / optimised Huffman): ImageIO exposes only quality; a Swift baseline
+      encoder would be ~400 lines and gains maybe 5–10 %. Not started.
+- [ ] Capability negotiation / content type 11 (`NAVI_IMAGE_FOR_THROUGHPUT_MODE`): only a name in the StreetCross
+      service table; no payload or behaviour known. Not implemented.
+
+## Parked-bike test (phone locked, dash in NAV mode)
+
+1. Install the new IPA. NAV TEST › Performance: Balanced 6.5 KB, full power ON, latency compensation ON,
+   pipelining OFF. Start, ride the demo or live map for 1 min. Note the `perf` line (fps, KB/frame, ack ms).
+2. Frame size Fast 4.5 KB: fps should rise; judge readability of street names.
+3. Pipelining "2 frames": watch the log for "pipelining: the dash did not keep up" (= not supported) or a lower
+   `ack` time and higher fps (= works). If the dash freezes or shows Connection Error, switch it off; the app
+   reconnects by itself.
+4. Latency compensation on vs off while riding slowly: the arrow should sit on the junction when the frame
+   shows, not 1–2 m behind.
+5. Send a bug report (NAV TEST › Report bug) so the perf lines and frames can be read on the PC.

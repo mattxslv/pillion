@@ -172,9 +172,15 @@ class NavigationSession(
 
     private fun event(s: String) { lastEvent = s; log(s) }
 
-    fun state(nowMs: Long = lastTick): NavState {
+    /**
+     * [lookAheadMs]: how long after now the frame being drawn will be seen (draw + Bluetooth + dash decode);
+     * the shown position is dead-reckoned that much further so the map is where the rider IS when it appears.
+     * Capped, and only applied while moving with a usable heading, like the glide between fixes.
+     */
+    fun state(nowMs: Long = lastTick, lookAheadMs: Double = 0.0): NavState {
         val f = lastFix
         val r = route
+        val look = lookAheadMs.coerceIn(0.0, 700.0)
         val gpsAge = if (f == null) Long.MAX_VALUE else nowMs - f.timeMs
         val timeout = if (f != null && f.speedMps < 1.5) max(config.gpsTimeoutMs, config.stillGpsTimeoutMs) else config.gpsTimeoutMs
         // "Lost" only after we had a fix; before the first one the map just says "Waiting for GPS…".
@@ -182,7 +188,7 @@ class NavigationSession(
         if (r == null) {
             // Free ride: glide along the heading between fixes (capped) instead of jumping once per fix.
             val shown = if (f != null && !gpsLost && f.speedMps > 2 && f.headingDeg != null)
-                Geo.offset(f.position, f.headingDeg, f.speedMps * (nowMs - f.timeMs).coerceIn(0L, 1200L) / 1000.0)
+                Geo.offset(f.position, f.headingDeg, f.speedMps * ((nowMs - f.timeMs).coerceIn(0L, 1200L) + look) / 1000.0)
             else f?.position
             return NavState(
                 if (gpsLost) NavStatus.GPS_LOST else NavStatus.IDLE, nowMs, f?.position, shown,
@@ -194,7 +200,7 @@ class NavigationSession(
         // Glide between fixes: dead-reckon from the last fix (capped), so the map moves smoothly at
         // any frame rate instead of jumping once per GPS fix.
         if (onRoute && !arrived && f != null && !gpsLost) {
-            val ext = f.speedMps * (nowMs - f.timeMs).coerceIn(0L, 1500L) / 1000.0
+            val ext = f.speedMps * ((nowMs - f.timeMs).coerceIn(0L, 1500L) + look) / 1000.0
             val target = min(r.length, along + ext)
             shownAlong = if (target < shownAlong - 25.0) target else max(shownAlong, target)
         } else shownAlong = along

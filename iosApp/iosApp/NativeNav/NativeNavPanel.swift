@@ -72,6 +72,23 @@ struct NativeNavPanel: View {
                     Text(session.navStatus).font(.caption.monospaced())
                 }
 
+                // Performance: frame size vs frame rate, CPU use, experimental Bluetooth pipelining.
+                Text("Performance").font(.headline)
+                Picker("Frame size", selection: $session.jpegTargetKB) {
+                    Text("Fast 4.5 KB").tag(4.5); Text("Balanced 6.5 KB").tag(6.5); Text("Sharp 9 KB").tag(9.0)
+                }
+                .pickerStyle(.segmented)
+                Toggle("Use all phone power (no CPU limit)", isOn: $session.fullPower)
+                Toggle("Draw for when the frame is seen (latency compensation)", isOn: $session.latencyComp)
+                Picker("Bluetooth pipelining", selection: $session.pipelineDepth) {
+                    Text("Off (stop-and-wait)").tag(1); Text("2 frames — EXPERIMENTAL").tag(2)
+                }
+                .pickerStyle(.segmented)
+                Toggle("Per-frame timing in the log", isOn: $session.diag)
+                Text("Bluetooth moves about 50 KB/s, so the frame size sets the frame rate (6.5 KB ≈ 6 fps, 4.5 KB ≈ 8 fps). Pipelining sends the next frame before the dash has acknowledged the last one (unverified on the NMAX; it falls back by itself if the dash stops answering, and applies on the next connection).")
+                    .font(.caption2).foregroundColor(.secondary)
+                if !session.perfLine.isEmpty { Text(session.perfLine).font(.caption2.monospaced()) }
+
                 // Offline map: OpenStreetMap pack stored on the phone (the script does the work).
                 Text("Offline map").font(.headline)
                 Text(mapStatus.isEmpty ? "Checking…" : mapStatus).font(.caption.monospaced())

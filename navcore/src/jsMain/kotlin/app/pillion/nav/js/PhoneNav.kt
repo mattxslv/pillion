@@ -615,6 +615,8 @@ class PhoneNav {
      *  maps make big JPEGs, and Bluetooth moves only ~50 KB/s), raised again when there is room. */
     var mapDetail = 2
     var autoDetail = true
+    /** Set by the app: how long after frame() the dash shows the frame (ms). The rider is drawn that far ahead. */
+    var displayLatencyMs = 0.0
     private var rateT0 = 0.0
     private var rateFrames = 0
     /** Frames per second reaching the host over the last few seconds (frame() is called once per frame sent). */
@@ -676,7 +678,7 @@ class PhoneNav {
             if (parked) lastPos?.let { n.onFix(GpsFix(t, it, 0.0, lastHeading, 5.0)) }
         }
         n.tick(t)
-        val s = n.state(t)
+        val s = n.state(t, displayLatencyMs)
         lastPos?.let { if (!ensureOfflineMap(it) && s.route == null) ensureAreaMap(it) }
         if (s.route != null) stepOfflineCorridor() else if (corridorGraph != null || corridorLoader != null) {
             corridorGraph = null; corridorLoader = null; roads?.let { graph = GraphRouter(it) }

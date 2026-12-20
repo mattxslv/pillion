@@ -16,7 +16,7 @@ final class ScriptEngine {
     let queue = DispatchQueue(label: "app.pillion.nativenav.script")
     private var ctx: JSContext?
     private var nav: JSValue?
-    private var cmds: [Any] = []
+    private var cmds: [Double] = []     // the frame's draw list (op code + numbers; see draw())
     private var strs: [Any] = []
     private(set) var info = "script not loaded"
     var isReady: Bool { nav != nil }
@@ -61,14 +61,33 @@ final class ScriptEngine {
         let c = JSContext()!
         c.exceptionHandler = { _, e in navLog("JS exception: \(e?.toString() ?? "?")") }
         let host = JSValue(newObjectIn: c)!
+        // Older scripts: a plain JS array (every number crosses as a boxed NSNumber).
         let submit: @convention(block) (JSValue, JSValue) -> Void = { [weak self] a, b in
-            self?.cmds = a.toArray() ?? []; self?.strs = b.toArray() ?? []
+            self?.cmds = (a.toArray() ?? []).map { ($0 as? NSNumber)?.doubleValue ?? 0 }; self?.strs = b.toArray() ?? []
+        }
+        // Newer scripts: the first `count` numbers of a Float64Array, copied out in one go (the pointer is
+        // only valid while JS is not running, so copy, don't keep).
+        let submitTyped: @convention(block) (JSValue, Int, JSValue) -> Void = { [weak self] a, count, b in
+            guard let self = self else { return }
+            self.strs = b.toArray() ?? []
+            let ctxRef = a.context.jsGlobalContextRef
+            var exc: JSValueRef? = nil
+            if let obj = JSValueToObject(ctxRef, a.jsValueRef, &exc), exc == nil,
+               let ptr = JSObjectGetTypedArrayBytesPtr(ctxRef, obj, &exc), exc == nil {
+                let len = JSObjectGetTypedArrayLength(ctxRef, obj, &exc)
+                let n = max(0, min(count, len))
+                let p = ptr.assumingMemoryBound(to: Double.self)
+                self.cmds = Array(UnsafeBufferPointer(start: p, count: n))
+            } else {
+                self.cmds = (a.toArray() ?? []).prefix(max(0, count)).map { ($0 as? NSNumber)?.doubleValue ?? 0 }
+            }
         }
         let textWidth: @convention(block) (String, Double, Bool) -> Double = { s, size, bold in
             Double((s as NSString).size(withAttributes: [.font: Self.font(bold, size)]).width)
         }
         let log: @convention(block) (String) -> Void = { navLog("js: \($0)") }
         host.setObject(submit, forKeyedSubscript: "submit" as NSString)
+        host.setObject(submitTyped, forKeyedSubscript: "submitTyped" as NSString)
         host.setObject(textWidth, forKeyedSubscript: "textWidth" as NSString)
         host.setObject(log, forKeyedSubscript: "log" as NSString)
         // Async GET for the online services (search/routing/map). The callback runs on `queue`.
@@ -133,6 +152,8 @@ final class ScriptEngine {
     func setStripRoadName(_ on: Bool) { nav?.setValue(on ? NSNull() : " ", forProperty: "stripText") }
     func setTheme(_ t: String) { nav?.setValue(t, forProperty: "theme") }
     func setLayout(full: Bool) { nav?.setValue(full ? "full" : "panel", forProperty: "layout") }
+    /// How long after a frame is drawn the dash shows it (ms); the script moves the rider that far ahead.
+    func setDisplayLatency(_ ms: Double) { nav?.setValue(ms, forProperty: "displayLatencyMs") }
     /// Handlebar/app command: zoomIn, zoomOut, overview, satellite, start, stop, home, work.
     @discardableResult func command(_ name: String) -> String {
         timed("command \(name)") { nav?.invokeMethod("command", withArguments: [name]) }?.toString() ?? ""
@@ -226,10 +247,10 @@ final class ScriptEngine {
         let c = cmds
         var i = 0
         var clipDepth = 0
-        func num() -> CGFloat { defer { i += 1 }; return CGFloat((c[i] as? NSNumber)?.doubleValue ?? 0) }
+        func num() -> CGFloat { let v = i < c.count ? c[i] : 0; i += 1; return CGFloat(v) }
+        func rgba() -> UInt32 { let v = i < c.count ? c[i] : 0; i += 1; return UInt32(truncatingIfNeeded: Int64(v)) }
         func color() -> CGColor {
-            defer { i += 1 }
-            let v = UInt32(truncatingIfNeeded: Int64((c[i] as? NSNumber)?.doubleValue ?? 0))
+            let v = rgba()
             return CGColor(srgbRed: CGFloat((v >> 16) & 0xff) / 255, green: CGFloat((v >> 8) & 0xff) / 255,
                            blue: CGFloat(v & 0xff) / 255, alpha: CGFloat((v >> 24) & 0xff) / 255)
         }
@@ -256,7 +277,7 @@ final class ScriptEngine {
                 g.setStrokeColor(color()); g.setLineWidth(w); g.strokeEllipse(in: CGRect(x: cx - r, y: cy - r, width: 2 * r, height: 2 * r))
             case 7:
                 let idx = Int(num()); let x = num(); let y = num(); let size = num()
-                let v = UInt32(truncatingIfNeeded: Int64((c[i] as? NSNumber)?.doubleValue ?? 0)); i += 1
+                let v = rgba()
                 let bold = num() != 0; let align = Int(num())
                 let s = (idx < strs.count ? strs[idx] as? String : nil) ?? ""
                 let f = Self.font(bold, Double(size))
@@ -293,9 +314,9 @@ final class ScriptEngine {
             case 11:
                 // Map label: centred, rotated text with a halo.
                 let idx = Int(num()); let x = num(), y = num(), size = num()
-                let v = UInt32(truncatingIfNeeded: Int64((c[i] as? NSNumber)?.doubleValue ?? 0)); i += 1
+                let v = rgba()
                 let bold = num() != 0; let ang = num()
-                let hv = UInt32(truncatingIfNeeded: Int64((c[i] as? NSNumber)?.doubleValue ?? 0)); i += 1
+                let hv = rgba()
                 let s = (idx < strs.count ? strs[idx] as? String : nil) ?? ""
                 let f = Self.font(bold, Double(size))
                 let w = (s as NSString).size(withAttributes: [.font: f]).width

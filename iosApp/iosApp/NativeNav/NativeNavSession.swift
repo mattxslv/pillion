@@ -233,6 +233,42 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     private var startedAt = Date()
     private var sessions = 0, frames = 0, acks = 0, timeouts = 0
     private var seq = 1
+
+    // MARK: performance settings (persisted; the push thread reads them through UserDefaults)
+
+    /// Target JPEG size in KB. Bluetooth moves ~50 KB/s (27 ms + 21 ms/KB per frame, maxdash's NMAX
+    /// measurements), so this is the main frame-rate lever: 4.5 = fast (blurrier), 6.5 = balanced, 9 = sharp.
+    @Published var jpegTargetKB = UserDefaults.standard.object(forKey: "nativenav.jpegTargetKB") as? Double ?? 6.5 {
+        didSet { UserDefaults.standard.set(jpegTargetKB, forKey: "nativenav.jpegTargetKB") }
+    }
+    /// No CPU duty limit, up to 30 fps on fast links (frame rate before battery).
+    @Published var fullPower = UserDefaults.standard.object(forKey: "nativenav.fullPower") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(fullPower, forKey: "nativenav.fullPower") }
+    }
+    /// EXPERIMENTAL, UNVERIFIED on the bike: image frames in flight before waiting for an IMAGE_ACK.
+    /// 1 = stop-and-wait (the documented NaviLite behaviour); 2 = the next frame is already on the wire while
+    /// the dash decodes the previous one (would hide the ~27 ms turnaround). Falls back to 1 for the session
+    /// if the dash stops answering. Applied when a connection starts.
+    @Published var pipelineDepth = UserDefaults.standard.object(forKey: "nativenav.pipeline") as? Int ?? 1 {
+        didSet { UserDefaults.standard.set(pipelineDepth, forKey: "nativenav.pipeline") }
+    }
+    /// Draw the map for the moment the frame will be SEEN (measured draw + Bluetooth + decode delay), not for now.
+    @Published var latencyComp = UserDefaults.standard.object(forKey: "nativenav.latencyComp") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(latencyComp, forKey: "nativenav.latencyComp") }
+    }
+    /// A timing line per frame in the log (bug reports). Off = one summary every 10 s.
+    @Published var diag = UserDefaults.standard.object(forKey: "nativenav.diag") as? Bool ?? false {
+        didSet { UserDefaults.standard.set(diag, forKey: "nativenav.diag") }
+    }
+    /// Last 10-second performance summary (fps, KB, timings), also in the log as "perf ...".
+    @Published private(set) var perfLine = ""
+
+    /// Counters for one 10-second performance summary.
+    private struct Stats {
+        var frames = 0, acks = 0, bytes = 0, replaced = 0, timeouts = 0
+        var renderMs = 0.0, jpegMs = 0.0, ackMs = 0.0, cycleMs = 0.0
+        var since = Date()
+    }
     private var observers: [NSObjectProtocol] = []
 
     // MARK: control (main thread)
@@ -452,7 +488,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         // (maxdash measurements), so ~6.5 KB is ~6.5 fps. The phone has CPU to spare (a 480x234 JPEG takes a
         // few ms), so busy frames are re-encoded at lower quality right away until they fit, instead of
         // drifting down over many slow frames. Size is roughly linear in quality here (~20 KB per 1.0).
-        let target = 6500, minQ = 0.18
+        let target = Int(max(2.5, min(14.0, UserDefaults.standard.object(forKey: "nativenav.jpegTargetKB") as? Double ?? 6.5)) * 1000), minQ = 0.18
         var q = jpegQuality
         guard var jpg = jpeg(img, quality: q) else { return nil }
         var tries = 0
@@ -466,9 +502,9 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         return Prepared(img: img, jpg: jpg, renderMs: tR.timeIntervalSince(t0) * 1000, jpegMs: Date().timeIntervalSince(tR) * 1000, at: t0)
     }
 
-    /// Stop-and-wait, paced by the dash's IMAGE_ACK, up to 20 fps. The next frame is drawn while the dash is
-    /// still decoding the current one, so drawing time no longer adds to every frame: the Bluetooth link and
-    /// the dash set the rate.
+    /// Push loop, paced by the dash's IMAGE_ACK. The next frame is drawn while the dash is still decoding the
+    /// current one, so drawing time does not add to every frame: the Bluetooth link and the dash set the rate.
+    /// With `pipelineDepth` 2 (experimental) the next frame is written before the previous ACK arrives.
     private func pushLoop() {
         guard let conn = conn else { return }
         var lastReport = Date()
@@ -478,18 +514,28 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         var ahead: Prepared?
         var aheadPending = false
         let aheadReady = DispatchSemaphore(value: 0)
+        var st = Stats()
+        var outstanding = 0                 // image frames written, not yet acknowledged
+        var sentAt: [Date] = []             // when each of them was written (oldest first)
+        var depth = max(1, min(2, UserDefaults.standard.object(forKey: "nativenav.pipeline") as? Int ?? 1))
+        var pipelineFailed = false
+        var latencyMs = 250.0               // frame drawn -> ACK seen (EMA): about when the dash shows it
+        var latencySent = -1.0
+        if depth > 1 { navLog("EXPERIMENTAL pipelining: up to \(depth) frames in flight (unverified on the bike)") }
         defer { if aheadPending { aheadReady.wait() } }   // never leave a draw running into the next session
         while running {
             if conn.isClosed { navLog("link closed"); return }
             let t0 = Date()
+            let fullPower = UserDefaults.standard.object(forKey: "nativenav.fullPower") as? Bool ?? true
+            let diag = UserDefaults.standard.bool(forKey: "nativenav.diag")
             var fr: Prepared?
             if aheadPending { aheadReady.wait(); aheadPending = false; fr = ahead; ahead = nil }
             // A frame drawn ahead goes stale if the dash took long to answer: draw a fresh one then.
-            if let f = fr, t0.timeIntervalSince(f.at) > 0.3 { fr = nil }
+            if let f = fr, t0.timeIntervalSince(f.at) > 0.5 { fr = nil; st.replaced += 1 }
             if fr == nil { fr = renderQueue.sync { prepare(Date()) } }
             guard let frame = fr else { navLog("render failed"); Thread.sleep(forTimeInterval: 0.5); continue }
             let img = frame.img, jpg = frame.jpg, renderMs = frame.renderMs, jpegMs = frame.jpegMs
-            if renderMs + jpegMs > 400 {
+            if renderMs + jpegMs > (diag ? 150 : 400) {
                 // Where a slow frame's time went: waiting for the script queue, the script, drawing, JPEG.
                 let js = engine.lastJsMs, dr = engine.lastDrawMs, ops = engine.lastOps
                 navLog("SLOW FRAME \(Int(renderMs + jpegMs)) ms: render \(Int(renderMs)) (script \(Int(js)), draw \(Int(dr)), ops \(ops), queue wait \(Int(max(0, renderMs - js - dr)))) jpeg \(Int(jpegMs)) (\(jpg.count / 1024) KB)")
@@ -512,7 +558,9 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             let imageType: UInt8 = zoomHidden ? 1 : 3
             var pl: [UInt8] = [imageType, UInt8(seq & 0xff), UInt8((seq >> 8) & 0xff)]; pl.append(contentsOf: jpg); seq = (seq + 1) & 0xffff
             conn.write(NaviLite.frame(6, 0, 1, pl))
-            frames += 1
+            let wroteAt = Date()
+            sentAt.append(wroteAt); outstanding += 1
+            frames += 1; st.frames += 1; st.bytes += jpg.count; st.renderMs += renderMs; st.jpegMs += jpegMs
             let scripted = currentMode != .poc && engine.isReady
             if t0.timeIntervalSince(lastBlank) >= 5 {
                 lastBlank = t0
@@ -536,24 +584,59 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             // Draw the next frame while this one travels to the dash and is decoded.
             aheadPending = true
             renderQueue.async { ahead = self.prepare(Date()); aheadReady.signal() }
-            if awaitAck(conn, timeout: 2) {
-                acks += 1; consecutiveTimeouts = 0
-            } else {
-                timeouts += 1; consecutiveTimeouts += 1
-                navLog("no IMAGE_ACK within 2 s (\(consecutiveTimeouts) in a row)")
-                if consecutiveTimeouts >= 3 { navLog("link presumed dead"); return }
+            // Wait for IMAGE_ACKs until fewer than `depth` frames are in flight (depth 1 = stop-and-wait).
+            while outstanding >= depth && running {
+                if awaitAck(conn, timeout: 2) {
+                    acks += 1; st.acks += 1; consecutiveTimeouts = 0
+                    outstanding -= 1
+                    let sent = sentAt.isEmpty ? wroteAt : sentAt.removeFirst()
+                    let ackMs = Date().timeIntervalSince(sent) * 1000
+                    let cycle = Date().timeIntervalSince(frame.at) * 1000
+                    st.ackMs += ackMs; st.cycleMs += cycle
+                    latencyMs += (min(cycle, 1500) - latencyMs) * 0.2
+                    if diag {
+                        navLog(String(format: "frame %d: %d B render %.0f jpeg %.0f ack %.0f cycle %.0f ms, %d in flight",
+                                      frames, jpg.count, renderMs, jpegMs, ackMs, cycle, outstanding))
+                    }
+                } else {
+                    timeouts += 1; st.timeouts += 1; consecutiveTimeouts += 1
+                    navLog("no IMAGE_ACK within 2 s (\(consecutiveTimeouts) in a row, \(outstanding) in flight)")
+                    if depth > 1 && !pipelineFailed {
+                        // The dash may simply not answer a second frame while it decodes the first: back to the
+                        // documented stop-and-wait for the rest of this session.
+                        pipelineFailed = true; depth = 1; outstanding = 0; sentAt.removeAll()
+                        navLog("pipelining: the dash did not keep up — back to stop-and-wait")
+                        break
+                    }
+                    if consecutiveTimeouts >= 3 { navLog("link presumed dead"); return }
+                    outstanding = max(0, outstanding - 1); if !sentAt.isEmpty { sentAt.removeFirst() }
+                }
             }
+            // Tell the script how far ahead to draw (0 = off). Cheap, so sent whenever it moved by > 10 ms.
+            let comp = (UserDefaults.standard.object(forKey: "nativenav.latencyComp") as? Bool ?? true) ? latencyMs : 0
+            if abs(comp - latencySent) > 10 { latencySent = comp; engine.queue.async { self.engine.setDisplayLatency(comp) } }
             if Date().timeIntervalSince(lastReport) >= 10 {
                 lastReport = Date()
-                lock.lock(); let st = appState; let l = loc; lock.unlock()
+                lock.lock(); let state = appState; let l = loc; lock.unlock()
                 let age = l.map { String(format: "%.1fs", Date().timeIntervalSince($0.timestamp)) } ?? "none"
-                navLog("alive \(Int(Date().timeIntervalSince(startedAt)))s state=\(st) frames=\(frames) acks=\(acks) timeouts=\(timeouts) sessions=\(sessions) gpsAge=\(age) jpeg=\(jpg.count)B q=\(String(format: "%.2f", renderQueue.sync { jpegQuality }))")
+                let q = renderQueue.sync { jpegQuality }
+                navLog("alive \(Int(Date().timeIntervalSince(startedAt)))s state=\(state) frames=\(frames) acks=\(acks) timeouts=\(timeouts) sessions=\(sessions) gpsAge=\(age) jpeg=\(jpg.count)B q=\(String(format: "%.2f", q))")
+                let dt = max(0.001, Date().timeIntervalSince(st.since))
+                let nf = max(1.0, Double(st.frames)), na = max(1.0, Double(st.acks))
+                let line = String(format: "%.1f fps · %.1f KB/frame · %.0f KB/s · render %.0f ms · jpeg %.0f ms · ack %.0f ms · shown after %.0f ms · q %.2f · replaced %d · timeouts %d · pipeline %d%@",
+                                  Double(st.acks) / dt, Double(st.bytes) / nf / 1024, Double(st.bytes) / 1024 / dt,
+                                  st.renderMs / nf, st.jpegMs / nf, st.ackMs / na, latencyMs, q, st.replaced, st.timeouts, depth,
+                                  fullPower ? " · full power" : "")
+                navLog("perf " + line)
+                DispatchQueue.main.async { self.perfLine = line }
+                st = Stats()
             }
-            // Up to 20 fps. Drawing may use at most ~60 % of the time (battery; searches and the UI stay
-            // responsive): on the bike the Bluetooth wait already covers that, so this only bites on fast links.
+            // Pacing. Full power: only a 30 fps ceiling. Otherwise drawing may use at most ~60 % of the time
+            // (battery; searches and the UI stay responsive) and 20 fps: on the bike the Bluetooth wait already
+            // covers both, so this only bites on fast links (PC test dash).
             let spent = Date().timeIntervalSince(t0)
             let work = (renderMs + jpegMs) / 1000
-            let rest = min(max(1.0 / 20 - spent, work / 0.6 - spent), 1.0)
+            let rest = fullPower ? (1.0 / 30 - spent) : min(max(1.0 / 20 - spent, work / 0.6 - spent), 1.0)
             if rest > 0 { usleep(UInt32(rest * 1_000_000)) }
         }
     }
