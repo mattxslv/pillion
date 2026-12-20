@@ -682,7 +682,7 @@ class DashRenderer(private val network: RoadNetwork?) {
             val street = sc.street
             if (street.isNotBlank() && sc.status != NavStatus.ARRIVED) {
                 val tw = minOf(c.textWidth(street, 12f, true) + 22f, mapW - 140f)
-                val chipY = if (fullScreen) h - dashBarH - 66f else h - dashBarH - 32f
+                val chipY = if (fullScreen && sc.routes.isNotEmpty()) h - dashBarH - 66f else h - dashBarH - 32f
                 val mx = mapX + mapW / 2
                 card(c, mx - tw / 2, chipY, tw, 22f, 11f, 0xE6202124.toInt())
                 c.text(c.fit(street, 12f, true, tw - 16f), mx, chipY + 15.5f, 12f, 0xFFFFFFFF.toInt(), true, TextAlign.CENTER)
