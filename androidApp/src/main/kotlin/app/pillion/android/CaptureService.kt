@@ -358,17 +358,17 @@ class CaptureService : Service() {
     private fun buildNotification(text: String): Notification {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Pillion", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL_ID, "Waypoint", NotificationManager.IMPORTANCE_LOW),
             )
             Notification.Builder(this, CHANNEL_ID)
-                .setContentTitle("Pillion — mirroring to dash")
+                .setContentTitle("Waypoint — mirroring to dash")
                 .setContentText(text)
                 .setSmallIcon(android.R.drawable.ic_menu_share)
                 .build()
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
-                .setContentTitle("Pillion — mirroring to dash")
+                .setContentTitle("Waypoint — mirroring to dash")
                 .setContentText(text)
                 .setSmallIcon(android.R.drawable.ic_menu_share)
                 .build()

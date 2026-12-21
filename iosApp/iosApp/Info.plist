@@ -11,9 +11,9 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Pillion</string>
+	<string>Waypoint</string>
 	<key>CFBundleDisplayName</key>
-	<string>Pillion</string>
+	<string>Waypoint</string>
 	<key>CFBundlePackageType</key>
 	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
 	<key>CFBundleShortVersionString</key>
@@ -33,7 +33,7 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Pillion connects to the NaviLite dash emulator on your local network during development.</string>
+	<string>Waypoint connects to the NaviLite dash emulator on your local network during development.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<!-- Native-nav hot reload: fetch navcore.js from the dev PC over plain http on the LAN. -->
@@ -41,9 +41,9 @@
 		<true/>
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Pillion uses your location to show navigation on the motorcycle dashboard.</string>
+	<string>Waypoint uses your location to show navigation on the motorcycle dashboard.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Pillion keeps navigation running on the motorcycle dashboard while your phone is locked.</string>
+	<string>Waypoint keeps navigation running on the motorcycle dashboard while your phone is locked.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
@@ -52,10 +52,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>app.pillion.nav</string>
+			<string>app.waypoint.nav</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>pillionnav</string>
+				<string>waypointnav</string>
 			</array>
 		</dict>
 	</array>

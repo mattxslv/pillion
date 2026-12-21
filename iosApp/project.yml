@@ -1,6 +1,6 @@
 name: iosApp
 options:
-  bundleIdPrefix: app.pillion
+  bundleIdPrefix: app.waypoint
   createIntermediateGroups: true
   deploymentTarget:
     iOS: "15.0"
@@ -30,7 +30,7 @@ targets:
       path: iosApp/iosApp.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.app.pillion
+          - group.app.waypoint
     dependencies:
       - target: PillionBroadcast
         embed: true
@@ -40,7 +40,7 @@ targets:
         product: SmartDeviceLink
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.pillion.dev
+        PRODUCT_BUNDLE_IDENTIFIER: app.waypoint
         INFOPLIST_FILE: iosApp/Info.plist
         # Gradle's build phase writes outside DerivedData, so the sandbox must be off (Xcode 15+).
         ENABLE_USER_SCRIPT_SANDBOXING: NO
@@ -115,10 +115,10 @@ targets:
       path: Extension/PillionBroadcast.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.app.pillion
+          - group.app.waypoint
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.pillion.dev.broadcast
+        PRODUCT_BUNDLE_IDENTIFIER: app.waypoint.broadcast
         INFOPLIST_FILE: Extension/Info.plist
 
   PillionNavShare:
@@ -134,8 +134,8 @@ targets:
       path: NavShare/PillionNavShare.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.app.pillion
+          - group.app.waypoint
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.pillion.dev.navshare
+        PRODUCT_BUNDLE_IDENTIFIER: app.waypoint.navshare
         INFOPLIST_FILE: NavShare/Info.plist

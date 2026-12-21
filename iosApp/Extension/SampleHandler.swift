@@ -69,7 +69,7 @@ class SampleHandler: RPBroadcastSampleHandler {
         var u = utsname(); uname(&u)
         let model = withUnsafeBytes(of: &u.machine) { String(cString: $0.bindMemory(to: CChar.self).baseAddress!) }
         let group = AppGroup.id.map { "resolved \($0)" } ?? "UNAVAILABLE (tried \(AppGroup.candidates))"
-        return "Pillion \(info["CFBundleShortVersionString"] ?? "?") (\(info["CFBundleVersion"] ?? "?")) — "
+        return "Waypoint \(info["CFBundleShortVersionString"] ?? "?") (\(info["CFBundleVersion"] ?? "?")) — "
             + "\(ProcessInfo.processInfo.operatingSystemVersionString) — \(model) — "
             + "maxFps=\(BroadcastConfig.liveMaxFps()) quality=\(BroadcastConfig.liveJpegQuality()) — app group \(group)"
     }

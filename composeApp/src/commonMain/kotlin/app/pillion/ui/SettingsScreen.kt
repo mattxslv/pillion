@@ -1,5 +1,6 @@
 package app.pillion.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,7 +25,6 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,11 +50,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.pillion.core.AppInfo
 import app.pillion.core.DashDpi
 import app.pillion.core.DashMargins
@@ -121,7 +120,7 @@ internal fun SettingsScreen(
                 )
             }
             Spacer(Modifier.width(4.dp))
-            Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("Settings", style = MaterialTheme.typography.headlineSmall)
         }
 
         if (update != null) {
@@ -141,7 +140,7 @@ internal fun SettingsScreen(
                     }
                     Button(
                         onClick = { uriHandler.openUri(update.url) },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary,
                             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -288,9 +287,9 @@ internal fun SettingsScreen(
                         )
                     }
                     if (dashEnabled) {
-                        OutlinedButton(onClick = onDisableDash, shape = RoundedCornerShape(12.dp)) { Text("Disable") }
+                        OutlinedButton(onClick = onDisableDash, shape = CircleShape) { Text("Disable") }
                     } else {
-                        Button(onClick = onSetUpDash, shape = RoundedCornerShape(12.dp)) { Text("Set up") }
+                        Button(onClick = onSetUpDash, shape = CircleShape) { Text("Set up") }
                     }
                 }
                 if (dashEnabled) {
@@ -346,30 +345,30 @@ internal fun SettingsScreen(
 @Composable
 private fun SectionHeader(text: String) {
     Text(
-        text.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.primary,
-        letterSpacing = 0.8.sp,
-        modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 8.dp),
+        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
     )
 }
 
 @Composable
 private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), content = content)
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), content = content)
     }
 }
 
 @Composable
 private fun GroupDivider() {
     HorizontalDivider(
-        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+        color = MaterialTheme.colorScheme.outlineVariant,
         modifier = Modifier.padding(vertical = 2.dp),
     )
 }
@@ -623,12 +622,12 @@ private fun AppRow() {
     ) {
         Image(
             painter = painterResource(Res.drawable.app_icon),
-            contentDescription = "Pillion",
-            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)),
+            contentDescription = "Waypoint",
+            modifier = Modifier.size(44.dp).clip(CircleShape),
         )
         Spacer(Modifier.width(14.dp))
         Column {
-            Text("Pillion", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Waypoint", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
             Text(
                 "Version ${AppInfo.VERSION}",
                 style = MaterialTheme.typography.bodySmall,
@@ -662,18 +661,11 @@ private fun MadeByCredit(onClick: () -> Unit) {
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Made with ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Icon(
-            Icons.Filled.Favorite,
-            contentDescription = null,
-            tint = Color(0xFFFF5C8A),
-            modifier = Modifier.size(13.dp),
-        )
-        Text(" by ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Based on Pillion by ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             "@alexandrevega",
             style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.primary,
         )
     }

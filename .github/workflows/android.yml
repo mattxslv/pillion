@@ -107,7 +107,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pillion-ipa
-          path: iosApp/Pillion.ipa
+          path: iosApp/Waypoint.ipa
           if-no-files-found: error
 
   release:
@@ -178,5 +178,5 @@ jobs:
           prerelease: true
           files: |
             androidApp/build/outputs/apk/release/*.apk
-            ipa/Pillion.ipa
+            ipa/Waypoint.ipa
           generate_release_notes: true

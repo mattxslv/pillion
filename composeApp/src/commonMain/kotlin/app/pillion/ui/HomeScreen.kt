@@ -1,5 +1,6 @@
 package app.pillion.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -63,23 +64,15 @@ internal fun HomeScreen(
     Column(
         modifier = Modifier.fillMaxSize()
             .safeDrawingPadding()
-            .padding(horizontal = 28.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (update != null) {
             UpdateReminder(update.version, onClick = onOpenSettings)
             Spacer(Modifier.height(12.dp))
         }
-        Box(Modifier.fillMaxWidth()) {
-            Box(Modifier.align(Alignment.TopCenter)) { Wordmark(bikeName) }
-            IconButton(onClick = onOpenSettings, modifier = Modifier.align(Alignment.TopEnd)) {
-                Icon(
-                    Icons.Filled.Settings,
-                    contentDescription = "Settings",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        TopBar(bikeName, onOpenSettings)
+        Spacer(Modifier.height(16.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (state is MirrorState.Idle) {
                 Column(
@@ -90,14 +83,23 @@ internal fun HomeScreen(
                 }
             } else {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    StatusDisplay(state)
+                    HomeCard(Modifier.fillMaxWidth()) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 28.dp), contentAlignment = Alignment.Center) {
+                            StatusDisplay(state)
+                        }
+                    }
                 }
             }
         }
+        Spacer(Modifier.height(16.dp))
         PrimaryButton(state, onStart, onStop, castMode, CastMode.MIRROR, "Mirror screen", standalone = !showDash)
         if (showDash) {
             Spacer(Modifier.height(10.dp))
-            Text(if (dashReady) "Virtual Display" else "Set up Virtual Display in Settings", style = MaterialTheme.typography.bodySmall)
+            Text(
+                if (dashReady) "Virtual Display" else "Set up Virtual Display in Settings",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Spacer(Modifier.height(6.dp))
             PrimaryButton(state, onStartDash, onStopDash, castMode, CastMode.DASH, "Virtual Display", dashReady)
         }
@@ -107,12 +109,12 @@ internal fun HomeScreen(
 @Composable
 private fun UpdateReminder(version: String, onClick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primaryContainer,
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -120,12 +122,12 @@ private fun UpdateReminder(version: String, onClick: () -> Unit) {
                 "Update available — $version",
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
             Icon(
                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -133,33 +135,58 @@ private fun UpdateReminder(version: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Wordmark(bikeName: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun TopBar(bikeName: String, onOpenSettings: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Image(
             painter = painterResource(Res.drawable.app_icon),
-            contentDescription = "Pillion",
-            modifier = Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)),
+            contentDescription = "Waypoint",
+            modifier = Modifier.size(40.dp).clip(CircleShape),
         )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Pillion",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.5.sp,
-        )
-        Text(
-            "your screen, on the bike dash",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        // Shown so a screenshot/video tells which head-unit path (Bluetooth vs USB) is active.
-        Text(
-            bikeName,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Waypoint", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+            Text(
+                "Navigation on your bike's dash",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onOpenSettings) {
+            Icon(
+                Icons.Filled.Settings,
+                contentDescription = "Settings",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
+    if (bikeName.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        // Shown so a screenshot/video tells which head-unit path (Bluetooth vs USB) is active.
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                bikeName,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier,
+        content = content,
+    )
 }
 
 @Composable
@@ -179,9 +206,8 @@ private fun StatusDisplay(state: MirrorState) {
             is MirrorState.Streaming -> {
                 Text(
                     formatFps(state.fps),
-                    fontSize = 72.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
+                    fontSize = 64.sp,
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
@@ -237,14 +263,16 @@ private fun ConnectGuide() {
         "Tap Start mirroring, then choose \"Entire screen\" and allow capture.",
         "Open Waze or Google Maps — it appears on your dash.",
     )
-    Column(Modifier.fillMaxWidth()) {
-        Text(
-            "Before you ride",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Spacer(Modifier.height(12.dp))
-        steps.forEachIndexed { index, step -> StepRow(index + 1, step) }
+    HomeCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
+            Text(
+                "Before you ride",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            Spacer(Modifier.height(8.dp))
+            steps.forEachIndexed { index, step -> StepRow(index + 1, step) }
+        }
     }
 }
 
@@ -255,14 +283,14 @@ private fun StepRow(number: Int, text: String) {
         verticalAlignment = Alignment.Top,
     ) {
         Box(
-            modifier = Modifier.size(26.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+            modifier = Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 "$number",
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimary,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
         }
         Spacer(Modifier.size(14.dp))
@@ -291,16 +319,16 @@ private fun PrimaryButton(
         onClick = if (active) onStop else onStart,
         enabled = active || (available && castMode == CastMode.NONE),
         modifier = Modifier.fillMaxWidth().height(56.dp),
-        shape = RoundedCornerShape(16.dp),
+        shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = if (active) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            contentColor = if (active) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
         ),
     ) {
         Text(
             if (active) "Stop $label" else "Start $label",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
         )
     }
 }

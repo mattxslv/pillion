@@ -19,7 +19,7 @@ struct SdlDashView: View {
         ZStack {
             Color.black.ignoresSafeArea()
             VStack(spacing: 16) {
-                Text("Pillion")
+                Text("Waypoint")
                     .font(.system(size: 56, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
                 Text(now, style: .time)

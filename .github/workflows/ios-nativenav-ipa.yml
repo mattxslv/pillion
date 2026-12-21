@@ -46,8 +46,8 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: pillion-nativenav-ipa
-          path: iosApp/Pillion.ipa
+          name: waypoint-nativenav-ipa
+          path: iosApp/Waypoint.ipa
           if-no-files-found: error
 
   # Runs the REAL app in the iOS Simulator against a fake NMAX dash (tools/dashemu): connection, image

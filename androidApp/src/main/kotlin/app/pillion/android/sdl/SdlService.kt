@@ -150,11 +150,11 @@ class SdlService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Pillion SDL", NotificationManager.IMPORTANCE_LOW),
+                NotificationChannel(CHANNEL_ID, "Waypoint SDL", NotificationManager.IMPORTANCE_LOW),
             )
         }
         val n = Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("Pillion — connecting to dash")
+            .setContentTitle("Waypoint — connecting to dash")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -267,7 +267,7 @@ class SdlService : Service() {
     private fun maybeStartVideo() {
         if (videoStarted || !hmiFull) return
         if (ProjectionHolder.resultData == null) {
-            Logger.d("sdl: dash activated us, but no screen capture yet — open Pillion and tap Start mirroring to grant it")
+            Logger.d("sdl: dash activated us, but no screen capture yet — open Waypoint and tap Start mirroring to grant it")
             return
         }
         videoStarted = true
@@ -444,7 +444,7 @@ class SdlService : Service() {
         /** Garmin Motorize's real fullAppID — passes the head unit's policy gate. */
         const val APP_ID_GARMIN = "7a5f3f25-8b82-4e0f-a173-80aefee79897"
 
-        private const val APP_NAME = "Pillion"
+        private const val APP_NAME = "Waypoint"
         private const val CHANNEL_ID = "pillion-sdl"
     }
 }

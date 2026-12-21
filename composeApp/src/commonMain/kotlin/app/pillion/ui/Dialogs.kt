@@ -25,7 +25,7 @@ internal fun ExperimentalDialog(onDismiss: () -> Unit) {
         title = { Text("Experimental software") },
         text = {
             Text(
-                "Pillion is experimental and provided as-is — use it entirely at your own risk. " +
+                "Waypoint is experimental and provided as-is — use it entirely at your own risk. " +
                     "Set your route before you ride and keep your eyes on the road; never interact " +
                     "with your phone while moving. Not affiliated with, or endorsed by, Yamaha or Garmin.",
             )
@@ -45,7 +45,7 @@ internal fun UpdateDialog(update: UpdateInfo, onUpdate: () -> Unit, onDismiss: (
         title = { Text("Update available") },
         text = {
             Column {
-                Text("Pillion ${update.version} is available.")
+                Text("Waypoint ${update.version} is available.")
                 if (update.notes.isNotBlank()) {
                     Spacer(Modifier.height(10.dp))
                     Text(

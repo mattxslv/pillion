@@ -8,7 +8,7 @@ iPhone yourself with a **free Apple ID**. No paid Apple Developer account needed
 > the recommended route. The only way to avoid re-signing entirely is **TrollStore**, which only works
 > on older iOS versions.
 
-Grab **`Pillion.ipa`** from the [latest release](../../releases), then pick a method:
+Grab **`Waypoint.ipa`** from the [latest release](../../releases), then pick a method:
 
 ## Option A — AltStore / SideStore (recommended)
 
@@ -16,19 +16,19 @@ Auto-refreshes the app so it doesn't die every 7 days.
 
 1. Install **[AltStore](https://altstore.io)** (needs a PC/Mac running AltServer) or **[SideStore](https://sidestore.io)**
    (refreshes on-device, no computer needed after setup).
-2. Open the app → **+** → choose **`Pillion.ipa`** → sign in with your **free Apple ID**.
+2. Open the app → **+** → choose **`Waypoint.ipa`** → sign in with your **free Apple ID**.
 3. It installs Pillion **and** its broadcast extension. Leave AltStore/SideStore set to auto-refresh.
 
 ## Option B — Sideloadly (one-time, manual refresh)
 
 1. Install **[Sideloadly](https://sideloadly.io)** on a PC/Mac.
-2. Plug in the iPhone, drag in **`Pillion.ipa`**, enter your **free Apple ID**, click **Start**.
+2. Plug in the iPhone, drag in **`Waypoint.ipa`**, enter your **free Apple ID**, click **Start**.
 3. Re-run every ~7 days to keep it alive.
 
 ## Option C — TrollStore (permanent, older devices only)
 
 If your iPhone runs an **iOS version TrollStore supports** (roughly iOS 14–16 and some early 17), you
-can install **`Pillion.ipa`** with **[TrollStore](https://github.com/opa334/TrollStore)** — **permanent,
+can install **`Waypoint.ipa`** with **[TrollStore](https://github.com/opa334/TrollStore)** — **permanent,
 no Apple ID, no 7-day expiry.** Newer devices/iOS (e.g. iPhone 15+ on current iOS) aren't supported.
 
 ## After installing
@@ -41,7 +41,7 @@ no Apple ID, no 7-day expiry.** Newer devices/iOS (e.g. iPhone 15+ on current iO
 ## Build the IPA yourself
 
 ```bash
-cd iosApp && ./build-ipa.sh        # produces an unsigned Pillion.ipa (Release)
+cd iosApp && ./build-ipa.sh        # produces an unsigned Waypoint.ipa (Release)
 ```
 
 It's built **unsigned on purpose** — AltStore/Sideloadly/TrollStore re-sign it with *your* Apple ID

@@ -84,7 +84,7 @@ class AdbBootstrapActivity : ComponentActivity() {
 
             Text(
                 "No-split test: start the assistant, enable Wireless debugging, open the pairing-code " +
-                    "dialog, then enter the code from Pillion's notification.",
+                    "dialog, then enter the code from Waypoint's notification.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
@@ -179,7 +179,7 @@ class AdbBootstrapActivity : ComponentActivity() {
                                 // nohup + & : the helper outlives this ADB stream, so it keeps serving
                                 // frames after Wi-Fi drops on the bike.
                                 val token = DashHelper.newToken(applicationContext)
-                                val cmd = "${DashServer.TOKEN_ENV}=$token CLASSPATH=\$(pm path app.pillion | grep base.apk | cut -d: -f2) " +
+                                val cmd = "${DashServer.TOKEN_ENV}=$token CLASSPATH=\$(pm path ${applicationContext.packageName} | grep base.apk | cut -d: -f2) " +
                                     "nohup app_process / app.pillion.server.DashServer " +
                                     "960 480 160 40 480 240 $component >/dev/null 2>&1 &"
                                 val stream = PillionAdb.getInstance(applicationContext).openExecStream(cmd)

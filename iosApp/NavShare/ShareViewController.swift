@@ -1,13 +1,13 @@
 import UIKit
 import UniformTypeIdentifiers
 
-/// Share-sheet target "Pillion Nav": Google Maps (or any app) → Share → Pillion Nav.
+/// Share-sheet target "Waypoint Nav": Google Maps (or any app) → Share → Waypoint Nav.
 ///
 /// Hands the shared text/link to the main app without needing it in the foreground:
 ///  1. writes it to the App Group container (`navshare.txt`),
 ///  2. posts a Darwin notification the running app listens for (it is usually already running in the
 ///     background, connected to the dash), and
-///  3. asks iOS to open `pillionnav://share` so the app starts if it was not running.
+///  3. asks iOS to open `waypointnav://share` so the app starts if it was not running.
 /// The main app routes it and shows the route choice on the dash (start with double + on the bike).
 final class ShareViewController: UIViewController {
     static let darwinName = "app.pillion.navshare"
@@ -21,7 +21,7 @@ final class ShareViewController: UIViewController {
         card.backgroundColor = UIColor(red: 0.06, green: 0.42, blue: 0.23, alpha: 1)
         card.layer.cornerRadius = 18
         card.translatesAutoresizingMaskIntoConstraints = false
-        label.text = "Sending to Pillion…"
+        label.text = "Sending to Waypoint…"
         label.textColor = .white
         label.font = .boldSystemFont(ofSize: 17)
         label.textAlignment = .center
@@ -81,8 +81,8 @@ final class ShareViewController: UIViewController {
         // Escape "+", "&" and "=" too: plus codes ("H4PJ+5P2") must survive the query string.
         var allowed = CharacterSet.urlQueryAllowed; allowed.remove(charactersIn: "+&=")
         let q = text.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
-        if let url = URL(string: "pillionnav://share?t=\(q)") { openContainingApp(url) }
-        finish("Sent to Pillion \u{2713}\nCheck your dash")
+        if let url = URL(string: "waypointnav://share?t=\(q)") { openContainingApp(url) }
+        finish("Sent to Waypoint \u{2713}\nCheck your dash")
     }
 
     /// Extensions can't call UIApplication.open directly; walk the responder chain to the app object.

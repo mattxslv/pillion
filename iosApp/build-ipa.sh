@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Build a sideloadable, UNSIGNED .ipa of Pillion (app + broadcast extension) for distribution
+# Build a sideloadable, UNSIGNED .ipa of Waypoint (app + broadcast extension) for distribution
 # *without* the App Store. Users install it with AltStore / SideStore / Sideloadly / TrollStore,
 # which re-sign it with their own (free) Apple ID on device — so we ship it unsigned on purpose.
 #
@@ -18,7 +18,7 @@ DD="build/ipa"
 [ -f Signing.xcconfig ] || printf 'CODE_SIGN_STYLE = Manual\nCODE_SIGNING_ALLOWED = NO\nDEVELOPMENT_TEAM =\n' > Signing.xcconfig
 
 xcodegen generate >/dev/null
-rm -rf "$DD" Payload Pillion.ipa
+rm -rf "$DD" Payload Waypoint.ipa
 
 xcodebuild -project iosApp.xcodeproj -scheme iosApp -configuration "$CONFIG" \
   -destination 'generic/platform=iOS' -derivedDataPath "$DD" -clonedSourcePackagesDirPath build/spm \
@@ -49,8 +49,8 @@ done
 codesign --force --sign - --timestamp=none --entitlements iosApp/iosApp.entitlements "$PAYAPP"
 echo "ad-hoc signed (inside-out): $(codesign -dv "$PAYAPP" 2>&1 | grep -c 'Signature=adhoc') adhoc seal on app"
 
-zip -qry Pillion.ipa Payload
+zip -qry Waypoint.ipa Payload
 rm -rf Payload
 
-echo "built: $(pwd)/Pillion.ipa  ($(du -h Pillion.ipa | cut -f1))"
-echo "embedded extension: $(unzip -l Pillion.ipa | grep -c '\.appex/') files"
+echo "built: $(pwd)/Waypoint.ipa  ($(du -h Waypoint.ipa | cut -f1))"
+echo "embedded extension: $(unzip -l Waypoint.ipa | grep -c '\.appex/') files"

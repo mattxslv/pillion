@@ -12,36 +12,48 @@ import androidx.compose.ui.graphics.Color
 import app.pillion.core.ThemeMode
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF34D8C8),
-    onPrimary = Color(0xFF00201C),
-    background = Color(0xFF0D1117),
-    onBackground = Color(0xFFE6E9EF),
-    surface = Color(0xFF161B22),
-    onSurface = Color(0xFFE6E9EF),
-    surfaceVariant = Color(0xFF1E242C),
-    onSurfaceVariant = Color(0xFF8B95A3),
-    error = Color(0xFFFF6B6B),
-    errorContainer = Color(0xFF24171A),
-    onErrorContainer = Color(0xFFFFB4AB),
-    outline = Color(0xFF2A313B),
+    primary = Color(0xFFA8C7FA),
+    onPrimary = Color(0xFF062E6F),
+    primaryContainer = Color(0xFF0842A0),
+    onPrimaryContainer = Color(0xFFD3E3FD),
+    secondaryContainer = Color(0xFF004A77),
+    onSecondaryContainer = Color(0xFFC2E7FF),
+    background = Color(0xFF131314),
+    onBackground = Color(0xFFE3E3E3),
+    surface = Color(0xFF1E1F20),
+    onSurface = Color(0xFFE3E3E3),
+    surfaceVariant = Color(0xFF282A2C),
+    onSurfaceVariant = Color(0xFFC4C7C5),
+    error = Color(0xFFF2B8B5),
+    onError = Color(0xFF601410),
+    errorContainer = Color(0xFF8C1D18),
+    onErrorContainer = Color(0xFFF9DEDC),
+    outline = Color(0xFF444746),
+    outlineVariant = Color(0xFF444746),
 )
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF00897B),
+    primary = Color(0xFF0B57D0),
     onPrimary = Color(0xFFFFFFFF),
-    background = Color(0xFFF6F8FA),
-    onBackground = Color(0xFF1A1C1E),
+    primaryContainer = Color(0xFFD3E3FD),
+    onPrimaryContainer = Color(0xFF041E49),
+    secondaryContainer = Color(0xFFC2E7FF),
+    onSecondaryContainer = Color(0xFF001D35),
+    background = Color(0xFFF8FAFD),
+    onBackground = Color(0xFF1F1F1F),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF1A1C1E),
-    surfaceVariant = Color(0xFFEDF0F3),
-    onSurfaceVariant = Color(0xFF5A636E),
-    error = Color(0xFFBA1A1A),
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF410002),
-    outline = Color(0xFFD3D8DE),
+    onSurface = Color(0xFF1F1F1F),
+    surfaceVariant = Color(0xFFE9EEF6),
+    onSurfaceVariant = Color(0xFF444746),
+    error = Color(0xFFB3261E),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFF9DEDC),
+    onErrorContainer = Color(0xFF410E0B),
+    outline = Color(0xFFC4C7C5),
+    outlineVariant = Color(0xFFE1E3E1),
 )
 
-/** Applies the Pillion color scheme for the chosen [ThemeMode] and a base surface. */
+/** Applies the Waypoint (Google-style) color scheme for the chosen [ThemeMode] and a base surface. */
 @Composable
 internal fun PillionTheme(mode: ThemeMode, content: @Composable () -> Unit) {
     val dark = when (mode) {

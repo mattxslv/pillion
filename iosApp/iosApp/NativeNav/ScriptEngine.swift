@@ -107,7 +107,7 @@ final class ScriptEngine {
         let fetch: @convention(block) (String, JSValue) -> Void = { [weak self] urlString, cb in
             guard let self = self, let url = URL(string: urlString) else { cb.call(withArguments: [NSNull(), 0]); return }
             var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45)
-            req.setValue("PillionNMAX/0.1 (personal navigation test)", forHTTPHeaderField: "User-Agent")
+            req.setValue("WaypointNMAX/0.1 (personal navigation test)", forHTTPHeaderField: "User-Agent")
             let id = self.hold(cb)
             URLSession.shared.dataTask(with: req) { d, r, _ in
                 let code = (r as? HTTPURLResponse)?.statusCode ?? 0
@@ -190,7 +190,7 @@ final class ScriptEngine {
         guard !tileLoading.contains(url), tileLoading.count < 8, let u = URL(string: url) else { return nil }
         tileLoading.insert(url)
         var req = URLRequest(url: u, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 20)
-        req.setValue("PillionNMAX/0.1 (personal navigation test)", forHTTPHeaderField: "User-Agent")
+        req.setValue("WaypointNMAX/0.1 (personal navigation test)", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: req) { [weak self] d, r, _ in
             var img: CGImage?
             if let d = d, (r as? HTTPURLResponse)?.statusCode == 200, let src = CGImageSourceCreateWithData(d as CFData, nil) {
@@ -419,7 +419,7 @@ extension ScriptEngine {
             let id = self.hold(cb)
             var finished = false
             var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
-            req.setValue("PillionNMAX/0.1 (personal navigation test)", forHTTPHeaderField: "User-Agent")
+            req.setValue("WaypointNMAX/0.1 (personal navigation test)", forHTTPHeaderField: "User-Agent")
             let task = URLSession.shared.downloadTask(with: req) { tmp, r, err in
                 let code = (r as? HTTPURLResponse)?.statusCode ?? 0
                 var msg: String?

@@ -5,7 +5,7 @@ import Foundation
 /// record the new IDs in an `ALTAppGroups` array in the app's Info.plist. We try those first, then the
 /// original ID, and only accept an ID the OS actually hands a container for.
 enum AppGroup {
-    static let original = "group.app.pillion"
+    static let original = "group.app.waypoint"
 
     /// The app's own Info.plist: `Bundle.main` in the app, `.../X.app/PlugIns/Y.appex` → `.../X.app` in the extension.
     static let appInfo: [String: Any] = {

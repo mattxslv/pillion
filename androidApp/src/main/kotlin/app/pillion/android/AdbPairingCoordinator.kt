@@ -167,7 +167,7 @@ object AdbPairingCoordinator {
                 )
                 postPairingNotification(
                     context,
-                    if (connected) "Connected. Tap to return to Pillion." else "Paired, but connect failed.",
+                    if (connected) "Connected. Tap to return to Waypoint." else "Paired, but connect failed.",
                     ongoing = !connected,
                     showOpenAction = connected,
                 )
@@ -296,7 +296,7 @@ object AdbPairingCoordinator {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Pillion setup", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(CHANNEL_ID, "Waypoint setup", NotificationManager.IMPORTANCE_HIGH),
         )
     }
 
@@ -310,7 +310,7 @@ object AdbPairingCoordinator {
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
-            _state.value = _state.value.copy(message = "Allow notifications so Pillion can ask for the code in Settings.")
+            _state.value = _state.value.copy(message = "Allow notifications so Waypoint can ask for the code in Settings.")
             return
         }
 
@@ -333,7 +333,7 @@ object AdbPairingCoordinator {
         val contentIntent = openPillionPendingIntent(context)
         val openAction = Notification.Action.Builder(
             android.R.drawable.ic_menu_view,
-            "Open Pillion",
+            "Open Waypoint",
             contentIntent,
         ).build()
 
@@ -344,7 +344,7 @@ object AdbPairingCoordinator {
             Notification.Builder(context)
         })
             .setSmallIcon(android.R.drawable.ic_menu_manage)
-            .setContentTitle("Pillion Wireless debugging setup")
+            .setContentTitle("Waypoint Wireless debugging setup")
             .setContentText(text)
             .setOngoing(ongoing)
             .setAutoCancel(!ongoing)

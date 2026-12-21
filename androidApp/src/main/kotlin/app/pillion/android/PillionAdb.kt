@@ -53,7 +53,7 @@ class PillionAdb private constructor(
 
     override fun getPrivateKey(): PrivateKey = privateKey
     override fun getCertificate(): Certificate = certificate
-    override fun getDeviceName(): String = "Pillion"
+    override fun getDeviceName(): String = "Waypoint"
 
     /** Pair once using the code + port from Settings → Wireless debugging → "Pair device with code". */
     fun pairDevice(host: String, pairingPort: Int, pairingCode: String) {

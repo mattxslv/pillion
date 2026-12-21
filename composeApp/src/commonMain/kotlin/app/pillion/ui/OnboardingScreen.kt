@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -57,7 +58,7 @@ import org.jetbrains.compose.resources.painterResource
 
 /** The app's own product name. (StreetCross / Motorize are Garmin's apps — used only as compatibility
  *  labels on the bike cards, never as our brand.) */
-private const val BRAND = "Pillion"
+private const val BRAND = "Waypoint"
 
 /**
  * First-run onboarding: a paged intro that explains what the app does and how it connects, ending with
@@ -112,13 +113,13 @@ fun OnboardingScreen(
                 Button(
                     onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
                     modifier = Modifier.fillMaxWidth().height(54.dp),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                     ),
                 ) {
-                    Text("Continue", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Continue", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                 }
             } else {
                 // Keep the bottom height stable so the dots don't jump when the button disappears.
@@ -137,7 +138,7 @@ private fun WelcomePage() {
     ) {
         Image(
             painter = painterResource(Res.drawable.app_icon),
-            contentDescription = "Pillion",
+            contentDescription = BRAND,
             modifier = Modifier.size(120.dp).clip(RoundedCornerShape(28.dp)),
         )
         Spacer(Modifier.height(28.dp))
@@ -216,7 +217,7 @@ private fun SelectionPage(profiles: List<HeadUnitProfile>, onSelect: (HeadUnitPr
 @Composable
 private fun TrademarkNotice() {
     Text(
-        "Yamaha, StreetCross and Motorize are trademarks of their respective owners. Pillion is an " +
+        "Yamaha, StreetCross and Motorize are trademarks of their respective owners. Waypoint is an " +
             "independent project and is not affiliated with, endorsed, or sponsored by them.",
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
@@ -228,9 +229,10 @@ private fun TrademarkNotice() {
 private fun BikeCard(profile: HeadUnitProfile, onClick: () -> Unit) {
     val usb = profile.requiresUsb
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick),
     ) {
         Row(
             Modifier.padding(16.dp),
@@ -276,20 +278,20 @@ private fun CapabilityPill(video: VideoPreference) {
         is VideoPreference.JpegSlideshow -> "Slideshow" to Icons.Filled.Speed
     }
     Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.secondaryContainer,
     ) {
         Row(
-            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+            Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(14.dp))
             Spacer(Modifier.size(5.dp))
             Text(
                 label,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
         }
     }
@@ -311,10 +313,10 @@ private fun FeatureRow(icon: ImageVector, title: String, body: String) {
 @Composable
 private fun IconBadge(icon: ImageVector, size: androidx.compose.ui.unit.Dp, iconFraction: Float = 0.46f) {
     Box(
-        Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+        Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(size * iconFraction))
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(size * iconFraction))
     }
 }
 

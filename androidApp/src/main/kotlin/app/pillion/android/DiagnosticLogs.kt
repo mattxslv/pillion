@@ -188,10 +188,10 @@ object DiagnosticLogs {
             val send = Intent(Intent.ACTION_SEND)
                 .setType("application/zip")
                 .putExtra(Intent.EXTRA_STREAM, uri)
-                .putExtra(Intent.EXTRA_SUBJECT, "Pillion diagnostic logs")
+                .putExtra(Intent.EXTRA_SUBJECT, "Waypoint diagnostic logs")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             appContext.startActivity(
-                Intent.createChooser(send, "Share Pillion logs").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                Intent.createChooser(send, "Share Waypoint logs").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }.apply { isDaemon = true; name = "diag-share" }.start()
     }
@@ -228,7 +228,7 @@ object DiagnosticLogs {
 
     private fun summary(context: Context): String = buildString {
         val pm = context.packageManager
-        appendLine("Pillion diagnostics — ${Date()}")
+        appendLine("Waypoint diagnostics — ${Date()}")
         val installed = runCatching { pm.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
         appendLine("app: ${AppInfo.VERSION} (installed $installed)")
         appendLine("device: ${deviceLine()}")

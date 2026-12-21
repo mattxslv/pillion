@@ -6,10 +6,10 @@ struct iOSApp: App {
         WindowGroup {
             RootView()
                 .ignoresSafeArea()
-                // pillionnav://share?t=<shared text> (from the "Pillion Nav" share extension)
+                // waypointnav://share?t=<shared text> (from the "Waypoint Nav" share extension)
                 .onAppear { NativeNavSession.shared.installShareObserver() }
                 .onOpenURL { url in
-                    guard url.scheme == "pillionnav" else { return }
+                    guard url.scheme == "waypointnav" else { return }
                     let t = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                         .queryItems?.first(where: { $0.name == "t" })?.value
                     NativeNavSession.shared.handleShared(t)
