@@ -71,6 +71,14 @@ per frame, i.e. ~50 KB/s; 12 KB frames = 3–4 fps). Nothing below is verified o
       once a second; free ride locks position and heading to the road every frame; GPS turn rates under
       6 deg/s are treated as straight. PC (`../tmp-scripts/wiggle.cjs`, noisy GPS on a straight road): heading
       spread 2.6 deg -> 0.2 deg, largest frame-to-frame swing 8 deg -> 1 deg.
+- [ ] **Bike 2026-12-21 22:33 (Waypoint build, bug report):** 0 black frames from the phone, 0 ACK timeouts,
+      ~10 fps at ~9 KB, yet flashes still seen (fewer than with ~12 KB frames) -> the dash, likely frame size.
+      Cap now 8 KB (log line once per 10 s). Strip: the dash UI source (Navigation.ewu, NaviCurrentRoad.
+      SetItemBounds) switches the bar to left alignment for good after one too-wide text; the script now sends
+      30 x "W" right before the real text (start, after a 3 s gap, every 10 s) so the triangle sits at the far
+      left in free ride too. Auto start at launch (remembered mode, Live GPS default; toggle in NAV TEST) +
+      Always location + significant-change monitoring for relaunch. Standstill heading: compass corrected by
+      the offset learned while riding (> 4 m/s), else the last GPS course. All unverified on the bike.
 - [ ] Map jumps forward about every 0.4 s in the rider's 23:00 video (whole picture moves at once): a skipped
       or late frame on the phone side, not map data. Look at the app's frame pacing / `replaced` count.
 

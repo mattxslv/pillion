@@ -1,7 +1,17 @@
 import SwiftUI
 
+/// Starts native navigation at launch (also a background relaunch by iOS for a location change, where no
+/// window appears), so it runs without opening the app and pressing Start.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        NativeNavSession.shared.autoStartIfWanted()
+        return true
+    }
+}
+
 @main
 struct iOSApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     var body: some Scene {
         WindowGroup {
             RootView()

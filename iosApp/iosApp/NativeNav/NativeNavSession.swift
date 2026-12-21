@@ -34,7 +34,23 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published private(set) var scriptInfo = "script not loaded"
     @Published private(set) var navStatus = ""
     /// What to draw: the fixed PoC test frame, or the hot-reloadable navcore.js (demo ride / live GPS).
-    @Published var mode: Mode = .poc { didSet { if running { applyMode() } } }
+    @Published var mode: Mode = Mode(rawValue: UserDefaults.standard.string(forKey: "nativenav.mode") ?? "") ?? .live {
+        didSet { UserDefaults.standard.set(mode.rawValue, forKey: "nativenav.mode"); if running { applyMode() } }
+    }
+    /// Start native navigation (in the remembered mode, Live GPS by default) as soon as the app launches,
+    /// including when iOS relaunches it in the background for a location change. Off = start by hand
+    /// (needed for the original screen mirroring, which uses the same dash link).
+    @Published var autoStart = UserDefaults.standard.object(forKey: "nativenav.autoStart") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(autoStart, forKey: "nativenav.autoStart") }
+    }
+
+    /// App launch (main thread): start by itself when Auto start is on.
+    func autoStartIfWanted() {
+        guard autoStart, !running else { return }
+        if mode == .poc { mode = .live }
+        navLog("auto start (\(mode.rawValue))")
+        start()
+    }
     /// Full-screen map (no left panel). Persisted; read off-main via UserDefaults.
     @Published var fullMap = UserDefaults.standard.object(forKey: "nativenav.fullMap") as? Bool ?? true {
         didSet { let f = fullMap; UserDefaults.standard.set(f, forKey: "nativenav.fullMap"); engine.queue.async { self.engine.setLayout(full: f) } }
@@ -294,8 +310,11 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         lm.pausesLocationUpdatesAutomatically = false
         lm.allowsBackgroundLocationUpdates = true
         lm.showsBackgroundLocationIndicator = true
-        lm.requestWhenInUseAuthorization()
+        // "Always": lets iOS relaunch the app in the background (significant location change) after it was
+        // ended, so navigation comes back by itself. Unverified on the bike; a swiped-away app may stay closed.
+        lm.requestAlwaysAuthorization()
         lm.startUpdatingLocation()
+        if CLLocationManager.significantLocationChangeMonitoringAvailable() { lm.startMonitoringSignificantLocationChanges() }
         if CLLocationManager.headingAvailable() { lm.startUpdatingHeading() }
         observeAppState()
         let m = mode, n = themeMode
@@ -309,7 +328,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     func stop() {
         guard running else { return }
         running = false
-        lm.stopUpdatingLocation(); lm.stopUpdatingHeading()
+        lm.stopUpdatingLocation(); lm.stopUpdatingHeading(); lm.stopMonitoringSignificantLocationChanges()
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         observers.removeAll()
         conn?.close()
@@ -493,6 +512,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     private struct Prepared { let img: CGImage; let jpg: [UInt8]; let renderMs: Double; let jpegMs: Double; let at: Date }
     private let renderQueue = DispatchQueue(label: "app.pillion.nativenav.render", qos: .utility)   // below the UI thread
     private var jpegQuality = 0.5   // renderQueue only
+    private var capped = 0, cappedLogAt = Date.distantPast   // renderQueue only
 
     /// Draw and encode a frame. Call on renderQueue.
     private func prepare(_ t0: Date) -> Prepared? {
@@ -523,14 +543,20 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         // Hard cap: never send a frame over ~9.5 KB (1.5 x the 6.5 KB default target). Busy light-theme frames
         // came out at ~12 KB at the quality floor; the browser dash shows them, but the bike flashed black
         // (suspected: the dash drops oversized images). Below the floor if that is what it takes.
-        let hardCap = max(target * 3 / 2, 9500)
+        let hardCap = min(target * 3 / 2, 8000)
         var capTries = 0
         while jpg.count > hardCap && q > 0.12 && capTries < 4 {
             q = max(0.12, q - 0.06)
             guard let j = jpeg(img, quality: q) else { break }
             jpg = j; capTries += 1
         }
-        if capTries > 0 { navLog("jpeg: frame over cap, quality \(String(format: "%.2f", q)) -> \(jpg.count) B") }
+        if capTries > 0 {
+            capped += 1
+            if t0.timeIntervalSince(cappedLogAt) > 10 {
+                navLog("jpeg: \(capped) frames over the \(hardCap) B cap in 10 s (last: quality \(String(format: "%.2f", q)) -> \(jpg.count) B)")
+                cappedLogAt = t0; capped = 0
+            }
+        }
         // Simple frames get the quality back slowly (sharper text when the map is quiet).
         jpegQuality = jpg.count < target * 3 / 4 ? min(0.5, q + 0.02) : max(minQ, q)
         return Prepared(img: img, jpg: jpg, renderMs: tR.timeIntervalSince(t0) * 1000, jpegMs: Date().timeIntervalSince(tR) * 1000, at: t0)

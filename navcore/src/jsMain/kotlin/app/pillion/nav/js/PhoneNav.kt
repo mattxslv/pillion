@@ -192,6 +192,10 @@ class PhoneNav {
     private var graph: GraphRouter? = null
     private var lastPos: LatLng? = null
     private var lastHeading: Double? = null
+    /** Compass correction learned while riding (circular mean of course - compass) and its sample count. */
+    private var offSin = 0.0
+    private var offCos = 0.0
+    private var offN = 0
     private var target: LatLng? = null
     private var targetName = ""
     private var simulateOnline = false
@@ -700,8 +704,20 @@ class PhoneNav {
         if (courseDeg >= 0 && speedMps > 2) lastHeading = courseDeg
         if (liveT0 < 0) liveT0 = timeMs
         val compass = if (compassDeg == undefined || compassDeg.isNaN()) -1.0 else compassDeg
+        // The phone's compass is off on a bike (mounted sideways, in a pocket, next to the engine and steel).
+        // While riding steadily the GPS course is right, so learn compass -> course (circular average); a
+        // standstill then uses the corrected compass if that offset has been steady, else keeps the last course.
+        if (compass >= 0 && courseDeg >= 0 && speedMps > 4) {
+            val d = app.pillion.nav.geo.Geo.toRad(app.pillion.nav.geo.Geo.angleDiff(compass, courseDeg))
+            offSin += (kotlin.math.sin(d) - offSin) * 0.08; offCos += (kotlin.math.cos(d) - offCos) * 0.08; offN++
+        }
+        val steady = offN >= 15 && kotlin.math.sqrt(offSin * offSin + offCos * offCos) > 0.85
+        val fixedCompass = if (compass >= 0 && steady)
+            app.pillion.nav.geo.Geo.normalize(compass + app.pillion.nav.geo.Geo.toDeg(kotlin.math.atan2(offSin, offCos))) else -1.0
         val heading = when {
             courseDeg >= 0 && speedMps > 1.5 -> courseDeg
+            fixedCompass >= 0 -> fixedCompass
+            lastHeading != null -> lastHeading
             compass >= 0 -> compass
             else -> courseDeg.takeIf { it >= 0 }
         }
@@ -879,6 +895,8 @@ class PhoneNav {
      * sent the dash shows its placeholder "▲ Road".
      */
     var stripText: String? = " "
+    private var stripPrimedAt = -1e12
+    private var stripCallAt = -1e12
     /** When the host last asked for the Auto bar text (the map then leaves the trip pill out). */
     private var autoBarAt = -1e12
 
@@ -888,8 +906,16 @@ class PhoneNav {
         if (txt == null) autoBarAt = nowMs
         // Road text only (svc 3). No "navigation active" (svc 2): on the bike it made the dash's bottom-left
         // flag box show a garbage number ("32558", cut off) instead of "--:--".
-        val frames = listOf(NavInfoPayloads.frame(NavInfoPayloads.SVC_ROAD, app.pillion.protocol.PDT_POINTER,
-            NavInfoPayloads.roadName(stripSafe(txt ?: cornerPad(autoStripText(s, nowMs))))))
+        val text = stripSafe(txt ?: cornerPad(autoStripText(s, nowMs)))
+        fun road(t: String) = NavInfoPayloads.frame(NavInfoPayloads.SVC_ROAD, app.pillion.protocol.PDT_POINTER, NavInfoPayloads.roadName(t))
+        // Dash UI source (Navigation.ewu, NaviCurrentRoad.SetItemBounds): a text wider than the bar (436 px)
+        // switches the bar to left alignment, and nothing switches it back. Then every shorter text sits at the
+        // far left with the triangle in the corner (what the rider saw while navigating). So a too-wide text
+        // goes first, the real one right after it: at the start, after a pause, and every 10 s.
+        val prime = text.isNotBlank() && (nowMs - stripPrimedAt > 10000 || nowMs - stripCallAt > 3000)
+        stripCallAt = nowMs
+        if (prime) stripPrimedAt = nowMs
+        val frames = if (prime) listOf(road("W".repeat(30)), road(text)) else listOf(road(text))
         return frames.map { b -> b.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') } }.toTypedArray()
     }
 
