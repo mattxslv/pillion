@@ -1,7 +1,5 @@
 package app.pillion.ui
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -30,25 +27,20 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Usb
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.pillion.core.headunit.HeadUnitProfile
 import app.pillion.core.headunit.VideoPreference
 import app.pillion.resources.Res
@@ -77,17 +69,16 @@ fun OnboardingScreen(
     val pager = rememberPagerState(initialPage = if (skipIntro) selectionPage else 0) { pageCount }
     val scope = rememberCoroutineScope()
 
-    Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 28.dp, vertical = 12.dp)) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
             // Top bar — Skip on intro pages only.
             Box(Modifier.fillMaxWidth().height(40.dp)) {
                 if (pager.currentPage < selectionPage) {
-                    TextButton(
+                    IosTextButton(
+                        "Skip",
                         onClick = { scope.launch { pager.animateScrollToPage(selectionPage) } },
                         modifier = Modifier.align(Alignment.CenterEnd),
-                    ) {
-                        Text("Skip", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    )
                 }
             }
 
@@ -105,25 +96,15 @@ fun OnboardingScreen(
                 TrademarkNotice()
                 Spacer(Modifier.height(16.dp))
             }
-            PageDots(current = pager.currentPage, count = pageCount)
+            IosPageDots(current = pager.currentPage, count = pageCount)
             Spacer(Modifier.height(16.dp))
 
             // Continue advances the intro; the selection page completes by picking a bike instead.
             if (pager.currentPage < selectionPage) {
-                Button(
-                    onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
-                ) {
-                    Text("Continue", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-                }
+                IosButton("Continue", onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } })
             } else {
                 // Keep the bottom height stable so the dots don't jump when the button disappears.
-                Spacer(Modifier.height(54.dp))
+                Spacer(Modifier.height(50.dp))
             }
         }
     }
@@ -142,7 +123,7 @@ private fun WelcomePage() {
             modifier = Modifier.size(120.dp).clip(RoundedCornerShape(28.dp)),
         )
         Spacer(Modifier.height(28.dp))
-        Text(BRAND, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+        Text(BRAND, style = MaterialTheme.typography.displaySmall)
         Spacer(Modifier.height(12.dp))
         Text(
             "Turn your phone into your motorcycle's dash.",
@@ -229,10 +210,9 @@ private fun TrademarkNotice() {
 private fun BikeCard(profile: HeadUnitProfile, onClick: () -> Unit) {
     val usb = profile.requiresUsb
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick),
     ) {
         Row(
             Modifier.padding(16.dp),
@@ -279,19 +259,19 @@ private fun CapabilityPill(video: VideoPreference) {
     }
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.secondaryContainer,
+        color = MaterialTheme.colorScheme.primaryContainer,
     ) {
         Row(
             Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(14.dp))
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
             Spacer(Modifier.size(5.dp))
             Text(
                 label,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = MaterialTheme.colorScheme.primary,
             )
         }
     }
@@ -317,20 +297,5 @@ private fun IconBadge(icon: ImageVector, size: androidx.compose.ui.unit.Dp, icon
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(size * iconFraction))
-    }
-}
-
-@Composable
-private fun PageDots(current: Int, count: Int) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-        repeat(count) { i ->
-            val active = i == current
-            val width by animateDpAsState(if (active) 22.dp else 8.dp)
-            val color by animateColorAsState(
-                if (active) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-            )
-            Box(Modifier.padding(horizontal = 4.dp).size(width = width, height = 8.dp).clip(CircleShape).background(color))
-        }
     }
 }

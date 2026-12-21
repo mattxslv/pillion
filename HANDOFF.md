@@ -12,9 +12,14 @@ Make the app our own: rebrand Pillion as **Waypoint** (name + Google-style look)
   - User-facing name "Waypoint" on Android, iOS, share ("Waypoint Nav") and broadcast ("Waypoint Mirror") extensions.
   - IDs: Android `app.waypoint`; iOS `app.waypoint`, `.broadcast`, `.navshare`; app group `group.app.waypoint`; URL scheme `waypointnav`.
   - Source/update links → `mattxslv/pillion`. Settings credit "Based on Pillion by @alexandrevega".
-  - Google Material palette in `ui/Theme.kt`, pill buttons, outlined 24dp cards, new Home top bar + bike chip.
+  - (superseded) Google Material look — replaced by the iOS look below.
   - New icon (white pin + nav arrow on #1A73E8). Sources: `art/icon.svg` (full) and `art/icon-foreground.svg` (Android adaptive foreground).
   - `Pillion.ipa` → `Waypoint.ipa` (build script, workflows, docs).
+- iOS look everywhere (user's choice: same look on iPhone and Android so the emulator matches the iPhone):
+  `ui/IosStyle.kt` (inset grouped lists, switch, segmented control, slider, buttons, alerts, back button,
+  activity indicator, grey press highlight instead of ripple); `ui/Theme.kt` iOS system colours + text sizes.
+  Home, Settings, onboarding, dialogs restyled; DashOnboarding (Android-only) got iOS buttons/dots only
+  (its text field is still Material). Behaviour/callbacks unchanged.
 - Android emulator: AVD `waypoint` (Pixel 7, API 36 google_apis x86_64) + `./run-emulator.sh`
   (starts emulator if needed, `installDebug`, opens the app).
 
@@ -26,7 +31,9 @@ titles, GitHub repo name (the app fetches `navcore.js` and map data from `mattxs
 - `./gradlew :androidApp:assembleDebug :composeApp:testAndroidHostTest` — pass (2026-12-21). APK: package `app.waypoint`, label "Waypoint".
 - iOS: cannot build on Linux. Check the latest CI "iOS native-nav IPA" run on this branch (was still queued at checkpoint):
   `gh run list --repo mattxslv/pillion --limit 3`
-- Emulator (2026-12-21): onboarding, bike selection, Home and Settings checked in light theme; look correct. Dark theme not checked yet.
+- Emulator (2026-12-21, iOS look): Home (dark), Settings (dark + light), Map layout size alert checked.
+  Theme segment, quality slider tested by touch; theme persists across restart, quality resets to 40 (known).
+  Unit tests pass.
 
 ## Known risks / open issues
 - New app ID = separate install; old Pillion settings don't carry over; Sideloadly treats it as a new app.
@@ -45,7 +52,7 @@ titles, GitHub repo name (the app fetches `navcore.js` and map data from `mattxs
 - Safety: tag `pre-waypoint` = last commit before the rebrand. SDL app name kept as "Pillion" (sent to the dash).
 
 ## Next steps
-1. `./run-emulator.sh`, check dark theme (Settings › Appearance › Dark) and tweak `ui/Theme.kt` / screens as wanted.
+1. Install the new IPA on the iPhone and compare with the emulator (font there is San Francisco).
 2. Check the iOS IPA CI run; fix any Swift/plist build errors.
 3. Next bike ride: confirm black flashes are gone; grab a log.
 
