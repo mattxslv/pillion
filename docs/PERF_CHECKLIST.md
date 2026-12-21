@@ -79,6 +79,9 @@ per frame, i.e. ~50 KB/s; 12 KB frames = 3–4 fps). Nothing below is verified o
       left in free ride too. Auto start at launch (remembered mode, Live GPS default; toggle in NAV TEST) +
       Always location + significant-change monitoring for relaunch. Standstill heading: compass corrected by
       the offset learned while riding (> 4 m/s), else the last GPS course. All unverified on the bike.
+- [x] **Sharper at the same size (2026-12-21):** `../tmp-scripts/qbudget.sh` (12 views, 3D, day + night; highest
+      PIL JPEG quality that fits 8 KB). Base 20.9. Service roads were the cost: removed 27.5, 70 % faded 25.8
+      (kept, looks the same), footpaths / buildings / small-road edges ~0. Faded alleys in lite >= 2.
 - [ ] Map jumps forward about every 0.4 s in the rider's 23:00 video (whole picture moves at once): a skipped
       or late frame on the phone side, not map data. Look at the app's frame pacing / `replaced` count.
 

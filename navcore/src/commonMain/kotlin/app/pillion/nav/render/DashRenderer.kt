@@ -1177,6 +1177,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 // Pedestrian streets look like streets (Google), not like the near-white plaza areas.
                 else c.polyline(wayPX, wayPY, off, n, width, fade(if (w.pedestrian) t.roadFill(RoadClass.RESIDENTIAL)
                     else if (lite >= 2 && w.roadClass == RoadClass.PATH) blend(t.roadFill(w.roadClass), t.mapBg, 0.5f)   // fainter footpaths
+                    // Alleys / driveways faint: Metro Manila is full of them and they were the costliest part of a
+                    // frame (PC test, 12 views: 8 KB JPEG quality 21 -> 26 with them 70 % faded, 27.5 with none).
+                    else if (lite >= 2 && w.roadClass == RoadClass.SERVICE) blend(t.roadFill(w.roadClass), t.mapBg, 0.7f)
                     else t.roadFill(w.roadClass)))
             }
         }
