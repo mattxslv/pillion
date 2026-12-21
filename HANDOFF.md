@@ -37,6 +37,13 @@ titles, GitHub repo name (the app fetches `navcore.js` and map data from `mattxs
 - Still open from before (docs/PERF_CHECKLIST.md): bike black flashes (frame cap in `44fb4f8` not yet bike-tested),
   map jumping every ~0.4 s, CI `sim-e2e` 4.4 s draw frame.
 
+## Settings audit (2026-12-21, pre-existing upstream behaviour, not fixed)
+- Image quality / Max frame rate: apply to screen mirroring only, but are not saved (reset to 40 / 15 on app restart).
+- iOS clamps fps to 5..30, so slider values 1-4 fall back to 15.
+- Virtual Display (Android only) ignores the quality slider (fixed 40).
+- Native NMAX navigation (NAV TEST) ignores both sliders; it has its own JPEG sizing in `NativeNavSession.swift`.
+- Safety: tag `pre-waypoint` = last commit before the rebrand. SDL app name kept as "Pillion" (sent to the dash).
+
 ## Next steps
 1. `./run-emulator.sh`, check dark theme (Settings › Appearance › Dark) and tweak `ui/Theme.kt` / screens as wanted.
 2. Check the iOS IPA CI run; fix any Swift/plist build errors.
