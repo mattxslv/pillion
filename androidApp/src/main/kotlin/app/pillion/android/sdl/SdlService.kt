@@ -444,7 +444,7 @@ class SdlService : Service() {
         /** Garmin Motorize's real fullAppID — passes the head unit's policy gate. */
         const val APP_ID_GARMIN = "7a5f3f25-8b82-4e0f-a173-80aefee79897"
 
-        private const val APP_NAME = "Waypoint"
+        private const val APP_NAME = "Pillion"
         private const val CHANNEL_ID = "pillion-sdl"
     }
 }
