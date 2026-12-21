@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   ipa:
-    runs-on: macos-15   # macos-latest (macos-26 arm64) kept cancelling: no runner acquired in 15 min
+    runs-on: macos-15-intel   # arm64 macOS runners (macos-latest, macos-15) kept getting cancelled: "not acquired by Runner" (capacity)
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
