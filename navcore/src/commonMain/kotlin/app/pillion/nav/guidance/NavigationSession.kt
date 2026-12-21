@@ -211,7 +211,9 @@ class NavigationSession(
             val shown = if (f != null && !gpsLost && f.speedMps > 2 && f.headingDeg != null) {
                 // Dead-reckon along the current bend (heading keeps turning at the measured rate, capped).
                 val tau = ((nowMs - f.timeMs).coerceIn(0L, 1200L) + look) / 1000.0
-                val turn = (yawRate * tau).coerceIn(-90.0, 90.0)
+                // Below ~6 deg/s it is GPS-course noise, not a bend (a 100 m bend at 40 km/h is ~6.4 deg/s).
+                val yr = if (abs(yawRate) < 6.0) 0.0 else yawRate - kotlin.math.sign(yawRate) * 6.0
+                val turn = (yr * tau).coerceIn(-90.0, 90.0)
                 heading = Geo.normalize(f.headingDeg + turn)
                 val target = Geo.offset(f.position, f.headingDeg + turn / 2, f.speedMps * tau)
                 val prev = freeShown

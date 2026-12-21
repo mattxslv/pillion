@@ -63,6 +63,14 @@ per frame, i.e. ~50 KB/s; 12 KB frames = 3–4 fps). Nothing below is verified o
       Google-style short names (St / Ave / Rd ...), one-way arrows fixed to the road. PC bench: 2D p50 ~5 ms, 3D
       ~16-17 ms. Tools: `../tmp-scripts/dumpframe.cjs` (+ `raster.py`) renders one frame over the offline pack
       (LIVE=1 LAT LON COURSE for free ride, TILT, ZOOMIN, STRIP); `dumpseq.cjs` writes consecutive frames.
+- [ ] **Bike 2026-12-21 (after the frame-size cap):** black flashes still seen, strip still only the triangle,
+      arrow wiggles on straight roads. Changes (unverified on the bike): app skips any frame that is all black
+      and logs `BLACK FRAME skipped (...)` (none logged = the flash comes from the dash, not our frames), logs
+      every +/- button hide/show; strip mode now defaults to Auto (Blank sends only a space); host calls (strip,
+      ETA, bug report) no longer call `nav.state()`, which advanced the smoothed rider and made the map lurch
+      once a second; free ride locks position and heading to the road every frame; GPS turn rates under
+      6 deg/s are treated as straight. PC (`../tmp-scripts/wiggle.cjs`, noisy GPS on a straight road): heading
+      spread 2.6 deg -> 0.2 deg, largest frame-to-frame swing 8 deg -> 1 deg.
 - [ ] Map jumps forward about every 0.4 s in the rider's 23:00 video (whole picture moves at once): a skipped
       or late frame on the phone side, not map data. Look at the app's frame pacing / `replaced` count.
 

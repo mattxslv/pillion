@@ -791,12 +791,26 @@ class PhoneNav {
         // once a second (with the strip's road name) and eased in, so the arrow never jumps.
         val s = if (s0.route == null && s0.displayPosition != null && roads != null) {
             freeStreet(s0, nowMs)
+            roadLock(s0)
             val k = 0.25
             shownSnapX += (snapDX - shownSnapX) * k; shownSnapY += (snapDY - shownSnapY) * k
             val p = s0.displayPosition
             val mPerLat = 111320.0; val mPerLon = 111320.0 * kotlin.math.cos(p.lat * kotlin.math.PI / 180)
-            s0.copy(displayPosition = LatLng(p.lat + shownSnapY / mPerLat, p.lon + shownSnapX / mPerLon))
-        } else s0
+            // Heading: the road's direction while the GPS course agrees with it (within ~20 deg, fading out by
+            // 35 deg so a real turn still shows), eased. GPS course wobbles a few degrees on a straight road.
+            var hd = s0.headingDeg
+            if (!hd.isNaN() && !snapBearing.isNaN()) {
+                val diff = app.pillion.nav.geo.Geo.angleDiff(hd, snapBearing)
+                val wt = ((35.0 - kotlin.math.abs(diff)) / 15.0).coerceIn(0.0, 1.0)
+                hd = app.pillion.nav.geo.Geo.normalize(hd + diff * wt)
+            }
+            if (!hd.isNaN()) {
+                shownHead = if (shownHead.isNaN()) hd else app.pillion.nav.geo.Geo.normalize(shownHead + app.pillion.nav.geo.Geo.angleDiff(shownHead, hd) * 0.35)
+            }
+            s0.copy(displayPosition = LatLng(p.lat + shownSnapY / mPerLat, p.lon + shownSnapX / mPerLon),
+                headingDeg = if (shownHead.isNaN()) s0.headingDeg else shownHead)
+        } else { shownHead = Double.NaN; s0 }
+        lastState = s
         lastPos?.let { if (!ensureOfflineMap(it) && s.route == null) ensureAreaMap(it) }
         // Index the next map area a slice per frame (same budget as reading it); the current one stays on screen.
         if (skipIndexFrame && renderer != null) skipIndexFrame = false
@@ -823,7 +837,7 @@ class PhoneNav {
 
     /** Navigation state as JSON for bug reports. */
     fun debugState(): String {
-        val s = nav?.state()
+        val s = lastState
         val r = renderer
         val o = js("({})")
         o.status = status
@@ -852,7 +866,7 @@ class PhoneNav {
 
     /** ETA as minutes after local midnight (for native svc 1), or -1. */
     fun etaMinutes(nowMs: Double): Int {
-        val s = nav?.state() ?: return -1
+        val s = lastState ?: return -1
         if (s.route == null || s.status == NavStatus.ARRIVED) return -1
         val eta = Date(nowMs + s.remainingS * 1000)
         return eta.getHours() * 60 + eta.getMinutes()
@@ -869,7 +883,7 @@ class PhoneNav {
     private var autoBarAt = -1e12
 
     fun nativeFramesHex(nowMs: Double): Array<String> {
-        val s = nav?.state() ?: return emptyArray()
+        val s = lastState ?: return emptyArray()
         val txt = stripText
         if (txt == null) autoBarAt = nowMs
         // Road text only (svc 3). No "navigation active" (svc 2): on the bike it made the dash's bottom-left
@@ -922,6 +936,38 @@ class PhoneNav {
     private var snapDY = 0.0
     private var shownSnapX = 0.0
     private var shownSnapY = 0.0
+    /** The state the last frame drew (host calls read this; nav.state() would move the smoothed rider). */
+    private var lastState: NavState? = null
+    /** Free ride: the road the rider is on (index into roads.ways, -1 none), found once a second. */
+    private var snapWay = -1
+    /** Direction of that road at the rider, the way the rider is going (NaN = no road). */
+    private var snapBearing = Double.NaN
+    private var shownHead = Double.NaN
+
+    /** Every frame: nearest point on [snapWay] (cheap, one way) -> snap offset and road direction. */
+    private fun roadLock(s: NavState) {
+        val net = roads; val pos = s.displayPosition
+        val w = if (net != null && snapWay in net.ways.indices) net.ways[snapWay] else null
+        if (net == null || pos == null || w == null) { snapDX = 0.0; snapDY = 0.0; snapBearing = Double.NaN; return }
+        val p = net.projection.toXY(pos)
+        val nd = w.nodes
+        var best = 20.0; var bx = 0.0; var by = 0.0; var bb = Double.NaN
+        for (k in 0 until nd.size - 1) {
+            val a = net.xy[nd[k]]; val b = net.xy[nd[k + 1]]
+            if (p.x < minOf(a.x, b.x) - best || p.x > maxOf(a.x, b.x) + best || p.y < minOf(a.y, b.y) - best || p.y > maxOf(a.y, b.y) + best) continue
+            val dx = b.x - a.x; val dy = b.y - a.y; val l2 = dx * dx + dy * dy
+            if (l2 < 1e-6) continue
+            val t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / l2).coerceIn(0.0, 1.0)
+            val ex = a.x + dx * t - p.x; val ey = a.y + dy * t - p.y
+            val d = kotlin.math.sqrt(ex * ex + ey * ey)
+            if (d < best) { best = d; bx = ex; by = ey; bb = app.pillion.nav.geo.Geo.normalize(app.pillion.nav.geo.Geo.toDeg(kotlin.math.atan2(dx, dy))) }
+        }
+        if (bb.isNaN()) { snapDX = 0.0; snapDY = 0.0; snapBearing = Double.NaN; return }
+        val hd = s.headingDeg
+        // The way's direction as drawn may be against the rider: flip to the rider's way.
+        if (!hd.isNaN() && kotlin.math.abs(app.pillion.nav.geo.Geo.angleDiff(hd, bb)) > 90) bb = app.pillion.nav.geo.Geo.normalize(bb + 180)
+        snapDX = bx; snapDY = by; snapBearing = bb
+    }
     /** Name of the road under [s]'s position: the nearest named road within 25 m running the rider's way. */
     private fun freeStreet(s: NavState, nowMs: Double): String {
         if (nowMs - freeStreetAt < 1000) return freeStreetName
@@ -930,8 +976,8 @@ class PhoneNav {
         val pos = s.displayPosition ?: s.position ?: return freeStreetName
         val p = net.projection.toXY(pos)
         val hd = s.headingDeg
-        var best = 25.0; var name = ""; var bestEX = 0.0; var bestEY = 0.0
-        for (w in net.ways) {
+        var best = 25.0; var name = ""; var bestEX = 0.0; var bestEY = 0.0; var bestWay = -1
+        for ((wi, w) in net.ways.withIndex()) {
             if (w.name.isBlank() || w.roadClass == app.pillion.nav.map.RoadClass.PATH) continue
             val nd = w.nodes
             for (k in 0 until nd.size - 1) {
@@ -949,10 +995,11 @@ class PhoneNav {
                     var dd = kotlin.math.abs(app.pillion.nav.geo.Geo.angleDiff(hd, sb)); if (dd > 90) dd = 180 - dd
                     if (dd > 40) d += 15.0
                 }
-                if (d < best) { best = d; name = w.name; bestEX = ex; bestEY = ey }
+                if (d < best) { best = d; name = w.name; bestEX = ex; bestEY = ey; bestWay = wi }
             }
         }
         freeStreetName = name
+        snapWay = if (name.isNotEmpty() && best < 20.0) bestWay else -1
         if (name.isNotEmpty() && best < 20.0) { snapDX = bestEX; snapDY = bestEY } else { snapDX = 0.0; snapDY = 0.0 }
         return name
     }

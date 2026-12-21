@@ -63,7 +63,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     //  - The zoom switches are forwarded only after a zoom-level frame (svc 14), re-armed by one after each press.
     /// Dash's own text strip under the map (svc 3): 0 = blank (a space), 1 = current road name,
     /// 2 = original (send nothing: the dash shows "Road").
-    @Published var stripMode = UserDefaults.standard.object(forKey: "nativenav.stripMode") as? Int ?? 0 {
+    @Published var stripMode = UserDefaults.standard.object(forKey: "nativenav.stripMode") as? Int ?? 1 {
         didSet { UserDefaults.standard.set(stripMode, forKey: "nativenav.stripMode") }
     }
     /// Dash +/- buttons: 0 = shown, 1 = hidden while moving (shown when stopped), 2 = always hidden.
@@ -497,6 +497,13 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     /// Draw and encode a frame. Call on renderQueue.
     private func prepare(_ t0: Date) -> Prepared? {
         guard let img = produceImage(now: t0) else { return nil }
+        if Self.isBlack(img) {
+            // Never send it: the dash keeps showing the previous frame. Logged with what the script did.
+            lock.lock(); let rs = renderStatus; lock.unlock()
+            navLog(String(format: "BLACK FRAME skipped (script %.0f ms, draw %.0f ms, %ld ops, status %@)",
+                          engine.lastJsMs, engine.lastDrawMs, engine.lastOps, rs))
+            return nil
+        }
         let tR = Date()
         // Frame rate first: on the bike every KB costs ~21 ms of Bluetooth time on top of ~27 ms per frame
         // (maxdash measurements), so ~6.5 KB is ~6.5 fps. The phone has CPU to spare (a 480x234 JPEG takes a
@@ -527,6 +534,25 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         // Simple frames get the quality back slowly (sharper text when the map is quiet).
         jpegQuality = jpg.count < target * 3 / 4 ? min(0.5, q + 0.02) : max(minQ, q)
         return Prepared(img: img, jpg: jpg, renderMs: tR.timeIntervalSince(t0) * 1000, jpegMs: Date().timeIntervalSince(tR) * 1000, at: t0)
+    }
+
+    /// True when nearly all of a 16x8 grid of sample pixels is pure black (nothing drawn there). Every real
+    /// map frame fills its background first (the darkest theme colour is ~#101418), so this never hits a
+    /// night map.
+    static func isBlack(_ img: CGImage) -> Bool {
+        guard img.bitsPerPixel == 32, let data = img.dataProvider?.data, let p = CFDataGetBytePtr(data) else { return false }
+        let bpr = img.bytesPerRow, w = img.width, h = img.height, len = CFDataGetLength(data)
+        var black = 0, total = 0
+        for gy in 0..<8 {
+            for gx in 0..<16 {
+                let x = (gx * 2 + 1) * w / 32, y = (gy * 2 + 1) * h / 16
+                let o = y * bpr + x * 4
+                guard o + 2 < len else { continue }
+                total += 1
+                if p[o] < 6 && p[o + 1] < 6 && p[o + 2] < 6 { black += 1 }
+            }
+        }
+        return total > 0 && black * 10 >= total * 9
     }
 
     /// Push loop, paced by the dash's IMAGE_ACK. The next frame is drawn while the dash is still decoding the
@@ -561,7 +587,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             // A frame drawn ahead goes stale if the dash took long to answer: draw a fresh one then.
             if let f = fr, t0.timeIntervalSince(f.at) > 0.5 { fr = nil; st.replaced += 1 }
             if fr == nil { fr = renderQueue.sync { prepare(Date()) } }
-            guard let frame = fr else { navLog("render failed"); Thread.sleep(forTimeInterval: 0.5); continue }
+            guard let frame = fr else { navLog("render failed"); Thread.sleep(forTimeInterval: 0.1); continue }
             let img = frame.img, jpg = frame.jpg, renderMs = frame.renderMs, jpegMs = frame.jpegMs
             if renderMs + jpegMs > (diag ? 150 : 400) {
                 // Where a slow frame's time went: waiting for the script queue, the script, drawing, JPEG.
@@ -582,6 +608,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             case 1: if spd > 3 { zoomHidden = true } else if spd < 1.5 { zoomHidden = false }
             default: zoomHidden = false
             }
+            if wasHidden != zoomHidden { navLog("dash +/- buttons \(zoomHidden ? "hidden" : "shown") (speed \(String(format: "%.1f", spd)) m/s)") }
             if wasHidden && !zoomHidden { conn.write(NaviLite.frame(6, 14, 1, Self.zoomLevelFrame)) }   // re-arm switches
             let imageType: UInt8 = zoomHidden ? 1 : 3
             var pl: [UInt8] = [imageType, UInt8(seq & 0xff), UInt8((seq >> 8) & 0xff)]; pl.append(contentsOf: jpg); seq = (seq + 1) & 0xffff
