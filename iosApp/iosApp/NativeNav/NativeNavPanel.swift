@@ -76,7 +76,7 @@ struct NativeNavPanel: View {
                 // Performance: frame size vs frame rate, CPU use, experimental Bluetooth pipelining.
                 Text("Performance").font(.headline)
                 Picker("Frame size", selection: $session.jpegTargetKB) {
-                    Text("Fast 4.5 KB").tag(4.5); Text("Balanced 6.5 KB").tag(6.5); Text("Sharp 9 KB").tag(9.0)
+                    Text("Fast 4.5 KB").tag(4.5); Text("Balanced 7.5 KB").tag(7.5); Text("Sharp 9 KB").tag(9.0)
                 }
                 .pickerStyle(.segmented)
                 Toggle("Use all phone power (no CPU limit)", isOn: $session.fullPower)

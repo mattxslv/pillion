@@ -254,13 +254,19 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
 
     /// Target JPEG size in KB. Bluetooth moves ~50 KB/s (27 ms + 21 ms/KB per frame, maxdash's NMAX
     /// measurements), so this is the main frame-rate lever: 4.5 = fast (blurrier), 6.5 = balanced, 9 = sharp.
-    @Published var jpegTargetKB = UserDefaults.standard.object(forKey: "nativenav.jpegTargetKB") as? Double ?? 6.5 {
+    @Published var jpegTargetKB = NativeNavSession.targetKB() {
         didSet {
             UserDefaults.standard.set(jpegTargetKB, forKey: "nativenav.jpegTargetKB")
             let l = Self.styleLite(forTargetKB: jpegTargetKB); engine.queue.async { self.engine.setStyleLite(l) }
         }
     }
     /// "Sharp" keeps the full openstreetmap.org look; the smaller targets use the JPEG-light style (~20 % fewer bytes).
+    /// Frame-size target (KB). Balanced is 7.5 KB (was 6.5): the map draws lighter now (faded alleys), so the
+    /// extra KB goes into JPEG quality (sharper) and stays under the 8 KB cap. An old stored 6.5 moves up.
+    static func targetKB() -> Double {
+        let v = UserDefaults.standard.object(forKey: "nativenav.jpegTargetKB") as? Double ?? 7.5
+        return v == 6.5 ? 7.5 : v
+    }
     private static func styleLite(forTargetKB kb: Double) -> Int { kb >= 9 ? 0 : 2 }
     /// No CPU duty limit, up to 30 fps on fast links (frame rate before battery).
     @Published var fullPower = UserDefaults.standard.object(forKey: "nativenav.fullPower") as? Bool ?? true {
@@ -371,7 +377,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         engine.setLayout(full: UserDefaults.standard.object(forKey: "nativenav.fullMap") as? Bool ?? true)
         engine.setPlaces(home: UserDefaults.standard.string(forKey: "nativenav.home") ?? "",
                          work: UserDefaults.standard.string(forKey: "nativenav.work") ?? "")
-        engine.setStyleLite(Self.styleLite(forTargetKB: UserDefaults.standard.object(forKey: "nativenav.jpegTargetKB") as? Double ?? 6.5))
+        engine.setStyleLite(Self.styleLite(forTargetKB: NativeNavSession.targetKB()))
         switch m {
         case .demo: engine.startDemo(kmh: 40)
         case .live: engine.startLive()
@@ -530,7 +536,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         // few ms), so busy frames are re-encoded at lower quality right away until they fit, instead of
         // drifting down over many slow frames. Size is roughly linear in quality here (~20 KB per 1.0).
         // Quality floor per preset: below ~0.3 the map visibly smears; a busy frame may then exceed the target.
-        let kb = max(2.5, min(14.0, UserDefaults.standard.object(forKey: "nativenav.jpegTargetKB") as? Double ?? 6.5))
+        let kb = max(2.5, min(14.0, NativeNavSession.targetKB()))
         let target = Int(kb * 1000), minQ = kb < 6 ? 0.25 : kb < 9 ? 0.32 : 0.4
         var q = jpegQuality
         guard var jpg = jpeg(img, quality: q) else { return nil }
