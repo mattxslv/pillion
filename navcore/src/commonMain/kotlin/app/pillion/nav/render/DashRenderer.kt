@@ -1175,7 +1175,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                         val edge = if (w.bridge) 2f else 1.5f
                         var col = if (w.bridge) blend(t.casing(w.roadClass), if (night) 0xFF000000.toInt() else 0xFF56687E.toInt(), 0.25f)
                             else if (w.pedestrian) t.casing(RoadClass.RESIDENTIAL) else t.casing(w.roadClass)
-                        if (lite >= 1 && !w.bridge) col = blend(col, if (w.pedestrian) t.roadFill(RoadClass.RESIDENTIAL) else t.roadFill(w.roadClass), 0.45f)
+                        if (lite >= 1 && !clear && !w.bridge) col = blend(col, if (w.pedestrian) t.roadFill(RoadClass.RESIDENTIAL) else t.roadFill(w.roadClass), 0.45f)
                         c.polyline(wayPX, wayPY, off, n, width + edge, fade(roadInk(col, night)))
                     }
                 }
@@ -1210,7 +1210,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         // One-way arrows on streets when zoomed in (like openstreetmap.org).
         val tilted = camTilt > 0.5
         // One-way arrows on the roads: turned off (rider's choice, 2026-12-20); kept behind this flag.
-        if (showOneWay && net != null && !baseMap && !sat && (mpp <= 1.7 && (!tilted || mpp <= 1.5))) {
+        if (showOneWay && !clear && net != null && !baseMap && !sat && (mpp <= 1.7 && (!tilted || mpp <= 1.5))) {
             val col = if (t.name == "night") 0xFF3E4C78.toInt() else 0xFF687B8F.toInt()
             var budget = 160
             for ((j, i) in visible.withIndex()) {
