@@ -1,15 +1,15 @@
 Places data: (c) Overture Maps Foundation, https://overturemaps.org
 Overture Maps Places, release 2026-12-16.0. Each record keeps its source's licence:
-  meta: CDLA-Permissive-2.0 (368649 places)
-  Foursquare: Apache-2.0 (18473 places)
-  Microsoft: CDLA-Permissive-2.0 (2473 places)
-  AllThePlaces: CC0-1.0 (1867 places)
-  Uberall: CDLA-Permissive-2.0 (197 places)
-  PinMeTo: CDLA-Permissive-2.0 (19 places)
-  DAC: CDLA-Permissive-2.0 (11 places)
+  meta: CDLA-Permissive-2.0 (1044259 places)
+  Foursquare: Apache-2.0 (35902 places)
+  Microsoft: CDLA-Permissive-2.0 (6259 places)
+  AllThePlaces: CC0-1.0 (5504 places)
+  Uberall: CDLA-Permissive-2.0 (622 places)
+  PinMeTo: CDLA-Permissive-2.0 (31 places)
+  DAC: CDLA-Permissive-2.0 (17 places)
   OpenTravel: CDLA-Permissive-2.0 (1 places)
 CDLA-Permissive-2.0: https://cdla.dev/permissive-2-0/
 Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0
 CC0-1.0: https://creativecommons.org/publicdomain/zero/1.0/
-Changes: filtered to the box 120.85,14.30,121.30,14.95, confidence >= 0.3, not permanently closed, duplicates merged,
+Changes: filtered to the box 116.9,4.5,126.7,21.2, confidence >= 0.3, not permanently closed, duplicates merged,
 fields reduced to name, street, city, category, confidence and position.
