@@ -82,6 +82,10 @@ per frame, i.e. ~50 KB/s; 12 KB frames = 3–4 fps). Nothing below is verified o
 - [x] **Sharper at the same size (2026-12-21):** `../tmp-scripts/qbudget.sh` (12 views, 3D, day + night; highest
       PIL JPEG quality that fits 8 KB). Base 20.9. Service roads were the cost: removed 27.5, 70 % faded 25.8
       (kept, looks the same), footpaths / buildings / small-road edges ~0. Faded alleys in lite >= 2.
+- [ ] **Search 2026-12-22 (offline places pack):** on the iPhone, check the pack load time on the first
+      letter (PC: 0.5 s; it pauses dash frames once) and memory (~50 MB while loaded, freed after 10 idle
+      minutes), suggestion speed while typing (PC: 3-100 ms), and that picking a suggestion starts the
+      route. Results and licences: docs/SEARCH.md.
 - [ ] Map jumps forward about every 0.4 s in the rider's 23:00 video (whole picture moves at once): a skipped
       or late frame on the phone side, not map data. Look at the app's frame pacing / `replaced` count.
 

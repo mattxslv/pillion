@@ -6,6 +6,7 @@ import org.khronos.webgl.Float64Array
 import org.khronos.webgl.set
 
 import app.pillion.nav.geo.LatLng
+import app.pillion.nav.search.MapLinks
 import app.pillion.nav.guidance.GpsFix
 import app.pillion.nav.guidance.NavStatus
 import app.pillion.nav.guidance.NavState
@@ -41,8 +42,6 @@ external object NavHost {
     fun fetch(url: String, cb: (String?, Int) -> Unit)
     /** Follow redirects (e.g. maps.app.goo.gl short links); cb(final URL or null) on the script queue. */
     fun resolve(url: String, cb: (String?) -> Unit)
-    /** Apple Maps place search (newer app builds only); cb(JSON [{name,address,lat,lon}] or null, error or null). */
-    fun placeSearch(query: String, lat: Double, lon: Double, cb: (String?, String?) -> Unit)
     // Files in the app's maps folder (newer app builds only; check OfflineMap.supported()).
     fun fileSize(name: String): Double
     fun deleteFile(name: String): Boolean
@@ -251,9 +250,13 @@ class PhoneNav {
     private fun say(s: String) { status = s; NavHost.log("nav: $s") }
 
     /** Offline map state for the app panel. */
-    val mapStatus: String get() { OfflineMap.peekRemote(); return OfflineMap.status }
-    fun downloadMap() { OfflineMap.download { offlineCell = ""; NavHost.log("nav: offline map downloaded") } }
-    fun deleteMap() { OfflineMap.delete(); offlineCell = "" }
+    val mapStatus: String get() { OfflineMap.peekRemote(); OfflinePlaces.refreshStatus(); return OfflineMap.status + "\n" + OfflinePlaces.status }
+    /** Offline map and the offline places pack (search) download together. */
+    fun downloadMap() {
+        OfflineMap.download { offlineCell = ""; NavHost.log("nav: offline map downloaded") }
+        OfflinePlaces.download { NavHost.log("nav: offline places downloaded") }
+    }
+    fun deleteMap() { OfflineMap.delete(); OfflinePlaces.delete(); offlineCell = "" }
 
     /** Cell the offline map was last loaded around ("" = not loaded). Reloaded when the rider enters another cell. */
     private var offlineCell = ""
@@ -519,17 +522,20 @@ class PhoneNav {
     fun navigateTo(query: String, lat: Double, lon: Double, simulate: Boolean) = navigate(query, lat, lon, simulate, "")
 
     /**
-     * A place shared from Google Maps (or any app) through the share sheet. The text is usually
-     * "Name\nAddress\nhttps://maps.app.goo.gl/…"; the link is followed to read the exact coordinates,
-     * falling back to searching the name + address.
+     * A place shared through the share sheet (Google Maps, Apple Maps, any app). The text is usually
+     * "Name\nAddress\nhttps://maps.app.goo.gl/…". Google/Apple place positions may not be used with our
+     * OpenStreetMap map (their terms), so the link gives the place's name and address, which are searched in
+     * open data (offline places pack, then OpenStreetMap); only coordinates the user picked (a dropped pin,
+     * typed lat,lon, a geo: or OpenStreetMap link) are used directly. See MapLinks.
      */
     fun navigateShared(text: String, lat: Double, lon: Double, simulate: Boolean) {
-        val url = Regex("https?://\\S+").find(text)?.value
-        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("http") }
+        val url = Regex("(?:https?://|geo:)\\S+", RegexOption.IGNORE_CASE).find(text)?.value
+        val lines = text.lines().map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("http", true) && !it.startsWith("geo:", true) }
         val name = lines.firstOrNull() ?: ""
         val from = if (!lat.isNaN() && !lon.isNaN()) LatLng(lat, lon) else lastPos
-        // Plus code in the text ("H4PJ+5P2 Shop - address"): exact spot, no search needed.
-        Online.plusCode(lines.joinToString("\n"), from)?.let { (pos, rest) ->
+        // Plus code in the text ("H4PJ+5P2 Shop - address"): an open standard, exact spot, no search needed.
+        MapLinks.plusCode(lines.joinToString("\n"), from)?.let { (pos, rest) ->
             val label = rest.lines().firstOrNull()?.substringBefore(" - ")?.substringBefore(",")?.trim().orEmpty()
             navigate("${pos.lat},${pos.lon}", lat, lon, simulate, label.ifEmpty { "Shared place" }); return
         }
@@ -541,48 +547,74 @@ class PhoneNav {
             navigate(whole, lat, lon, simulate, nm, listOf(nm, addr).filter { it.isNotEmpty() && it != whole }.distinct())
             return
         }
-        busy("Opening shared place\u2026", name.ifEmpty { "Google Maps link" })
-        NavHost.resolve(url) { final ->
+        busy("Opening shared place…", name.ifEmpty { "Map link" })
+        fun handle(final: String?) {
             NavHost.log("nav: shared link -> ${final ?: "(no redirect)"}")
-            // Directions shared from Google Maps: go straight to the ride, through any stops added there.
-            val dirs = Online.parseGoogleDirections(final ?: url)
-            if (dirs != null && (dirs.destination != null || dirs.destName.isNotEmpty())) {
-                val label = name.substringBefore(" - ").trim().ifEmpty { dirs.destName }.ifEmpty { "Destination" }
-                navigateDirect(dirs, from, simulate, label)
-                return@resolve
+            val link = MapLinks.parse(final ?: url)
+            val d = link?.directions
+            if (d != null) {
+                val label = name.substringBefore(" - ").trim().ifEmpty { d.destination.text.substringBefore(",").trim() }.ifEmpty { "Destination" }
+                navigateDirections(d, from, simulate, label)
+                return
             }
-            val (pos, placeName) = Online.parseGoogleMaps(final ?: url)
-            val label = name.ifEmpty { placeName.substringBefore(",").trim() }
-            // No coordinates in the link (Google's "?q=Name, address&ftid=…" links): search, most specific first.
-            val queries = listOf(lines.joinToString(", "), placeName, name.substringBefore(" - ").trim(),
-                lines.drop(1).joinToString(", ")).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-            when {
-                pos != null -> navigate("${pos.lat},${pos.lon}", lat, lon, simulate, label.ifEmpty { "Shared place" })
-                queries.isNotEmpty() -> navigate(queries[0], lat, lon, simulate, label, queries.drop(1))
-                else -> fail("Couldn\u2019t read that link")
+            val p = link?.place
+            val pt = p?.point
+            if (pt != null) {
+                navigate("${pt.lat},${pt.lon}", lat, lon, simulate, name.ifEmpty { p.text }.ifEmpty { "Dropped pin" }); return
             }
+            val linkText = p?.text ?: ""
+            // Most specific first: the shared name + address, the link's "name, address", the name, the address.
+            val shared = lines.joinToString(", ")
+            // The link's "Name, address" (Google ?q=) is more specific than a share text holding only the name.
+            val first = if (linkText.length > shared.length && linkText.lowercase().contains(name.lowercase())) listOf(linkText, shared)
+                else listOf(shared, linkText)
+            val queries = (first + listOf(name.substringBefore(" - "), linkText.substringBefore(","), lines.drop(1).joinToString(", ")))
+                .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            if (queries.isEmpty()) { say("no place in that link (a map view, not a place)"); fail("No place in that link"); return }
+            navigate(queries[0], lat, lon, simulate, name.ifEmpty { linkText.substringBefore(",").trim() }, queries.drop(1))
         }
+        if (url.startsWith("geo:", true)) handle(null) else NavHost.resolve(url) { handle(it) }
     }
 
-    /** Stops still ahead on a route shared from Google Maps (kept for online reroutes; dropped when passed). */
+    /** Directions shared from a map app: each stop and the destination searched (or a picked spot), then routed. */
+    private fun navigateDirections(d: MapLinks.Directions, from: LatLng?, simulate: Boolean, label: String) {
+        val refs = d.stops + d.destination
+        val pts = ArrayList<LatLng?>()
+        busy("Finding the stops…", label)
+        fun next(i: Int) {
+            if (i == refs.size) {
+                val dest = pts.last()
+                if (dest == null) { fail("Couldn’t find ${d.destination.text.take(28)}"); return }
+                val stops = pts.dropLast(1).filterNotNull()
+                if (stops.size < d.stops.size) NavHost.log("nav: ${d.stops.size - stops.size} stop(s) not found, skipped")
+                navigateDirect(stops, dest, from, simulate, label)
+                return
+            }
+            val r = refs[i]
+            val pt = r.point
+            if (pt != null) { pts += pt; next(i + 1); return }
+            Online.search(r.text, from) { pos, _ -> pts += pos; next(i + 1) }
+        }
+        next(0)
+    }
+
+    /** Stops still ahead on a route shared from a map app (kept for online reroutes; dropped when passed). */
     private var viaPoints: MutableList<LatLng> = ArrayList()
 
     private fun passVia(pos: LatLng) {
         if (viaPoints.isNotEmpty() && app.pillion.nav.geo.Geo.distance(viaPoints[0], pos) < 80) viaPoints.removeAt(0)
     }
 
-    /** Route of a shared Google Maps directions link: no route choice, the ride starts right away. */
-    private fun navigateDirect(d: Online.Directions, fromIn: LatLng?, simulate: Boolean, label: String) {
+    /** Route of shared directions: no route choice, the ride starts right away. */
+    private fun navigateDirect(stops: List<LatLng>, dest: LatLng, fromIn: LatLng?, simulate: Boolean, label: String) {
         val from = fromIn ?: lastPos
         if (from == null) { say("no GPS position yet"); fail("No GPS position yet"); return }
-        val dest = d.destination
-        if (dest == null) { navigate(d.destName, from.lat, from.lon, simulate, label); return }
         preview = null
         if (simulate) { demo = null; target = null; lastPos = from; freeRide(); parked = true }
         simulateOnline = simulate
-        target = dest; targetName = label; viaPoints = d.stops.toMutableList()
-        val via = if (d.stops.isEmpty()) "" else " via ${d.stops.size} stop${if (d.stops.size > 1) "s" else ""}"
-        say("Google Maps route to $label$via…")
+        target = dest; targetName = label; viaPoints = stops.toMutableList()
+        val via = if (stops.isEmpty()) "" else " via ${stops.size} stop${if (stops.size > 1) "s" else ""}"
+        say("shared route to $label$via…")
         busy("Starting route…", label + via)
         Online.routes(from, dest, lastHeading, 0, viaPoints) { routes, msg ->
             if (routes.isEmpty()) { say(msg); fail(msg); return@routes }
@@ -591,6 +623,53 @@ class PhoneNav {
             renderer?.showToast("Route to ${label.substringBefore(",")}$via")
         }
     }
+
+    // ---- Destination search for the app panel (search-as-you-type) ----
+
+    private fun placesJson(list: List<app.pillion.nav.search.Place>, near: LatLng?): String {
+        val arr = js("[]")
+        for (p in list) {
+            val o: dynamic = js("({})")
+            o.name = p.name; o.address = p.address; o.category = p.category; o.source = p.source
+            o.lat = p.pos.lat; o.lon = p.pos.lon
+            o.km = if (near == null) -1.0 else app.pillion.nav.geo.Geo.distance(near, p.pos) / 1000.0
+            arr.push(o)
+        }
+        return JSON.stringify(arr)
+    }
+
+    private fun nearOf(lat: Double, lon: Double) = if (!lat.isNaN() && !lon.isNaN() && (lat != 0.0 || lon != 0.0)) LatLng(lat, lon) else lastPos
+
+    /** Instant suggestions from the offline places pack: JSON [{name,address,category,source,lat,lon,km}]. */
+    fun suggest(query: String, lat: Double, lon: Double): String {
+        val near = nearOf(lat, lon)
+        return placesJson(OfflinePlaces.search(query, near, 8), near)
+    }
+
+    /**
+     * Offline suggestions merged with online ones (Photon; Nominatim's policy forbids autocomplete).
+     * Call after the rider pauses typing. cb(JSON) on the script queue.
+     */
+    fun suggestOnline(query: String, lat: Double, lon: Double, cb: (String) -> Unit) {
+        val near = nearOf(lat, lon)
+        val local = OfflinePlaces.search(query, near, 8)
+        if (query.trim().length < 3) { cb(placesJson(local, near)); return }
+        Online.photonSearch(query, near) { online ->
+            val merged = app.pillion.nav.search.PlaceText.dedupe((local + online).sortedByDescending { it.score }).take(10)
+            cb(placesJson(merged, near))
+        }
+    }
+
+    /** Load the places pack ahead of typing (the search panel opened). */
+    fun preloadPlaces() { OfflinePlaces.preload() }
+
+    /** Attribution line for the search panel. */
+    val placesAttribution: String get() = OfflinePlaces.attribution.ifEmpty { "Places © Overture Maps Foundation" } +
+        " · Search © OpenStreetMap contributors (Nominatim, Photon)"
+
+    /** A suggestion the rider picked: route straight to its position (no second search). */
+    fun navigateToPlace(name: String, placeLat: Double, placeLon: Double, lat: Double, lon: Double, simulate: Boolean) =
+        navigate("$placeLat,$placeLon", lat, lon, simulate, name)
 
     private fun navigate(query: String, lat: Double, lon: Double, simulate: Boolean, label: String, fallbacks: List<String> = emptyList()) {
         val from = if (!lat.isNaN() && !lon.isNaN()) LatLng(lat, lon) else lastPos
@@ -604,7 +683,7 @@ class PhoneNav {
             demo = null; target = null; lastPos = from
             freeRide(); parked = true
         }
-        busy("Searching…", "“${(if (Online.parseLatLng(query) != null) label else query).trim()}”")
+        busy("Searching…", "“${(if (Online.parseLatLng(query) != null) label.ifEmpty { "Dropped pin" } else query).trim().take(40)}”")
         simulateOnline = simulate
         say("searching \"$query\"…")
         Online.search(query, from) { pos, name ->
@@ -766,6 +845,7 @@ class PhoneNav {
 
     /** Render one frame into the host canvas. Returns a short status line for logs. */
     fun frame(nowMs: Double, width: Int, height: Int): String {
+        OfflinePlaces.tick(nowMs)
         val c = canvas?.takeIf { it.width == width && it.height == height } ?: JsCanvas(width, height).also { canvas = it }
         val themeObj = if (isNight(nowMs)) DashTheme.NIGHT else DashTheme.DAY
         val pv = preview

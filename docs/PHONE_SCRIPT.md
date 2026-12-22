@@ -44,15 +44,13 @@ Type a place, address or `lat,lon` in **Destination**, then tap **Go**. In Live 
 for real. In Demo/Test it simulates the ride from where you are, which is useful parked.
 
 The flow runs entirely in navcore.js (`navcore/src/jsMain/.../Online.kt`), so it is hot-reloadable:
-1. **Search**: Apple Maps first (MapKit `MKLocalSearch`, built into iOS, free, no key; app builds from
-   2026-12-22), then **Nominatim** (free OSM service, max 1 request/s, identifying User-Agent), then
-   **Photon** (photon.komoot.io, free OSM search, fair use). OSM results over 300 km away are ignored
-   unless the query names a wider area. The first result whose name has the query's first word (the
-   brand) wins, so the shop beats the street it is on; else a street/area result is used (approximate).
-   A shared Google Maps link without coordinates is searched as "name, address", then Google's own
-   query text, then the name, then the address. Google's place coordinates are not available without
-   its paid Places API (not used). `tools/mapkit/search.swift` (CI "Apple Maps search check") prints
-   Apple's results for sample searches.
+1. **Search** (details, licences and test results: [SEARCH.md](SEARCH.md)): suggestions appear as you
+   type, from the **offline places pack** (Overture Maps Places, ~390 000 Metro Manila places, downloaded
+   with the offline map) and, after a short pause, **Photon** (free OSM search). **Go** without picking a
+   suggestion takes the best match from the offline pack, then **Nominatim** (free OSM service, max
+   1 request/s, no autocomplete), then Photon. A result whose own name matches wins; otherwise the
+   matching street/area is used (approximate). Google and Apple data are not used (their terms forbid
+   showing it on our own map); shared Google/Apple links give the place name and address to search.
 2. **Valhalla** route, `costing=motorcycle`: free FOSSGIS public server, fair use.
 3. **Overpass** roads within 300 m of the route, used to draw the map and for instant offline
    reroutes. Several free mirrors are tried in order.

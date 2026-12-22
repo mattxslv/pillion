@@ -1,7 +1,6 @@
 import Foundation
 import ImageIO
 import JavaScriptCore
-import MapKit
 import UIKit
 
 /// Hosts `navcore.js` (the Kotlin navigation engine compiled to JavaScript) in JavaScriptCore so
@@ -132,33 +131,6 @@ final class ScriptEngine {
             }.resume()
         }
         host.setObject(resolve, forKeyedSubscript: "resolve" as NSString)
-        // Place search through Apple Maps (MapKit MKLocalSearch: built into iOS, free, no key). It knows far
-        // more shops than OpenStreetMap. cb(JSON [{name,address,lat,lon,poi}] or null, error or null) on `queue`.
-        let placeSearch: @convention(block) (String, Double, Double, JSValue) -> Void = { [weak self] q, lat, lon, cb in
-            guard let self = self, !q.isEmpty else { cb.call(withArguments: [NSNull(), "empty query"]); return }
-            let id = self.hold(cb)
-            DispatchQueue.main.async {
-                let req = MKLocalSearch.Request()
-                req.naturalLanguageQuery = q
-                if lat.isFinite && lon.isFinite && (lat != 0 || lon != 0) {
-                    req.region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: lat, longitude: lon),
-                                                    latitudinalMeters: 60_000, longitudinalMeters: 60_000)
-                }
-                req.resultTypes = [.pointOfInterest, .address]
-                MKLocalSearch(request: req).start { resp, err in
-                    let items: [[String: Any]] = (resp?.mapItems ?? []).prefix(8).map { it in
-                        let c = it.placemark.coordinate
-                        // poi = a business/landmark (not just a street or address result).
-                        return ["name": it.name ?? "", "address": it.placemark.title ?? "", "lat": c.latitude, "lon": c.longitude,
-                                "poi": it.pointOfInterestCategory != nil]
-                    }
-                    let json = (try? JSONSerialization.data(withJSONObject: items)).flatMap { String(data: $0, encoding: .utf8) }
-                    let e: Any = err.map { $0.localizedDescription } ?? NSNull()
-                    self.queue.async { self.release(id)?.call(withArguments: [json ?? NSNull(), e]) }
-                }
-            }
-        }
-        host.setObject(placeSearch, forKeyedSubscript: "placeSearch" as NSString)
         installFileHost(host)
         c.setObject(host, forKeyedSubscript: "NavHost" as NSString)
         c.evaluateScript("var console = { log: function(s){ NavHost.log(String(s)); }, warn: function(s){ NavHost.log('WARN ' + s); }, error: function(s){ NavHost.log('ERROR ' + s); } };")
@@ -179,6 +151,25 @@ final class ScriptEngine {
     func startLive() { nav?.invokeMethod("startLive", withArguments: []) }
     func navigateTo(_ q: String, lat: Double, lon: Double, simulate: Bool) {
         timed("navigateTo") { nav?.invokeMethod("navigateTo", withArguments: [q, lat, lon, simulate]) }
+    }
+    /// Offline place suggestions (JSON array); "[]" when the script/pack can't (older script). Call on `queue`.
+    func suggest(_ q: String, lat: Double, lon: Double) -> String {
+        guard let n = nav, n.hasProperty("suggest") else { return "[]" }
+        return n.invokeMethod("suggest", withArguments: [q, lat, lon])?.toString() ?? "[]"
+    }
+    /// Offline + online (Photon) suggestions; `done` runs on `queue`. Call on `queue`.
+    func suggestOnline(_ q: String, lat: Double, lon: Double, done: @escaping (String) -> Void) {
+        guard let n = nav, n.hasProperty("suggestOnline"), let ctx = n.context else { return }
+        let cb: @convention(block) (String) -> Void = { done($0) }
+        n.invokeMethod("suggestOnline", withArguments: [q, lat, lon, JSValue(object: cb, in: ctx) as Any])
+    }
+    func preloadPlaces() { if let n = nav, n.hasProperty("preloadPlaces") { timed("preloadPlaces") { n.invokeMethod("preloadPlaces", withArguments: []) } } }
+    var placesAttribution: String {
+        guard let n = nav, n.hasProperty("placesAttribution") else { return "" }
+        return n.forProperty("placesAttribution")?.toString() ?? ""
+    }
+    func navigateToPlace(_ name: String, placeLat: Double, placeLon: Double, lat: Double, lon: Double, simulate: Bool) {
+        timed("navigateToPlace") { nav?.invokeMethod("navigateToPlace", withArguments: [name, placeLat, placeLon, lat, lon, simulate]) }
     }
     func navigateShared(_ text: String, lat: Double, lon: Double, simulate: Bool) {
         timed("navigateShared") { nav?.invokeMethod("navigateShared", withArguments: [text, lat, lon, simulate]) }

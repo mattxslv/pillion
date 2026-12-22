@@ -118,7 +118,7 @@ Design decisions:
    App Group debug log. Lock the phone and check whether frames keep flowing.
 2. Corridor map data: fetch OSM roads along the route (Overpass, or Valhalla `trace_attributes`)
    and cache them.
-3. Destination search: Nominatim/Photon (free, rate-limited) or MapKit `MKLocalSearch` (free).
+3. Destination search: offline Overture places pack + Nominatim/Photon (see SEARCH.md). Not MapKit `MKLocalSearch`: Apple's terms (DPLA Attachment 6 §2.4) allow Apple map data only on an Apple map.
 4. Calibrate the `LinkProfile` estimates from real `PillionExt: FPS …` log lines.
 5. Hardware checklist: `docs/HARDWARE_TEST_CHECKLIST.md`.
 

@@ -31,6 +31,7 @@ struct NativeNavPanel: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                Color.clear.frame(height: 0).onAppear { session.preloadPlaces() }
                 Text("Native navigation").font(.title2).bold()
                 Text("Draws navigation on the dash without screen mirroring. Stop mirroring and close StreetCross first. Test while parked; lock the phone and check the TFT keeps updating.")
                     .font(.footnote).foregroundColor(.secondary)
@@ -59,13 +60,32 @@ struct NativeNavPanel: View {
                 Toggle("Also send native dash guidance (svc 1–4)", isOn: $nativeInfo)
                     .onChange(of: nativeInfo) { session.sendNativeInfo = $0 }
 
-                // Online destination: Nominatim search → Valhalla motorcycle route → OSM corridor map.
+                // Destination: suggestions as you type (offline places pack + Photon), or Go = best match
+                // (offline places, Nominatim, Photon) → Valhalla motorcycle route → OSM map.
                 HStack {
-                    TextField("Destination (place, address or lat,lon)", text: $destination)
+                    TextField("Destination (shop, place, address or lat,lon)", text: $destination)
                         .textFieldStyle(.roundedBorder).autocapitalization(.none).disableAutocorrection(true)
+                        .onChange(of: destination) { session.updateSuggestions($0) }
                     Button("Go") { session.navigate(to: destination) }
                         .buttonStyle(.borderedProminent)
                         .disabled(!session.running || destination.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                if !session.suggestions.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(session.suggestions) { s in
+                            Button { destination = s.name; session.pick(s) } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(s.name).font(.subheadline.bold()).foregroundColor(.primary).lineLimit(1)
+                                    Text([s.address, s.km >= 0 ? String(format: "%.1f km", s.km) : "", s.category]
+                                            .filter { !$0.isEmpty }.joined(separator: " · "))
+                                        .font(.caption).foregroundColor(.secondary).lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
+                            }
+                            Divider()
+                        }
+                        Text(session.placesAttribution).font(.caption2).foregroundColor(.secondary)
+                    }
                 }
                 Text(session.mode == .live ? "Live GPS: guides you there for real." : "Demo/Test: simulates the ride from where you are (parked test).")
                     .font(.caption2).foregroundColor(.secondary)

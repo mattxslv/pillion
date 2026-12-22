@@ -361,6 +361,63 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         engine.queue.async { self.engine.navigateTo(q, lat: lat, lon: lon, simulate: sim) }
     }
 
+    // MARK: Destination suggestions (search-as-you-type)
+
+    struct PlaceSuggestion: Identifiable, Decodable, Hashable {
+        let name: String; let address: String; let category: String; let source: String
+        let lat: Double; let lon: Double; let km: Double
+        var id: String { "\(name)|\(lat)|\(lon)" }
+    }
+    @Published private(set) var suggestions: [PlaceSuggestion] = []
+    @Published private(set) var placesAttribution = ""
+    private var suggestGen = 0
+    private var pickedName = ""
+
+    /// Offline matches at once (places pack on the phone), then merged with online ones after a short pause.
+    func updateSuggestions(_ text: String) {
+        suggestGen += 1
+        let gen = suggestGen
+        let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.count < 2 || q == pickedName || q.lowercased().hasPrefix("http") || q.range(of: #"^-?\d+\.\d+\s*,\s*-?\d+\.\d+$"#, options: .regularExpression) != nil {
+            suggestions = []; return
+        }
+        lock.lock(); let l = loc; lock.unlock()
+        let lat = l?.coordinate.latitude ?? .nan, lon = l?.coordinate.longitude ?? .nan
+        func decode(_ json: String) -> [PlaceSuggestion] { (try? JSONDecoder().decode([PlaceSuggestion].self, from: Data(json.utf8))) ?? [] }
+        engine.queue.async {
+            guard self.engine.isReady else { return }
+            let list = decode(self.engine.suggest(q, lat: lat, lon: lon))
+            let attr = self.engine.placesAttribution
+            DispatchQueue.main.async { if gen == self.suggestGen { self.suggestions = list; self.placesAttribution = attr } }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+            guard gen == self.suggestGen else { return }
+            self.engine.queue.async {
+                self.engine.suggestOnline(q, lat: lat, lon: lon) { json in
+                    let list = decode(json)
+                    DispatchQueue.main.async { if gen == self.suggestGen && !list.isEmpty { self.suggestions = list } }
+                }
+            }
+        }
+    }
+
+    /// The rider picked a suggestion: route to its position (starts Live GPS if needed).
+    func pick(_ s: PlaceSuggestion) {
+        pickedName = s.name
+        suggestGen += 1
+        suggestions = []
+        addRecent(Recent(label: s.name, text: s.address.isEmpty ? s.name : "\(s.name), \(s.address)", shared: false))
+        if mode == .poc { mode = .live }
+        if !running { start() }
+        lock.lock(); let l = loc; lock.unlock()
+        let lat = l?.coordinate.latitude ?? .nan, lon = l?.coordinate.longitude ?? .nan
+        let sim = mode != .live
+        engine.queue.async { self.engine.navigateToPlace(s.name, placeLat: s.lat, placeLon: s.lon, lat: lat, lon: lon, simulate: sim) }
+    }
+
+    /// Load the places pack before the first letter is typed.
+    func preloadPlaces() { engine.queue.async { if self.engine.isReady { self.engine.preloadPlaces() } } }
+
     func deviate() { engine.queue.async { navLog(self.engine.deviate() ? "demo: wrong turn" : "demo: no side road ahead") } }
 
     private func publishScriptInfo() { let i = engine.info; DispatchQueue.main.async { self.scriptInfo = i } }

@@ -13,10 +13,14 @@ import app.pillion.nav.route.Lane
 import app.pillion.nav.route.Maneuver
 import app.pillion.nav.route.Route
 import app.pillion.nav.route.ValhallaFixture
+import app.pillion.nav.search.MapLinks
+import app.pillion.nav.search.Place
+import app.pillion.nav.search.PlaceText
 
 /**
  * Free, key-less OpenStreetMap services (no paid APIs; see docs/PHONE_SCRIPT.md for usage policies):
- *  - Nominatim: place search (max 1 request/s, identifying User-Agent set by the Swift host)
+ *  - Nominatim: place search (max 1 request/s, identifying User-Agent set by the Swift host; no autocomplete)
+ *  - Photon: place search, also used for search-as-you-type (fair use)
  *  - Valhalla (FOSSGIS public server): motorcycle routing
  *  - Overpass: road data along the route corridor (for drawing the map and offline rerouting)
  * Requests go through [NavHost.fetch] (async, Swift URLSession); callbacks run on the script queue.
@@ -40,259 +44,107 @@ object Online {
 
     private fun enc(s: String): String = js("encodeURIComponent")(s) as String
 
-    /**
-     * Reads a Google Maps URL: exact place coordinates (`!3d…!4d…`), `q=`/`ll=`/`destination=` coordinates,
-     * or the map centre `@lat,lon`; plus the place name from `/place/<name>/` or a text `q=`.
-     */
-    fun parseGoogleMaps(rawUrl: String): Pair<LatLng?, String> {
-        val u = try { (js("decodeURIComponent")(rawUrl.replace("+", " ")) as String) } catch (e: Throwable) { rawUrl }
-        fun ll(m: MatchResult?) = m?.let { LatLng(it.groupValues[1].toDouble(), it.groupValues[2].toDouble()) }
-        val num = "(-?\\d{1,3}\\.\\d+)"
-        val name = Regex("/place/([^/@?]+)").find(u)?.groupValues?.get(1)?.trim()
-            ?: Regex("[?&](?:q|query)=([^&]+)").find(u)?.groupValues?.get(1)?.takeIf { parseLatLng(it) == null }?.trim()
-            ?: ""
-        val exact = ll(Regex("!3d$num!4d$num").find(u))
-            ?: ll(Regex("[?&](?:q|ll|sll|query|destination|daddr|center|coordinate)=$num,\\s*$num").find(u))
-        // The "@lat,lon" map centre is only a fallback when there is no name to search for.
-        val centre = if (name.isEmpty()) ll(Regex("@$num,$num").find(u)) else null
-        return (exact ?: centre) to name
-    }
-
-    /** A shared Google Maps *directions* link: stops (in order) and the destination. */
-    class Directions(val stops: List<LatLng>, val destination: LatLng?, val destName: String, val twoWheeler: Boolean)
-
-    /**
-     * Reads Google Maps directions URLs, e.g.
-     * `/maps/dir/<origin>/<stop>/<destination>/@…/data=…!1m5!1m1!1s0x…!2m2!1d<lon>!2d<lat>…!3e9`
-     * or `/maps/dir/?api=1&destination=…&waypoints=…`. Places without coordinates in the path take the next
-     * `!1d<lon>!2d<lat>` pair from the data part. Returns null when it is not a directions link.
-     */
-    fun parseGoogleDirections(rawUrl: String): Directions? {
-        val u = try { (js("decodeURIComponent")(rawUrl.replace("+", " ")) as String) } catch (e: Throwable) { rawUrl }
-        // Older style: maps.google.com/?saddr=…&daddr=<place or lat,lon>[+to:<next>]
-        // (Google Maps for iPhone shares directions like this.) `geocode=` holds one packed coordinate per place:
-        // start;stop…;destination, each base64 of protobuf fields 2 = lat·1e6, 3 = lon·1e6 (fixed32).
-        Regex("[?&]daddr=([^&]+)").find(u)?.groupValues?.get(1)?.let { d ->
-            val places = d.split("+to:", " to:").map { it.trim() }.filter { it.isNotEmpty() }
-            val destText = places.lastOrNull() ?: return null
-            val geo = Regex("[?&]geocode=([^&]+)").find(rawUrl)?.groupValues?.get(1)
-                ?.let { try { js("decodeURIComponent")(it) as String } catch (e: Throwable) { it } }
-                ?.split(';')?.map { packedLatLng(it) } ?: emptyList()
-            // Without "saddr" there is no start entry in geocode.
-            val g = if (Regex("[?&]saddr=").containsMatchIn(u) && geo.size > places.size) geo.drop(1) else geo
-            val saddr = Regex("[?&]saddr=([^&]+)").find(u)?.groupValues?.get(1)?.let { parseLatLng(it) }
-            fun place(i: Int, text: String) = g.getOrNull(i) ?: parseLatLng(text) ?: plusCode(text, saddr)?.first
-            val dest = place(places.lastIndex, destText)
-            val name = (plusCode(destText, saddr)?.second ?: destText).substringBefore(" - ").substringBefore(",").trim()
-            return Directions(places.dropLast(1).mapIndexedNotNull { i, t -> place(i, t) }, dest,
-                if (parseLatLng(name) == null) name else "", u.contains("dirflg=2"))
-        }
-        if (!u.contains("/maps/dir")) return null
-        val num = "(-?\\d{1,3}\\.\\d+)"
-        if (u.contains("api=1")) {
-            fun param(k: String) = Regex("[?&]$k=([^&]+)").find(u)?.groupValues?.get(1)?.trim()
-            val dest = param("destination") ?: return null
-            val stops = (param("waypoints") ?: "").split('|').mapNotNull { parseLatLng(it) }
-            return Directions(stops, parseLatLng(dest), if (parseLatLng(dest) == null) dest else "", param("travelmode") == "two-wheeler")
-        }
-        val path = u.substringAfter("/maps/dir/").substringBefore("/@").substringBefore("/data=").substringBefore("?")
-        // "Your location" as the start leaves the first place empty (/maps/dir//Destination/...): keep its slot.
-        val all = path.split('/').map { it.trim() }
-        val segs = listOf(all.first()) + all.drop(1).filter { it.isNotEmpty() }
-        if (segs.size < 2) return null
-        val pairs = Regex("!1d$num!2d$num").findAll(u).map { LatLng(it.groupValues[2].toDouble(), it.groupValues[1].toDouble()) }.toMutableList()
-        // Which path places need a coordinate pair from the data part (origin only if there are spare pairs).
-        val needs = segs.drop(1).count { parseLatLng(it) == null }
-        val origin = segs[0]
-        if (parseLatLng(origin) == null && pairs.size > needs) pairs.removeAt(0)
-        val pts = segs.drop(1).map { s -> parseLatLng(s) ?: pairs.removeFirstOrNull() }
-        val destName = segs.last().let { if (parseLatLng(it) != null) "" else it.substringBefore(",").trim() }
-        return Directions(pts.dropLast(1).filterNotNull(), pts.last(), destName, u.contains("!3e9"))
-    }
-
-    /** Google's packed coordinate (base64 protobuf: 0x15 lat·1e6, 0x1d lon·1e6, little-endian fixed32). */
-    private fun packedLatLng(b64: String): LatLng? {
-        val abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-        val bytes = ArrayList<Int>()
-        var buf = 0; var bits = 0
-        for (ch in b64.trim().replace('-', '+').replace('_', '/')) {
-            val v = abc.indexOf(ch); if (v < 0) continue
-            buf = (buf shl 6) or v; bits += 6
-            if (bits >= 8) { bits -= 8; bytes += (buf shr bits) and 0xFF }
-        }
-        fun i32(at: Int) = bytes[at] or (bytes[at + 1] shl 8) or (bytes[at + 2] shl 16) or (bytes[at + 3] shl 24)
-        var lat: Double? = null; var lon: Double? = null
-        var i = 0
-        while (i < bytes.size) {
-            val tag = bytes[i]; i++
-            when {
-                tag == 0x15 && i + 4 <= bytes.size -> { lat = i32(i) / 1e6; i += 4 }
-                tag == 0x1d && i + 4 <= bytes.size -> { lon = i32(i) / 1e6; i += 4 }
-                tag and 7 == 5 -> i += 4                                   // other fixed32
-                tag and 7 == 1 -> i += 8                                   // fixed64 (e.g. the place id)
-                tag and 7 == 0 -> { while (i < bytes.size && bytes[i] and 0x80 != 0) i++; i++ }   // varint
-                else -> break
-            }
-        }
-        val la = lat ?: return null; val lo = lon ?: return null
-        return if (la in -90.0..90.0 && lo in -180.0..180.0 && (la != 0.0 || lo != 0.0)) LatLng(la, lo) else null
-    }
-
     private fun short(q: String) = q.trim().let { if (it.length > 28) it.take(27).trimEnd() + "…" else it }
 
-    private const val OLC = "23456789CFGHJMPQRVWX"
-
-    /**
-     * Google Maps shares often carry an Open Location Code ("H4PJ+5P2 Shop name - address", sometimes with
-     * the "+" turned into a space). Returns the code's centre and the text around it, or null. Short codes
-     * (4 + 2/3 chars) are completed with the 1°-cell nearest to [near], as in the official recoverNearest.
-     */
-    fun plusCode(text: String, near: LatLng?): Pair<LatLng, String>? {
-        val m = Regex("(?:^|\\s)([$OLC]{8}|[$OLC]{4})[+ ]([$OLC]{2,3})(?=\\s|,|$)", RegexOption.IGNORE_CASE).find(text.uppercase())
-            ?: return null
-        var head = m.groupValues[1]
-        val tail = m.groupValues[2]
-        val pad = 8 - head.length
-        if (pad > 0) {
-            val ref = near ?: return null
-            val res = 1.0
-            fun digit(v: Double, r: Double) = OLC[(kotlin.math.floor(v / r).toInt() % 20 + 20) % 20]
-            // The 4 missing characters are the 20° and 1° pairs of the reference position.
-            head = "${digit(ref.lat + 90, 20.0)}${digit(ref.lon + 180, 20.0)}${digit(ref.lat + 90, 1.0)}${digit(ref.lon + 180, 1.0)}" + head
-            val c = decodeOlc(head + tail)
-            var lat = c.lat; var lon = c.lon
-            if (ref.lat + res / 2 < lat && lat - res >= -90) lat -= res else if (ref.lat - res / 2 > lat && lat + res <= 90) lat += res
-            if (ref.lon + res / 2 < lon) lon -= res else if (ref.lon - res / 2 > lon) lon += res
-            return LatLng(lat, lon) to text.removeRange(m.range).trim()
-        }
-        return decodeOlc(head + tail) to text.removeRange(m.range).trim()
-    }
-
-    private fun decodeOlc(code: String): LatLng {
-        var lat = -90.0; var lon = -180.0; var r = 20.0
-        val pairs = code.take(10)
-        var i = 0
-        while (i + 1 < pairs.length) {
-            lat += OLC.indexOf(pairs[i]) * r; lon += OLC.indexOf(pairs[i + 1]) * r
-            i += 2; if (i < pairs.length) r /= 20
-        }
-        var latSize = r; var lonSize = r
-        if (code.length > 10) {
-            val g = OLC.indexOf(code[10]); latSize = r / 5; lonSize = r / 4
-            lat += (g / 4) * latSize; lon += (g % 4) * lonSize
-        }
-        return LatLng(lat + latSize / 2, lon + lonSize / 2)
-    }
-
     /** "14.65,121.04" → LatLng, else null. */
-    fun parseLatLng(q: String): LatLng? {
-        val p = q.split(',').map { it.trim().toDoubleOrNull() }
-        return if (p.size == 2 && p[0] != null && p[1] != null && p[0]!! in -90.0..90.0) LatLng(p[0]!!, p[1]!!) else null
-    }
+    fun parseLatLng(q: String): LatLng? = MapLinks.parseLatLng(q)
 
-    /** Photon (komoot): free OSM search with fuzzier matching than Nominatim; fair use, no key. */
+    /** Photon (komoot): free OSM search made for search-as-you-type; fair use, no key. */
     var photon = "https://photon.komoot.io/"
 
-    private class Hit(val pos: LatLng, val name: String, val label: String, val importance: Double, val poi: Boolean = true)
-
     private val NOT_POI = setOf("highway", "place", "boundary")
-    private val GENERIC = setOf("the", "shop", "store", "branch", "inc", "inc.", "corp", "co", "ltd", "and", "&", "-")
 
     /**
-     * Best match for [query] near [near]. Asks Apple Maps (app builds with NavHost.placeSearch), then
-     * Nominatim, then Photon, and stops at the first result whose name has the query's first word (the
-     * brand: "Jollibee", "OneStop"), so a shop beats the street it is on. Without one, the first plain
-     * result (often the street from the address) is used and logged as approximate. OSM results farther
-     * than 300 km are dropped unless the query names a wider area (has a comma), so a bare shop name never
-     * routes to another country. cb(position, displayName) or cb(null, error).
+     * An online result as a [Place], scored like the offline ones. Streets/areas ([poi] false) never count as
+     * the named place itself, so they are only an approximate fallback for a shop search.
+     */
+    private fun scored(query: String, near: LatLng?, name: String, street: String, city: String, cat: String,
+                       pos: LatLng, source: String, poi: Boolean): Place? {
+        val tokens = PlaceText.tokens(query)
+        val (sc, nameHit) = PlaceText.score(tokens, PlaceText.lowerFold(name), PlaceText.lowerFold(street),
+            PlaceText.lowerFold(city), PlaceText.lowerFold(cat)) ?: return null
+        val km = if (near == null) 0.0 else Geo.distance(near, pos) / 1000.0
+        // Bare names stay within 300 km (a shop name once matched a shop in Northern Ireland).
+        if (!query.contains(',') && km > 300) return null
+        val addr = listOf(street, city).filter { it.isNotEmpty() && it != name }.distinct().joinToString(", ")
+        return Place(name, addr, cat, pos, source, 6, sc + 3.6 - PlaceText.distancePenalty(km), nameHit && poi)
+    }
+
+    /** Photon results for [query] near [near] (cb gets an empty list on any failure). */
+    fun photonSearch(query: String, near: LatLng?, cb: (List<Place>) -> Unit) {
+        var url = "${photon}api/?limit=10&q=${enc(query)}"
+        if (near != null) url += "&lat=${near.lat}&lon=${near.lon}"
+        NavHost.fetch(url) { body, code ->
+            val out = ArrayList<Place>()
+            if (body != null && code == 200) try {
+                val fs = JSON.parse<dynamic>(body).features
+                for (i in 0 until (fs.length as Int)) {
+                    val p = fs[i].properties; val c = fs[i].geometry.coordinates
+                    val nm = (p.name as String?) ?: (p.street as String?) ?: continue
+                    val street = listOfNotNull(p.housenumber as String?, p.street as String?).joinToString(" ")
+                    val city = (p.city as String?) ?: (p.district as String?) ?: ""
+                    val cat = ((p.osm_value as String?) ?: "").replace('_', ' ')
+                    scored(query, near, nm, street, city, cat, LatLng((c[1] as Number).toDouble(), (c[0] as Number).toDouble()),
+                        "OpenStreetMap (Photon)", (p.osm_key as String?) !in NOT_POI)?.let { out += it }
+                }
+            } catch (e: Throwable) { NavHost.log("nav: Photon: bad reply") }
+            else NavHost.log("nav: Photon search failed (HTTP $code)")
+            cb(out.sortedByDescending { it.score })
+        }
+    }
+
+    /** Nominatim results (not for search-as-you-type: its usage policy forbids autocomplete). */
+    fun nominatimSearch(query: String, near: LatLng?, cb: (List<Place>) -> Unit) {
+        var url = "${nominatim}search?format=jsonv2&addressdetails=1&limit=8&q=${enc(query)}"
+        if (near != null) {
+            val d = 0.5
+            url += "&viewbox=${near.lon - d},${near.lat + d},${near.lon + d},${near.lat - d}"
+        }
+        NavHost.fetch(url) { body, code ->
+            val out = ArrayList<Place>()
+            if (body != null && code == 200) try {
+                val arr = JSON.parse<dynamic>(body)
+                for (i in 0 until (arr.length as Int)) {
+                    val r = arr[i]; val a = r.address
+                    val nm = (r.name as String?)?.takeIf { it.isNotEmpty() } ?: (r.display_name as String).substringBefore(",")
+                    val street = if (a == null) "" else listOfNotNull(a.house_number as String?, a.road as String?).joinToString(" ")
+                    val city = if (a == null) "" else ((a.city as String?) ?: (a.town as String?) ?: (a.suburb as String?) ?: "")
+                    val cat = ((r.type as String?) ?: "").replace('_', ' ')
+                    scored(query, near, nm, street, city, cat, LatLng((r.lat as String).toDouble(), (r.lon as String).toDouble()),
+                        "OpenStreetMap", (r.category as String?) !in NOT_POI)?.let { out += it }
+                }
+            } catch (e: Throwable) { NavHost.log("nav: Nominatim: bad reply") }
+            else NavHost.log("nav: Nominatim search failed (HTTP $code)")
+            cb(out.sortedByDescending { it.score })
+        }
+    }
+
+    /**
+     * Best match for [query] near [near]: the offline places pack (Overture Maps, on the phone) first, then
+     * Nominatim, then Photon. The first result whose own name matches (not just its street) wins; without one,
+     * the best street/area match is used as an approximate destination. cb(position, label) or cb(null, error).
      */
     fun search(query: String, near: LatLng?, cb: (LatLng?, String) -> Unit) {
         parseLatLng(query)?.let { cb(it, query); return }
+        MapLinks.parseDms(query)?.let { cb(it, "Dropped pin"); return }
         // Plus code typed or pasted ("H4PJ+5P2 Shop - address"): exact spot, no search needed.
-        plusCode(query, near)?.let { (pos, rest) -> cb(pos, rest.substringBefore(" - ").substringBefore(",").trim().ifEmpty { query }); return }
-        val ql = query.trim().lowercase()
-        val head = ql.substringBefore(",").split(Regex("[\\s,]+")).firstOrNull { it.isNotEmpty() && it !in GENERIC } ?: ""
-        val maxKm = if (query.contains(',')) 20000.0 else 300.0
-        fun close(h: Hit) = near == null || Geo.distance(near, h.pos) <= maxKm * 1000
-        fun words(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
-        fun strong(h: Hit): Boolean {
-            if (head.isEmpty() || !h.poi) return false
-            val w = words(h.name)
-            return w.any { it == head || (head.length >= 4 && it.startsWith(head)) } || h.name.lowercase().replace(" ", "").startsWith(head)
-        }
-        var fallback: Hit? = null
-        fun done(h: Hit, how: String) { NavHost.log("nav: $how: ${h.label}"); cb(h.pos, h.label) }
-        // Strong close hit -> done. Else remember the first close hit as the approximate fallback.
-        fun take(hits: List<Hit>, src: String, prefer: (List<Hit>) -> Hit? = { it.firstOrNull() }): Boolean {
-            val ok = hits.filter { close(it) }
-            val s = ok.filter { strong(it) }
-            val h = prefer(s)
-            if (h != null) { done(h, "found by $src"); return true }
-            // Fallback = a street/area result (the address), never some other business.
-            if (fallback == null) fallback = ok.firstOrNull { !it.poi }
-            return false
-        }
+        MapLinks.plusCode(query, near)?.let { (pos, rest) -> cb(pos, rest.substringBefore(" - ").substringBefore(",").trim().ifEmpty { query }); return }
+        val weak = ArrayList<Place>()
+        fun done(p: Place, how: String) { NavHost.log("nav: $how: ${p.label()} (${p.source})"); cb(p.pos, p.label().take(60)) }
         fun finish() {
-            val f = fallback
+            val f = PlaceText.dedupe(weak.sortedByDescending { it.score }).firstOrNull()
             if (f != null) done(f, "approximate (no exact match)") else cb(null, "no place found for \"${short(query)}\"")
         }
-        fun photonStep() {
-            var url = "${photon}api/?limit=8&q=${enc(query)}"
-            if (near != null) url += "&lat=${near.lat}&lon=${near.lon}"
-            NavHost.fetch(url) { body, code ->
-                val hits = ArrayList<Hit>()
-                if (body != null && code == 200) try {
-                    val fs = JSON.parse<dynamic>(body).features
-                    for (i in 0 until (fs.length as Int)) {
-                        val p = fs[i].properties; val c = fs[i].geometry.coordinates
-                        val nm = (p.name as String?) ?: (p.street as String?) ?: ""
-                        val area = listOfNotNull(p.street as String?, p.district as String?, p.city as String?).filter { it != nm }
-                        hits += Hit(LatLng((c[1] as Number).toDouble(), (c[0] as Number).toDouble()), nm,
-                            (listOf(nm) + area).filter { it.isNotEmpty() }.take(2).joinToString(", "), 0.0,
-                            (p.osm_key as String?) !in NOT_POI)
-                    }
-                } catch (e: Throwable) { }
-                if (!take(hits, "Photon")) finish()
-            }
+        fun step(found: List<Place>, next: () -> Unit) {
+            val strong = found.firstOrNull { it.nameMatch }
+            if (strong != null) { done(strong, "found"); return }
+            weak += found
+            next()
         }
-        fun nominatimStep() {
-            var url = "${nominatim}search?format=jsonv2&limit=8&q=${enc(query)}"
-            if (near != null) {
-                val d = 0.5
-                url += "&viewbox=${near.lon - d},${near.lat + d},${near.lon + d},${near.lat - d}"
-            }
-            NavHost.fetch(url) { body, code ->
-                val hits = ArrayList<Hit>()
-                if (body != null && code == 200) try {
-                    val arr = JSON.parse<dynamic>(body)
-                    for (i in 0 until (arr.length as Int)) {
-                        val r = arr[i]
-                        hits += Hit(LatLng((r.lat as String).toDouble(), (r.lon as String).toDouble()), (r.name as String?) ?: "",
-                            (r.display_name as String).split(", ").take(2).joinToString(", "), (r.importance as Number?)?.toDouble() ?: 0.0,
-                            (r.category as String?) !in NOT_POI)
-                    }
-                } catch (e: Throwable) { }
-                else NavHost.log("nav: Nominatim search failed (HTTP $code)")
-                // Among name matches the most important (a city over a street of the same name).
-                if (!take(hits, "OpenStreetMap") { l -> l.maxByOrNull { it.importance } }) photonStep()
-            }
+        val local = OfflinePlaces.search(query, near, 8)
+        step(local) {
+            nominatimSearch(query, near) { n -> step(n) { photonSearch(query, near) { p -> step(p) { finish() } } } }
         }
-        if (js("typeof NavHost.placeSearch === 'function'") as Boolean) {
-            NavHost.placeSearch(query, near?.lat ?: Double.NaN, near?.lon ?: Double.NaN) { body, err ->
-                val hits = ArrayList<Hit>()
-                if (body != null) try {
-                    val arr = JSON.parse<dynamic>(body)
-                    for (i in 0 until (arr.length as Int)) {
-                        val r = arr[i]; val nm = (r.name as String?) ?: ""
-                        val addr = ((r.address as String?) ?: "").split(", ").firstOrNull { it.isNotEmpty() && it != nm }
-                        hits += Hit(LatLng((r.lat as Number).toDouble(), (r.lon as Number).toDouble()), nm,
-                            listOfNotNull(nm.ifEmpty { null }, addr).joinToString(", "), 0.0, r.poi != false)
-                    }
-                } catch (e: Throwable) { }
-                if (err != null) NavHost.log("nav: Apple Maps search: $err")
-                if (!take(hits, "Apple Maps")) nominatimStep()
-            }
-        } else nominatimStep()
     }
 
     /** Motorcycle route. cb(route, msg). */
