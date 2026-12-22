@@ -46,7 +46,10 @@ object ShareResolver {
                     // "Davao" = "Davao City"; otherwise the place's name must be the word itself.
                     if (nm != want && nm != want + "city" && nm != "cityof$want") continue
                     val r = ShareCheck.radiusKm((p.osm_value as String?) ?: "") ?: continue
-                    found = ShareCheck.Anchor(word, LatLng((c[1] as Number).toDouble(), (c[0] as Number).toDouble()), r)
+                    // Photon extent: [minLon, maxLat, maxLon, minLat] (the town's real bounds: SJDM is not Marilao).
+                    val ex = p.extent
+                    val bounds = if (ex != null && (ex.length as Int) == 4) doubleArrayOf((ex[3] as Number).toDouble(), (ex[0] as Number).toDouble(), (ex[1] as Number).toDouble(), (ex[2] as Number).toDouble()) else null
+                    found = ShareCheck.Anchor(word, LatLng((c[1] as Number).toDouble(), (c[0] as Number).toDouble()), r, bounds)
                     break
                 }
             } catch (e: Throwable) { cb(null, true); return@fetchWithin }
@@ -76,7 +79,10 @@ object ShareResolver {
                     if (nm != want && nm != want + "city" && nm != "cityof$want") continue
                     val type = (r.addresstype as String?) ?: (r.type as String?) ?: ""
                     val rad = ShareCheck.radiusKm(type) ?: continue
-                    found = ShareCheck.Anchor(word, LatLng((r.lat as String).toDouble(), (r.lon as String).toDouble()), rad)
+                    // Nominatim boundingbox: [minLat, maxLat, minLon, maxLon] as strings.
+                    val bb = r.boundingbox
+                    val bounds = if (bb != null && (bb.length as Int) == 4) doubleArrayOf((bb[0] as String).toDouble(), (bb[2] as String).toDouble(), (bb[1] as String).toDouble(), (bb[3] as String).toDouble()) else null
+                    found = ShareCheck.Anchor(word, LatLng((r.lat as String).toDouble(), (r.lon as String).toDouble()), rad, bounds)
                     break
                 }
             } catch (e: Throwable) { cb(null, true); return@fetchWithin }
@@ -201,9 +207,14 @@ object ShareResolver {
                     // is taken, but marked to be checked, with the others as "did you mean".
                     val brand = PlaceText.tokens(c.name).firstOrNull { it !in PlaceText.GENERIC } ?: PlaceText.squash(c.name)
                     val agrees = cands.any { o -> o !== c && o.source != c.source && Geo.distance(o.pos, c.pos) < 300 }
+                    // Only another FULL match counts as a twin: "SEC Motosupply" elsewhere is not a twin of "SEC Motosupply Noveleta".
+                    // (a cross-source twin may lack descriptive words, "The Alley", but not a town word: "SEC
+                    // Motosupply" elsewhere is not a twin of "SEC Motosupply Noveleta").
                     val twin = cands.firstOrNull { o -> o !== c && Geo.distance(o.pos, c.pos) > 1000 &&
                         (PlaceText.squash(o.name) == PlaceText.squash(c.name) ||
-                            (!agrees && o.source != c.source && PlaceText.tokens(o.name).firstOrNull { it !in PlaceText.GENERIC } == brand)) }
+                            (o.source == c.source && o.missing.isEmpty() && PlaceText.tokens(o.name).count { it !in PlaceText.GENERIC && PlaceText.wordEq(PlaceText.lowerFold(c.name), it) } >= 2) ||
+                            (!agrees && o.source != c.source && PlaceText.tokens(o.name).firstOrNull { it !in PlaceText.GENERIC } == brand &&
+                                o.missing.none { app.pillion.nav.search.PhPlaces.isPlace(it) })) }
                     if (c.missing.isEmpty()) {
                         if (twin != null) { log("found: ${c.label()} (${c.source}) — NOT SURE: also ${twin.label()} (${twin.source})"); cb(Result(c.pos, labelOf(c), false, "nearest of several", cands.take(6)), ""); return }
                         log("found: ${c.label()} (${c.source})"); cb(Result(c.pos, labelOf(c), true, "name"), ""); return

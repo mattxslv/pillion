@@ -12,7 +12,19 @@ import app.pillion.nav.geo.LatLng
  */
 object ShareCheck {
     /** A place-name word from the share, found as a town/district at [pos]; matches must be within [radiusKm]. */
-    class Anchor(val word: String, val pos: LatLng, val radiusKm: Double)
+    class Anchor(val word: String, val pos: LatLng, val radiusKm: Double,
+                 /** The place's own bounds (minLat, minLon, maxLat, maxLon) when the geocoder gave them: used instead of the radius. */
+                 val bounds: DoubleArray? = null) {
+        /** Inside the bounds (padded by ~300 m: a shop at the town's edge), else within [radiusKm] of the centre. */
+        fun contains(p: LatLng): Boolean {
+            val b = bounds
+            if (b != null && b[2] > b[0] && b[3] > b[1]) {
+                val pad = 0.003   // ~300 m: a shop on the boundary road still counts, the next town does not
+                return p.lat >= b[0] - pad && p.lat <= b[2] + pad && p.lon >= b[1] - pad && p.lon <= b[3] + pad
+            }
+            return Geo.distance(p, pos) / 1000.0 <= radiusKm
+        }
+    }
 
     enum class Verdict {
         /** The place lies in (one of) the named places. */
@@ -80,6 +92,6 @@ object ShareCheck {
 
     fun verdict(pos: LatLng, anchors: List<Anchor>): Verdict {
         if (anchors.isEmpty()) return Verdict.UNVERIFIED
-        return if (anchors.any { Geo.distance(pos, it.pos) / 1000.0 <= it.radiusKm }) Verdict.ACCEPT else Verdict.REJECT
+        return if (anchors.any { it.contains(pos) }) Verdict.ACCEPT else Verdict.REJECT
     }
 }

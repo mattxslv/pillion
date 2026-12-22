@@ -154,6 +154,16 @@ class ShareMatchTest {
         assertEquals(listOf("san jose del monte"), ShareCheck.anchorQueries(listOf("sjdm")))
     }
 
+    @Test fun anchorBoundsBeatTheRadius() {
+        // San Jose del Monte's centre is within 8 km of Marilao, but Marilao is outside SJDM's bounds.
+        val sjdm = ShareCheck.Anchor("san jose del monte", LatLng(14.8139, 121.0453), 8.0, doubleArrayOf(14.76, 121.00, 14.90, 121.15))
+        assertEquals(ShareCheck.Verdict.REJECT, ShareCheck.verdict(LatLng(14.7555, 120.9578), listOf(sjdm)))   // Marilao
+        assertEquals(ShareCheck.Verdict.ACCEPT, ShareCheck.verdict(LatLng(14.8523, 121.0540), listOf(sjdm)))   // Tungko, SJDM
+        // Quezon City is bigger than an 8 km radius: Fairview is inside its bounds.
+        val qcA = ShareCheck.Anchor("quezon city", LatLng(14.6488, 121.0509), 8.0, doubleArrayOf(14.59, 121.00, 14.78, 121.14))
+        assertEquals(ShareCheck.Verdict.ACCEPT, ShareCheck.verdict(LatLng(14.7348, 121.0591), listOf(qcA)))
+    }
+
     @Test fun droppedPinSearchLink() {
         val s = MapLinks.parse("https://www.google.com/maps/search/14.676500,+121.043700?entry=tts&g_ep=Egoy")
         val pt = assertNotNull(s?.place?.point)

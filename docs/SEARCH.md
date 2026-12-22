@@ -9,7 +9,7 @@ it was tested. Code: `navcore/src/commonMain/.../search/` (ranking, link parsing
 
 | Source | Used for | Cost / key | Licence |
 |---|---|---|---|
-| **Offline places pack**: Overture Maps Places, Metro Manila box (~390 000 places), on the phone | suggestions as you type, Go, shared places | free, no key; 10.9 MB download with the offline map | CDLA-Permissive-2.0 (Meta, Microsoft…), Apache-2.0 (Foursquare), CC0 (AllThePlaces); attribution "© Overture Maps Foundation", shown under the suggestions |
+| **Offline places pack**: Overture Maps Places, the whole Philippines (1.09 million places) in 0.5° tiles, on the phone | suggestions as you type, Go, shared places | free, no key; 29 MB download with the offline map | CDLA-Permissive-2.0 (Meta, Microsoft…), Apache-2.0 (Foursquare), CC0 (AllThePlaces); attribution "© Overture Maps Foundation", shown under the suggestions |
 | **Photon** (photon.komoot.io, OpenStreetMap) | suggestions after a 0.7 s pause, Go fallback | free, fair use, no key | ODbL, "© OpenStreetMap contributors" |
 | **Nominatim** (OpenStreetMap) | Go fallback only (its policy forbids autocomplete), max 1 request/s | free, no key | ODbL |
 | Valhalla (unchanged) | motorcycle routing | free public server | ODbL data |
@@ -20,9 +20,13 @@ distance from the rider. Results naming the same place within 150 m are merged a
 a name match, the best street/area match is used and logged as approximate. Bare names (no comma) never
 match OSM results more than 300 km away.
 
-The pack covers 120.85–121.30 E, 14.30–14.95 N (Metro Manila with nearby Rizal, Bulacan, Cavite and
-Laguna). Outside it, search is online only. A bigger box is a `--bbox` argument away (more MB on the
-phone).
+The pack (format 2, `build_places.py --bbox 116.9,4.5,126.7,21.2 --tiles 0.5`) is 278 tiles; the phone keeps
+at most 4 loaded (the tiles within ~28 km of the rider, or of the town a shared place names), the central
+Manila tile being ~15 MB of text. Tiles are released after 10 minutes without a search. Sources inside it:
+Meta 1 047 000, Foursquare 36 000, Microsoft 6 300, AllThePlaces 5 500 (confidence ≥ 0.3, open places,
+duplicates within 60 m merged). The stand-alone Foursquare OS Places dataset was evaluated too: since 2025
+it is gated (a Hugging Face / Foursquare account must accept its terms), so it is not used; Overture already
+carries its Philippine subset.
 
 ## Shared places (Google Maps → Share → Waypoint)
 
@@ -39,13 +43,27 @@ phone).
 - **All sources at once**: offline pack + Nominatim + Photon (Philippines only for shares). A match found by
   two sources within 300 m ranks higher.
 - **Place-word check** (`ShareCheck`): words of the share the match lacks are looked up as a town / district /
-  province (Photon `place`, two-word names such as "San Pablo" included). The match must lie within it (city
-  8 km, district 5 km, barangay 3 km, province 35 km); else the name is searched around that place; else
-  "couldn't find X in <town>". A wrong branch is never substituted.
+  province (Photon `place`, then Nominatim; two-word names such as "San Pablo"; short forms BGC, QC, SJDM,
+  GenTri, Dasma, Nova, CDO, GenSan by their full name). The match must lie inside the place's own bounds
+  (padded ~1 km; San Jose del Monte is not Marilao, Fairview is inside Quezon City), or within a radius when
+  no bounds came back (city 8 km, district 5 km, barangay 3 km, province 35 km); else the name is searched
+  around that place (its tile of the pack is loaded for it); else "couldn't find X in <town>", and the bare
+  brand is NOT tried afterwards. A wrong branch is never substituted. With no connection, a known town word
+  (`PhPlaces`, ~400 names) refuses the match instead.
+- **Whole words only**: "onestop" still finds "One-Stop", but a word inside another ("eight" in "Heights")
+  no longer matches (`PlaceText.joinedWordsHit`).
 - **Areas** ("Cubao, Quezon City"): the OpenStreetMap place itself.
-- **Not sure** (same name at two spots > 1 km apart, unmatched words, place lookup failed) → routed, with a
-  dash toast "Several found: nearest one, check it" / "Check the place". **Address only** (name in no data) →
-  label "≈ <street>" and "Not exact: going to the address".
+- **Not sure** (the same place at two spots > 1 km apart in one source, another source putting the same brand
+  elsewhere with nothing agreeing, unmatched words, place lookup failed) → routed to the nearest, dash toast
+  "Several found: nearest one, check it" / "Check the place", and the other candidates appear in the app
+  panel as **"Shared X: not sure — did you mean?"** (one tap routes there; `PhoneNav.shareChoices`).
+- **Address only** (the business is in no open data): Metro Manila OpenStreetMap has almost no house numbers,
+  so the shared address is matched against the STREET field of the pack first: other shops listed at the
+  same house number and street give the exact spot ("≈ 119 Visayas Ave (at Wealth Tea)",
+  `PlaceIndex.atAddress`); else the street in the shared district ("≈ Visayas Avenue"), with "Not exact:
+  going to the address". `AddressText` splits "119 Visayas Ave, Project 8, Quezon City, 1116 Metro Manila".
+- **Route snap**: when Valhalla had to move the destination more than 250 m to reach a road (inside a
+  compound, a mall block, a pin on a river), the dash says "Destination N m off the road: check the pin".
 - The dash label shows the place that was **found** (name, town), not only the shared name.
 - Only the newest request (share / search) may set the destination: an older slow answer is dropped.
 - Network deadlines: 12 s per search request (4 s when the offline pack already has an exact match), 8 s per
@@ -55,15 +73,35 @@ phone).
 
 - `ShareMatchTest` (commonTest): word prefixes, missing town words, descriptive words, two-word names, anchors
   and radii, dropped-pin links, placeholder names, review / Street View links, Unicode.
-- `tools/search/share_flow_test.js`: the real `navcore.js` with a fake network (13 cases: dropped pin, name-only
-  link, no internet, servers that never answer, HTTP 500, other-town branch, Unicode, two shares in a row,
-  address-only, malformed and review links). Runs in CI. Before the fix 5 of these failed.
-- Real links (38 public `maps.app.goo.gl` links, 2026-12-22; Google's own pin used ONLY as the test oracle,
-  never by the app): wrong destination without warning **20 → 4** (final run, Photon unreachable from the test PC so the town
-  check ran on the Nominatim fallback): 3 open-data entries placed wrong (Vikings UP Town Center 2.7 km, SEC
-  Dasmariñas 3.6 km, SEC Trece 0.46 km) and the area "Cubao" (OpenStreetMap's Cubao point, 0.87 km from
-  Google's). 13 correct (3 marked "check"), 3 wrong but marked "check" (bare brand / duplicate entries), 16
-  "couldn't find … in <town>" / not in open data, 2 without a pin to compare (address matched).
+- `tools/search/share_flow_test.js`: the real `navcore.js` with a fake network (19 cases: dropped pin, name-only
+  link, no internet, servers that never answer, HTTP 500, other-town branch with and without connection,
+  Unicode, two shares in a row, address-only, two sources disagreeing, share-sheet wording, malformed and
+  review links). Runs in CI. Before the first fix 5 of these failed.
+### Benchmark: real share links
+
+`tools/search/share_eval.js` runs `tools/search/share_links.tsv` (61 public `maps.app.goo.gl` links: QC,
+Fairview, Cubao, E. Rodriguez, Marikina, Makati, BGC, Cavite, Bulacan, Davao…) through the real `navcore.js`
+with the real pack and the real Nominatim / Photon / Valhalla, in both share formats (link only; "Name\n<link>"
+as the Google Maps app shares). Google's own pin in the link is used ONLY as the oracle; the app never reads
+it. Correct = within 250 m of it. Each case also records the resolve time and the Valhalla route (length,
+how far the destination was snapped to a road).
+
+| 61 links, rider in QC | correct | correct, "check" shown | wrong, "check" shown | **wrong, no warning** | not found (message) | no pin to compare | route built | resolve time (median / p90) |
+|---|---|---|---|---|---|---|---|---|
+| first 38 links, before this work | 12 | 0 | 0 | **20** | 6 | — | — | — |
+| 2026-12-22 evening (Metro Manila pack) | 24 | 4 | 10 | **7** | 8 | 8 | 53 / 53 | 1.6 s / 3.5 s |
+| 2026-12-22 night (nationwide pack, word / alias / twin / bounds fixes) | 21 | 9 | 8 | **6 → 5** | 9 → 10 | 8 | 52 / 52 | 1.5 s / 2.5 s |
+
+("6 → 5": the last run still accepted a Marilao shop on San Jose del Monte's boundary road as "in SJDM";
+the bounds padding was cut from 1 km to 300 m and that link re-run alone: "couldn't find … in San Jose del
+Monte".) The text format gives the same results as the link alone. No destination was snapped more than
+150 m. What is left wrong without a warning is open-data position error for the RIGHT business (Overture's
+SEC Dasmariñas 3.6 km, SEC Cabanatuan 1.4 km, SEC San Pablo 0.7 km, SEC Trece 0.46 km off Google's pin) and
+the shared AREA "Cubao" (OpenStreetMap's centre point is 0.87 km from Google's); only a second data source
+for those places could fix them. Three of the "correct" ones were marked "check" only because another
+branch of the chain exists (the did-you-mean list then shows it). "Wrong, check shown"
+are chain names shared with no address ("Al Dente", "La Piazza", "Italianni's"): the nearest branch is taken
+and the others are offered, since the branch meant is not in the link in any form the app may use.
 
 ## What Google and Apple allow (checked 2026-12-22)
 

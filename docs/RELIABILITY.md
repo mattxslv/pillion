@@ -35,6 +35,20 @@ place-word check, dropped pins, areas, "not sure" / "≈ address" markings, newe
 that is in neither Overture nor OpenStreetMap can't be found exactly; the app now says so ("couldn't find X
 in <town>") or offers the street address marked "≈", instead of guessing.
 
+### Round 2 (2026-12-22 night): coverage and precision
+
+- **Coverage** was the main cause of "not found": the pack only held Metro Manila. It is now the whole
+  Philippines in tiles (SEARCH.md). Branches in Davao, Lipa, Pangasinan, Silang, Noveleta, General Trias
+  resolve within 1–93 m.
+- **Defects found by the new links and fixed**: a token matched inside a word ("Café Eight" → "Cafe Phil
+  Loyola H-eight-s", 25 km, no warning); short place forms (BGC, QC, SJDM) could not be checked; an
+  adjacent town was accepted by the radius check (SJDM / Marilao → the place's own bounds now); after "not in
+  Davao" the bare brand was tried and found another branch; the share-sheet wording ("Check out X on Google
+  Maps") was searched as part of the name.
+- **New safety nets**: "not sure" when another source puts the same brand elsewhere; "Did you mean?" list in
+  the app; address fallback through same-address neighbours; "destination N m off the road" warning.
+- **Benchmark**: see SEARCH.md (61 real links, two share formats, routes built for every resolved case).
+
 ## 2. Dash flicker
 
 **Evidence**: bike videos (IMG_0010, IMG_0013): the map area goes black for 33–67 ms, the dash's own strip
