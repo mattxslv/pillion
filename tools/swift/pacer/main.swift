@@ -5,7 +5,7 @@ import Foundation
 var failures = 0
 func check(_ ok: Bool, _ name: String) { print(ok ? "PASS  \(name)" : "FAIL  \(name)"); if !ok { failures += 1 } }
 
-let t0 = Date(timeIntervalSince1970: 1_000_000)
+let t0 = Date(timeIntervalSinceReferenceDate: 0)   // small magnitude: Double arithmetic on ms offsets is exact to far below 1 µs
 func at(_ ms: Double) -> Date { t0.addingTimeInterval(ms / 1000) }
 
 // 8 fps: 125 ms apart.
