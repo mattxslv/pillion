@@ -14,7 +14,7 @@ for q in CommandLine.arguments.dropFirst() {
         print("== \(q)" + (err.map { "  ERROR \($0.localizedDescription)" } ?? ""))
         for it in (resp?.mapItems ?? []).prefix(4) {
             let c = it.placemark.coordinate
-            print(String(format: "   %.5f,%.5f  ", c.latitude, c.longitude) + "\(it.name ?? "") | \(it.placemark.title ?? "")")
+            print(String(format: "   %.5f,%.5f  ", c.latitude, c.longitude) + "\(it.pointOfInterestCategory == nil ? "addr" : "POI ") \(it.name ?? "") | \(it.placemark.title ?? "")")
         }
         done = true
     }

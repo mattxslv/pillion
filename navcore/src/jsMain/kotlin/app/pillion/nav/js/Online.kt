@@ -193,29 +193,49 @@ object Online {
     /** Photon (komoot): free OSM search with fuzzier matching than Nominatim; fair use, no key. */
     var photon = "https://photon.komoot.io/"
 
-    private class Hit(val pos: LatLng, val name: String, val label: String, val importance: Double)
+    private class Hit(val pos: LatLng, val name: String, val label: String, val importance: Double, val poi: Boolean = true)
+
+    private val NOT_POI = setOf("highway", "place", "boundary")
+    private val GENERIC = setOf("the", "shop", "store", "branch", "inc", "inc.", "corp", "co", "ltd", "and", "&", "-")
 
     /**
-     * Best match for [query] near [near]. Tries, in order: Apple Maps (app builds with
-     * NavHost.placeSearch; knows most shops), Nominatim, Photon. OSM results farther than 300 km are
-     * dropped unless the query names a wider area (has a comma), so a bare shop name never routes to
-     * another country. cb(position, displayName) or cb(null, error).
+     * Best match for [query] near [near]. Asks Apple Maps (app builds with NavHost.placeSearch), then
+     * Nominatim, then Photon, and stops at the first result whose name has the query's first word (the
+     * brand: "Jollibee", "OneStop"), so a shop beats the street it is on. Without one, the first plain
+     * result (often the street from the address) is used and logged as approximate. OSM results farther
+     * than 300 km are dropped unless the query names a wider area (has a comma), so a bare shop name never
+     * routes to another country. cb(position, displayName) or cb(null, error).
      */
     fun search(query: String, near: LatLng?, cb: (LatLng?, String) -> Unit) {
         parseLatLng(query)?.let { cb(it, query); return }
         // Plus code typed or pasted ("H4PJ+5P2 Shop - address"): exact spot, no search needed.
         plusCode(query, near)?.let { (pos, rest) -> cb(pos, rest.substringBefore(" - ").substringBefore(",").trim().ifEmpty { query }); return }
         val ql = query.trim().lowercase()
+        val head = ql.substringBefore(",").split(Regex("[\\s,]+")).firstOrNull { it.isNotEmpty() && it !in GENERIC } ?: ""
         val maxKm = if (query.contains(',')) 20000.0 else 300.0
         fun close(h: Hit) = near == null || Geo.distance(near, h.pos) <= maxKm * 1000
-        // Prefer a result whose own name matches what was typed (the mall, not a shop inside it); among those
-        // the most important (a city over a street of the same name); else the provider's first.
-        fun pick(hits: List<Hit>): Hit? {
-            val ok = hits.filter { close(it) }
-            return ok.filter { val n = it.name.lowercase(); n.isNotEmpty() && (n == ql || n.startsWith(ql) || ql.startsWith(n)) }
-                .maxByOrNull { it.importance } ?: ok.firstOrNull()
+        fun words(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+        fun strong(h: Hit): Boolean {
+            if (head.isEmpty() || !h.poi) return false
+            val w = words(h.name)
+            return w.any { it == head || (head.length >= 4 && it.startsWith(head)) } || h.name.lowercase().replace(" ", "").startsWith(head)
         }
-        var lastErr = "no place found for \"${short(query)}\""
+        var fallback: Hit? = null
+        fun done(h: Hit, how: String) { NavHost.log("nav: $how: ${h.label}"); cb(h.pos, h.label) }
+        // Strong close hit -> done. Else remember the first close hit as the approximate fallback.
+        fun take(hits: List<Hit>, src: String, prefer: (List<Hit>) -> Hit? = { it.firstOrNull() }): Boolean {
+            val ok = hits.filter { close(it) }
+            val s = ok.filter { strong(it) }
+            val h = prefer(s)
+            if (h != null) { done(h, "found by $src"); return true }
+            // Fallback = a street/area result (the address), never some other business.
+            if (fallback == null) fallback = ok.firstOrNull { !it.poi }
+            return false
+        }
+        fun finish() {
+            val f = fallback
+            if (f != null) done(f, "approximate (no exact match)") else cb(null, "no place found for \"${short(query)}\"")
+        }
         fun photonStep() {
             var url = "${photon}api/?limit=8&q=${enc(query)}"
             if (near != null) url += "&lat=${near.lat}&lon=${near.lon}"
@@ -228,11 +248,11 @@ object Online {
                         val nm = (p.name as String?) ?: (p.street as String?) ?: ""
                         val area = listOfNotNull(p.street as String?, p.district as String?, p.city as String?).filter { it != nm }
                         hits += Hit(LatLng((c[1] as Number).toDouble(), (c[0] as Number).toDouble()), nm,
-                            (listOf(nm) + area).filter { it.isNotEmpty() }.take(2).joinToString(", "), 0.0)
+                            (listOf(nm) + area).filter { it.isNotEmpty() }.take(2).joinToString(", "), 0.0,
+                            (p.osm_key as String?) !in NOT_POI)
                     }
                 } catch (e: Throwable) { }
-                val h = pick(hits)
-                if (h != null) cb(h.pos, h.label) else cb(null, lastErr)
+                if (!take(hits, "Photon")) finish()
             }
         }
         fun nominatimStep() {
@@ -242,16 +262,19 @@ object Online {
                 url += "&viewbox=${near.lon - d},${near.lat + d},${near.lon + d},${near.lat - d}"
             }
             NavHost.fetch(url) { body, code ->
-                if (body == null || code != 200) { lastErr = "search failed (HTTP $code)"; photonStep(); return@fetch }
-                val arr = JSON.parse<dynamic>(body)
                 val hits = ArrayList<Hit>()
-                for (i in 0 until (arr.length as Int)) {
-                    val r = arr[i]
-                    hits += Hit(LatLng((r.lat as String).toDouble(), (r.lon as String).toDouble()), (r.name as String?) ?: "",
-                        (r.display_name as String).split(", ").take(2).joinToString(", "), (r.importance as Number?)?.toDouble() ?: 0.0)
-                }
-                val h = pick(hits)
-                if (h != null) cb(h.pos, h.label) else photonStep()
+                if (body != null && code == 200) try {
+                    val arr = JSON.parse<dynamic>(body)
+                    for (i in 0 until (arr.length as Int)) {
+                        val r = arr[i]
+                        hits += Hit(LatLng((r.lat as String).toDouble(), (r.lon as String).toDouble()), (r.name as String?) ?: "",
+                            (r.display_name as String).split(", ").take(2).joinToString(", "), (r.importance as Number?)?.toDouble() ?: 0.0,
+                            (r.category as String?) !in NOT_POI)
+                    }
+                } catch (e: Throwable) { }
+                else NavHost.log("nav: Nominatim search failed (HTTP $code)")
+                // Among name matches the most important (a city over a street of the same name).
+                if (!take(hits, "OpenStreetMap") { l -> l.maxByOrNull { it.importance } }) photonStep()
             }
         }
         if (js("typeof NavHost.placeSearch === 'function'") as Boolean) {
@@ -263,13 +286,11 @@ object Online {
                         val r = arr[i]; val nm = (r.name as String?) ?: ""
                         val addr = ((r.address as String?) ?: "").split(", ").firstOrNull { it.isNotEmpty() && it != nm }
                         hits += Hit(LatLng((r.lat as Number).toDouble(), (r.lon as Number).toDouble()), nm,
-                            listOfNotNull(nm.ifEmpty { null }, addr).joinToString(", "), 0.0)
+                            listOfNotNull(nm.ifEmpty { null }, addr).joinToString(", "), 0.0, r.poi != false)
                     }
                 } catch (e: Throwable) { }
                 if (err != null) NavHost.log("nav: Apple Maps search: $err")
-                // Apple already ranks by relevance and distance: take its first hit within reach.
-                val h = hits.firstOrNull { close(it) }
-                if (h != null) { NavHost.log("nav: found by Apple Maps"); cb(h.pos, h.label) } else nominatimStep()
+                if (!take(hits, "Apple Maps")) nominatimStep()
             }
         } else nominatimStep()
     }

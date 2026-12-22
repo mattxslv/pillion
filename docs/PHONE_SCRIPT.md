@@ -47,8 +47,12 @@ The flow runs entirely in navcore.js (`navcore/src/jsMain/.../Online.kt`), so it
 1. **Search**: Apple Maps first (MapKit `MKLocalSearch`, built into iOS, free, no key; app builds from
    2026-12-22), then **Nominatim** (free OSM service, max 1 request/s, identifying User-Agent), then
    **Photon** (photon.komoot.io, free OSM search, fair use). OSM results over 300 km away are ignored
-   unless the query names a wider area. A shared Google Maps link without coordinates is searched as
-   "name, address", then Google's own query text, then the name, then the address.
+   unless the query names a wider area. The first result whose name has the query's first word (the
+   brand) wins, so the shop beats the street it is on; else a street/area result is used (approximate).
+   A shared Google Maps link without coordinates is searched as "name, address", then Google's own
+   query text, then the name, then the address. Google's place coordinates are not available without
+   its paid Places API (not used). `tools/mapkit/search.swift` (CI "Apple Maps search check") prints
+   Apple's results for sample searches.
 2. **Valhalla** route, `costing=motorcycle`: free FOSSGIS public server, fair use.
 3. **Overpass** roads within 300 m of the route, used to draw the map and for instant offline
    reroutes. Several free mirrors are tried in order.

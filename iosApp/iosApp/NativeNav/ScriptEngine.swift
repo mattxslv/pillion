@@ -133,7 +133,7 @@ final class ScriptEngine {
         }
         host.setObject(resolve, forKeyedSubscript: "resolve" as NSString)
         // Place search through Apple Maps (MapKit MKLocalSearch: built into iOS, free, no key). It knows far
-        // more shops than OpenStreetMap. cb(JSON [{name,address,lat,lon}] or null, error or null) on `queue`.
+        // more shops than OpenStreetMap. cb(JSON [{name,address,lat,lon,poi}] or null, error or null) on `queue`.
         let placeSearch: @convention(block) (String, Double, Double, JSValue) -> Void = { [weak self] q, lat, lon, cb in
             guard let self = self, !q.isEmpty else { cb.call(withArguments: [NSNull(), "empty query"]); return }
             let id = self.hold(cb)
@@ -148,7 +148,9 @@ final class ScriptEngine {
                 MKLocalSearch(request: req).start { resp, err in
                     let items: [[String: Any]] = (resp?.mapItems ?? []).prefix(8).map { it in
                         let c = it.placemark.coordinate
-                        return ["name": it.name ?? "", "address": it.placemark.title ?? "", "lat": c.latitude, "lon": c.longitude]
+                        // poi = a business/landmark (not just a street or address result).
+                        return ["name": it.name ?? "", "address": it.placemark.title ?? "", "lat": c.latitude, "lon": c.longitude,
+                                "poi": it.pointOfInterestCategory != nil]
                     }
                     let json = (try? JSONSerialization.data(withJSONObject: items)).flatMap { String(data: $0, encoding: .utf8) }
                     let e: Any = err.map { $0.localizedDescription } ?? NSNull()
