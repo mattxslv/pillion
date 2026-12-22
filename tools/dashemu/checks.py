@@ -39,7 +39,7 @@ gap_is_host_stall = gap_clock is not None and any(a - 2 <= gap_clock <= b + 2 fo
 # GitHub's Intel macOS runners draw and encode 5-10x slower than the arm ones and the phone (SLOW_RUNNER=1 in
 # the workflow): a longer stall is tolerated and a UI block during the first 30 s (script + map loading) ignored.
 slow = os.environ.get("SLOW_RUNNER") == "1"
-max_gap = 5.0 if slow else 3.0
+max_gap = 30.0 if slow else 3.0   # slow runner: hang detection only (it cannot judge smoothness)
 blocked_lines = [l for l in log.splitlines() if "MAIN THREAD BLOCKED" in l]
 log_start = next((l[:19] for l in log.splitlines() if re.match(r"\d{4}-\d\d-\d\d \d\d:", l)), None)
 if slow and log_start:

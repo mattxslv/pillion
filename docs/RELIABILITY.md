@@ -52,7 +52,9 @@ in <town>") or offers the street address marked "≈", instead of guessing.
   run on `macos-15-intel`. The simulator build now picks the x86_64 Kotlin/Native framework from Xcode's
   `ARCHS`. The Intel simulator draws and JPEG-encodes 5-10x slower than the arm runner or the phone (1.5 fps,
   first frame 20 s after connecting, one 2 s UI block during start-up), so `checks.py` with `SLOW_RUNNER=1`
-  allows a 5 s stall and ignores a UI block in the first 30 s; frame pacing is judged by the app's own
+  only detects hangs there (30 s without frames while the app's heartbeat goes on; a 6.7 s stall with
+  1-2.5 s JPEG encodes was seen 20 s after launch) and ignores a UI block in the first 30 s; smoothness is
+  judged on arm runners and on the bike; frame pacing is judged by the app's own
   "early" counter (the Python emulator's receive times stall when it saves a frame). The strip check now
   expects the Auto text (default since the 2026-12-21 bike test). The app's start-up on the phone was not
   affected (bike 2026-12-22: first frame within seconds); the Intel numbers say nothing about the phone.
