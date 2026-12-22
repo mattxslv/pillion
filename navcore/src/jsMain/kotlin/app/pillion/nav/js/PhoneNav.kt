@@ -235,7 +235,7 @@ class PhoneNav {
         roads = r; baseRoute = route; renderer = DashRenderer(r); graph = GraphRouter(r)
         restoreView(renderer!!)
         try { OfflineMap.open() } catch (e: Throwable) { NavHost.log("nav: offline map: ${e.message}") }
-        return "navcore loaded: ${r.ways.size} roads, route ${(route.length / 100).toInt() / 10.0} km"
+        return "v12-22 13:40 clear map · navcore loaded: ${r.ways.size} roads, route ${(route.length / 100).toInt() / 10.0} km"
     }
 
     private fun newSession(route: Route = baseRoute!!): NavigationSession {
