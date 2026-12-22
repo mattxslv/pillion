@@ -701,6 +701,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         var latencyMs = 250.0               // frame drawn -> ACK seen (EMA): about when the dash shows it
         var latencySent = -1.0
         var nextTick = Date()               // even pacing (fpsCap)
+        var lastSentJpg: [UInt8] = [], lastSentAt = Date.distantPast, skippedSame = 0, skipLogAt = Date()
         if depth > 1 { navLog("EXPERIMENTAL pipelining: up to \(depth) frames in flight (unverified on the bike)") }
         defer { if aheadPending { aheadReady.wait() } }   // never leave a draw running into the next session
         while running {
@@ -715,6 +716,15 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             if fr == nil { fr = renderQueue.sync { prepare(Date()) } }
             guard let frame = fr else { navLog("render failed"); Thread.sleep(forTimeInterval: 0.1); continue }
             let img = frame.img, jpg = frame.jpg, renderMs = frame.renderMs, jpegMs = frame.jpegMs
+            // The same picture as the last one sent (stopped, nothing moved): don't send it again. Each picture
+            // the dash decodes can flash its map area black for 30-70 ms (bike videos 2026-12-22); one per
+            // half second keeps the stream alive (the dash treats a pause as a restart).
+            if jpg == lastSentJpg && t0.timeIntervalSince(lastSentAt) < 0.5 {
+                skippedSame += 1
+                if t0.timeIntervalSince(skipLogAt) > 30 { navLog("unchanged frames not resent: \(skippedSame) in 30 s"); skipLogAt = t0; skippedSame = 0 }
+                usleep(80_000)
+                continue
+            }
             if renderMs + jpegMs > (diag ? 150 : 400) {
                 // Where a slow frame's time went: waiting for the script queue, the script, drawing, JPEG.
                 let js = engine.lastJsMs, dr = engine.lastDrawMs, ops = engine.lastOps
@@ -740,6 +750,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             var pl: [UInt8] = [imageType, UInt8(seq & 0xff), UInt8((seq >> 8) & 0xff)]; pl.append(contentsOf: jpg); seq = (seq + 1) & 0xffff
             conn.write(NaviLite.frame(6, 0, 1, pl))
             let wroteAt = Date()
+            lastSentJpg = jpg; lastSentAt = wroteAt
             sentAt.append(wroteAt); outstanding += 1
             frames += 1; st.frames += 1; st.bytes += jpg.count; st.renderMs += renderMs; st.jpegMs += jpegMs
             let scripted = currentMode != .poc && engine.isReady

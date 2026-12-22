@@ -103,7 +103,7 @@ struct NativeNavPanel: View {
                 Toggle("Sharper JPEG encoder (optimised tables)", isOn: $session.jpgeEncoder)
                 Toggle("Draw for when the frame is seen (latency compensation)", isOn: $session.latencyComp)
                 Picker("Even pacing", selection: $session.fpsCap) {
-                    Text("Max").tag(0); Text("12 fps").tag(12); Text("10 fps").tag(10); Text("8 fps").tag(8)
+                    Text("Max").tag(0); Text("12 fps").tag(12); Text("10 fps").tag(10); Text("8 fps").tag(8); Text("5 fps").tag(5)
                 }
                 .pickerStyle(.segmented)
                 Picker("Bluetooth pipelining", selection: $session.pipelineDepth) {
