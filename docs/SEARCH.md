@@ -59,9 +59,11 @@ phone).
   link, no internet, servers that never answer, HTTP 500, other-town branch, Unicode, two shares in a row,
   address-only, malformed and review links). Runs in CI. Before the fix 5 of these failed.
 - Real links (38 public `maps.app.goo.gl` links, 2026-12-22; Google's own pin used ONLY as the test oracle,
-  never by the app): wrong destination without warning **20 → 3** (the 3 left are open-data entries placed
-  wrong: Vikings UP Town Center 2.7 km, SEC Dasmariñas 3.6 km, SEC Trece 0.46 km); places in no open data now
-  say "couldn't find … in <town>" instead of routing to another branch.
+  never by the app): wrong destination without warning **20 → 4** (final run, Photon unreachable from the test PC so the town
+  check ran on the Nominatim fallback): 3 open-data entries placed wrong (Vikings UP Town Center 2.7 km, SEC
+  Dasmariñas 3.6 km, SEC Trece 0.46 km) and the area "Cubao" (OpenStreetMap's Cubao point, 0.87 km from
+  Google's). 13 correct (3 marked "check"), 3 wrong but marked "check" (bare brand / duplicate entries), 16
+  "couldn't find … in <town>" / not in open data, 2 without a pin to compare (address matched).
 
 ## What Google and Apple allow (checked 2026-12-22)
 

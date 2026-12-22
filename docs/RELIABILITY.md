@@ -25,8 +25,10 @@ place-word check, dropped pins, areas, "not sure" / "≈ address" markings, newe
 **Tests**
 - `ShareMatchTest` (11) + existing `SearchTest` (21): pass.
 - `tools/search/share_flow_test.js` (13 cases, fake network, in CI): 13 pass; the code before the fix fails 5.
-- Real links: wrong-without-warning 20 → 3 (see SEARCH.md for the run). The 3 left are open-data entries
-  whose position is wrong; only another data source can fix those.
+- Real links: wrong-without-warning 20 → 4 (see SEARCH.md for the run): 3 open-data entries whose position
+  is wrong (only another data source can fix those) and one shared area (0.87 km from Google's area point).
+- Search server down (Photon unreachable during the final run): town checks fall back to Nominatim; with
+  neither, a known town word refuses the match ("couldn't check the town … (no connection)").
 
 **Limits** (legal, not technical): Google's position of a place may not be used with our OpenStreetMap map
 (Google Maps Platform Terms §3.2.3(e); Places / Resolution API results are Google content too), so a shop
