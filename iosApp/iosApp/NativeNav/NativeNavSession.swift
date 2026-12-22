@@ -254,6 +254,10 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
 
     /// Target JPEG size in KB. Bluetooth moves ~50 KB/s (27 ms + 21 ms/KB per frame, maxdash's NMAX
     /// measurements), so this is the main frame-rate lever: 4.5 = fast (blurrier), 6.5 = balanced, 9 = sharp.
+    /// jpge encoder (sharper at the same size); off = iOS ImageIO as before.
+    @Published var jpgeEncoder = UserDefaults.standard.object(forKey: "nativenav.jpge") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(jpgeEncoder, forKey: "nativenav.jpge") }
+    }
     @Published var jpegTargetKB = NativeNavSession.targetKB() {
         didSet {
             UserDefaults.standard.set(jpegTargetKB, forKey: "nativenav.jpegTargetKB")
@@ -576,6 +580,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     private let renderQueue = DispatchQueue(label: "app.pillion.nativenav.render", qos: .utility)   // below the UI thread
     private var jpegQuality = 0.5   // renderQueue only
     private var capped = 0, cappedLogAt = Date.distantPast   // renderQueue only
+    private var jpgeQuality = 30, loggedEncoder = false       // renderQueue only
 
     /// Draw and encode a frame. Call on renderQueue.
     private func prepare(_ t0: Date) -> Prepared? {
@@ -595,6 +600,39 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         // Quality floor per preset: below ~0.3 the map visibly smears; a busy frame may then exceed the target.
         let kb = max(2.5, min(14.0, NativeNavSession.targetKB()))
         let target = Int(kb * 1000), minQ = kb < 6 ? 0.25 : kb < 9 ? 0.32 : 0.4
+        let hardCap = min(target * 3 / 2, 8000)
+        // Optimised encoder (jpge: Huffman tables fitted to each frame) = more quality in the same bytes.
+        // Its own quality scale (libjpeg 1-100); ImageIO below stays as the fallback.
+        if UserDefaults.standard.object(forKey: "nativenav.jpge") as? Bool ?? true {
+            let minJ = kb < 6 ? 12 : kb < 9 ? 16 : 22
+            var jq = jpgeQuality
+            if var jpg = jpgeEncode(img, jq) {
+                var tries = 0
+                // Size falls ~3 % per quality point here: step by the overshoot.
+                while jpg.count > target && jq > minJ && tries < 5 {
+                    jq = max(minJ, jq - max(2, (jpg.count - target) / 250))
+                    guard let j = jpgeEncode(img, jq) else { break }
+                    jpg = j; tries += 1
+                }
+                var capTries = 0
+                while jpg.count > hardCap && jq > 6 && capTries < 4 {
+                    jq = max(6, jq - 4)
+                    guard let j = jpgeEncode(img, jq) else { break }
+                    jpg = j; capTries += 1
+                }
+                if capTries > 0 {
+                    capped += 1
+                    if t0.timeIntervalSince(cappedLogAt) > 10 {
+                        navLog("jpeg (jpge): \(capped) frames over the \(hardCap) B cap in 10 s (last: quality \(jq) -> \(jpg.count) B)")
+                        cappedLogAt = t0; capped = 0
+                    }
+                }
+                jpgeQuality = jpg.count < target * 3 / 4 ? min(80, jq + 2) : max(minJ, jq)
+                if !loggedEncoder { loggedEncoder = true; navLog("jpeg encoder: jpge (optimised tables), quality \(jq), \(jpg.count) B") }
+                return Prepared(img: img, jpg: jpg, renderMs: tR.timeIntervalSince(t0) * 1000, jpegMs: Date().timeIntervalSince(tR) * 1000, at: t0)
+            }
+            if !loggedEncoder { loggedEncoder = true; navLog("jpeg encoder: jpge failed, using ImageIO") }
+        }
         var q = jpegQuality
         guard var jpg = jpeg(img, quality: q) else { return nil }
         var tries = 0
@@ -606,7 +644,6 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         // Hard cap: never send a frame over ~9.5 KB (1.5 x the 6.5 KB default target). Busy light-theme frames
         // came out at ~12 KB at the quality floor; the browser dash shows them, but the bike flashed black
         // (suspected: the dash drops oversized images). Below the floor if that is what it takes.
-        let hardCap = min(target * 3 / 2, 8000)
         var capTries = 0
         while jpg.count > hardCap && q > 0.12 && capTries < 4 {
             q = max(0.12, q - 0.06)
@@ -860,6 +897,11 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
 
     private let timeFmt: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; return f }()
     private func timeString(_ d: Date) -> String { timeFmt.string(from: d) }
+
+    /// jpge encode (JpgeBridge.mm), nil on failure.
+    private func jpgeEncode(_ img: CGImage, _ quality: Int) -> [UInt8]? {
+        autoreleasepool { WPJpegEncode(img, Int32(max(1, min(100, quality)))).map { [UInt8]($0) } }
+    }
 
     private func jpeg(_ img: CGImage, quality: Double = 0.5) -> [UInt8]? {
         autoreleasepool {
