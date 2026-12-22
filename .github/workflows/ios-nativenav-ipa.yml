@@ -54,7 +54,7 @@ jobs:
   # ACKs, bike switch presses, destination search, a Google Maps share, and freeze detection. Results
   # (dash frames, app log, summary) are uploaded as the "sim-e2e-report" artifact and shown on the run page.
   sim-e2e:
-    runs-on: macos-latest
+    runs-on: macos-15-intel   # same as the IPA job: arm64 runners were never acquired (both queued 15 min, cancelled)
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

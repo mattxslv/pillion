@@ -536,7 +536,12 @@ class PhoneNav {
         // "Dropped pin" and similar labels are not place names: never searched (they found random places).
         val lines = allLines.filter { !MapLinks.isPlaceholderName(it) }
         // "Directions from Your location to One-Stop Motoparts:" (a shared route) -> "One-Stop Motoparts".
-        val name = (lines.firstOrNull() ?: "").replace(Regex("^Directions (?:from .*? )?to ", RegexOption.IGNORE_CASE), "").trimEnd(':').trim()
+        // "Directions from Your location to One-Stop Motoparts:" (a shared route) -> "One-Stop Motoparts";
+        // "Check out Jollibee on Google Maps" / "Jollibee · Google Maps" (share-sheet wording) -> "Jollibee".
+        val name = (lines.firstOrNull() ?: "").replace(Regex("^Directions (?:from .*? )?to ", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("^(Check out|Look at|See|Meet me at|I'm at|Here's|Location:?)\\s+", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s*(?:[-·|]\\s*)?(?:on|via|in)?\\s*Google Maps\\.?$", RegexOption.IGNORE_CASE), "")
+            .trimEnd(':', '!', '.').trim()
         val from = if (!lat.isNaN() && !lon.isNaN()) LatLng(lat, lon) else lastPos
         // Plus code in the text ("H4PJ+5P2 Shop - address"): an open standard, exact spot, no search needed.
         MapLinks.plusCode(lines.joinToString("\n"), from)?.let { (pos, rest) ->

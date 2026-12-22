@@ -147,6 +147,12 @@ const near = (d, p, m = 30) => !!d && dist(d, p) < m;
   r = await share('Marugame Udon - Udon and Tempura');
   check('no connection, descriptive extra word -> place still found', near(r.dest, PLACES.udon), JSON.stringify(r));
 
+  net.mode = 'ok';
+  r = await share('Check out Wing2x Korean Chicken on Google Maps\nhttps://maps.app.goo.gl/W');
+  check('share-sheet wording ("Check out X on Google Maps") stripped', near(r.dest, PLACES.wing), JSON.stringify(r));
+  r = await share('Wing2x Korean Chicken · Google Maps\nhttps://maps.app.goo.gl/W?g_st=com.google.maps.preview.copy');
+  check('"X · Google Maps" and g_st query stripped', near(r.dest, PLACES.wing), JSON.stringify(r));
+
   clearInterval(ticker);
   const failed = results.filter(x => !x[0]).length;
   console.log(`\n${results.length - failed} passed, ${failed} failed`);
