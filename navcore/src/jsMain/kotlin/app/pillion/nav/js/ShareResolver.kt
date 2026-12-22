@@ -21,7 +21,7 @@ import app.pillion.nav.search.ShareCheck
  */
 object ShareResolver {
     /** [verified]: the name matched and every place word checked out. False = approximate / unchecked. */
-    class Result(val pos: LatLng, val label: String, val verified: Boolean, val how: String)
+    class Result(val pos: LatLng, val label: String, val verified: Boolean, val how: String, val alternatives: List<Place> = emptyList())
 
     private fun log(s: String) = NavHost.log("nav: share $s")
 
@@ -159,7 +159,9 @@ object ShareResolver {
         var searchQuery: (Int) -> Unit = {}
         fun tryQuery(qi: Int) {
             if (finished) return
-            if (qi >= qs.size) { fallback(); return }
+            // A query naming a town was rejected ("not in Davao"): the shorter queries (the bare brand) would
+            // find any other branch, so they are skipped; only the address fallback is left.
+            if (qi >= qs.size || (qi > 0 && lastProblem.isNotEmpty())) { fallback(); return }
             if (qi == 0) {
                 // A shared AREA ("Cubao, Quezon City, Metro Manila"): the town / district itself (OpenStreetMap), not
                 // a shop that happens to have the area in its name.
@@ -193,11 +195,17 @@ object ShareResolver {
                         return
                     }
                     val c = top[ci]
-                    // Same name at another spot more than 1 km away (branches, or a misplaced copy): the nearest is
-                    // taken, but marked to be checked.
-                    val twin = cands.firstOrNull { o -> o !== c && PlaceText.squash(o.name) == PlaceText.squash(c.name) && Geo.distance(o.pos, c.pos) > 1000 }
+                    // Same name at another spot more than 1 km away (branches, or a misplaced copy), or ANOTHER
+                    // SOURCE puts the same brand > 1 km away while none agrees with this spot (Overture copies of a
+                    // shop are often placed wrong: "Vikings UP Town Center" sat 2.7 km from the mall): the nearest
+                    // is taken, but marked to be checked, with the others as "did you mean".
+                    val brand = PlaceText.tokens(c.name).firstOrNull { it !in PlaceText.GENERIC } ?: PlaceText.squash(c.name)
+                    val agrees = cands.any { o -> o !== c && o.source != c.source && Geo.distance(o.pos, c.pos) < 300 }
+                    val twin = cands.firstOrNull { o -> o !== c && Geo.distance(o.pos, c.pos) > 1000 &&
+                        (PlaceText.squash(o.name) == PlaceText.squash(c.name) ||
+                            (!agrees && o.source != c.source && PlaceText.tokens(o.name).firstOrNull { it !in PlaceText.GENERIC } == brand)) }
                     if (c.missing.isEmpty()) {
-                        if (twin != null) { log("found: ${c.label()} (${c.source}) — NOT SURE: also ${twin.label()} (${twin.source})"); cb(Result(c.pos, labelOf(c), false, "nearest of several"), ""); return }
+                        if (twin != null) { log("found: ${c.label()} (${c.source}) — NOT SURE: also ${twin.label()} (${twin.source})"); cb(Result(c.pos, labelOf(c), false, "nearest of several", cands.take(6)), ""); return }
                         log("found: ${c.label()} (${c.source})"); cb(Result(c.pos, labelOf(c), true, "name"), ""); return
                     }
                     anchors(c.missing, PlaceText.tokens(q)) { an, failed ->
@@ -218,7 +226,7 @@ object ShareResolver {
                             } else {
                                 // Missing words name no place (descriptions such as "Tempura"); unchecked if the lookup failed.
                                 log("found: ${c.label()} (${c.source}); words not in its name: ${c.missing}${if (failed) " (place lookup failed)" else ""}")
-                                cb(Result(c.pos, labelOf(c), false, if (failed) "unchecked" else "words not matched"), "")
+                                cb(Result(c.pos, labelOf(c), false, if (failed) "unchecked" else "words not matched", cands.take(6)), "")
                             }
                             ShareCheck.Verdict.REJECT -> {
                                 log("rejected ${c.label()} (${c.source}): not in ${an.joinToString { it.word }}")

@@ -19,6 +19,7 @@ const text = ['#cities\tQuezon City\tMakati', '#cats\trestaurant\tmotorcycle dea
   L('SEC Motosupply - FPJ Avenue', 'Roosevelt 237', 0, 1, 5, ...PLACES.fpj),
   L('Marugame Udon', 'G/F SM City North EDSA', 0, 0, 8, ...PLACES.udon),
   L('Turquesa Massage and SPA', '103 Perea', 1, 2, 6, ...PLACES.turq),
+  L('Vikings The Alley UP Town Center', '2nd Level, Phase 2, U.P. Town Center', 0, 0, 9, 14.62717, 121.07397),   // Overture copy, 2.7 km off
 ].join('\n') + '\n';
 const bin = zlib.deflateRawSync(Buffer.from(text, 'latin1'));
 const files = {
@@ -30,14 +31,20 @@ const files = {
 const net = { mode: 'ok', calls: [], delayMs: {}, finals: {} };
 const ANCHORS = { davao: { name: 'Davao City', type: 'city', lat: 7.07, lon: 125.61 } };
 const STREETS = { 'congressional avenue': { name: 'Congressional Avenue', lat: 14.6672, lon: 121.0391 } };
+// OpenStreetMap has the same brand somewhere else (the Overture copy is misplaced): must come back "not sure".
+const OSM_POIS = { vikings: { name: 'Vikings UP Town Center', lat: 14.6514, lon: 121.0757, city: 'Quezon City' } };
 function photonReply(u) {
   const q = decodeURIComponent((u.match(/[?&]q=([^&]*)/) || [, ''])[1]).toLowerCase();
   const feats = [];
   if (u.includes('osm_tag=place')) {
     const a = ANCHORS[q];
     if (a) feats.push({ properties: { name: a.name, osm_key: 'place', osm_value: a.type }, geometry: { coordinates: [a.lon, a.lat] } });
-  } else for (const [k, s] of Object.entries(STREETS)) if (q.includes(k))
+  } else {
+    for (const [k, p] of Object.entries(OSM_POIS)) if (q.includes(k))
+      feats.push({ properties: { name: p.name, osm_key: 'amenity', osm_value: 'restaurant', city: p.city }, geometry: { coordinates: [p.lon, p.lat] } });
+    for (const [k, s] of Object.entries(STREETS)) if (q.includes(k))
     feats.push({ properties: { name: s.name, osm_key: 'highway', osm_value: 'primary', city: 'Quezon City' }, geometry: { coordinates: [s.lon, s.lat] } });
+  }
   return JSON.stringify({ features: feats });
 }
 let dest = null, logs = [];
@@ -84,7 +91,7 @@ async function share(t, waitMs = 6000) {
   return { dest: dest && [dest.lat, dest.lon], status: nav.status, ms: Date.now() - t0 };
 }
 const results = [];
-function check(name, ok, detail) { results.push([ok, name, detail]); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : '  -- ' + detail}`); }
+function check(name, ok, detail) { results.push([ok, name, detail]); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : '  -- ' + detail}`); if (!ok) for (const l of logs.filter(l => /nav: share|Photon|Nominatim/.test(l))) console.log('        ', l.slice(0, 160)); }
 const near = (d, p, m = 30) => !!d && dist(d, p) < m;
 
 (async () => {
@@ -94,6 +101,7 @@ const near = (d, p, m = 30) => !!d && dist(d, p) < m;
   check('dropped pin (/maps/search/lat,+lon) uses its coordinates', near(r.dest, [14.6531, 121.049], 5), JSON.stringify(r));
   check('dropped pin: no name search sent', !net.calls.some(u => /photon|nominatim/.test(u)), net.calls.join(' '));
 
+  net.finals['https://maps.app.goo.gl/V'] = 'https://www.google.com/maps/place/Vikings,+The+Alley+U.P.+Town/@14.65,121.07,17z/data=!8m2!3d14.6514177!4d121.075687';
   net.finals['https://maps.app.goo.gl/W'] = 'https://www.google.com/maps/place/Wing2x+Korean+Chicken/@14.6572,121.0281,17z/data=!3m1!4b1!8m2!3d14.657232!4d121.0307554';
   r = await share('https://maps.app.goo.gl/W');
   check('name-only Google link -> offline pack place (not Google coordinates)', near(r.dest, PLACES.wing), JSON.stringify(r));
@@ -102,6 +110,8 @@ const near = (d, p, m = 30) => !!d && dist(d, p) < m;
   net.finals['https://maps.app.goo.gl/D'] = 'https://www.google.com/maps/place/SEC+Motosupply+Davao/@7.05,125.6,17z/data=!8m2!3d7.0596!4d125.6054';
   r = await share('https://maps.app.goo.gl/D');
   check('other-town branch (Davao) is NOT replaced by the QC branch', !r.dest && /davao/i.test(r.status), JSON.stringify(r));
+  r = await share('SEC Motosupply Davao\nhttps://maps.app.goo.gl/D');
+  check('same, shared with the name line (the bare brand must not be tried after the town was rejected)', !r.dest && /davao/i.test(r.status), JSON.stringify(r));
 
   r = await share('https://www.google.com/maps?q=Turquesa+Massage+and+SPA,+100+Perea,+Makati,+1229+Metro+Manila,+%E3%83%95%E3%82%A3%E3%83%AA%E3%83%94%E3%83%B3&ftid=0x1:0x2');
   check('Unicode (Japanese) in the link -> place found', near(r.dest, PLACES.turq), JSON.stringify(r));
@@ -125,6 +135,12 @@ const near = (d, p, m = 30) => !!d && dist(d, p) < m;
   check('malformed link -> clear message', !r.dest && /no place|couldn.t/i.test(r.status), JSON.stringify(r));
   r = await share('https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sCi9DQUlR');
   check('review-page link -> clear message', !r.dest && /no place/i.test(r.status), JSON.stringify(r));
+
+  // (Before the no-connection cases: a server that failed is skipped for 30 s, by design.)
+  net.mode = 'ok';
+  r = await share('Vikings, The Alley U.P. Town\nhttps://maps.app.goo.gl/V');
+  check('two sources disagree on the spot -> routed but marked NOT SURE (did-you-mean list)',
+    !!r.dest && logs.some(l => /NOT SURE/.test(l)) && JSON.parse(nav.shareChoices || '{}').places?.length >= 2, JSON.stringify(r) + ' ' + (nav.shareChoices || '').slice(0, 80));
 
   net.mode = 'down';
   r = await share('Wing2x Korean Chicken\nhttps://maps.app.goo.gl/W');

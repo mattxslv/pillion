@@ -606,6 +606,14 @@ class PhoneNav {
         ShareResolver.resolve(queries, address, from) { res, msg ->
             if (gen != requestGen) { NavHost.log("nav: share result for \"$sharedName\" dropped (a newer request came in)"); return@resolve }
             if (res == null) { say(msg); fail(msg); return@resolve }
+            // Not sure: the other candidates go to the app panel as "Did you mean?" (one tap routes there).
+            shareChoices = if (res.verified || res.alternatives.isEmpty()) "" else {
+                val o: dynamic = js("({})")
+                o.title = "Shared \"${sharedName.take(30)}\": not sure — did you mean?"
+                o.at = Date.now()
+                o.places = JSON.parse<dynamic>(placesJson(res.alternatives, from))
+                JSON.stringify(o)
+            }
             if (!res.verified) renderer?.showToast(when (res.how) {
                 "address only" -> "Not exact: going to the address"
                 "nearest of several" -> "Several found: nearest one, check it"
@@ -724,8 +732,17 @@ class PhoneNav {
         " · Search © OpenStreetMap contributors (Nominatim, Photon)"
 
     /** A suggestion the rider picked: route straight to its position (no second search). */
-    fun navigateToPlace(name: String, placeLat: Double, placeLon: Double, lat: Double, lon: Double, simulate: Boolean) =
+    fun navigateToPlace(name: String, placeLat: Double, placeLon: Double, lat: Double, lon: Double, simulate: Boolean) {
+        shareChoices = ""
         navigate("$placeLat,$placeLon", lat, lon, simulate, name)
+    }
+
+    /**
+     * After a share the resolver was not sure about: JSON {title, at (ms), places:[{name,address,category,
+     * source,lat,lon,km}]} for the app's "Did you mean?" list (empty when there is nothing to choose).
+     */
+    var shareChoices = ""
+        private set
 
     /**
      * Bumped by every new destination request (share, search, Home…): a slow answer to an older request must

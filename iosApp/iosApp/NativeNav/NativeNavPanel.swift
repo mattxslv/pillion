@@ -73,6 +73,9 @@ struct NativeNavPanel: View {
                 }
                 if !session.suggestions.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
+                        if !session.suggestionsTitle.isEmpty {
+                            Text(session.suggestionsTitle).font(.caption.bold()).foregroundColor(.orange).padding(.vertical, 4)
+                        }
                         ForEach(session.suggestions) { s in
                             Button { destination = s.name; session.pick(s) } label: {
                                 VStack(alignment: .leading, spacing: 2) {
@@ -227,6 +230,7 @@ struct NativeNavPanel: View {
                 let s = e.mapStatus
                 DispatchQueue.main.async { if mapStatus != s { mapStatus = s } }
             }
+            session.pollShareChoices()
         }
     }
 

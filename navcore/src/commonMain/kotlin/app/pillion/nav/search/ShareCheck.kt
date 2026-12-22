@@ -35,6 +35,14 @@ object ShareCheck {
         "resto", "cafe", "coffee", "bar", "grill", "kitchen", "hotel", "inn", "outlet", "express", "hub", "corner",
     )
 
+    /** Short forms Filipinos write in place names; the lookup uses the full name. */
+    val ALIASES = mapOf(
+        "bgc" to "bonifacio global city", "qc" to "quezon city", "sjdm" to "san jose del monte", "gentri" to "general trias",
+        "dasma" to "dasmarinas", "nova" to "novaliches", "mnl" to "manila", "cdo" to "cagayan de oro", "gensan" to "general santos",
+        "paranaque" to "paranaque", "las pinas" to "las pinas", "pque" to "paranaque", "mla" to "manila", "makati cbd" to "makati",
+        "ortigas" to "ortigas center", "edsa" to "edsa", "katipunan" to "katipunan", "nlex" to "nlex", "slex" to "slex",
+    )
+
     /**
      * Place lookups for a match's missing words: the whole phrase (if several), each missing word with the
      * query word before it ("san pablo", "las pinas": many town names are two words), then each usable word.
@@ -50,7 +58,8 @@ object ShareCheck {
             if (i > 0 && tokens[i - 1] !in missing && m.length >= 3) out += "${tokens[i - 1]} $m"
         }
         out += words
-        return out.distinct()
+        for (m in missing) ALIASES[m]?.let { out += it }
+        return out.map { ALIASES[it] ?: it }.distinct()
     }
 
     /**

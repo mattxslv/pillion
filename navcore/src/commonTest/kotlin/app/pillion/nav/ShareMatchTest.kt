@@ -4,6 +4,7 @@ import app.pillion.nav.geo.Geo
 import app.pillion.nav.geo.LatLng
 import app.pillion.nav.search.MapLinks
 import app.pillion.nav.search.PlaceIndex
+import app.pillion.nav.search.PlaceText
 import app.pillion.nav.search.ShareCheck
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -134,6 +135,23 @@ class ShareMatchTest {
             line("Other Shop", "119 Congressional Avenue", 0, 0, 7, 14.66, 121.03)).joinToString("\n") + "\n", minLat, minLon)
         val r = p.atAddress("119", listOf("visayas", "ave"), qc)
         assertEquals(listOf("Wealth Tea"), r.map { it.name })
+    }
+
+    @Test fun tokenInsideAWordIsNotAMatch() {
+        // "Café Eight" went to "Cafe Phil Loyola Heights" ("eight" inside "Heights"); "onestop" = "One-Stop" must still work.
+        assertTrue(!PlaceText.joinedWordsHit("cafe phil loyola heights", "eight"))
+        assertTrue(PlaceText.joinedWordsHit("one-stop motoparts", "onestop"))
+        assertTrue(PlaceText.joinedWordsHit("rc's one stop shop", "onestop"))
+        assertTrue(!PlaceText.joinedWordsHit("stoneshop", "onestop"))
+        val p = PlaceIndex(listOf("#cities\tQuezon City", "#cats\tcafe",
+            line("Cafe Phil Loyola Heights", "J. Escaler St", 0, 0, 7, 14.64, 121.07)).joinToString("\n") + "\n", minLat, minLon)
+        assertTrue(p.search("Café Eight", qc, exact = true).isEmpty())
+        assertTrue(p.search("Café Eight", qc).isEmpty())
+    }
+
+    @Test fun placeAliases() {
+        assertEquals(listOf("bonifacio global city"), ShareCheck.anchorQueries(listOf("bgc")))
+        assertEquals(listOf("san jose del monte"), ShareCheck.anchorQueries(listOf("sjdm")))
     }
 
     @Test fun droppedPinSearchLink() {

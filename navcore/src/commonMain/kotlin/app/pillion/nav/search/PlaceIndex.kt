@@ -50,6 +50,24 @@ object PlaceText {
 
     fun isWordChar(c: Char) = c in 'a'..'z' || c in '0'..'9' || c.code >= 0xC0
 
+    /**
+     * [token] equals two or more CONSECUTIVE whole words of [name] run together ("onestop" = "One-Stop", "upto wn"
+     * no). A plain substring test on the squashed name matched inside words: "eight" inside "Heights" sent a
+     * "Café Eight" share to "Cafe Phil Loyola Heights" (2026-12-22).
+     */
+    fun joinedWordsHit(name: String, token: String): Boolean {
+        if (token.length < 4) return false
+        val ws = words(name)
+        for (i in ws.indices) {
+            if (!token.startsWith(ws[i])) continue
+            val sb = StringBuilder(ws[i])
+            var j = i + 1
+            while (j < ws.size && sb.length < token.length) { sb.append(ws[j]); j++ }
+            if (j > i + 1 && sb.toString() == token) return true
+        }
+        return false
+    }
+
     /** [token] starts a word in the folded text [field] (prefix match, for typing). */
     fun wordHit(field: String, token: String): Boolean {
         var i = field.indexOf(token)
@@ -74,7 +92,7 @@ object PlaceText {
         val distinct = tokens.count { it !in GENERIC }
         for (t in tokens) {
             val generic = t in GENERIC
-            val inName = wordHit(name, t) || (t.length >= 4 && sq.contains(t))
+            val inName = wordHit(name, t) || joinedWordsHit(name, t)
             when {
                 inName -> { s += if (generic) 2.0 else 10.0; if (!generic) nameHit = true }
                 wordHit(street, t) -> s += if (generic) 1.0 else 4.0
@@ -119,7 +137,7 @@ object PlaceText {
         val distinct = tokens.filter { it !in GENERIC }
         if (distinct.isEmpty()) return null
         val sq = squash(name)
-        fun inName(t: String) = wordEq(name, t) || (t.length >= 4 && sq.contains(t))
+        fun inName(t: String) = wordEq(name, t) || joinedWordsHit(name, t)
         if (!inName(distinct.first())) return null
         var s = 0.0
         val missing = ArrayList<String>()
@@ -127,7 +145,7 @@ object PlaceText {
             val generic = t in GENERIC
             when {
                 inName(t) -> s += if (generic) 2.0 else 10.0
-                wordEq(street, t) || (t.length >= 5 && squash(street).contains(t)) -> s += if (generic) 1.0 else 4.0
+                wordEq(street, t) || joinedWordsHit(street, t) -> s += if (generic) 1.0 else 4.0
                 wordEq(city, t) -> s += if (generic) 1.0 else 3.0
                 wordEq(category, t) -> s += if (generic) 1.0 else 3.0
                 generic -> {}

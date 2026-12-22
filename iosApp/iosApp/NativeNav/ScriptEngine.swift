@@ -472,6 +472,8 @@ extension ScriptEngine {
     func downloadMap() { nav?.invokeMethod("downloadMap", withArguments: []) }
     func deleteMap() { nav?.invokeMethod("deleteMap", withArguments: []) }
     var mapStatus: String { nav?.forProperty("mapStatus")?.toString().replacingOccurrences(of: "undefined", with: "") ?? "" }
+    /// "Did you mean?" choices after an unsure share (JSON, see PhoneNav.shareChoices); "" when none.
+    var shareChoices: String { nav?.forProperty("shareChoices")?.toString().replacingOccurrences(of: "undefined", with: "") ?? "" }
 }
 
 /// Plain values copied off a CLLocation on the main thread, safe to hand to the script queue.

@@ -417,15 +417,35 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         var id: String { "\(name)|\(lat)|\(lon)" }
     }
     @Published private(set) var suggestions: [PlaceSuggestion] = []
+    /// Heading over the list when it holds "Did you mean?" choices after an unsure share ("" while typing).
+    @Published private(set) var suggestionsTitle = ""
     @Published private(set) var placesAttribution = ""
     private var suggestGen = 0
     private var pickedName = ""
+    private var shareChoicesAt = 0.0
+
+    /// Polled once a second (panel timer): new choices from the script replace the suggestion list.
+    func pollShareChoices() {
+        engine.queue.async {
+            guard self.engine.isReady else { return }
+            let json = self.engine.shareChoices
+            guard !json.isEmpty, let d = json.data(using: .utf8),
+                  let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let at = o["at"] as? Double, at > self.shareChoicesAt else { return }
+            self.shareChoicesAt = at
+            let title = o["title"] as? String ?? "Did you mean?"
+            let places = (try? JSONSerialization.data(withJSONObject: o["places"] ?? []))
+                .flatMap { try? JSONDecoder().decode([PlaceSuggestion].self, from: $0) } ?? []
+            DispatchQueue.main.async { self.suggestGen += 1; self.suggestions = places; self.suggestionsTitle = title }
+        }
+    }
 
     /// Offline matches at once (places pack on the phone), then merged with online ones after a short pause.
     func updateSuggestions(_ text: String) {
         suggestGen += 1
         let gen = suggestGen
         let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        suggestionsTitle = ""
         if q.count < 2 || q == pickedName || q.lowercased().hasPrefix("http") || q.range(of: #"^-?\d+\.\d+\s*,\s*-?\d+\.\d+$"#, options: .regularExpression) != nil {
             suggestions = []; return
         }
@@ -453,7 +473,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     func pick(_ s: PlaceSuggestion) {
         pickedName = s.name
         suggestGen += 1
-        suggestions = []
+        suggestions = []; suggestionsTitle = ""
         addRecent(Recent(label: s.name, text: s.address.isEmpty ? s.name : "\(s.name), \(s.address)", shared: false))
         if mode == .poc { mode = .live }
         if !running { start() }
