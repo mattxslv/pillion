@@ -68,8 +68,13 @@ targets:
           # Xcode's env doesn't match its expectations.)
           CONFIG_LC=$(echo "$CONFIGURATION" | tr '[:upper:]' '[:lower:]')
           CONFIG_CAP=$(echo "$CONFIG_LC" | awk '{print toupper(substr($0,1,1)) substr($0,2)}')
+          # Simulator: Apple-silicon Macs build arm64, Intel Macs (GitHub's macos-*-intel runners) x86_64;
+          # Xcode tells us through ARCHS. The wrong slice fails at link time ("found architecture arm64").
           if [ "$PLATFORM_NAME" = "iphonesimulator" ]; then
-            KN_TARGET="IosSimulatorArm64"; BIN_DIR="iosSimulatorArm64"
+            case " ${ARCHS:-arm64} " in
+              *" x86_64 "*) KN_TARGET="IosX64"; BIN_DIR="iosX64" ;;
+              *) KN_TARGET="IosSimulatorArm64"; BIN_DIR="iosSimulatorArm64" ;;
+            esac
           else
             KN_TARGET="IosArm64"; BIN_DIR="iosArm64"
           fi
@@ -88,7 +93,9 @@ targets:
           # embedAndSignAppleFrameworkForXcode normally copies these; since we link the framework
           # ourselves, sync the Compose resources too. The runtime reads from
           # <bundle>/compose-resources/composeResources/<package>/... (CMP 1.7).
-          if [ "$PLATFORM_NAME" = "iphonesimulator" ]; then KN_TARGET="IosSimulatorArm64"; else KN_TARGET="IosArm64"; fi
+          if [ "$PLATFORM_NAME" = "iphonesimulator" ]; then
+            case " ${ARCHS:-arm64} " in *" x86_64 "*) KN_TARGET="IosX64" ;; *) KN_TARGET="IosSimulatorArm64" ;; esac
+          else KN_TARGET="IosArm64"; fi
           ./gradlew ":composeApp:assemble${KN_TARGET}MainResources"
           KN_LC=$(echo "$KN_TARGET" | awk '{print tolower(substr($0,1,1)) substr($0,2)}')
           # CMP's resource output dir drifts across plugin versions (aggregated-resources/<tgt> →
