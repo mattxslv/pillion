@@ -192,6 +192,38 @@ class PlaceIndex(private val text: String, private val minLat: Double, private v
         require(lower.length == text.length) { "places text changes length when lowercased" }
     }
 
+    /**
+     * Places AT a street address: house number [number] and the street's distinctive words in the place's own
+     * street field ("119 Visayas Avenue" → every shop listed at 119 Visayas Ave). Used to place a shared
+     * address exactly when the shared business itself is in no data (Metro Manila OpenStreetMap has almost no
+     * house numbers, so a geocoder only gives the street). Nearest to [near] first.
+     */
+    fun atAddress(number: String, streetWords: List<String>, near: LatLng?, limit: Int = 5): List<Place> {
+        val words = streetWords.filter { it !in PlaceText.GENERIC && it.length >= 3 }
+        if (number.isEmpty() || words.isEmpty()) return emptyList()
+        val found = ArrayList<Place>()
+        var p = lower.indexOf(number)
+        var scanned = 0
+        while (p >= 0 && scanned < 20000) {
+            scanned++
+            val s = lower.lastIndexOf('\n', p) + 1
+            val e = lower.indexOf('\n', p).let { if (it < 0) lower.length else it }
+            p = lower.indexOf(number, e)
+            if (s < text.length && text[s] == '#') continue
+            val f = text.substring(s, e).split('\t')
+            if (f.size < 7) continue
+            val street = PlaceText.lowerFold(f[1])
+            // The number as a whole word in the STREET field, and every street word there too.
+            if (!PlaceText.wordEq(street, number) || !words.all { PlaceText.wordHit(street, it) }) continue
+            val pos = LatLng(minLat + (f[5].toDoubleOrNull() ?: continue) / 1e5, minLon + (f[6].toDoubleOrNull() ?: continue) / 1e5)
+            val city = cities.getOrNull(f[2].toIntOrNull() ?: -1) ?: ""
+            val km = if (near == null) 0.0 else Geo.distance(near, pos) / 1000.0
+            val addr = listOf(f[1], city).filter { it.isNotEmpty() }.distinct().joinToString(", ")
+            found += Place(f[0], addr, cats.getOrNull(f[3].toIntOrNull() ?: -1) ?: "", pos, source, f[4].toIntOrNull() ?: 5, -km, false)
+        }
+        return found.sortedByDescending { it.score }.take(limit)
+    }
+
     /** Best matches for [query] near [near] (or anywhere), at most [limit], duplicates merged. */
     fun search(query: String, near: LatLng?, limit: Int = 8, maxCandidates: Int = 40000, exact: Boolean = false): List<Place> {
         val tokens = PlaceText.tokens(query)

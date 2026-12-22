@@ -4,6 +4,7 @@ import app.pillion.nav.geo.Geo
 import app.pillion.nav.geo.LatLng
 import app.pillion.nav.search.Place
 import app.pillion.nav.search.PlaceText
+import app.pillion.nav.search.AddressText
 import app.pillion.nav.search.ShareCheck
 
 /**
@@ -136,9 +137,23 @@ object ShareResolver {
         fun fallback() {
             if (address.isBlank()) { cb(null, lastProblem.ifEmpty { "no place found for \"${qs.firstOrNull()?.take(28) ?: "that share"}\"" }); return }
             log("not found by name, trying the address: $address")
-            Online.search(address, near) { pos, lbl ->
+            val addr = AddressText.parse(address)
+            // 1. Other places listed at the same house number and street (Overture): the exact spot.
+            if (addr.number.isNotEmpty()) {
+                val same = OfflinePlaces.atAddress(addr.number, addr.streetWords, near)
+                    .filter { n -> addr.district.isEmpty() || Geo.distance(n.pos, near ?: n.pos) < 60_000 }
+                if (same.isNotEmpty()) {
+                    val n = same.first()
+                    log("ADDRESS MATCH: ${addr.number} ${addr.streetWords.joinToString(" ")} = ${n.label()} (${n.source})")
+                    cb(Result(n.pos, "≈ ${addr.number} ${addr.street} (at ${n.name.take(24)})", false, "same address"), ""); return
+                }
+            }
+            // 2. The street itself (OpenStreetMap), the piece in the shared district when the street is long.
+            val q = listOf(addr.number, addr.street).filter { it.isNotEmpty() }.joinToString(" ")
+            val qd = if (addr.district.isNotEmpty()) "$q, ${addr.district}" else q
+            Online.search(if (qd.isNotEmpty()) qd else address, near) { pos, lbl ->
                 if (pos == null) cb(null, lastProblem.ifEmpty { "no place found for \"${qs.firstOrNull()?.take(28) ?: address.take(28)}\"" })
-                else { log("APPROXIMATE (address only): $lbl"); cb(Result(pos, "≈ $lbl", false, "address only"), "") }
+                else { log("APPROXIMATE (street only): $lbl"); cb(Result(pos, "≈ $lbl", false, "address only"), "") }
             }
         }
         var searchQuery: (Int) -> Unit = {}

@@ -235,10 +235,10 @@ object Online {
             if (body == null) { cb(emptyList(), "routing failed (no connection)"); return@fetch }
             val j = JSON.parse<dynamic>(body)
             if (code != 200 || j.trip == undefined) { cb(emptyList(), "routing failed: ${j.error ?: "HTTP $code"}"); return@fetch }
-            val out = arrayListOf(parseValhalla(j))
+            val out = arrayListOf(parseValhalla(j, to))
             val alts = j.alternates
             if (alts != undefined) for (i in 0 until (alts.length as Int)) {
-                try { out += parseValhalla(alts[i]) } catch (e: Throwable) { NavHost.log("nav: bad alternate: ${e.message}") }
+                try { out += parseValhalla(alts[i], to) } catch (e: Throwable) { NavHost.log("nav: bad alternate: ${e.message}") }
             }
             cb(out, "ok")
             // Lane arrows: the same request in OSRM format carries lane data; attach it to the turns afterwards
@@ -299,7 +299,7 @@ object Online {
     private val refLike = Regex("^(AH|N|E|R)?-?[0-9]+[A-Z]?$")
     private fun isRef(s: String) = refLike.matches(s.trim())
 
-    fun parseValhalla(j: dynamic): Route {
+    fun parseValhalla(j: dynamic, requestedEnd: LatLng? = null): Route {
         val leg = j.trip.legs[0]
         val poly = Polyline(decodePolyline6(leg.shape as String))
         val ms = ArrayList<Maneuver>()
@@ -316,7 +316,9 @@ object Online {
             val exit = if (m.roundabout_exit_count != undefined) m.roundabout_exit_count as Int else 0
             ms += Maneuver(poly.cumulative[idx], ValhallaFixture.mapType(m.type as Int), street, m.instruction as String, exit)
         }
-        return Route(poly, ms, durationS = (j.trip.summary.time as Number).toDouble() * timeFactor, source = "valhalla")
+        val r = Route(poly, ms, durationS = (j.trip.summary.time as Number).toDouble() * timeFactor, source = "valhalla")
+        if (requestedEnd != null) r.snapM = Geo.distance(requestedEnd, poly.points.last())
+        return r
     }
 
     /** Roads within [radiusM] of [route] (corridor), for the map and offline rerouting. */

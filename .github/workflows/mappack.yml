@@ -38,6 +38,11 @@ jobs:
           ls -la area.osm.pbf
       - name: Build pack
         run: python3 tools/mappack/build_mappack.py area.osm.pbf out --bbox "${{ inputs.bbox || '13.60,119.90,16.50,121.95' }}" --name "${{ inputs.name || 'Luzon (Batangas to Baguio)' }}" && cat out/manifest.json && ls -la out
+      - name: Keep the places pack that is already on the mapdata branch
+        run: |
+          git fetch --depth 1 origin mapdata || exit 0
+          git --work-tree=out checkout origin/mapdata -- PLACES-LICENSE.txt $(git ls-tree --name-only origin/mapdata | grep '^places') || true
+          ls out | head
       - name: Publish to the mapdata branch
         run: |
           cd out

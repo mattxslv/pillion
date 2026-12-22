@@ -671,6 +671,7 @@ class PhoneNav {
             busy(null)
             startOnlineRoute(routes[0], firstStart = true)
             renderer?.showToast("Route to ${label.substringBefore(",")}$via")
+            warnSnap(routes[0])
         }
     }
 
@@ -711,7 +712,7 @@ class PhoneNav {
     }
 
     /** Load the places pack ahead of typing (the search panel opened). */
-    fun preloadPlaces() { OfflinePlaces.preload() }
+    fun preloadPlaces() { OfflinePlaces.preload(lastPos) }
 
     /** Attribution line for the search panel. */
     val placesAttribution: String get() = OfflinePlaces.attribution.ifEmpty { "Places © Overture Maps Foundation" } +
@@ -761,9 +762,18 @@ class PhoneNav {
                 // Show the options on the dash; zoom +/- switches; Go / Start (or double-press +) starts.
                 preview = routes; previewSel = 0; previewFrom = from; previewQuery = query.trim()
                 previewDeadline = Date.now() + 10_000
+                warnSnap(routes[0])
                 say("${routes.size} route${if (routes.size > 1) "s" else ""} to ${targetName.substringBefore(",")} — choose, then Go / Start")
             }
         }
+    }
+
+    /** The router moved the destination far onto a road: inside a compound, a mall block, or a wrong pin. */
+    private fun warnSnap(route: Route) {
+        val m = route.snapM
+        if (m < 250) return
+        NavHost.log("nav: destination is ${m.toInt()} m from the nearest road the route can reach")
+        renderer?.showToast("Destination ${if (m >= 1000) "${(m / 100).toInt() / 10.0} km" else "${m.toInt()} m"} off the road: check the pin", 6000)
     }
 
     private fun startOnlineRoute(route: Route, firstStart: Boolean) {

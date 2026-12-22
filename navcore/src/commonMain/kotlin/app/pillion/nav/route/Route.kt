@@ -71,6 +71,8 @@ class Route(
         internal set
     val length: Double get() = polyline.length
     val destination: LatLng get() = polyline.points.last()
+    /** Metres from the destination asked for to where the route ends (the router snaps to the nearest road). */
+    var snapM: Double = 0.0
 
     /** Level of the road under the route every [levelStepM] (RouteLevels.UNKNOWN where no map), or null. */
     var levels: IntArray? = null

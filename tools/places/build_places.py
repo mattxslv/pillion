@@ -8,8 +8,10 @@ shown on our own OpenStreetMap-based map. Attribution: "© Overture Maps Foundat
 licences (PLACES-LICENSE.txt, written next to the pack).
 
 Writes:
-  <out>/places-manifest.json   release, bbox, count, size, build date, licences
-  <out>/places.bin             raw DEFLATE of UTF-8 text, Latin-1 characters only (the phone then keeps it
+  <out>/places-manifest.json   release, bbox, count, size, build date, licences; with --tiles: format 2, a
+                               list of tiles {key, bbox, file, size, count} (the phone loads only the tiles
+                               around the rider / the place being checked)
+  <out>/places.bin             (or places-<lat>_<lon>.bin per tile) raw DEFLATE of UTF-8 text, Latin-1 characters only (the phone then keeps it
                                as a compact 8-bit string). Two table lines, then one place per line:
                                  #cities <TAB> city0 <TAB> city1 ...
                                  #cats <TAB> category0 <TAB> ...
@@ -19,11 +21,12 @@ Writes:
 
 Usage:  pip install duckdb
         python tools/places/build_places.py --out <dir> [--release 2026-12-16.0]
-                [--bbox 120.85,14.30,121.30,14.95] [--min-conf 0.3]
+                [--bbox 120.85,14.30,121.30,14.95] [--min-conf 0.3] [--tiles 0.5]
+--tiles D: the box is cut into D-degree tiles (nationwide pack: --bbox 116.9,4.5,126.7,21.2 --tiles 0.5).
 The default box is Metro Manila with nearby Rizal, Bulacan, Cavite and Laguna. Only the rows inside the box
 are read, straight from Overture's public S3 bucket (no account needed, about a minute).
 """
-import argparse, json, os, re, time, unicodedata, zlib
+import argparse, json, math, os, re, time, unicodedata, zlib
 
 LICENSE_TEXT = """Places data: (c) Overture Maps Foundation, https://overturemaps.org
 Overture Maps Places, release {release}. Each record keeps its source's licence:
@@ -56,6 +59,7 @@ def main():
     ap.add_argument("--release", default="2026-12-16.0")
     ap.add_argument("--bbox", default="120.85,14.30,121.30,14.95", help="minLon,minLat,maxLon,maxLat")
     ap.add_argument("--min-conf", type=float, default=0.3)
+    ap.add_argument("--tiles", type=float, default=0, help="tile size in degrees (0 = one file)")
     ap.add_argument("--parquet", help="local extract with columns name,cat,tax,confidence,street,city,lat,lon,src,lic,operating_status")
     a = ap.parse_args()
     x0, y0, x1, y1 = (float(v) for v in a.bbox.split(","))
@@ -92,37 +96,63 @@ def main():
             best[cell] = (key, nm, clean(street, 50), clean(city, 30), conf,
                           clean((cat or tax or "").replace("_", " "), 40), lat, lon, src or "?", lic or "?")
 
-    cities, cats, lic_count, lines = {}, {}, {}, []
-
-    def idx(table, v):
-        if v not in table:
-            table[v] = len(table)
-        return str(table[v])
-
-    for key, nm, street, city, conf, cat, lat, lon, src, lic in sorted(best.values()):
-        lic_count[(src, lic)] = lic_count.get((src, lic), 0) + 1
-        lines.append("\t".join([nm, street, idx(cities, city), idx(cats, cat), str(min(9, int(conf * 10))),
-                                str(round((lat - y0) * 1e5)), str(round((lon - x0) * 1e5))]))
-    head = ["#cities\t" + "\t".join(cities), "#cats\t" + "\t".join(cats)]
-    text = ("\n".join(head + lines) + "\n").encode("utf-8")
-    co = zlib.compressobj(9, zlib.DEFLATED, -15)
-    blob = co.compress(text) + co.flush()
+    lic_count = {}
     os.makedirs(a.out, exist_ok=True)
-    with open(os.path.join(a.out, "places.bin"), "wb") as f:
-        f.write(blob)
+
+    def write_pack(items, oy, ox, fname):
+        """One pack file: positions relative to (oy, ox). Returns (count, rawBytes, size)."""
+        cities, cats, lines = {}, {}, []
+
+        def idx(table, v):
+            if v not in table:
+                table[v] = len(table)
+            return str(table[v])
+
+        for key, nm, street, city, conf, cat, lat, lon, src, lic in sorted(items):
+            lic_count[(src, lic)] = lic_count.get((src, lic), 0) + 1
+            lines.append("\t".join([nm, street, idx(cities, city), idx(cats, cat), str(min(9, int(conf * 10))),
+                                    str(round((lat - oy) * 1e5)), str(round((lon - ox) * 1e5))]))
+        head = ["#cities\t" + "\t".join(cities), "#cats\t" + "\t".join(cats)]
+        text = ("\n".join(head + lines) + "\n").encode("utf-8")
+        co = zlib.compressobj(9, zlib.DEFLATED, -15)
+        blob = co.compress(text) + co.flush()
+        with open(os.path.join(a.out, fname), "wb") as f:
+            f.write(blob)
+        return len(lines), len(text), len(blob)
+
+    man = {"name": "Places (Overture Maps)", "release": a.release, "bbox": [x0, y0, x1, y1], "built": time.strftime("%Y-%m-%d"),
+           "minConfidence": a.min_conf,
+           "attribution": "Places © Overture Maps Foundation (CDLA-Permissive-2.0 / Apache-2.0 / CC0-1.0)"}
+    if a.tiles > 0:
+        d = a.tiles
+        by_tile = {}
+        for v in best.values():
+            lat, lon = v[6], v[7]
+            ty, tx = math.floor(lat / d) * d, math.floor(lon / d) * d
+            by_tile.setdefault((round(ty, 4), round(tx, 4)), []).append(v)
+        tiles = []
+        for (ty, tx), items in sorted(by_tile.items()):
+            fname = f"places-{ty:g}_{tx:g}.bin"
+            n, raw, size = write_pack(items, ty, tx, fname)
+            tiles.append({"key": f"{ty:g}_{tx:g}", "bbox": [tx, ty, round(tx + d, 4), round(ty + d, 4)], "file": fname,
+                          "size": size, "rawBytes": raw, "count": n})
+        man.update({"format": 2, "tileDeg": d, "tiles": tiles, "count": sum(t["count"] for t in tiles),
+                    "size": sum(t["size"] for t in tiles), "rawBytes": sum(t["rawBytes"] for t in tiles)})
+        text = b"x" * man["rawBytes"]; blob = b"x" * man["size"]; lines = range(man["count"])
+        print(f"{len(tiles)} tiles, largest {max(t['rawBytes'] for t in tiles) / 1e6:.1f} MB text")
+    else:
+        n, raw, size = write_pack(best.values(), y0, x0, "places.bin")
+        man.update({"format": 1, "file": "places.bin", "count": n, "rawBytes": raw, "size": size})
+        text = b"x" * raw; blob = b"x" * size; lines = range(n)
     lic_list = sorted(lic_count.items(), key=lambda kv: -kv[1])
-    man = {"name": "Places (Overture Maps)", "release": a.release, "bbox": [x0, y0, x1, y1], "count": len(lines),
-           "rawBytes": len(text), "size": len(blob), "file": "places.bin", "built": time.strftime("%Y-%m-%d"),
-           "minConfidence": a.min_conf, "format": 1,
-           "attribution": "Places © Overture Maps Foundation (CDLA-Permissive-2.0 / Apache-2.0 / CC0-1.0)",
-           "sources": [{"dataset": s, "license": l, "count": n} for (s, l), n in lic_list]}
+    man["sources"] = [{"dataset": s, "license": l, "count": n} for (s, l), n in lic_list]
+    cities = {}; cats = {}
     with open(os.path.join(a.out, "places-manifest.json"), "w", encoding="utf-8") as f:
         json.dump(man, f, indent=1)
     with open(os.path.join(a.out, "PLACES-LICENSE.txt"), "w", encoding="utf-8") as f:
         f.write(LICENSE_TEXT.format(release=a.release, bbox=a.bbox, min_conf=a.min_conf,
                                     licences="\n".join(f"  {s}: {l} ({n} places)" for (s, l), n in lic_list)))
-    print(f"{len(lines)} places, {len(cities)} cities, {len(cats)} categories, "
-          f"{len(text) / 1e6:.1f} MB text, {len(blob) / 1e6:.1f} MB compressed -> {a.out}")
+    print(f"{len(lines)} places, {len(text) / 1e6:.1f} MB text, {len(blob) / 1e6:.1f} MB compressed -> {a.out}")
 
 
 if __name__ == "__main__":

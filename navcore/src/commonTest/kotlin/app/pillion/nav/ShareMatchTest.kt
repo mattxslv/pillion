@@ -114,6 +114,28 @@ class ShareMatchTest {
             assertTrue(!app.pillion.nav.search.PhPlaces.isPlace(w), w)
     }
 
+    @Test fun addressParts() {
+        val a = app.pillion.nav.search.AddressText.parse("119 Visayas Ave, Project 8, Quezon City, 1116 Metro Manila")
+        assertEquals("119", a.number); assertEquals("Visayas Ave", a.street); assertEquals("Project 8", a.district); assertEquals("Quezon City", a.city)
+        assertEquals(listOf("visayas", "ave"), a.streetWords)
+        val b = app.pillion.nav.search.AddressText.parse("2nd floor, F&B Packaging Tech Inc., Don Antonio Heights, 9 Doña Isidora, Quezon City, 1122 Metro Manila")
+        assertEquals("9", b.number); assertEquals("Doña Isidora", b.street)
+        val c = app.pillion.nav.search.AddressText.parse("Congressional Avenue, Quezon City")
+        assertEquals("", c.number); assertEquals("Congressional Avenue", c.street); assertEquals("Quezon City", c.city)
+        val d = app.pillion.nav.search.AddressText.parse("Lot 13, Grind. Coffee, Block 4, E G Manalo St, Marikina, 1800 Metro Manila")
+        assertEquals("E G Manalo St", d.street); assertEquals("Marikina", d.city)
+    }
+
+    @Test fun neighboursAtTheSameAddress() {
+        // The shared shop is in no data, but another shop lists the same house number and street: the exact spot.
+        val p = PlaceIndex(listOf("#cities\tQuezon City", "#cats\tshop",
+            line("Wealth Tea", "119 Visayas Avenue", 0, 0, 7, 14.67314, 121.04322),
+            line("Some Pharmacy", "1190 Visayas Avenue", 0, 0, 7, 14.68, 121.05),
+            line("Other Shop", "119 Congressional Avenue", 0, 0, 7, 14.66, 121.03)).joinToString("\n") + "\n", minLat, minLon)
+        val r = p.atAddress("119", listOf("visayas", "ave"), qc)
+        assertEquals(listOf("Wealth Tea"), r.map { it.name })
+    }
+
     @Test fun droppedPinSearchLink() {
         val s = MapLinks.parse("https://www.google.com/maps/search/14.676500,+121.043700?entry=tts&g_ep=Egoy")
         val pt = assertNotNull(s?.place?.point)
