@@ -532,7 +532,8 @@ class PhoneNav {
         val url = Regex("(?:https?://|geo:)\\S+", RegexOption.IGNORE_CASE).find(text)?.value
         val lines = text.lines().map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("http", true) && !it.startsWith("geo:", true) }
-        val name = lines.firstOrNull() ?: ""
+        // "Directions from Your location to One-Stop Motoparts:" (a shared route) -> "One-Stop Motoparts".
+        val name = (lines.firstOrNull() ?: "").replace(Regex("^Directions (?:from .*? )?to ", RegexOption.IGNORE_CASE), "").trimEnd(':').trim()
         val from = if (!lat.isNaN() && !lon.isNaN()) LatLng(lat, lon) else lastPos
         // Plus code in the text ("H4PJ+5P2 Shop - address"): an open standard, exact spot, no search needed.
         MapLinks.plusCode(lines.joinToString("\n"), from)?.let { (pos, rest) ->
@@ -605,10 +606,22 @@ class PhoneNav {
         if (viaPoints.isNotEmpty() && app.pillion.nav.geo.Geo.distance(viaPoints[0], pos) < 80) viaPoints.removeAt(0)
     }
 
+    /** Runs once the first GPS fix arrives (a share or search that came before it); see [waitForFix]. */
+    private var afterFix: (() -> Unit)? = null
+    private var afterFixDeadline = 0.0
+
+    /** No position yet (the app was just opened by a share): wait up to 30 s for GPS instead of failing. */
+    private fun waitForFix(label: String, action: () -> Unit) {
+        say("waiting for GPS…")
+        busy("Waiting for GPS…", label.take(40))
+        afterFix = action
+        afterFixDeadline = Date.now() + 30_000
+    }
+
     /** Route of shared directions: no route choice, the ride starts right away. */
     private fun navigateDirect(stops: List<LatLng>, dest: LatLng, fromIn: LatLng?, simulate: Boolean, label: String) {
         val from = fromIn ?: lastPos
-        if (from == null) { say("no GPS position yet"); fail("No GPS position yet"); return }
+        if (from == null) { waitForFix(label) { navigateDirect(stops, dest, lastPos, simulate, label) }; return }
         preview = null
         if (simulate) { demo = null; target = null; lastPos = from; freeRide(); parked = true }
         simulateOnline = simulate
@@ -673,7 +686,9 @@ class PhoneNav {
 
     private fun navigate(query: String, lat: Double, lon: Double, simulate: Boolean, label: String, fallbacks: List<String> = emptyList()) {
         val from = if (!lat.isNaN() && !lon.isNaN()) LatLng(lat, lon) else lastPos
-        if (from == null) { say("no GPS position yet"); return }
+        if (from == null) {
+            waitForFix(label.ifEmpty { query }) { navigate(query, Double.NaN, Double.NaN, simulate, label, fallbacks) }; return
+        }
         viaPoints = ArrayList()
         // Go again on the same destination while choosing = start the selected route.
         if (preview != null && query.trim().equals(previewQuery, ignoreCase = true)) { startPreview(); return }
@@ -784,6 +799,8 @@ class PhoneNav {
         if (demo != null) return
         lastPos = LatLng(lat, lon)
         passVia(LatLng(lat, lon))
+        // A destination asked for before the first fix (e.g. a share that just opened the app) goes on now.
+        afterFix?.let { a -> afterFix = null; a() }
         if (courseDeg >= 0 && speedMps > 2) lastHeading = courseDeg
         if (liveT0 < 0) liveT0 = timeMs
         val compass = if (compassDeg == undefined || compassDeg.isNaN()) -1.0 else compassDeg
@@ -846,6 +863,9 @@ class PhoneNav {
     /** Render one frame into the host canvas. Returns a short status line for logs. */
     fun frame(nowMs: Double, width: Int, height: Int): String {
         OfflinePlaces.tick(nowMs)
+        if (afterFix != null && Date.now() > afterFixDeadline) {
+            afterFix = null; say("no GPS position (30 s)"); fail("No GPS position: go outside and share again")
+        }
         val c = canvas?.takeIf { it.width == width && it.height == height } ?: JsCanvas(width, height).also { canvas = it }
         val themeObj = if (isNight(nowMs)) DashTheme.NIGHT else DashTheme.DAY
         val pv = preview

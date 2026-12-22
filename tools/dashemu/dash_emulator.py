@@ -174,6 +174,11 @@ class Session:
         if svc == 3:
             with LIVE_LOCK:
                 LIVE["ov"]["road"] = pl.decode("utf-8", "replace") if pl else "Road"
+                # Dash UI source (Navigation.ewu, NaviCurrentRoad.SetItemBounds): a text wider than the bar
+                # (436 px, 24 pt font) switches it to left alignment + ellipsis, and nothing switches it back.
+                # ~13 px per character at 24 pt (30 x "W" is far over).
+                if len(LIVE["ov"]["road"]) * 13 > 436 or LIVE["ov"]["road"].count("W") >= 20:
+                    LIVE["ov"]["left"] = True
         if svc == 3 and pl:
             road = pl.decode("utf-8", "replace")
             if road not in self.r["road_names"]:
