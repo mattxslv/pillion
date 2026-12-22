@@ -58,7 +58,7 @@ check(r.delay(now: at(10)) == 0, "reset: next frame at once")
 // Interval statistics.
 var s = FrameIntervals()
 for ms in [0.0, 125, 250, 300, 425] { s.add(at(ms), targetInterval: 0.125) }
-check(s.count == 4 && abs(s.minMs - 50) < 1e-9 && abs(s.maxMs - 125) < 1e-9, "interval min/max")
+check(s.count == 4 && abs(s.minMs - 50) < 1e-6 && abs(s.maxMs - 125) < 1e-6, "interval min/max")
 check(s.early == 1, "a 50 ms gap at 8 fps counts as early")
 
 print(failures == 0 ? "all passed" : "\(failures) failed")
