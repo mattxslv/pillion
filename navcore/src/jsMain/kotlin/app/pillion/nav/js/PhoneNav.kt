@@ -41,6 +41,8 @@ external object NavHost {
     fun fetch(url: String, cb: (String?, Int) -> Unit)
     /** Follow redirects (e.g. maps.app.goo.gl short links); cb(final URL or null) on the script queue. */
     fun resolve(url: String, cb: (String?) -> Unit)
+    /** Apple Maps place search (newer app builds only); cb(JSON [{name,address,lat,lon}] or null, error or null). */
+    fun placeSearch(query: String, lat: Double, lon: Double, cb: (String?, String?) -> Unit)
     // Files in the app's maps folder (newer app builds only; check OfflineMap.supported()).
     fun fileSize(name: String): Double
     fun deleteFile(name: String): Boolean
@@ -550,11 +552,13 @@ class PhoneNav {
                 return@resolve
             }
             val (pos, placeName) = Online.parseGoogleMaps(final ?: url)
-            val label = name.ifEmpty { placeName }
+            val label = name.ifEmpty { placeName.substringBefore(",").trim() }
+            // No coordinates in the link (Google's "?q=Name, address&ftid=…" links): search, most specific first.
+            val queries = listOf(lines.joinToString(", "), placeName, name.substringBefore(" - ").trim(),
+                lines.drop(1).joinToString(", ")).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             when {
                 pos != null -> navigate("${pos.lat},${pos.lon}", lat, lon, simulate, label.ifEmpty { "Shared place" })
-                lines.isNotEmpty() -> navigate(lines.joinToString(", "), lat, lon, simulate, name)
-                placeName.isNotEmpty() -> navigate(placeName, lat, lon, simulate, placeName)
+                queries.isNotEmpty() -> navigate(queries[0], lat, lon, simulate, label, queries.drop(1))
                 else -> fail("Couldn\u2019t read that link")
             }
         }

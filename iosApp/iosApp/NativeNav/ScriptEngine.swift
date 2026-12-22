@@ -1,6 +1,7 @@
 import Foundation
 import ImageIO
 import JavaScriptCore
+import MapKit
 import UIKit
 
 /// Hosts `navcore.js` (the Kotlin navigation engine compiled to JavaScript) in JavaScriptCore so
@@ -131,6 +132,31 @@ final class ScriptEngine {
             }.resume()
         }
         host.setObject(resolve, forKeyedSubscript: "resolve" as NSString)
+        // Place search through Apple Maps (MapKit MKLocalSearch: built into iOS, free, no key). It knows far
+        // more shops than OpenStreetMap. cb(JSON [{name,address,lat,lon}] or null, error or null) on `queue`.
+        let placeSearch: @convention(block) (String, Double, Double, JSValue) -> Void = { [weak self] q, lat, lon, cb in
+            guard let self = self, !q.isEmpty else { cb.call(withArguments: [NSNull(), "empty query"]); return }
+            let id = self.hold(cb)
+            DispatchQueue.main.async {
+                let req = MKLocalSearch.Request()
+                req.naturalLanguageQuery = q
+                if lat.isFinite && lon.isFinite && (lat != 0 || lon != 0) {
+                    req.region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: lat, longitude: lon),
+                                                    latitudinalMeters: 60_000, longitudinalMeters: 60_000)
+                }
+                req.resultTypes = [.pointOfInterest, .address]
+                MKLocalSearch(request: req).start { resp, err in
+                    let items: [[String: Any]] = (resp?.mapItems ?? []).prefix(8).map { it in
+                        let c = it.placemark.coordinate
+                        return ["name": it.name ?? "", "address": it.placemark.title ?? "", "lat": c.latitude, "lon": c.longitude]
+                    }
+                    let json = (try? JSONSerialization.data(withJSONObject: items)).flatMap { String(data: $0, encoding: .utf8) }
+                    let e: Any = err.map { $0.localizedDescription } ?? NSNull()
+                    self.queue.async { self.release(id)?.call(withArguments: [json ?? NSNull(), e]) }
+                }
+            }
+        }
+        host.setObject(placeSearch, forKeyedSubscript: "placeSearch" as NSString)
         installFileHost(host)
         c.setObject(host, forKeyedSubscript: "NavHost" as NSString)
         c.evaluateScript("var console = { log: function(s){ NavHost.log(String(s)); }, warn: function(s){ NavHost.log('WARN ' + s); }, error: function(s){ NavHost.log('ERROR ' + s); } };")
