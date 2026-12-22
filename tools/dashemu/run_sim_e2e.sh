@@ -7,7 +7,9 @@
 #   3. starts tools/dashemu/dash_emulator.py (handshake, image ACKs, scripted handlebar presses)
 #   4. launches the app with -autotest (demo ride, then a destination search)
 #   5. shares a Google Maps place via pillionnav:// (same path as the share extension)
-#   6. collects the dash frames, the app log and a screenshot; checks.py decides pass/fail
+#   6. ends the app, shares a dropped pin while it is closed, relaunches it (the share must arrive, the
+#      dash must reconnect)
+#   7. collects the dash frames, the app log and a screenshot; checks.py decides pass/fail
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 OUT="${1:-e2e}"
@@ -46,7 +48,7 @@ LOGPID=$!
 #   8/10 zoom +/-, 14 double + (satellite), 20 double + (3D), 26 double - (map), 32 double - (2D),
 #   38 unmapped switch (BUG MARK), 58 zoom - in route choice, 64 double + (start route),
 #   98 double + (start the shared place's route)
-python3 tools/dashemu/dash_emulator.py --out "$OUT" --duration 135 --every 3 \
+python3 tools/dashemu/dash_emulator.py --out "$OUT" --duration 185 --every 3 \
   --script "8:51,10:52,14:51,14.2:51,20:51,20.2:51,26:52,26.2:52,32:52,32.2:52,38:99,58:52,64:51,64.2:51,98:51,98.2:51" \
   > "$OUT/emulator.txt" 2>&1 &
 EMUPID=$!
@@ -62,7 +64,14 @@ DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
 mkdir -p "$DATA/Documents"
 printf 'H4PJ+5P2 CYA Industries Inc. - Cainta, Finch Cor, Suburban Dr, Cainta, 1900 Rizal' > "$DATA/Documents/navshare.txt"
 xcrun simctl spawn "$UDID" notifyutil -p app.pillion.navshare || true
-sleep 45; xcrun simctl io "$UDID" screenshot "$OUT/app-end.png" || true
+sleep 45; xcrun simctl io "$UDID" screenshot "$OUT/app-shared.png" || true
+# Share while the app is CLOSED: end it, drop a Google Maps dropped-pin share (the extension writes the file
+# and asks iOS to open the app), launch it. The pending share must be picked up and the dash reconnect.
+xcrun simctl terminate "$UDID" "$BUNDLE" || true
+printf 'Dropped pin\nhttps://www.google.com/maps/search/14.653100,+121.049000?entry=tts' > "$DATA/Documents/navshare.txt"
+echo "app restarted with a pending share at $(date +%T)" >> "$OUT/emulator.txt"
+xcrun simctl launch "$UDID" "$BUNDLE"
+sleep 35; xcrun simctl io "$UDID" screenshot "$OUT/app-end.png" || true
 
 wait $EMUPID
 kill $LOGPID 2>/dev/null

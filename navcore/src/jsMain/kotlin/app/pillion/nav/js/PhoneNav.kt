@@ -529,9 +529,12 @@ class PhoneNav {
      * typed lat,lon, a geo: or OpenStreetMap link) are used directly. See MapLinks.
      */
     fun navigateShared(text: String, lat: Double, lon: Double, simulate: Boolean) {
+        val shareGen = ++requestGen
         val url = Regex("(?:https?://|geo:)\\S+", RegexOption.IGNORE_CASE).find(text)?.value
-        val lines = text.lines().map { it.trim() }
+        val allLines = text.lines().map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("http", true) && !it.startsWith("geo:", true) }
+        // "Dropped pin" and similar labels are not place names: never searched (they found random places).
+        val lines = allLines.filter { !MapLinks.isPlaceholderName(it) }
         // "Directions from Your location to One-Stop Motoparts:" (a shared route) -> "One-Stop Motoparts".
         val name = (lines.firstOrNull() ?: "").replace(Regex("^Directions (?:from .*? )?to ", RegexOption.IGNORE_CASE), "").trimEnd(':').trim()
         val from = if (!lat.isNaN() && !lon.isNaN()) LatLng(lat, lon) else lastPos
@@ -541,15 +544,17 @@ class PhoneNav {
             navigate("${pos.lat},${pos.lon}", lat, lon, simulate, label.ifEmpty { "Shared place" }); return
         }
         if (url == null) {
-            // Plain text: try it whole, then the name alone, then the address alone.
-            val whole = lines.joinToString(", ")
+            // Plain text "Name / Address" on two lines (or "Name - address"): the name (with and without the address), strictly;
+            // the address alone only as a marked approximate destination.
+            if (lines.isEmpty()) { say("nothing to search in that share"); fail("Nothing to search in that share"); return }
             val nm = name.substringBefore(" - ").trim()
             val addr = if (lines.size > 1) lines.drop(1).joinToString(", ") else name.substringAfter(" - ", "").trim()
-            navigate(whole, lat, lon, simulate, nm, listOf(nm, addr).filter { it.isNotEmpty() && it != whole }.distinct())
+            resolveShare(listOf(lines.joinToString(", "), nm), addr, lat, lon, simulate, nm)
             return
         }
         busy("Opening shared place…", name.ifEmpty { "Map link" })
         fun handle(final: String?) {
+            if (shareGen != requestGen) { NavHost.log("nav: shared link opened after a newer request: dropped"); return }
             NavHost.log("nav: shared link -> ${final ?: "(no redirect)"}")
             val link = MapLinks.parse(final ?: url)
             val d = link?.directions
@@ -563,18 +568,46 @@ class PhoneNav {
             if (pt != null) {
                 navigate("${pt.lat},${pt.lon}", lat, lon, simulate, name.ifEmpty { p.text }.ifEmpty { "Dropped pin" }); return
             }
-            val linkText = p?.text ?: ""
-            // Most specific first: the shared name + address, the link's "name, address", the name, the address.
+            val linkText = (p?.text ?: "").takeIf { !MapLinks.isPlaceholderName(it) } ?: ""
+            if (link == null && final != null && final != url) NavHost.log("nav: share: link format not recognised")
+            // Most specific first: the shared name + address, the link's "name, address", the name alone.
             val shared = lines.joinToString(", ")
             // The link's "Name, address" (Google ?q=) is more specific than a share text holding only the name.
             val first = if (linkText.length > shared.length && linkText.lowercase().contains(name.lowercase())) listOf(linkText, shared)
                 else listOf(shared, linkText)
-            val queries = (first + listOf(name.substringBefore(" - "), linkText.substringBefore(","), lines.drop(1).joinToString(", ")))
+            val queries = (first + listOf(name.substringBefore(" - "), linkText.substringBefore(",")))
                 .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-            if (queries.isEmpty()) { say("no place in that link (a map view, not a place)"); fail("No place in that link"); return }
-            navigate(queries[0], lat, lon, simulate, name.ifEmpty { linkText.substringBefore(",").trim() }, queries.drop(1))
+            if (queries.isEmpty()) {
+                val why = if (link == null && final == null) "couldn't open that link (no internet?)" else "no place in that link (a map view, not a place)"
+                say(why); fail(why); return
+            }
+            // Address for the approximate fallback: the share's other lines, or the link's text after the name.
+            val addr = lines.drop(1).joinToString(", ").ifEmpty { linkText.substringAfter(",", "").trim() }
+            resolveShare(queries, addr, lat, lon, simulate, name.ifEmpty { linkText.substringBefore(",").trim() })
         }
         if (url.startsWith("geo:", true)) handle(null) else NavHost.resolve(url) { handle(it) }
+    }
+
+    /**
+     * A shared place name -> [ShareResolver] (strict matching, place-word check) -> route choice. The dash shows
+     * the place that was FOUND (name, town), marked "≈" when only the address matched, so a wrong match can
+     * be seen before starting.
+     */
+    private fun resolveShare(queries: List<String>, address: String, lat: Double, lon: Double, simulate: Boolean, sharedName: String) {
+        val from = if (!lat.isNaN() && !lon.isNaN()) LatLng(lat, lon) else lastPos
+        val gen = ++requestGen
+        busy("Finding shared place…", sharedName.ifEmpty { queries.firstOrNull() ?: "" }.take(40))
+        say("finding \"${sharedName.ifEmpty { queries.firstOrNull() ?: "" }}\"…")
+        ShareResolver.resolve(queries, address, from) { res, msg ->
+            if (gen != requestGen) { NavHost.log("nav: share result for \"$sharedName\" dropped (a newer request came in)"); return@resolve }
+            if (res == null) { say(msg); fail(msg); return@resolve }
+            if (!res.verified) renderer?.showToast(when (res.how) {
+                "address only" -> "Not exact: going to the address"
+                "nearest of several" -> "Several found: nearest one, check it"
+                else -> "Check the place: name not fully matched"
+            }, 6000)
+            navigate("${res.pos.lat},${res.pos.lon}", lat, lon, simulate, res.label)
+        }
     }
 
     /** Directions shared from a map app: each stop and the destination searched (or a picked spot), then routed. */
@@ -582,7 +615,9 @@ class PhoneNav {
         val refs = d.stops + d.destination
         val pts = ArrayList<LatLng?>()
         busy("Finding the stops…", label)
+        val gen = requestGen
         fun next(i: Int) {
+            if (gen != requestGen) { NavHost.log("nav: shared directions dropped (a newer request came in)"); return }
             if (i == refs.size) {
                 val dest = pts.last()
                 if (dest == null) { fail("Couldn’t find ${d.destination.text.take(28)}"); return }
@@ -594,7 +629,9 @@ class PhoneNav {
             val r = refs[i]
             val pt = r.point
             if (pt != null) { pts += pt; next(i + 1); return }
-            Online.search(r.text, from) { pos, _ -> pts += pos; next(i + 1) }
+            ShareResolver.resolve(listOf(r.text, r.text.substringBefore(",")), r.text.substringAfter(",", "").trim(), from) { res, _ ->
+                pts += res?.pos; next(i + 1)
+            }
         }
         next(0)
     }
@@ -684,8 +721,15 @@ class PhoneNav {
     fun navigateToPlace(name: String, placeLat: Double, placeLon: Double, lat: Double, lon: Double, simulate: Boolean) =
         navigate("$placeLat,$placeLon", lat, lon, simulate, name)
 
+    /**
+     * Bumped by every new destination request (share, search, Home…): a slow answer to an older request must
+     * not replace the newer destination (share A, then B, A's search finishing last used to win).
+     */
+    private var requestGen = 0
+
     private fun navigate(query: String, lat: Double, lon: Double, simulate: Boolean, label: String, fallbacks: List<String> = emptyList()) {
         val from = if (!lat.isNaN() && !lon.isNaN()) LatLng(lat, lon) else lastPos
+        val gen = ++requestGen
         if (from == null) {
             waitForFix(label.ifEmpty { query }) { navigate(query, Double.NaN, Double.NaN, simulate, label, fallbacks) }; return
         }
@@ -702,6 +746,7 @@ class PhoneNav {
         simulateOnline = simulate
         say("searching \"$query\"…")
         Online.search(query, from) { pos, name ->
+            if (gen != requestGen) { NavHost.log("nav: result for \"$query\" dropped (a newer request came in)"); return@search }
             if (pos == null) {
                 if (fallbacks.isNotEmpty()) { navigate(fallbacks[0], lat, lon, simulate, label, fallbacks.drop(1)); return@search }
                 say(name); fail(name); return@search
@@ -710,6 +755,7 @@ class PhoneNav {
             say("routing to $targetName…")
             busy("Finding routes…", targetName.substringBefore(","))
             Online.routes(from, pos, lastHeading, 2) { routes, msg ->
+                if (gen != requestGen) { NavHost.log("nav: routes for \"$query\" dropped (a newer request came in)"); return@routes }
                 if (routes.isEmpty()) { say(msg); fail(msg); return@routes }
                 busy(null)
                 // Show the options on the dash; zoom +/- switches; Go / Start (or double-press +) starts.
@@ -862,7 +908,7 @@ class PhoneNav {
 
     /** Render one frame into the host canvas. Returns a short status line for logs. */
     fun frame(nowMs: Double, width: Int, height: Int): String {
-        OfflinePlaces.tick(nowMs)
+        OfflinePlaces.tick(nowMs); Online.tick(nowMs)
         if (afterFix != null && Date.now() > afterFixDeadline) {
             afterFix = null; say("no GPS position (30 s)"); fail("No GPS position: go outside and share again")
         }

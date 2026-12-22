@@ -17,6 +17,8 @@ class Place(
     val score: Double = 0.0,
     /** The name itself has a distinctive word of the query (a brand or shop name), not just the street/city. */
     val nameMatch: Boolean = true,
+    /** Shared-place matching only: distinctive query words found nowhere in this place (see [ShareCheck]). */
+    val missing: List<String> = emptyList(),
 ) {
     fun label(): String = if (address.isEmpty()) name else "$name, $address"
 }
@@ -92,6 +94,53 @@ object PlaceText {
         return s to nameHit
     }
 
+    /** [token] is a whole word of the folded text [field] (no prefixes: shared names are complete). */
+    fun wordEq(field: String, token: String): Boolean {
+        var i = field.indexOf(token)
+        while (i >= 0) {
+            val end = i + token.length
+            if ((i == 0 || !isWordChar(field[i - 1])) && (end == field.length || !isWordChar(field[end]))) return true
+            i = field.indexOf(token, i + 1)
+        }
+        return false
+    }
+
+    /** Result of [scoreShared]: score, and the distinctive query words this place lacks. */
+    class Shared(val score: Double, val missing: List<String>)
+
+    /**
+     * Stricter scoring for a place NAME that came from a share (Google Maps, Apple Maps…), where the name is
+     * complete and exact: whole words only (no typing prefixes, so "SEC" never matches "Security"), the
+     * first distinctive word (the brand) must be in the place's own name, and at least half of the distinctive
+     * words must be found. Missing words are returned so the caller can check them: a missing town or
+     * district ("SEC Motosupply Davao") must not be ignored (see [ShareCheck]).
+     */
+    fun scoreShared(tokens: List<String>, name: String, street: String, city: String, category: String): Shared? {
+        val distinct = tokens.filter { it !in GENERIC }
+        if (distinct.isEmpty()) return null
+        val sq = squash(name)
+        fun inName(t: String) = wordEq(name, t) || (t.length >= 4 && sq.contains(t))
+        if (!inName(distinct.first())) return null
+        var s = 0.0
+        val missing = ArrayList<String>()
+        for (t in tokens) {
+            val generic = t in GENERIC
+            when {
+                inName(t) -> s += if (generic) 2.0 else 10.0
+                wordEq(street, t) || (t.length >= 5 && squash(street).contains(t)) -> s += if (generic) 1.0 else 4.0
+                wordEq(city, t) -> s += if (generic) 1.0 else 3.0
+                wordEq(category, t) -> s += if (generic) 1.0 else 3.0
+                generic -> {}
+                else -> { missing += t; s -= 3.0 }
+            }
+        }
+        // Short names ("Maming Hiwalay", "SEC Valenzuela") need every word; longer ones at least half.
+        if (if (distinct.size <= 2) missing.isNotEmpty() else (distinct.size - missing.size) * 2 < distinct.size) return null
+        val q = tokens.joinToString("")
+        if (sq == q) s += 5.0 else if (sq.startsWith(q)) s += 3.0
+        return Shared(s, missing)
+    }
+
     /** Ranking penalty for distance: 0 at the rider, about -6 at 2 km, -13 at 8 km, -23 at 40 km. */
     fun distancePenalty(km: Double): Double = 7.0 * ln(1.0 + km / 1.5)
 
@@ -144,7 +193,7 @@ class PlaceIndex(private val text: String, private val minLat: Double, private v
     }
 
     /** Best matches for [query] near [near] (or anywhere), at most [limit], duplicates merged. */
-    fun search(query: String, near: LatLng?, limit: Int = 8, maxCandidates: Int = 40000): List<Place> {
+    fun search(query: String, near: LatLng?, limit: Int = 8, maxCandidates: Int = 40000, exact: Boolean = false): List<Place> {
         val tokens = PlaceText.tokens(query)
         if (tokens.isEmpty()) return emptyList()
         // Scan for the two longest words (distinctive ones first); a line holding neither cannot match well.
@@ -178,13 +227,17 @@ class PlaceIndex(private val text: String, private val minLat: Double, private v
             val lf = lower.substring(s, e).split('\t')
             val city = cities.getOrNull(f[2].toIntOrNull() ?: -1) ?: ""
             val cat = cats.getOrNull(f[3].toIntOrNull() ?: -1) ?: ""
-            val (sc, nameHit) = PlaceText.score(tokens, lf[0], lf[1], PlaceText.lowerFold(city), PlaceText.lowerFold(cat)) ?: continue
+            var missing = emptyList<String>()
+            val (sc, nameHit) = if (exact) {
+                val m = PlaceText.scoreShared(tokens, lf[0], lf[1], PlaceText.lowerFold(city), PlaceText.lowerFold(cat)) ?: continue
+                missing = m.missing; m.score to true
+            } else PlaceText.score(tokens, lf[0], lf[1], PlaceText.lowerFold(city), PlaceText.lowerFold(cat)) ?: continue
             val pos = LatLng(minLat + (f[5].toDoubleOrNull() ?: continue) / 1e5, minLon + (f[6].toDoubleOrNull() ?: continue) / 1e5)
             val conf = f[4].toIntOrNull() ?: 5
             val km = if (near == null) 0.0 else Geo.distance(near, pos) / 1000.0
             val score = sc + conf * 0.6 - PlaceText.distancePenalty(km)
             val addr = listOf(f[1], city).filter { it.isNotEmpty() }.distinct().joinToString(", ")
-            found += Place(f[0], addr, cat, pos, source, conf, score, nameHit)
+            found += Place(f[0], addr, cat, pos, source, conf, score, nameHit, missing)
         }
         found.sortByDescending { it.score }
         return PlaceText.dedupe(found.take(limit * 4)).take(limit)

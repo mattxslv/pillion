@@ -73,9 +73,9 @@ object OfflinePlaces {
     }
 
     /** Offline matches (empty when the pack isn't on the phone). */
-    fun search(query: String, near: LatLng?, limit: Int): List<Place> {
+    fun search(query: String, near: LatLng?, limit: Int, exact: Boolean = false): List<Place> {
         if (query.isBlank() || !ensure()) return emptyList()
-        return try { index!!.search(query, near, limit) } catch (e: Throwable) { NavHost.log("nav: places search: ${e.message}"); emptyList() }
+        return try { index!!.search(query, near, limit, exact = exact) } catch (e: Throwable) { NavHost.log("nav: places search: ${e.message}"); emptyList() }
     }
 
     /** Load ahead of typing (the panel opened), so the first letter is instant. */

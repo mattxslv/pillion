@@ -16,6 +16,7 @@ import app.pillion.nav.route.ValhallaFixture
 import app.pillion.nav.search.MapLinks
 import app.pillion.nav.search.Place
 import app.pillion.nav.search.PlaceText
+import app.pillion.nav.search.ShareCheck
 
 /**
  * Free, key-less OpenStreetMap services (no paid APIs; see docs/PHONE_SCRIPT.md for usage policies):
@@ -59,22 +60,61 @@ object Online {
      * the named place itself, so they are only an approximate fallback for a shop search.
      */
     private fun scored(query: String, near: LatLng?, name: String, street: String, city: String, cat: String,
-                       pos: LatLng, source: String, poi: Boolean): Place? {
+                       pos: LatLng, source: String, poi: Boolean, exact: Boolean = false): Place? {
         val tokens = PlaceText.tokens(query)
-        val (sc, nameHit) = PlaceText.score(tokens, PlaceText.lowerFold(name), PlaceText.lowerFold(street),
+        var missing = emptyList<String>()
+        val (sc, nameHit) = if (exact) {
+            if (!poi) return null                                     // a shared shop is never a street or a town
+            val m = PlaceText.scoreShared(tokens, PlaceText.lowerFold(name), PlaceText.lowerFold(street),
+                PlaceText.lowerFold(city), PlaceText.lowerFold(cat)) ?: return null
+            missing = m.missing; m.score to true
+        } else PlaceText.score(tokens, PlaceText.lowerFold(name), PlaceText.lowerFold(street),
             PlaceText.lowerFold(city), PlaceText.lowerFold(cat)) ?: return null
         val km = if (near == null) 0.0 else Geo.distance(near, pos) / 1000.0
-        // Bare names stay within 300 km (a shop name once matched a shop in Northern Ireland).
-        if (!query.contains(',') && km > 300) return null
+        // Bare names stay within 300 km (a shop name once matched a shop in Northern Ireland). Shares are
+        // bounded by the Philippines instead (a branch in Davao is 980 km from Manila).
+        if (exact) { if (!inPhilippines(pos)) return null } else if (!query.contains(',') && km > 300) return null
         val addr = listOf(street, city).filter { it.isNotEmpty() && it != name }.distinct().joinToString(", ")
-        return Place(name, addr, cat, pos, source, 6, sc + 3.6 - PlaceText.distancePenalty(km), nameHit && poi)
+        return Place(name, addr, cat, pos, source, 6, sc + 3.6 - PlaceText.distancePenalty(km), nameHit && poi, missing)
+    }
+
+    private var lastNominatim = 0.0
+
+    /** Rough box around the Philippines (shared places outside it are not considered). */
+    private const val PH_BBOX = "116.9,4.5,126.7,21.2"
+    private fun inPhilippines(p: LatLng) = p.lat in 4.5..21.2 && p.lon in 116.9..126.7
+
+    // ---- Network deadlines (the phone's fetch can wait 45 s; a share must not hang that long) ----
+
+    private class Pending(val deadline: Double, val cb: (String?, Int) -> Unit) { var done = false }
+    private val pending = ArrayList<Pending>()
+
+    /** NavHost.fetch with a deadline: cb(null, -1) when no answer came within [ms] (checked from [tick]). */
+    fun fetchWithin(url: String, ms: Int, cb: (String?, Int) -> Unit) {
+        val p = Pending(kotlin.js.Date.now() + ms, cb)
+        pending += p
+        NavHost.fetch(url) { body, code ->
+            if (p.done) return@fetch
+            p.done = true; pending.remove(p); cb(body, code)
+        }
+    }
+
+    /** Fires the deadlines (called from the frame loop). */
+    fun tick(nowMs: Double) {
+        if (pending.isEmpty()) return
+        for (p in pending.filter { !it.done && nowMs > it.deadline }) {
+            p.done = true; pending.remove(p)
+            NavHost.log("nav: request timed out")
+            p.cb(null, -1)
+        }
     }
 
     /** Photon results for [query] near [near] (cb gets an empty list on any failure). */
-    fun photonSearch(query: String, near: LatLng?, cb: (List<Place>) -> Unit) {
+    fun photonSearch(query: String, near: LatLng?, exact: Boolean = false, timeoutMs: Int = 12_000, cb: (List<Place>) -> Unit) {
         var url = "${photon}api/?limit=10&q=${enc(query)}"
         if (near != null) url += "&lat=${near.lat}&lon=${near.lon}"
-        NavHost.fetch(url) { body, code ->
+        if (exact) url += "&bbox=$PH_BBOX"
+        fetchWithin(url, timeoutMs) { body, code ->
             val out = ArrayList<Place>()
             if (body != null && code == 200) try {
                 val fs = JSON.parse<dynamic>(body).features
@@ -85,7 +125,7 @@ object Online {
                     val city = (p.city as String?) ?: (p.district as String?) ?: ""
                     val cat = ((p.osm_value as String?) ?: "").replace('_', ' ')
                     scored(query, near, nm, street, city, cat, LatLng((c[1] as Number).toDouble(), (c[0] as Number).toDouble()),
-                        "OpenStreetMap (Photon)", (p.osm_key as String?) !in NOT_POI)?.let { out += it }
+                        "OpenStreetMap (Photon)", (p.osm_key as String?) !in NOT_POI, exact)?.let { out += it }
                 }
             } catch (e: Throwable) { NavHost.log("nav: Photon: bad reply") }
             else NavHost.log("nav: Photon search failed (HTTP $code)")
@@ -94,13 +134,18 @@ object Online {
     }
 
     /** Nominatim results (not for search-as-you-type: its usage policy forbids autocomplete). */
-    fun nominatimSearch(query: String, near: LatLng?, cb: (List<Place>) -> Unit) {
+    fun nominatimSearch(query: String, near: LatLng?, exact: Boolean = false, timeoutMs: Int = 12_000, cb: (List<Place>) -> Unit) {
         var url = "${nominatim}search?format=jsonv2&addressdetails=1&limit=8&q=${enc(query)}"
+        if (exact) url += "&countrycodes=ph"
+        // Usage policy: at most one request per second (a share may search twice in a row).
+        val now = kotlin.js.Date.now()
+        if (now - lastNominatim < 1100) { NavHost.log("nav: Nominatim skipped (1 request/s)"); cb(emptyList()); return }
+        lastNominatim = now
         if (near != null) {
             val d = 0.5
             url += "&viewbox=${near.lon - d},${near.lat + d},${near.lon + d},${near.lat - d}"
         }
-        NavHost.fetch(url) { body, code ->
+        fetchWithin(url, timeoutMs) { body, code ->
             val out = ArrayList<Place>()
             if (body != null && code == 200) try {
                 val arr = JSON.parse<dynamic>(body)
@@ -111,7 +156,7 @@ object Online {
                     val city = if (a == null) "" else ((a.city as String?) ?: (a.town as String?) ?: (a.suburb as String?) ?: "")
                     val cat = ((r.type as String?) ?: "").replace('_', ' ')
                     scored(query, near, nm, street, city, cat, LatLng((r.lat as String).toDouble(), (r.lon as String).toDouble()),
-                        "OpenStreetMap", (r.category as String?) !in NOT_POI)?.let { out += it }
+                        "OpenStreetMap", (r.category as String?) !in NOT_POI, exact)?.let { out += it }
                 }
             } catch (e: Throwable) { NavHost.log("nav: Nominatim: bad reply") }
             else NavHost.log("nav: Nominatim search failed (HTTP $code)")

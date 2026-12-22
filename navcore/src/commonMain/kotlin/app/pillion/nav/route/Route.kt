@@ -67,7 +67,7 @@ class Route(
     val source: String = "unknown",
 ) {
     /** Ordered maneuvers (first = depart, last = arrival). RouteLevels may insert level hints. */
-    var maneuvers: List<Maneuver> = mergeUturns(polyline, maneuvers)
+    var maneuvers: List<Maneuver> = mergeUturns(polyline, straightenTurns(polyline, maneuvers))
         internal set
     val length: Double get() = polyline.length
     val destination: LatLng get() = polyline.points.last()
@@ -89,6 +89,37 @@ class Route(
     fun nextManeuverIndex(along: Double, epsilon: Double = 1.0): Int {
         val i = maneuvers.indexOfFirst { it.along > along + epsilon }
         return if (i < 0) maneuvers.lastIndex else i
+    }
+}
+
+/**
+ * A "turn" where the route hardly changes direction. Valhalla names maneuvers by the angle between the OSM
+ * edges at the junction; at Metro Manila flyover / service-road splits that gave "Turn right" at 10°, "Make a
+ * sharp right" at 3° and "Turn left" where the route drifts right (8 sample routes, 2026-12-22): the dash showed
+ * a 90° / 135° arrow while the rider went straight on. Such maneuvers keep their side but become KEEP (the fork
+ * arrow, "Keep right"): the rider still takes the right branch. The angle is measured on the route itself over
+ * 30, 80 and 150 m each way (a slip lane that curves away after 100 m still counts as a turn).
+ */
+internal fun straightenTurns(pl: app.pillion.nav.geo.Polyline, ms: List<Maneuver>): List<Maneuver> {
+    val lefts = setOf(ManeuverType.LEFT, ManeuverType.SHARP_LEFT, ManeuverType.SLIGHT_LEFT)
+    val rights = setOf(ManeuverType.RIGHT, ManeuverType.SHARP_RIGHT, ManeuverType.SLIGHT_RIGHT)
+    fun chord(a: app.pillion.nav.geo.XY, b: app.pillion.nav.geo.XY) =
+        app.pillion.nav.geo.Geo.normalize(app.pillion.nav.geo.Geo.toDeg(kotlin.math.atan2(b.x - a.x, b.y - a.y)))
+    return ms.map { m ->
+        if (m.type !in lefts && m.type !in rights) return@map m
+        if (m.along < 20 || m.along + 20 > pl.length) return@map m
+        var turn = 0.0
+        for (w in doubleArrayOf(30.0, 80.0, 150.0)) {
+            val p0 = pl.xyAt(m.along - w); val p = pl.xyAt(m.along); val p1 = pl.xyAt(m.along + w)
+            val t = app.pillion.nav.geo.Geo.angleDiff(chord(p0, p), chord(p, p1))
+            if (kotlin.math.abs(t) > kotlin.math.abs(turn)) turn = t
+        }
+        val limit = if (m.type == ManeuverType.SLIGHT_LEFT || m.type == ManeuverType.SLIGHT_RIGHT) 12.0 else 25.0
+        if (kotlin.math.abs(turn) >= limit) return@map m
+        val left = m.type in lefts
+        val text = m.instruction.replaceFirst(Regex("^(Turn|Make a sharp|Make a|Bear) (left|right)"), "Keep $2")
+        Maneuver(m.along, if (left) ManeuverType.KEEP_LEFT else ManeuverType.KEEP_RIGHT, m.street, text, m.roundaboutExit)
+            .also { it.lanes = m.lanes; it.levelHint = m.levelHint }
     }
 }
 

@@ -204,6 +204,10 @@ class Session:
         self.r["bytes"] += len(jpeg)
         if self.last_frame_t is not None:
             gap = now - self.last_frame_t
+            # Pictures closer than 110 ms (faster than ~9 fps): the real dash flickers then (bike, 2026-12-22).
+            if gap < 0.110:
+                self.r["short_gaps"] = self.r.get("short_gaps", 0) + 1
+            self.r["min_gap_s"] = round(min(self.r.get("min_gap_s", 99.0), gap), 3)
             if gap > self.r["longest_gap_s"]:
                 self.r["longest_gap_s"] = round(gap, 2)
                 self.r["longest_gap_at_s"] = round(now, 1)

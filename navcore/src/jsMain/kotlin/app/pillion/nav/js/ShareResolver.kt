@@ -1,0 +1,183 @@
+package app.pillion.nav.js
+
+import app.pillion.nav.geo.Geo
+import app.pillion.nav.geo.LatLng
+import app.pillion.nav.search.Place
+import app.pillion.nav.search.PlaceText
+import app.pillion.nav.search.ShareCheck
+
+/**
+ * Finds the place a share names (Google Maps → Share → Waypoint). Google/Apple positions may not be used with
+ * our OpenStreetMap map (see MapLinks), so the shared NAME is matched in open data, strictly:
+ *  1. every source at once: the offline places pack (Overture), Nominatim and Photon (OpenStreetMap), whole
+ *     words only, the brand word in the place's own name ([PlaceText.scoreShared]);
+ *  2. a match found by two sources within 300 m ranks higher (Overture alone has many misplaced copies);
+ *  3. words of the share the match lacks are looked up as places ("Davao", "Fairview", "Cubao"): the match
+ *     must lie within that place ([ShareCheck]); if not, the name is searched again around that place;
+ *  4. nothing found: the shared address (street level) is offered as an APPROXIMATE destination, clearly
+ *     marked, or the share fails with a message. A wrong destination is never substituted silently.
+ * Progress and decisions are logged ("nav: share …") for bug reports.
+ */
+object ShareResolver {
+    /** [verified]: the name matched and every place word checked out. False = approximate / unchecked. */
+    class Result(val pos: LatLng, val label: String, val verified: Boolean, val how: String)
+
+    private fun log(s: String) = NavHost.log("nav: share $s")
+
+    // word -> anchor; null = "not a place". Only successful lookups are cached.
+    private val anchorCache = HashMap<String, ShareCheck.Anchor?>()
+
+    /** [word] as a town / district / province in the Philippines (Photon `place` objects). cb(anchor, lookupFailed). */
+    fun anchor(word: String, cb: (ShareCheck.Anchor?, Boolean) -> Unit) {
+        if (anchorCache.containsKey(word)) { cb(anchorCache[word], false); return }
+        val url = "${Online.photon}api/?limit=6&osm_tag=place&bbox=116.9,4.5,126.7,21.2&q=${js("encodeURIComponent")(word) as String}"
+        Online.fetchWithin(url, 8000) { body, code ->
+            if (body == null || code != 200) { cb(null, true); return@fetchWithin }
+            var found: ShareCheck.Anchor? = null
+            try {
+                val fs = JSON.parse<dynamic>(body).features
+                val want = PlaceText.squash(word)
+                for (i in 0 until (fs.length as Int)) {
+                    val p = fs[i].properties; val c = fs[i].geometry.coordinates
+                    val nm = PlaceText.squash((p.name as String?) ?: continue)
+                    // "Davao" = "Davao City"; otherwise the place's name must be the word itself.
+                    if (nm != want && nm != want + "city" && nm != "cityof$want") continue
+                    val r = ShareCheck.radiusKm((p.osm_value as String?) ?: "") ?: continue
+                    found = ShareCheck.Anchor(word, LatLng((c[1] as Number).toDouble(), (c[0] as Number).toDouble()), r)
+                    break
+                }
+            } catch (e: Throwable) { cb(null, true); return@fetchWithin }
+            anchorCache[word] = found
+            cb(found, false)
+        }
+    }
+
+    /** Anchors for a match's missing words. cb(anchors, someLookupFailed). */
+    private fun anchors(missing: List<String>, tokens: List<String>, cb: (List<ShareCheck.Anchor>, Boolean) -> Unit) {
+        val qs = ShareCheck.anchorQueries(missing, tokens)
+        val out = ArrayList<ShareCheck.Anchor>()
+        var failed = false
+        fun next(i: Int) {
+            if (i == qs.size) { cb(out, failed); return }
+            anchor(qs[i]) { a, f -> if (a != null) out += a; failed = failed || f; next(i + 1) }
+        }
+        next(0)
+    }
+
+    /** All sources for [query] near [near] (shared-name rules), merged and ranked. */
+    private fun candidates(query: String, near: LatLng?, cb: (List<Place>) -> Unit) {
+        val local = OfflinePlaces.search(query, near, 8, exact = true)
+        var nomi: List<Place>? = null; var phot: List<Place>? = null
+        fun both() {
+            val n = nomi ?: return; val p = phot ?: return
+            val all = local + n + p
+            // Found by two sources within 300 m: more likely the real spot (and not a misplaced copy).
+            val ranked = all.map { c ->
+                val agree = all.any { o -> o.source != c.source && Geo.distance(o.pos, c.pos) < 300 &&
+                    (PlaceText.squash(o.name).contains(PlaceText.squash(c.name).take(6)) || PlaceText.squash(c.name).contains(PlaceText.squash(o.name).take(6))) }
+                Place(c.name, c.address, c.category, c.pos, c.source, c.confidence, c.score + (if (agree) 6.0 else 0.0), c.nameMatch, c.missing)
+            }.sortedByDescending { it.score }
+            cb(PlaceText.dedupe(ranked))
+        }
+        // An exact offline match only waits briefly for the cross-check (no signal must not mean a 12 s wait).
+        val wait = if (local.any { it.missing.isEmpty() }) 4000 else 12_000
+        Online.nominatimSearch(query, near, exact = true, timeoutMs = wait) { nomi = it; both() }
+        Online.photonSearch(query, near, exact = true, timeoutMs = wait) { phot = it; both() }
+    }
+
+    private fun labelOf(p: Place) = listOf(p.name, p.address.substringAfterLast(", ").trim())
+        .filter { it.isNotEmpty() }.distinct().joinToString(", ")
+
+    /**
+     * Resolve a share: [queries] most specific first (e.g. "Name, address", then "Name"), [address] for the
+     * approximate fallback. cb(result) or cb(null, message).
+     */
+    fun resolve(queries: List<String>, address: String, near: LatLng?, cb: (Result?, String) -> Unit) {
+        val qs = queries.map { it.trim() }.filter { it.isNotEmpty() && !app.pillion.nav.search.MapLinks.isPlaceholderName(it) }.distinct()
+        var lastProblem = ""
+        fun fallback() {
+            if (address.isBlank()) { cb(null, lastProblem.ifEmpty { "no place found for \"${qs.firstOrNull()?.take(28) ?: "that share"}\"" }); return }
+            log("not found by name, trying the address: $address")
+            Online.search(address, near) { pos, lbl ->
+                if (pos == null) cb(null, lastProblem.ifEmpty { "no place found for \"${qs.firstOrNull()?.take(28) ?: address.take(28)}\"" })
+                else { log("APPROXIMATE (address only): $lbl"); cb(Result(pos, "≈ $lbl", false, "address only"), "") }
+            }
+        }
+        var searchQuery: (Int) -> Unit = {}
+        fun tryQuery(qi: Int) {
+            if (qi >= qs.size) { fallback(); return }
+            if (qi == 0) {
+                // A shared AREA ("Cubao, Quezon City, Metro Manila"): the town / district itself (OpenStreetMap), not
+                // a shop that happens to have the area in its name.
+                val head = qs[0].substringBefore(",").trim()
+                if (head.isNotEmpty() && PlaceText.tokens(head).size <= 3) {
+                    anchor(PlaceText.lowerFold(head)) { a, _ ->
+                        if (a != null) { log("found: area ${a.word} (OpenStreetMap place)"); cb(Result(a.pos, head, true, "area"), "") }
+                        else searchQuery(qi)
+                    }
+                    return
+                }
+            }
+            searchQuery(qi)
+        }
+        searchQuery = fun(qi: Int) {
+            val q = qs[qi]
+            log("searching \"$q\"")
+            candidates(q, near) { cands ->
+                val top = cands.take(3)
+                if (top.isEmpty()) { log("no match for \"$q\""); tryQuery(qi + 1); return@candidates }
+                var rejectedBy: ShareCheck.Anchor? = null
+                fun check(ci: Int) {
+                    if (ci >= top.size) {
+                        val a = rejectedBy
+                        if (a == null) { tryQuery(qi + 1); return }
+                        aroundAnchor(q, a) { r ->
+                            if (r != null) { cb(r, ""); return@aroundAnchor }
+                            lastProblem = "couldn't find \"${q.take(28)}\" in ${a.word.replaceFirstChar { it.uppercase() }}"
+                            tryQuery(qi + 1)
+                        }
+                        return
+                    }
+                    val c = top[ci]
+                    // Same name at another spot more than 1 km away (branches, or a misplaced copy): the nearest is
+                    // taken, but marked to be checked.
+                    val twin = cands.firstOrNull { o -> o !== c && PlaceText.squash(o.name) == PlaceText.squash(c.name) && Geo.distance(o.pos, c.pos) > 1000 }
+                    if (c.missing.isEmpty()) {
+                        if (twin != null) { log("found: ${c.label()} (${c.source}) — NOT SURE: also ${twin.label()} (${twin.source})"); cb(Result(c.pos, labelOf(c), false, "nearest of several"), ""); return }
+                        log("found: ${c.label()} (${c.source})"); cb(Result(c.pos, labelOf(c), true, "name"), ""); return
+                    }
+                    anchors(c.missing, PlaceText.tokens(q)) { an, failed ->
+                        when (ShareCheck.verdict(c.pos, an)) {
+                            ShareCheck.Verdict.ACCEPT -> { log("found: ${c.label()} (${c.source}), in ${an.joinToString { it.word }}"); cb(Result(c.pos, labelOf(c), true, "name + place"), "") }
+                            ShareCheck.Verdict.UNVERIFIED -> {
+                                // Missing words name no place (descriptions such as "Tempura"); unchecked if the lookup failed.
+                                log("found: ${c.label()} (${c.source}); words not in its name: ${c.missing}${if (failed) " (place lookup failed)" else ""}")
+                                cb(Result(c.pos, labelOf(c), false, if (failed) "unchecked" else "words not matched"), "")
+                            }
+                            ShareCheck.Verdict.REJECT -> {
+                                log("rejected ${c.label()} (${c.source}): not in ${an.joinToString { it.word }}")
+                                if (rejectedBy == null) rejectedBy = an.first()
+                                check(ci + 1)
+                            }
+                        }
+                    }
+                }
+                check(0)
+            }
+        }
+        tryQuery(0)
+    }
+
+    /** The name searched around [a] (e.g. Davao); only matches inside it count. */
+    private fun aroundAnchor(query: String, a: ShareCheck.Anchor, cb: (Result?) -> Unit) {
+        log("searching \"$query\" around ${a.word}")
+        candidates(query, a.pos) { cands ->
+            val inside = cands.firstOrNull { c ->
+                Geo.distance(c.pos, a.pos) / 1000.0 <= a.radiusKm && c.missing.all { m -> a.word.split(' ').contains(m) || ShareCheck.anchorQueries(listOf(m)).isEmpty() }
+            }
+            if (inside == null) { log("nothing named \"$query\" in ${a.word}"); cb(null); return@candidates }
+            log("found: ${inside.label()} (${inside.source}), in ${a.word}")
+            cb(Result(inside.pos, labelOf(inside), true, "name + place"))
+        }
+    }
+}

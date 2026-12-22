@@ -77,6 +77,10 @@ jobs:
           key: spm-sim-${{ runner.os }}-${{ hashFiles('iosApp/project.yml') }}
       - name: Install xcodegen
         run: brew install xcodegen
+      - name: Swift unit test (frame pacer)
+        run: swiftc -o /tmp/pacer-test iosApp/Shared/FramePacer.swift tools/swift/pacer/main.swift && /tmp/pacer-test
+      - name: Share-flow test (navcore.js, fake network)
+        run: node tools/search/share_flow_test.js
       - name: Simulator end-to-end test
         run: bash tools/dashemu/run_sim_e2e.sh e2e
       - name: Upload test report

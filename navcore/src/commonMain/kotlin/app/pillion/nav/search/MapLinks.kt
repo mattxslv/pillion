@@ -121,6 +121,14 @@ object MapLinks {
         }
     }
 
+    /**
+     * Labels map apps put on a spot that is not a named place ("Dropped pin"): never searched as a name.
+     */
+    fun isPlaceholderName(s: String): Boolean = s.trim().lowercase().trimEnd(':', '.') in setOf(
+        "dropped pin", "pinned location", "my location", "your location", "current location", "shared location",
+        "marked location", "location", "map", "google maps", "apple maps", "unnamed road",
+    )
+
     /** A user-picked spot written in [s] as numbers ("14.6,121.0" or DMS), else null. */
     private fun pin(s: String?): LatLng? = s?.let { parseLatLng(it) ?: parseDms(it) }
 
@@ -178,6 +186,12 @@ object MapLinks {
             return Shared(Provider.GOOGLE, null, Directions(places.dropLast(1).map { ref(it) }, ref(places.last()), u.contains("!3e9")))
         }
         if (u.contains("api=1")) param(u, "query")?.let { return Shared(Provider.GOOGLE, ref(it), null) }
+        // Review pages (/maps/reviews/…) and Street View / map views name no place we can read.
+        if (path.contains("maps/reviews")) return Shared(Provider.GOOGLE, null, null)
+        // /maps/search/<lat>,+<lon> (a dropped pin, as Google Maps shares it) or /maps/search/<words>.
+        Regex("maps/search/([^/@?]+)").find(path)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            return Shared(Provider.GOOGLE, ref(it.replace(Regex(",\\s+"), ",")), null)
+        }
         // /maps/place/<name or dropped-pin coordinates>/@camera/data=…
         Regex("/place/([^/@?]+)").find(path)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }?.let {
             return Shared(Provider.GOOGLE, ref(it), null)

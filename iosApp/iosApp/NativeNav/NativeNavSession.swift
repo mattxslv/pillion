@@ -283,9 +283,10 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published var pipelineDepth = UserDefaults.standard.object(forKey: "nativenav.pipeline") as? Int ?? 1 {
         didSet { UserDefaults.standard.set(pipelineDepth, forKey: "nativenav.pipeline") }
     }
-    /// Even pacing: frames at a fixed rate (0 = as fast as the link allows). A steady 10 fps can look smoother
-    /// than an uneven 15 if the dash repaints on its own clock or the Bluetooth time per frame jitters.
-    @Published var fpsCap = UserDefaults.standard.object(forKey: "nativenav.fpsCap") as? Int ?? 0 {
+    /// Frame pacing: at most this many pictures per second, never two closer than 1/fps (see FramePacer).
+    /// 0 = as fast as the link allows. Default 8: on the bike (2026-12-22) 5 and 8 fps showed no flicker, while
+    /// Max, 10 and 12 fps made the dash flash its map black now and then, at every frame size.
+    @Published var fpsCap = UserDefaults.standard.object(forKey: "nativenav.fpsCap") as? Int ?? 8 {
         didSet { UserDefaults.standard.set(fpsCap, forKey: "nativenav.fpsCap") }
     }
     /// Draw the map for the moment the frame will be SEEN (measured draw + Bluetooth + decode delay), not for now.
@@ -700,7 +701,8 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         var pipelineFailed = false
         var latencyMs = 250.0               // frame drawn -> ACK seen (EMA): about when the dash shows it
         var latencySent = -1.0
-        var nextTick = Date()               // even pacing (fpsCap)
+        var pacer = FramePacer(fps: UserDefaults.standard.object(forKey: "nativenav.fpsCap") as? Int ?? 8)
+        var gaps = FrameIntervals()         // time between image writes (perf line)
         var lastSentJpg: [UInt8] = [], lastSentAt = Date.distantPast, skippedSame = 0, skipLogAt = Date()
         if depth > 1 { navLog("EXPERIMENTAL pipelining: up to \(depth) frames in flight (unverified on the bike)") }
         defer { if aheadPending { aheadReady.wait() } }   // never leave a draw running into the next session
@@ -748,8 +750,14 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             if wasHidden && !zoomHidden { conn.write(NaviLite.frame(6, 14, 1, Self.zoomLevelFrame)) }   // re-arm switches
             let imageType: UInt8 = zoomHidden ? 1 : 3
             var pl: [UInt8] = [imageType, UInt8(seq & 0xff), UInt8((seq >> 8) & 0xff)]; pl.append(contentsOf: jpg); seq = (seq + 1) & 0xffff
+            // Never two pictures closer than 1/fps (the dash flickers when they come faster; see FramePacer).
+            let capNow = UserDefaults.standard.object(forKey: "nativenav.fpsCap") as? Int ?? 8
+            pacer.minInterval = capNow > 0 ? 1.0 / Double(capNow) : 0
+            let paceWait = pacer.delay(now: Date())
+            if paceWait > 0 { usleep(UInt32(paceWait * 1_000_000)) }
             conn.write(NaviLite.frame(6, 0, 1, pl))
             let wroteAt = Date()
+            pacer.sent(at: wroteAt); gaps.add(wroteAt, targetInterval: pacer.minInterval)
             lastSentJpg = jpg; lastSentAt = wroteAt
             sentAt.append(wroteAt); outstanding += 1
             frames += 1; st.frames += 1; st.bytes += jpg.count; st.renderMs += renderMs; st.jpegMs += jpegMs
@@ -815,10 +823,12 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
                 navLog("alive \(Int(Date().timeIntervalSince(startedAt)))s state=\(state) frames=\(frames) acks=\(acks) timeouts=\(timeouts) sessions=\(sessions) gpsAge=\(age) jpeg=\(jpg.count)B q=\(String(format: "%.2f", q))")
                 let dt = max(0.001, Date().timeIntervalSince(st.since))
                 let nf = max(1.0, Double(st.frames)), na = max(1.0, Double(st.acks))
-                let line = String(format: "%.1f fps · %.1f KB/frame · %.0f KB/s · render %.0f ms · jpeg %.0f ms · ack %.0f ms · shown after %.0f ms · q %.2f · replaced %d · timeouts %d · pipeline %d%@",
+                let line = String(format: "%.1f fps · %.1f KB/frame · %.0f KB/s · render %.0f ms · jpeg %.0f ms · ack %.0f ms · shown after %.0f ms · q %.2f · replaced %d · timeouts %d · pipeline %d · cap %d · %@ · unchanged skipped %d%@",
                                   Double(st.acks) / dt, Double(st.bytes) / nf / 1024, Double(st.bytes) / 1024 / dt,
                                   st.renderMs / nf, st.jpegMs / nf, st.ackMs / na, latencyMs, q, st.replaced, st.timeouts, depth,
+                                  UserDefaults.standard.object(forKey: "nativenav.fpsCap") as? Int ?? 8, gaps.summary, skippedSame,
                                   fullPower ? " · full power" : "")
+                gaps.newWindow()
                 navLog("perf " + line)
                 DispatchQueue.main.async { self.perfLine = line }
                 st = Stats()
@@ -828,16 +838,8 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             // covers both, so this only bites on fast links (PC test dash).
             let spent = Date().timeIntervalSince(t0)
             let work = (renderMs + jpegMs) / 1000
-            var rest = fullPower ? (1.0 / 30 - spent) : min(max(1.0 / 20 - spent, work / 0.6 - spent), 1.0)
-            let cap = UserDefaults.standard.object(forKey: "nativenav.fpsCap") as? Int ?? 0
-            if cap > 0 {
-                // Fixed-interval schedule: wait for the next tick; if the link fell behind, restart from now.
-                let period = 1.0 / Double(cap)
-                let now = Date()
-                if nextTick.timeIntervalSince(now) < -period { nextTick = now }
-                rest = max(rest, nextTick.timeIntervalSince(now))
-                nextTick = nextTick.addingTimeInterval(period)
-            }
+            // (The fps cap is applied by the pacer right before each image is written.)
+            let rest = fullPower ? (1.0 / 30 - spent) : min(max(1.0 / 20 - spent, work / 0.6 - spent), 1.0)
             if rest > 0 { usleep(UInt32(rest * 1_000_000)) }
         }
     }

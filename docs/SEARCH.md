@@ -24,6 +24,45 @@ The pack covers 120.85–121.30 E, 14.30–14.95 N (Metro Manila with nearby Riz
 Laguna). Outside it, search is online only. A bigger box is a `--bbox` argument away (more MB on the
 phone).
 
+## Shared places (Google Maps → Share → Waypoint)
+
+`navigateShared` (PhoneNav) → `MapLinks.parse` (link formats) → `ShareResolver` (jsMain) → route choice.
+
+- **Link formats**: `maps.app.goo.gl` (redirect followed by the app), `/maps/place/<name>/…`, `?q=<name,
+  address>` / `?q=<lat,lon>`, `/maps/search/<lat>,+<lon>` (Google's **dropped pin**) and `/maps/search/<words>`,
+  `/maps/dir/…` and `api=1` directions, Apple Maps links, `geo:`, OpenStreetMap `mlat/mlon`, plus codes.
+  Review pages (`/maps/reviews/…`) and map / Street View links (`/maps/@…`) name no place: "no place in that
+  link". Labels such as "Dropped pin" are never searched as names.
+- **Strict name matching** for shares (`PlaceText.scoreShared`): whole words only (no typing prefixes: "SEC"
+  never matches "Security Bank"), the brand word must be in the place's own name, names of 1–2 words need every
+  word, longer names at least half.
+- **All sources at once**: offline pack + Nominatim + Photon (Philippines only for shares). A match found by
+  two sources within 300 m ranks higher.
+- **Place-word check** (`ShareCheck`): words of the share the match lacks are looked up as a town / district /
+  province (Photon `place`, two-word names such as "San Pablo" included). The match must lie within it (city
+  8 km, district 5 km, barangay 3 km, province 35 km); else the name is searched around that place; else
+  "couldn't find X in <town>". A wrong branch is never substituted.
+- **Areas** ("Cubao, Quezon City"): the OpenStreetMap place itself.
+- **Not sure** (same name at two spots > 1 km apart, unmatched words, place lookup failed) → routed, with a
+  dash toast "Several found: nearest one, check it" / "Check the place". **Address only** (name in no data) →
+  label "≈ <street>" and "Not exact: going to the address".
+- The dash label shows the place that was **found** (name, town), not only the shared name.
+- Only the newest request (share / search) may set the destination: an older slow answer is dropped.
+- Network deadlines: 12 s per search request (4 s when the offline pack already has an exact match), 8 s per
+  place lookup; Nominatim at most 1 request per second.
+
+### Tests
+
+- `ShareMatchTest` (commonTest): word prefixes, missing town words, descriptive words, two-word names, anchors
+  and radii, dropped-pin links, placeholder names, review / Street View links, Unicode.
+- `tools/search/share_flow_test.js`: the real `navcore.js` with a fake network (13 cases: dropped pin, name-only
+  link, no internet, servers that never answer, HTTP 500, other-town branch, Unicode, two shares in a row,
+  address-only, malformed and review links). Runs in CI. Before the fix 5 of these failed.
+- Real links (38 public `maps.app.goo.gl` links, 2026-12-22; Google's own pin used ONLY as the test oracle,
+  never by the app): wrong destination without warning **20 → 3** (the 3 left are open-data entries placed
+  wrong: Vikings UP Town Center 2.7 km, SEC Dasmariñas 3.6 km, SEC Trece 0.46 km); places in no open data now
+  say "couldn't find … in <town>" instead of routing to another branch.
+
 ## What Google and Apple allow (checked 2026-12-22)
 
 - **Google Maps Platform Terms §3.2.3(e)**: "Customer will not use the Google Maps Core Services with

@@ -102,8 +102,8 @@ struct NativeNavPanel: View {
                 Toggle("Use all phone power (no CPU limit)", isOn: $session.fullPower)
                 Toggle("Sharper JPEG encoder (optimised tables)", isOn: $session.jpgeEncoder)
                 Toggle("Draw for when the frame is seen (latency compensation)", isOn: $session.latencyComp)
-                Picker("Even pacing", selection: $session.fpsCap) {
-                    Text("Max").tag(0); Text("12 fps").tag(12); Text("10 fps").tag(10); Text("8 fps").tag(8); Text("5 fps").tag(5)
+                Picker("Pacing", selection: $session.fpsCap) {
+                    Text("8 fps (no flicker on the NMAX)").tag(8); Text("5 fps").tag(5); Text("10 fps (flickered)").tag(10); Text("12 fps (flickered)").tag(12); Text("Max (flickered)").tag(0)
                 }
                 .pickerStyle(.segmented)
                 Picker("Bluetooth pipelining", selection: $session.pipelineDepth) {
@@ -111,7 +111,7 @@ struct NativeNavPanel: View {
                 }
                 .pickerStyle(.segmented)
                 Toggle("Per-frame timing in the log", isOn: $session.diag)
-                Text("Bluetooth moves about 50 KB/s, so the frame size sets the frame rate (6.5 KB ≈ 6 fps, 4.5 KB ≈ 8 fps). Even pacing sends frames on a fixed clock: try 10 or 12 fps if the maximum rate looks jerky. Pipelining sends the next frame before the dash has acknowledged the last one (unverified on the NMAX; it falls back by itself if the dash stops answering, and applies on the next connection).")
+                Text("Bluetooth moves about 50 KB/s, so the frame size sets the frame rate (6.5 KB ≈ 6 fps, 4.5 KB ≈ 8 fps). Pacing never sends two pictures closer than 1/fps: above 8 fps the NMAX dash flashes its map black now and then (bike test), so keep 8 or 5. Pipelining sends the next frame before the dash has acknowledged the last one (unverified on the NMAX; it falls back by itself if the dash stops answering, and applies on the next connection).")
                     .font(.caption2).foregroundColor(.secondary)
                 if !session.perfLine.isEmpty { Text(session.perfLine).font(.caption2.monospaced()) }
 
