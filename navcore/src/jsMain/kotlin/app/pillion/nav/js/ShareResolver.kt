@@ -31,10 +31,10 @@ object ShareResolver {
     fun anchor(word: String, cb: (ShareCheck.Anchor?, Boolean) -> Unit) {
         if (anchorCache.containsKey(word)) { cb(anchorCache[word], false); return }
         val url = "${Online.photon}api/?limit=6&osm_tag=place&bbox=116.9,4.5,126.7,21.2&q=${js("encodeURIComponent")(word) as String}"
-        if (Online.isDown(url)) { cb(null, true); return }
+        if (Online.isDown(url)) { anchorNominatim(word, cb); return }
         Online.fetchWithin(url, 8000) { body, code ->
             Online.markResult(url, code)
-            if (body == null || code != 200) { cb(null, true); return@fetchWithin }
+            if (body == null || code != 200) { anchorNominatim(word, cb); return@fetchWithin }
             var found: ShareCheck.Anchor? = null
             try {
                 val fs = JSON.parse<dynamic>(body).features
@@ -46,6 +46,36 @@ object ShareResolver {
                     if (nm != want && nm != want + "city" && nm != "cityof$want") continue
                     val r = ShareCheck.radiusKm((p.osm_value as String?) ?: "") ?: continue
                     found = ShareCheck.Anchor(word, LatLng((c[1] as Number).toDouble(), (c[0] as Number).toDouble()), r)
+                    break
+                }
+            } catch (e: Throwable) { cb(null, true); return@fetchWithin }
+            anchorCache[word] = found
+            cb(found, false)
+        }
+    }
+
+    /** Same lookup on Nominatim (Photon down or rate-limited). cb(anchor, lookupFailed). */
+    private fun anchorNominatim(word: String, cb: (ShareCheck.Anchor?, Boolean) -> Unit) {
+        val url = "${Online.nominatim}search?format=jsonv2&countrycodes=ph&limit=6&q=${js("encodeURIComponent")(word) as String}"
+        if (Online.isDown(url)) { cb(null, true); return }
+        // 1 request per second: wait for the next slot (the share's 20 s deadline still applies).
+        if (!Online.nominatimSlot()) { Online.after(1200) { anchorNominatim(word, cb) }; return }
+        Online.fetchWithin(url, 8000) { body, code ->
+            Online.markResult(url, code)
+            if (body == null || code != 200) { cb(null, true); return@fetchWithin }
+            var found: ShareCheck.Anchor? = null
+            try {
+                val arr = JSON.parse<dynamic>(body)
+                val want = PlaceText.squash(word)
+                for (i in 0 until (arr.length as Int)) {
+                    val r = arr[i]
+                    val cat = (r.category as String?) ?: ""
+                    if (cat != "place" && cat != "boundary") continue
+                    val nm = PlaceText.squash((r.name as String?) ?: continue)
+                    if (nm != want && nm != want + "city" && nm != "cityof$want") continue
+                    val type = (r.addresstype as String?) ?: (r.type as String?) ?: ""
+                    val rad = ShareCheck.radiusKm(type) ?: continue
+                    found = ShareCheck.Anchor(word, LatLng((r.lat as String).toDouble(), (r.lon as String).toDouble()), rad)
                     break
                 }
             } catch (e: Throwable) { cb(null, true); return@fetchWithin }

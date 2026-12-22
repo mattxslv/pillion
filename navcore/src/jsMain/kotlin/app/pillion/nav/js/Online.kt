@@ -80,6 +80,13 @@ object Online {
 
     private var lastNominatim = 0.0
 
+    /** Nominatim usage policy: at most one request per second. True = a request may be sent now (and counts). */
+    fun nominatimSlot(): Boolean {
+        val now = kotlin.js.Date.now()
+        if (now - lastNominatim < 1100) return false
+        lastNominatim = now; return true
+    }
+
     /** Rough box around the Philippines (shared places outside it are not considered). */
     private const val PH_BBOX = "116.9,4.5,126.7,21.2"
     private fun inPhilippines(p: LatLng) = p.lat in 4.5..21.2 && p.lon in 116.9..126.7
@@ -153,9 +160,7 @@ object Online {
         var url = "${nominatim}search?format=jsonv2&addressdetails=1&limit=8&q=${enc(query)}"
         if (exact) url += "&countrycodes=ph"
         // Usage policy: at most one request per second (a share may search twice in a row).
-        val now = kotlin.js.Date.now()
-        if (now - lastNominatim < 1100) { NavHost.log("nav: Nominatim skipped (1 request/s)"); cb(emptyList()); return }
-        lastNominatim = now
+        if (!nominatimSlot()) { NavHost.log("nav: Nominatim skipped (1 request/s)"); cb(emptyList()); return }
         if (near != null) {
             val d = 0.5
             url += "&viewbox=${near.lon - d},${near.lat + d},${near.lon + d},${near.lat - d}"
