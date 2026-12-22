@@ -44,6 +44,47 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         didSet { UserDefaults.standard.set(autoStart, forKey: "nativenav.autoStart") }
     }
 
+    /// Blue location pill in the Dynamic Island / status bar while the app uses GPS in the background. Off by
+    /// default (rider's choice): with "Always" location access iOS then shows nothing. With "While Using" iOS
+    /// shows it anyway.
+    @Published var showLocationPill = UserDefaults.standard.object(forKey: "nativenav.locationPill") as? Bool ?? false {
+        didSet { UserDefaults.standard.set(showLocationPill, forKey: "nativenav.locationPill"); lm.showsBackgroundLocationIndicator = showLocationPill }
+    }
+
+    /// Power mode. RIDING (the dash is connected, or was within the last 2 minutes): GPS for navigation, compass,
+    /// map frames. IDLE (no dash): coarse cell / Wi-Fi location only, which keeps the app alive in the background
+    /// at little cost and lets iOS wake it, no compass, no drawing in the background; the dash is looked for
+    /// every 3 s and RIDING starts when it appears. Before 2026-12-22 the app kept full GPS + compass and drew
+    /// the map 5 times a second all day while waiting for the bike.
+    private(set) var riding = false              // main thread
+    private var powerSet = false                 // main thread
+    private var lastDashSeen = Date.distantPast  // guarded by lock
+    static let idleAfterDash: TimeInterval = 120
+
+    /// Main thread.
+    private func setPower(riding r: Bool, why: String) {
+        guard running, r != riding || !powerSet else { return }
+        riding = r; powerSet = true
+        lm.delegate = self
+        lm.allowsBackgroundLocationUpdates = true
+        lm.showsBackgroundLocationIndicator = showLocationPill
+        lm.pausesLocationUpdatesAutomatically = false
+        if r {
+            lm.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+            lm.distanceFilter = kCLDistanceFilterNone
+            lm.activityType = .otherNavigation
+            if CLLocationManager.headingAvailable() { lm.startUpdatingHeading() }
+        } else {
+            lm.desiredAccuracy = kCLLocationAccuracyThreeKilometers
+            lm.distanceFilter = 500
+            lm.activityType = .other
+            lm.stopUpdatingHeading()
+        }
+        lm.startUpdatingLocation()
+        if CLLocationManager.significantLocationChangeMonitoringAvailable() { lm.startMonitoringSignificantLocationChanges() }
+        navLog("power: \(r ? "RIDING (navigation GPS)" : "IDLE (coarse location, no drawing)") - \(why)")
+    }
+
     /// App launch (main thread): start by itself when Auto start is on.
     func autoStartIfWanted() {
         guard autoStart, !running else { return }
@@ -316,17 +357,19 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         startedAt = Date(); sessions = 0; frames = 0; acks = 0; timeouts = 0
         DebugLog.rotate(header: "NativeNav PoC start — \(ProcessInfo.processInfo.operatingSystemVersionString)")
         lm.delegate = self
-        lm.desiredAccuracy = kCLLocationAccuracyBestForNavigation
-        lm.activityType = .otherNavigation
-        lm.pausesLocationUpdatesAutomatically = false
-        lm.allowsBackgroundLocationUpdates = true
-        lm.showsBackgroundLocationIndicator = true
         // "Always": lets iOS relaunch the app in the background (significant location change) after it was
-        // ended, so navigation comes back by itself. Unverified on the bike; a swiped-away app may stay closed.
+        // ended, so navigation comes back by itself, and hides the location pill. Unverified on the bike.
         lm.requestAlwaysAuthorization()
-        lm.startUpdatingLocation()
-        if CLLocationManager.significantLocationChangeMonitoringAvailable() { lm.startMonitoringSignificantLocationChanges() }
-        if CLLocationManager.headingAvailable() { lm.startUpdatingHeading() }
+        // Launched by iOS in the background (location wake-up): don't draw previews nobody sees.
+        let st0 = UIApplication.shared.applicationState == .background ? "background" : "foreground"
+        lock.lock(); appState = st0; lock.unlock()
+        powerSet = false
+        setPower(riding: dashPresent() || st0 == "foreground", why: "start (\(st0))")
+        // The bike connecting while we run in the background: logged (the 3 s poll then connects).
+        EAAccessoryManager.shared().registerForLocalNotifications()
+        observers.append(NotificationCenter.default.addObserver(forName: .EAAccessoryDidConnect, object: nil, queue: .main) { _ in
+            navLog("accessory connected")
+        })
         observeAppState()
         let m = mode, n = themeMode
         engine.queue.async { self.engine.load(fetch: true); self.publishScriptInfo(); self.applyModeOnQueue(m, n) }
@@ -339,7 +382,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     func stop() {
         guard running else { return }
         running = false
-        lm.stopUpdatingLocation(); lm.stopUpdatingHeading(); lm.stopMonitoringSignificantLocationChanges()
+        lm.stopUpdatingLocation(); lm.stopUpdatingHeading(); lm.stopMonitoringSignificantLocationChanges(); riding = false; powerSet = false
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         observers.removeAll()
         conn?.close()
@@ -517,6 +560,16 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
 
     // MARK: session loop (background thread) — same shape as SampleHandler.sessionLoop
 
+    /// The NMAX dash (or the PC test dash) is there to connect to. Any thread.
+    private func dashPresent() -> Bool {
+        if !(UserDefaults.standard.string(forKey: "nativenav.pcDash") ?? "").isEmpty { return true }
+        #if DEBUG
+        return true   // simulator: TCP dash emulator
+        #else
+        return EAAccessoryManager.shared().connectedAccessories.contains { $0.protocolStrings.contains(BroadcastConfig.dashProtocol) }
+        #endif
+    }
+
     private func sessionLoop() {
         var waitingLogged = false
         while running {
@@ -533,11 +586,26 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             guard let next = c else {
                 if !waitingLogged { waitingLogged = true; navLog("waiting for bike (\(accs.count) accessories)") }
                 setStatus("waiting for bike — dash in NAV mode, StreetCross closed, mirroring stopped")
-                // Keep the in-app preview alive (lets you check the screen without the bike).
-                for _ in 0..<5 where running { if let img = produceImage(now: Date()) { publishPreview(img) }; Thread.sleep(forTimeInterval: 0.2) }
+                lock.lock(); let st = appState; let seen = lastDashSeen; lock.unlock()
+                let onScreen = st == "foreground" || st == "unlocked"
+                if onScreen {
+                    // App on screen (searching a destination before the ride): accurate GPS.
+                    DispatchQueue.main.async { if !self.riding { self.setPower(riding: true, why: "app on screen") } }
+                } else if Date().timeIntervalSince(seen) > Self.idleAfterDash {
+                    // Background and no dash for 2 minutes (bike off, parked): IDLE power.
+                    DispatchQueue.main.async { if self.riding { self.setPower(riding: false, why: "no dash for \(Int(Self.idleAfterDash)) s, app in background") } }
+                }
+                if onScreen {
+                    // App on screen: keep the in-app preview alive (lets you check the screen without the bike).
+                    for _ in 0..<5 where running { if let img = produceImage(now: Date()) { publishPreview(img) }; Thread.sleep(forTimeInterval: 0.2) }
+                } else {
+                    Thread.sleep(forTimeInterval: 3)   // background: nothing drawn, just look for the dash
+                }
                 continue
             }
             waitingLogged = false
+            lock.lock(); lastDashSeen = Date(); lock.unlock()
+            DispatchQueue.main.async { if !self.riding { self.setPower(riding: true, why: "dash found") } }
             next.logger = { navLog($0) }
             conn = next
             sessions += 1
@@ -551,6 +619,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
                 navLog("session error: \((error as NSError).localizedDescription)")
             }
             next.close()
+            lock.lock(); lastDashSeen = Date(); lock.unlock()
             if running { setStatus("reconnecting…"); navLog("session ended — retrying in 1.5 s"); Thread.sleep(forTimeInterval: 1.5) }
         }
     }

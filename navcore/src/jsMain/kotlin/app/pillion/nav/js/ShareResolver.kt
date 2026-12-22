@@ -31,7 +31,9 @@ object ShareResolver {
     fun anchor(word: String, cb: (ShareCheck.Anchor?, Boolean) -> Unit) {
         if (anchorCache.containsKey(word)) { cb(anchorCache[word], false); return }
         val url = "${Online.photon}api/?limit=6&osm_tag=place&bbox=116.9,4.5,126.7,21.2&q=${js("encodeURIComponent")(word) as String}"
+        if (Online.isDown(url)) { cb(null, true); return }
         Online.fetchWithin(url, 8000) { body, code ->
+            Online.markResult(url, code)
             if (body == null || code != 200) { cb(null, true); return@fetchWithin }
             var found: ShareCheck.Anchor? = null
             try {
@@ -92,9 +94,15 @@ object ShareResolver {
      * Resolve a share: [queries] most specific first (e.g. "Name, address", then "Name"), [address] for the
      * approximate fallback. cb(result) or cb(null, message).
      */
-    fun resolve(queries: List<String>, address: String, near: LatLng?, cb: (Result?, String) -> Unit) {
+    fun resolve(queries: List<String>, address: String, near: LatLng?, cbIn: (Result?, String) -> Unit) {
         val qs = queries.map { it.trim() }.filter { it.isNotEmpty() && !app.pillion.nav.search.MapLinks.isPlaceholderName(it) }.distinct()
         var lastProblem = ""
+        // One answer per share, within DEADLINE_MS (a bad connection must not leave the rider waiting a minute).
+        var finished = false
+        val cb: (Result?, String) -> Unit = { r, m -> if (!finished) { finished = true; cbIn(r, m) } }
+        Online.after(DEADLINE_MS) {
+            if (!finished) { log("gave up after ${DEADLINE_MS / 1000} s"); cb(null, lastProblem.ifEmpty { "search took too long (slow connection), share again" }) }
+        }
         fun fallback() {
             if (address.isBlank()) { cb(null, lastProblem.ifEmpty { "no place found for \"${qs.firstOrNull()?.take(28) ?: "that share"}\"" }); return }
             log("not found by name, trying the address: $address")
@@ -105,6 +113,7 @@ object ShareResolver {
         }
         var searchQuery: (Int) -> Unit = {}
         fun tryQuery(qi: Int) {
+            if (finished) return
             if (qi >= qs.size) { fallback(); return }
             if (qi == 0) {
                 // A shared AREA ("Cubao, Quezon City, Metro Manila"): the town / district itself (OpenStreetMap), not
@@ -149,7 +158,19 @@ object ShareResolver {
                     anchors(c.missing, PlaceText.tokens(q)) { an, failed ->
                         when (ShareCheck.verdict(c.pos, an)) {
                             ShareCheck.Verdict.ACCEPT -> { log("found: ${c.label()} (${c.source}), in ${an.joinToString { it.word }}"); cb(Result(c.pos, labelOf(c), true, "name + place"), "") }
-                            ShareCheck.Verdict.UNVERIFIED -> {
+                            ShareCheck.Verdict.UNVERIFIED -> if (failed && ShareCheck.anchorQueries(c.missing, PlaceText.tokens(q)).any { app.pillion.nav.search.PhPlaces.isPlace(it) }) {
+                                // A town / province word ("Davao") that could not be checked (no connection): the match
+                                // may be another branch. Not used.
+                                log("not used: ${c.label()} (${c.source}): town words ${c.missing} could not be checked (no connection)")
+                                lastProblem = "couldn't check the town in \"${q.take(28)}\" (no connection)"
+                                check(ci + 1)
+                            } else if (failed && near != null && Geo.distance(near, c.pos) > 15_000) {
+                                // The town words could not be checked (no connection) and the match is far away:
+                                // possibly another branch ("Sec Motosupply-San Pablo" went to San Juan, 67 km). Not used.
+                                log("not used: ${c.label()} (${c.source}): words ${c.missing} unchecked and ${(Geo.distance(near, c.pos) / 1000).toInt()} km away")
+                                lastProblem = "couldn't check \"${q.take(28)}\" (no connection)"
+                                check(ci + 1)
+                            } else {
                                 // Missing words name no place (descriptions such as "Tempura"); unchecked if the lookup failed.
                                 log("found: ${c.label()} (${c.source}); words not in its name: ${c.missing}${if (failed) " (place lookup failed)" else ""}")
                                 cb(Result(c.pos, labelOf(c), false, if (failed) "unchecked" else "words not matched"), "")
@@ -167,6 +188,9 @@ object ShareResolver {
         }
         tryQuery(0)
     }
+
+    /** Longest a share may take before giving up (the phone shows "Finding shared place…" meanwhile). */
+    const val DEADLINE_MS = 20_000
 
     /** The name searched around [a] (e.g. Davao); only matches inside it count. */
     private fun aroundAnchor(query: String, a: ShareCheck.Anchor, cb: (Result?) -> Unit) {

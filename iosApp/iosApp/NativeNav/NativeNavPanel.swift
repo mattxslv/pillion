@@ -45,7 +45,8 @@ struct NativeNavPanel: View {
                 }
                 .pickerStyle(.segmented)
                 Toggle("Full screen map (no left panel)", isOn: $session.fullMap)
-                Toggle("Start automatically when the app opens", isOn: $session.autoStart)
+                Toggle("Start automatically (also when iOS wakes the app)", isOn: $session.autoStart)
+                Toggle("Location pill in the Dynamic Island", isOn: $session.showLocationPill)
                 // Dash overlays (EXPERIMENTAL, see NativeNavSession).
                 Picker("Dash text strip", selection: $session.stripMode) {
                     Text("Blank").tag(0); Text("Auto").tag(1); Text("Original").tag(2)

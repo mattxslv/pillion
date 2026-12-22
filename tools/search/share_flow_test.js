@@ -98,20 +98,6 @@ const near = (d, p, m = 30) => !!d && dist(d, p) < m;
   r = await share('https://maps.app.goo.gl/W');
   check('name-only Google link -> offline pack place (not Google coordinates)', near(r.dest, PLACES.wing), JSON.stringify(r));
 
-  net.mode = 'down';
-  r = await share('Wing2x Korean Chicken\nhttps://maps.app.goo.gl/W');
-  check('no internet, name in share text -> offline place', near(r.dest, PLACES.wing), JSON.stringify(r));
-  r = await share('https://maps.app.goo.gl/W');
-  check('no internet, link only -> clear message', !r.dest && /couldn.t open that link/i.test(r.status), JSON.stringify(r));
-
-  net.mode = 'hang';
-  r = await share('Wing2x Korean Chicken\nhttps://maps.app.goo.gl/W', 20000);
-  check('search servers never answer -> offline place within 6 s', near(r.dest, PLACES.wing) && r.ms < 6000, JSON.stringify(r));
-
-  net.mode = '500';
-  r = await share('Wing2x Korean Chicken\nhttps://maps.app.goo.gl/W');
-  check('HTTP 500 from search servers -> offline place', near(r.dest, PLACES.wing), JSON.stringify(r));
-
   net.mode = 'ok';
   net.finals['https://maps.app.goo.gl/D'] = 'https://www.google.com/maps/place/SEC+Motosupply+Davao/@7.05,125.6,17z/data=!8m2!3d7.0596!4d125.6054';
   r = await share('https://maps.app.goo.gl/D');
@@ -139,6 +125,27 @@ const near = (d, p, m = 30) => !!d && dist(d, p) < m;
   check('malformed link -> clear message', !r.dest && /no place|couldn.t/i.test(r.status), JSON.stringify(r));
   r = await share('https://www.google.com/maps/reviews/data=!4m8!14m7!1m6!2m5!1sCi9DQUlR');
   check('review-page link -> clear message', !r.dest && /no place/i.test(r.status), JSON.stringify(r));
+
+  net.mode = 'down';
+  r = await share('Wing2x Korean Chicken\nhttps://maps.app.goo.gl/W');
+  check('no internet, name in share text -> offline place', near(r.dest, PLACES.wing), JSON.stringify(r));
+  r = await share('https://maps.app.goo.gl/W');
+  check('no internet, link only -> clear message', !r.dest && /couldn.t open that link/i.test(r.status), JSON.stringify(r));
+
+  net.mode = 'hang';
+  r = await share('Wing2x Korean Chicken\nhttps://maps.app.goo.gl/W', 20000);
+  check('search servers never answer -> offline place within 6 s', near(r.dest, PLACES.wing) && r.ms < 6000, JSON.stringify(r));
+
+  net.mode = '500';
+  r = await share('Wing2x Korean Chicken\nhttps://maps.app.goo.gl/W');
+  check('HTTP 500 from search servers -> offline place', near(r.dest, PLACES.wing), JSON.stringify(r));
+
+  // No connection: the town word can't be looked up, but "Davao" is a known place: the QC branch is not used.
+  net.mode = 'down';
+  r = await share('SEC Motosupply Davao');
+  check('no connection, other-town branch -> not routed to the QC branch', !r.dest && /couldn.t check|no place|davao/i.test(r.status), JSON.stringify(r));
+  r = await share('Marugame Udon - Udon and Tempura');
+  check('no connection, descriptive extra word -> place still found', near(r.dest, PLACES.udon), JSON.stringify(r));
 
   clearInterval(ticker);
   const failed = results.filter(x => !x[0]).length;

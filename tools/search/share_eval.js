@@ -25,6 +25,7 @@ vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(repo + '/phonejs/navcore.js', 'utf8'), ctx);
 const n = new (vm.runInContext('navcore.app.pillion.nav.js.PhoneNav', ctx))();
 n.load(fs.readFileSync(repo + '/phonejs/qc.roads.txt', 'utf8'), fs.readFileSync(repo + '/phonejs/qc.route.txt', 'utf8'));
+setInterval(() => { try { n.frame(Date.now(), 480, 234); } catch (e) {} }, 200);   // request deadlines run from the frame loop, as on the phone
 const R = 6371e3, rad = x => x * Math.PI / 180;
 const dist = (a, b, c, d) => { const x = rad(d - b) * Math.cos(rad((a + c) / 2)), y = rad(c - a); return Math.sqrt(x * x + y * y) * R; };
 (async () => {

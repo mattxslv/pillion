@@ -107,6 +107,13 @@ class ShareMatchTest {
         assertTrue(p.search("Maming hiwalay", qc, exact = true).isEmpty())
     }
 
+    @Test fun knownPlaceWordsOffline() {
+        for (p in listOf("davao", "fairview", "lipa", "pangasinan", "san pablo", "las pinas", "cabanatuan", "silang"))
+            assertTrue(app.pillion.nav.search.PhPlaces.isPlace(p), p)
+        for (w in listOf("tempura", "vivaldi", "cafe", "udon", "project", "san"))
+            assertTrue(!app.pillion.nav.search.PhPlaces.isPlace(w), w)
+    }
+
     @Test fun droppedPinSearchLink() {
         val s = MapLinks.parse("https://www.google.com/maps/search/14.676500,+121.043700?entry=tts&g_ep=Egoy")
         val pt = assertNotNull(s?.place?.point)

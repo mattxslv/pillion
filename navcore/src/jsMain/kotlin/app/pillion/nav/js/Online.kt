@@ -99,6 +99,19 @@ object Online {
         }
     }
 
+    /** Runs [fn] after [ms] (from [tick]; the phone's script has no timers). */
+    fun after(ms: Int, fn: () -> Unit) { pending += Pending(kotlin.js.Date.now() + ms) { _, _ -> fn() } }
+
+    // A search server that just failed (no connection, rate limit, 5xx) is skipped for 30 s: a share on a bad
+    // connection must not wait 12 s for it again at every step.
+    private val downUntil = HashMap<String, Double>()
+    private fun hostOf(url: String) = url.substringAfter("://").substringBefore('/')
+    fun isDown(url: String): Boolean = (downUntil[hostOf(url)] ?: 0.0) > kotlin.js.Date.now()
+    fun markResult(url: String, code: Int) {
+        if (code == 200) downUntil.remove(hostOf(url))
+        else { downUntil[hostOf(url)] = kotlin.js.Date.now() + 30_000; NavHost.log("nav: ${hostOf(url)} unavailable (HTTP $code), skipped for 30 s") }
+    }
+
     /** Fires the deadlines (called from the frame loop). */
     fun tick(nowMs: Double) {
         if (pending.isEmpty()) return
@@ -114,7 +127,9 @@ object Online {
         var url = "${photon}api/?limit=10&q=${enc(query)}"
         if (near != null) url += "&lat=${near.lat}&lon=${near.lon}"
         if (exact) url += "&bbox=$PH_BBOX"
+        if (isDown(url)) { cb(emptyList()); return }
         fetchWithin(url, timeoutMs) { body, code ->
+            markResult(url, code)
             val out = ArrayList<Place>()
             if (body != null && code == 200) try {
                 val fs = JSON.parse<dynamic>(body).features
@@ -145,7 +160,9 @@ object Online {
             val d = 0.5
             url += "&viewbox=${near.lon - d},${near.lat + d},${near.lon + d},${near.lat - d}"
         }
+        if (isDown(url)) { cb(emptyList()); return }
         fetchWithin(url, timeoutMs) { body, code ->
+            markResult(url, code)
             val out = ArrayList<Place>()
             if (body != null && code == 200) try {
                 val arr = JSON.parse<dynamic>(body)

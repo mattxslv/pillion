@@ -36,6 +36,7 @@ checks = [
     ("Share sent while the app was closed arrived at launch", len(re.findall(r"shared place:", log)) >= 2),
     ("Dropped pin used its own coordinates (not searched as words)", has(r"routing to 14\.6531")),
     ("Dash reconnected after the app restart", rep.get("sessions", 0) >= 2),
+    ("Power mode: navigation GPS while the dash is connected", has(r"power: RIDING")),
     ("Offline map downloaded and opened", has(r"offline map ready")),
     ("Map drawn from the offline map (no download needed)", has(r"offline map \d+ roads")),
     ("Offline reroute graph loaded along the route", has(r"offline reroute ready")),
