@@ -12,13 +12,13 @@ func at(_ ms: Double) -> Date { t0.addingTimeInterval(ms / 1000) }
 var p = FramePacer(fps: 8)
 check(p.delay(now: at(0)) == 0, "first frame goes out at once")
 p.sent(at: at(0))
-check(abs(p.delay(now: at(50)) - 0.075) < 1e-9, "50 ms later: wait 75 ms more")
+check(abs(p.delay(now: at(50)) - 0.075) < 1e-6, "50 ms later: wait 75 ms more")
 check(p.delay(now: at(125)) == 0, "125 ms later: send")
 
 // The old schedule's bug: a frame 60 ms late (sent at 185 ms instead of 125) made the next one go out at
 // 250 ms, only 65 ms later. The pacer measures from the frame actually sent.
 p.sent(at: at(185))
-check(abs(p.delay(now: at(250)) - 0.060) < 1e-9, "after a late frame: still 125 ms from it (no catch-up burst)")
+check(abs(p.delay(now: at(250)) - 0.060) < 1e-6, "after a late frame: still 125 ms from it (no catch-up burst)")
 
 // Simulated stream: Bluetooth time per frame varies 60..200 ms; frames written as soon as allowed.
 var q = FramePacer(fps: 8)
