@@ -803,7 +803,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             // The "Then" pill sits under the card on its own (not inside it).
             val bottom = 8f + ch + (if (showLanes) 26f else 0f) + 8f
             val cardCol = (t.panelBg and 0x00FFFFFF) or (0xC8 shl 24)
-            roundedBox(c, left - 8f, 4f, w - 4f - (left - 8f), bottom - 4f, 12f, 12f, if (showThen) 0f else 12f, 12f, cardCol)
+            roundedBox(c, left - 8f, 4f, w - 4f - (left - 8f), bottom - 4f, 0f, 0f, 0f, 0f, cardCol)   // square corners (rider's choice)
             onCard = true
             // Big, bold arrow (Google-style).
             hIcon(c, m.type, iconR - inkW / 2, 4f + secH / 2, iconSize, 0xFFFFFFFF.toInt(), m.roundaboutExit, t)
@@ -834,7 +834,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 val pw = 12f + lw + 8f + 20f + 12f
                 val tx = w - 4f - pw; val ty = bottom; val ph = 30f                   // under the card's right edge
                 val tabCol = (blend(t.panelBg, 0xFF000000.toInt(), 0.3f) and 0x00FFFFFF) or (0xD4 shl 24)
-                roundedBox(c, tx, ty, pw, ph, 0f, 0f, 12f, 12f, tabCol)
+                roundedBox(c, tx, ty, pw, ph, 0f, 0f, 0f, 0f, tabCol)
                 val y2 = ty + ph / 2
                 hText(c, "Then", tx + 12f, y2 + 5.2f, 15f, ink(t), true, t)
                 hIcon(c, f!!.type, tx + 12f + lw + 8f + 10f, y2, 19f, ink(t), f.roundaboutExit, t)
