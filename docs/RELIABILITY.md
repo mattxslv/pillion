@@ -48,6 +48,14 @@ in <town>") or offers the street address marked "≈", instead of guessing.
 - **New safety nets**: "not sure" when another source puts the same brand elsewhere; "Did you mean?" list in
   the app; address fallback through same-address neighbours; "destination N m off the road" warning.
 - **Benchmark**: see SEARCH.md (61 real links, two share formats, routes built for every resolved case).
+- **CI on Intel Mac runners** (2026-12-22 night): GitHub never handed out arm64 macOS runners, so both jobs
+  run on `macos-15-intel`. The simulator build now picks the x86_64 Kotlin/Native framework from Xcode's
+  `ARCHS`. The Intel simulator draws and JPEG-encodes 5-10x slower than the arm runner or the phone (1.5 fps,
+  first frame 20 s after connecting, one 2 s UI block during start-up), so `checks.py` with `SLOW_RUNNER=1`
+  allows a 5 s stall and ignores a UI block in the first 30 s; frame pacing is judged by the app's own
+  "early" counter (the Python emulator's receive times stall when it saves a frame). The strip check now
+  expects the Auto text (default since the 2026-12-21 bike test). The app's start-up on the phone was not
+  affected (bike 2026-12-22: first frame within seconds); the Intel numbers say nothing about the phone.
 
 ## 2. Dash flicker
 

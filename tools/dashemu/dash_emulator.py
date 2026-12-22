@@ -417,6 +417,7 @@ def main():
             c.close()
     span = (report["frames"] and (time.time() - T0 - (report["first_frame_s"] or 0))) or 1
     report["fps"] = round(report["frames"] / span, 2)
+    report["t0_clock"] = time.strftime("%H:%M:%S", time.localtime(T0))   # same clock as emulator.txt
     report["avg_frame_kb"] = round(report["bytes"] / max(1, report["frames"]) / 1024, 1)
     with open(os.path.join(a.out, "report.json"), "w") as f:
         json.dump(report, f, indent=2)

@@ -83,6 +83,8 @@ jobs:
         run: node tools/search/share_flow_test.js
       - name: Simulator end-to-end test
         run: bash tools/dashemu/run_sim_e2e.sh e2e
+        env:
+          SLOW_RUNNER: "1"   # Intel runner: 5-10x slower drawing/JPEG than arm or the phone (checks.py relaxes freeze limits)
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v4
