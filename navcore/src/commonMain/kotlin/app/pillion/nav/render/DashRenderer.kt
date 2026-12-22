@@ -296,6 +296,10 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
      *  lower-contrast buildings, 3 = also no edges on thin side streets. Dark outlines round every road and
      *  building are the sharp edges a JPEG spends most of its bytes on. */
     var lite = 0
+    /** Clear style for the dash's small JPEG: no building / land-use / car-park fills (flat ground, so the
+     *  frame's bytes go to roads and names), darker roads, bigger darker names, thicker thin streets. */
+    var clear = true
+    private fun roadInk(col: Int, night: Boolean) = if (clear && !night) blend(col, 0xFF56708F.toInt(), 0.35f) else col
     /** [a] mixed towards [b] by [k] (0..1), alpha of [a] kept. */
     private fun blend(a: Int, b: Int, k: Float): Int {
         fun ch(s: Int) = (((a shr s) and 0xff) * (1 - k) + ((b shr s) and 0xff) * k + 0.5f).toInt().coerceIn(0, 255)
@@ -1044,6 +1048,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 val i = areaOrder[rankBuf[ci]]
                 val b = areaBoxes[i]
                 val a = net.areas[i]
+                if (clear && (a.kind == MapArea.BUILDING || a.kind == MapArea.PARKING || a.kind in MapArea.RESIDENTIAL..MapArea.CAMPUS)) continue
                 if (a.kind == MapArea.BUILDING) {
                     // Cheap tests first (thousands of candidates): too small on screen, counting perspective.
                     if (!showBuildings || buildings <= 0) continue
@@ -1171,17 +1176,17 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                         var col = if (w.bridge) blend(t.casing(w.roadClass), if (night) 0xFF000000.toInt() else 0xFF56687E.toInt(), 0.25f)
                             else if (w.pedestrian) t.casing(RoadClass.RESIDENTIAL) else t.casing(w.roadClass)
                         if (lite >= 1 && !w.bridge) col = blend(col, if (w.pedestrian) t.roadFill(RoadClass.RESIDENTIAL) else t.roadFill(w.roadClass), 0.45f)
-                        c.polyline(wayPX, wayPY, off, n, width + edge, fade(col))
+                        c.polyline(wayPX, wayPY, off, n, width + edge, fade(roadInk(col, night)))
                     }
                 }
                 else if (sat) c.polyline(wayPX, wayPY, off, n, max(1.5f, width * 0.6f), if (w.roadClass.drawRank >= 4) 0x99FFE082.toInt() else 0x66FFFFFF)
                 // Pedestrian streets look like streets (Google), not like the near-white plaza areas.
-                else c.polyline(wayPX, wayPY, off, n, width, fade(if (w.pedestrian) t.roadFill(RoadClass.RESIDENTIAL)
+                else c.polyline(wayPX, wayPY, off, n, width, fade(roadInk(if (w.pedestrian) t.roadFill(RoadClass.RESIDENTIAL)
                     else if (lite >= 2 && w.roadClass == RoadClass.PATH) blend(t.roadFill(w.roadClass), t.mapBg, 0.5f)   // fainter footpaths
                     // Alleys / driveways faint: Metro Manila is full of them and they were the costliest part of a
                     // frame (PC test, 12 views: 8 KB JPEG quality 21 -> 26 with them 70 % faded, 27.5 with none).
                     else if (lite >= 2 && w.roadClass == RoadClass.SERVICE) blend(t.roadFill(w.roadClass), t.mapBg, 0.7f)
-                    else t.roadFill(w.roadClass)))
+                    else t.roadFill(w.roadClass), night)))
             }
         }
 
@@ -1764,11 +1769,11 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         mapX: Float, mapW: Float, h: Float, riderX: Float, riderY: Float, sx: (XY) -> Float, sy: (XY) -> Float,
         currentStreet: String = "", reserved: FloatArray? = null, routeAhead: List<XY>? = null,
     ) {
-        val size = 12.5f
+        val size = if (clear) 13.5f else 12.5f
         // Small streets get Google's smaller label text, so their names fit on short blocks.
-        fun sizeOf(name: String): Float = if ((streetClass[name]?.drawRank ?: 0) >= 3) size else 10.5f
+        fun sizeOf(name: String): Float = if ((streetClass[name]?.drawRank ?: 0) >= 3) size else if (clear) 11.5f else 10.5f
         fun tw(name: String) = c.textWidth(shortName(name), sizeOf(name), true)
-        val color = if (sat) 0xFFFFFFFF.toInt() else t.label
+        val color = if (sat) 0xFFFFFFFF.toInt() else if (clear && t.name != "night") 0xFF1B2430.toInt() else t.label
         val halo = if (sat) 0xD0000000.toInt() else t.labelHalo
         val dt = ((camT - labelT).coerceIn(0L, 500L)) / 1000f
         labelT = camT
@@ -2029,7 +2034,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         if (w.pedestrian) return roadWidth(RoadClass.RESIDENTIAL, mpp)
         if (w.lanes > 0 && rc != RoadClass.PATH) {
             val metres = w.lanes * 3.2 + 1.2
-            val minPx = if (rc == RoadClass.SERVICE) 2f else 2.5f
+            val minPx = if (rc == RoadClass.SERVICE) 2f else if (clear) 3.5f else 2.5f
             return (metres / mpp).toFloat().coerceIn(minPx, 40f)
         }
         val base = roadWidth(rc, mpp)
@@ -2047,7 +2052,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             RoadClass.PATH -> 2.5
             else -> 6.0
         }
-        val minPx = when (rc) { RoadClass.PATH -> 1.5f; RoadClass.SERVICE -> 2f; else -> 2.5f }
+        val minPx = when (rc) { RoadClass.PATH -> 1.5f; RoadClass.SERVICE -> 2f; else -> if (clear) 3.5f else 2.5f }
         return (metres / mpp).toFloat().coerceIn(minPx, 14f)
     }
 
