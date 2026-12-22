@@ -54,7 +54,11 @@ in <town>") or offers the street address marked "≈", instead of guessing.
   first frame 20 s after connecting, one 2 s UI block during start-up), so `checks.py` with `SLOW_RUNNER=1`
   only detects hangs there (30 s without frames while the app's heartbeat goes on; a 6.7 s stall with
   1-2.5 s JPEG encodes was seen 20 s after launch) and ignores a UI block in the first 30 s; smoothness is
-  judged on arm runners and on the bike; frame pacing is judged by the app's own
+  judged on arm runners and on the bike; the step is advisory (`continue-on-error`) there because the
+  emulator's time-scripted switch presses land too early when the host pauses the simulator for 20 s
+  (run 51178549835: "double +" before the route choice appeared). The three runs that reached the checks
+  on Intel passed everything except such timing: pacing (0 early frames), reconnect after restart, share
+  while closed, dropped pin, plus code, Auto strip text; frame pacing is judged by the app's own
   "early" counter (the Python emulator's receive times stall when it saves a frame). The strip check now
   expects the Auto text (default since the 2026-12-21 bike test). The app's start-up on the phone was not
   affected (bike 2026-12-22: first frame within seconds); the Intel numbers say nothing about the phone.
