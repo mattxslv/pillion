@@ -280,6 +280,27 @@ final class ScriptEngine {
         return (ctx.makeImage(), status)
     }
 
+    /// Phone-size overview of the destination (route choice or the active route), drawn by the script at
+    /// `width` x `height` logical pixels and rasterised at `scale` x (vector ops, so text and roads stay
+    /// sharp). nil when there is no destination. Engine queue.
+    func renderOverview(width: Int, height: Int, scale: Int, nowMs: Double) -> CGImage? {
+        guard let n = nav else { return nil }
+        let st = n.invokeMethod("overviewFrame", withArguments: [nowMs, width, height])?.toString() ?? ""
+        guard !st.isEmpty, st != "undefined" else { return nil }
+        let pw = width * scale, ph = height * scale
+        guard let ctx = CGContext(data: nil, width: pw, height: ph, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        ctx.translateBy(x: 0, y: CGFloat(ph)); ctx.scaleBy(x: CGFloat(scale), y: -CGFloat(scale))
+        ctx.setAllowsFontSubpixelPositioning(true); ctx.setShouldSubpixelPositionFonts(true)
+        UIGraphicsPushContext(ctx)
+        draw(ctx)
+        UIGraphicsPopContext()
+        return ctx.makeImage()
+    }
+    /// {state, label, how, verified, km, min, routes} of the current destination ("" before the script runs).
+    var destinationInfo: String { nav?.invokeMethod("destinationInfo", withArguments: [])?.toString().replacingOccurrences(of: "undefined", with: "") ?? "" }
+
     private func draw(_ g: CGContext) {
         let c = cmds
         var i = 0

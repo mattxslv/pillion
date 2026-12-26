@@ -519,7 +519,10 @@ class PhoneNav {
      * Navigate to [query] (place name/address, or "lat,lon") from ([lat],[lon]) or the last GPS fix.
      * [simulate] = ride the route on simulated GPS (parked test). Progress goes to [status].
      */
-    fun navigateTo(query: String, lat: Double, lon: Double, simulate: Boolean) = navigate(query, lat, lon, simulate, "")
+    fun navigateTo(query: String, lat: Double, lon: Double, simulate: Boolean) {
+        lastHow = "searched"; lastVerified = true
+        navigate(query, lat, lon, simulate, "")
+    }
 
     /**
      * A place shared through the share sheet (Google Maps, Apple Maps, any app). The text is usually
@@ -619,6 +622,7 @@ class PhoneNav {
                 "nearest of several" -> "Several found: nearest one, check it"
                 else -> "Check the place: name not fully matched"
             }, 6000)
+            lastHow = res.how; lastVerified = res.verified
             navigate("${res.pos.lat},${res.pos.lon}", lat, lon, simulate, res.label)
         }
     }
@@ -734,6 +738,7 @@ class PhoneNav {
     /** A suggestion the rider picked: route straight to its position (no second search). */
     fun navigateToPlace(name: String, placeLat: Double, placeLon: Double, lat: Double, lon: Double, simulate: Boolean) {
         shareChoices = ""
+        lastHow = "picked from the list"; lastVerified = true
         navigate("$placeLat,$placeLon", lat, lon, simulate, name)
     }
 
@@ -1041,6 +1046,72 @@ class PhoneNav {
         renderer!!.render(c, s, themeObj, RenderClock(hhmm(now), hhmm(eta)))
         c.flush()
         return "${s.status} next=${s.nextManeuver?.type?.label ?: "-"} ${s.distanceToNextM.toInt()}m rem=${s.remainingM.toInt()}m"
+    }
+
+    // ---------------------------------------------------------------- destination overview for the app
+
+    /** How the current destination was found ("searched", "picked from the list", or ShareResolver's how). */
+    private var lastHow = ""
+    private var lastVerified = true
+    private var phoneCanvas: JsCanvas? = null
+    private var phoneRenderer: DashRenderer? = null
+    private var phoneRendererNet: RoadNetwork? = null
+
+    /**
+     * The destination for the app's confirmation / overview screen, as JSON:
+     * {state: "choosing" | "navigating" | "none", label, how, verified, km, min, routes}.
+     * "choosing" = routes found, waiting for Go / Start (nothing moves until then).
+     */
+    fun destinationInfo(): String {
+        val pv = preview
+        val st = lastState
+        val o: dynamic = js("({})")
+        o.state = when { pv != null -> "choosing"; st?.route != null -> "navigating"; else -> "none" }
+        o.label = targetName
+        o.how = lastHow
+        o.verified = lastVerified
+        o.routes = pv?.size ?: (if (st?.route != null) 1 else 0)
+        if (pv != null) {
+            val sel = pv[previewSel]
+            o.km = (sel.length / 100).toInt() / 10.0; o.min = ((sel.durationS ?: 0.0) / 60).toInt()
+        } else if (st?.route != null) {
+            o.km = (st.remainingM / 100).toInt() / 10.0; o.min = (st.remainingS / 60).toInt()
+        } else { o.km = 0; o.min = 0 }
+        return JSON.stringify(o)
+    }
+
+    /**
+     * Draws the destination overview for the PHONE screen into the host canvas ([width] x [height] logical
+     * pixels; the app rasterises it at the screen scale): the route choice (all options, the chosen one
+     * highlighted) or the whole active route, north-up, with the destination pin and the rider. A separate
+     * renderer instance draws it, so the dash's own camera, zoom and overview state are untouched.
+     * Returns "" when there is nothing to show.
+     */
+    fun overviewFrame(nowMs: Double, width: Int, height: Int): String {
+        val pv = preview
+        val st = lastState
+        if (pv == null && st?.route == null) return ""
+        val net = roads
+        val r = phoneRenderer?.takeIf { phoneRendererNet === net } ?: DashRenderer(net).also { phoneRenderer = it; phoneRendererNet = net }
+        val c = phoneCanvas?.takeIf { it.width == width && it.height == height } ?: JsCanvas(width, height).also { phoneCanvas = it }
+        val themeObj = if (isNight(nowMs)) DashTheme.NIGHT else DashTheme.DAY
+        r.fullScreen = true; r.detail = 2; r.lite = 0; r.clear = true; r.tilt = false; r.satellite = false; r.overview = true
+        r.destinationLabel = targetName.substringBefore(",")
+        if (pv != null) {
+            val labels = pv.map { minutesText(it) }
+            val sel = pv[previewSel]
+            val eta = Date(nowMs + (sel.durationS ?: 0.0) * 1000)
+            val title = if (pv.size > 1) "${pv.size} routes to ${targetName.substringBefore(",")}" else "Route to ${targetName.substringBefore(",")}"
+            r.renderPreview(c, pv, previewSel, labels, lastPos ?: previewFrom, lastHeading ?: 0.0, themeObj, title, "Check the pin, then Start route",
+                listOf(minutesText(sel) to themeObj.accent, " · ${(sel.length / 100).toInt() / 10.0} km · ${hhmm(eta)}" to themeObj.barSubText),
+                nowMs.toLong())
+            c.flush()
+            return "choosing"
+        }
+        val s = st!!
+        r.render(c, s, themeObj, RenderClock(hhmm(Date(nowMs)), hhmm(Date(nowMs + s.remainingS * 1000))))
+        c.flush()
+        return "navigating"
     }
 
     /** Navigation state as JSON for bug reports. */

@@ -118,3 +118,18 @@ name and address. The route choice then appears on the dash; double + on the bik
 - The extension is a new App ID for Sideloadly, registered on first install only.
 - Simulator: paste the shared text into "Share from Google Maps". `tools/phonejs/serve.py` (used by
   `serve-phone-js.cmd`) follows the short link, because browsers can't.
+
+## Destination overview on the phone (2026-12-27)
+
+The dash's route overview is too small to check a destination on, so the app draws one at phone size with the
+same renderer (no MapKit: Apple's map data may not be mixed with other maps). `PhoneNav.overviewFrame(nowMs,
+w, h)` draws the route choice (all options, the chosen one highlighted) or the whole active route, north-up,
+with the destination pin, into the host canvas using a SEPARATE `DashRenderer` instance, so the dash's camera,
+zoom and overview state are untouched; `destinationInfo()` returns `{state: choosing | navigating | none,
+label, how, verified, km, min, routes}`. `ScriptEngine.renderOverview` rasterises the vector ops at the screen
+scale (480 x 540 logical px). `NativeNavSession.pollDestination()` runs only while the home screen is on
+screen (every 2.5 s). When a destination is found while the app is open, `DestinationSheet` asks "Is this the
+place?" with Start route / Not this place / Cancel; nothing moves until Start (or the bike's double +), which
+is the existing route-choice gate. With the app closed the behaviour is unchanged (route choice on the dash,
+double + starts); the card appears on the home screen when the app is next opened. "Not this place" ends the
+choice / route, puts the name back in the search field and lists the other candidates.
