@@ -9,9 +9,14 @@ import app.pillion.nav.map.Rings
 import app.pillion.nav.map.RoadClass
 import app.pillion.nav.map.RoadNetwork
 import app.pillion.nav.map.Way
+import app.pillion.nav.route.Arrival
+import app.pillion.nav.route.ArrivalCandidate
+import app.pillion.nav.route.ArrivalCheck
+import app.pillion.nav.route.ArrivalInput
 import app.pillion.nav.route.Lane
 import app.pillion.nav.route.Maneuver
 import app.pillion.nav.route.Route
+import app.pillion.nav.route.SnappedEdge
 import app.pillion.nav.route.ValhallaFixture
 import app.pillion.nav.search.MapLinks
 import app.pillion.nav.search.Place
@@ -215,39 +220,103 @@ object Online {
     }
 
     /** Motorcycle route. cb(route, msg). */
-    fun route(from: LatLng, to: LatLng, headingDeg: Double?, via: List<LatLng> = emptyList(), cb: (Route?, String) -> Unit) =
-        routes(from, to, headingDeg, 0, via) { list, msg -> cb(list.firstOrNull(), msg) }
+    fun route(from: LatLng, to: LatLng, headingDeg: Double?, via: List<LatLng> = emptyList(), arrival: ArrivalCandidate? = null,
+              cb: (Route?, String) -> Unit) =
+        routes(from, to, headingDeg, 0, via, arrival) { list, msg -> cb(list.firstOrNull(), msg) }
 
-    /** Best route plus up to [alternates] alternatives (Valhalla `alternates`). cb(routes, msg). */
+    /**
+     * Arrival with the destination on the right (Valhalla `preferred_side:"same"`). Off: on the 2026-12-27 test set
+     * it lengthened routes for little gain (docs/ARRIVAL.md); the display point alone already gives side_of_street.
+     */
+    var preferSameSide = false
+
+    /**
+     * Best route plus up to [alternates] alternatives (Valhalla `alternates`). cb(routes, msg).
+     * [arrival]: where to stop (Arrival.plan); null = the roadside of [to] (display point + no tunnel/bridge/ramp
+     * snapping, docs/ARRIVAL.md). If the server rejects the arrival options (HTTP 400) the plain point is retried.
+     * Route.snapM is measured from the arrival point.
+     */
     fun routes(from: LatLng, to: LatLng, headingDeg: Double?, alternates: Int, via: List<LatLng> = emptyList(),
-               cb: (List<Route>, String) -> Unit) {
+               arrival: ArrivalCandidate? = null, cb: (List<Route>, String) -> Unit) {
+        val arr = arrival ?: Arrival.plan(ArrivalInput(to)).chosen
+        val end = LatLng(arr.lat, arr.lon)
         val h = if (headingDeg != null) ""","heading":${headingDeg.toInt()},"heading_tolerance":60""" else ""
         // Valhalla only offers alternatives between two points.
         val alt = if (alternates > 0 && via.isEmpty()) ""","alternates":$alternates""" else ""
         // Stops from a shared Google route: pass through them (no stop, no U-turn).
         val mid = via.joinToString("") { """,{"lat":${it.lat},"lon":${it.lon},"type":"through"}""" }
-        val req = """{"locations":[{"lat":${from.lat},"lon":${from.lon}$h}$mid,{"lat":${to.lat},"lon":${to.lon}}],""" +
+        fun request(dest: String) = """{"locations":[{"lat":${from.lat},"lon":${from.lon}$h}$mid,$dest],""" +
             // Philippine expressways (Skyway, NLEX, SLEX, ...) are closed to motorcycles under 400 cc (NMAX 155):
             // without these options Valhalla happily routes onto the Skyway.
             """"costing":"motorcycle","costing_options":{"motorcycle":{"use_highways":0.3,"use_tolls":0}}""" +
             """$alt,"directions_options":{"units":"kilometers"}}"""
-        NavHost.fetch("${valhalla}route?json=${enc(req)}") { body, code ->
-            if (body == null) { cb(emptyList(), "routing failed (no connection)"); return@fetch }
-            val j = JSON.parse<dynamic>(body)
-            if (code != 200 || j.trip == undefined) { cb(emptyList(), "routing failed: ${j.error ?: "HTTP $code"}"); return@fetch }
-            val out = arrayListOf(parseValhalla(j, to))
-            val alts = j.alternates
-            if (alts != undefined) for (i in 0 until (alts.length as Int)) {
-                try { out += parseValhalla(alts[i], to) } catch (e: Throwable) { NavHost.log("nav: bad alternate: ${e.message}") }
-            }
-            cb(out, "ok")
-            // Lane arrows: the same request in OSRM format carries lane data; attach it to the turns afterwards
-            // (guidance does not wait for it).
-            NavHost.fetch("${valhalla}route?json=${enc(req.replace(alt, "").dropLast(1) + ""","format":"osrm"}""")}") { b2, c2 ->
-                if (b2 == null || c2 != 200) return@fetch
-                try { attachLanes(JSON.parse<dynamic>(b2), out) } catch (e: Throwable) { NavHost.log("nav: lanes: ${e.message}") }
+        val plain = request("""{"lat":${end.lat},"lon":${end.lon}}""")
+        val withOptions = request(Arrival.valhallaLocation(arr, preferSameSide))
+        fun send(req: String, fallback: Boolean) {
+            NavHost.fetch("${valhalla}route?json=${enc(req)}") { body, code ->
+                if (body == null) { cb(emptyList(), "routing failed (no connection)"); return@fetch }
+                val j = try { JSON.parse<dynamic>(body) } catch (e: Throwable) { null }
+                if (fallback && code == 400 && req != plain) {
+                    // Arrival options rejected by this server: the old request (plain destination point).
+                    NavHost.log("nav: arrival options rejected (${j?.error ?: "HTTP 400"}): plain destination")
+                    send(plain, false); return@fetch
+                }
+                if (j == null || code != 200 || j.trip == undefined) { cb(emptyList(), "routing failed: ${j?.error ?: "HTTP $code"}"); return@fetch }
+                val out = arrayListOf(parseValhalla(j, end))
+                val alts = j.alternates
+                if (alts != undefined) for (i in 0 until (alts.length as Int)) {
+                    try { out += parseValhalla(alts[i], end) } catch (e: Throwable) { NavHost.log("nav: bad alternate: ${e.message}") }
+                }
+                cb(out, "ok")
+                // Lane arrows: the same request in OSRM format carries lane data; attach it to the turns afterwards
+                // (guidance does not wait for it).
+                NavHost.fetch("${valhalla}route?json=${enc(req.replace(alt, "").dropLast(1) + ""","format":"osrm"}""")}") { b2, c2 ->
+                    if (b2 == null || c2 != 200) return@fetch
+                    try { attachLanes(JSON.parse<dynamic>(b2), out) } catch (e: Throwable) { NavHost.log("nav: lanes: ${e.message}") }
+                }
             }
         }
+        send(withOptions, true)
+    }
+
+    /**
+     * The road a route ended on: Valhalla /locate (verbose) at the arrival point with the same location options,
+     * the candidate edge whose correlated point is nearest [routeEnd]. cb(null) on any failure.
+     */
+    fun locateEdge(arrival: ArrivalCandidate, routeEnd: LatLng, cb: (SnappedEdge?) -> Unit) {
+        val req = """{"locations":[${Arrival.valhallaLocation(arrival, preferSameSide)}],"costing":"motorcycle","verbose":true}"""
+        NavHost.fetch("${valhalla}locate?json=${enc(req)}") { body, code ->
+            if (body == null || code != 200) { cb(null); return@fetch }
+            try { cb(parseLocate(JSON.parse<dynamic>(body), routeEnd)) } catch (e: Throwable) { NavHost.log("nav: locate: ${e.message}"); cb(null) }
+        }
+    }
+
+    fun parseLocate(j: dynamic, routeEnd: LatLng): SnappedEdge? {
+        val edges = j[0].edges ?: return null
+        var best: dynamic = null
+        var bestD = Double.MAX_VALUE
+        for (i in 0 until (edges.length as Int)) {
+            val e = edges[i]
+            val d = Geo.distance(routeEnd, LatLng((e.correlated_lat as Number).toDouble(), (e.correlated_lon as Number).toDouble()))
+            if (d < bestD) { bestD = d; best = e }
+        }
+        if (best == null || best.edge == undefined) return null
+        val ed = best.edge
+        val cls = ed.classification
+        val names = best.edge_info?.names
+        return SnappedEdge(
+            roadClass = (cls?.classification as? String) ?: "unknown",
+            use = (cls?.use as? String) ?: "road",
+            motorcycleAccess = ed.access?.motorcycle != false,
+            bridge = ed.bridge == true, tunnel = ed.tunnel == true, link = cls?.link == true,
+            destinationOnly = ed.destination_only == true,
+            names = if (names == null || names == undefined) emptyList() else (0 until (names.length as Int)).map { names[it] as String },
+        )
+    }
+
+    /** Grades [route]'s end for [arrival] (snap tier, road it ends on, U-turn / side): docs/ARRIVAL.md. */
+    fun checkArrival(route: Route, arrival: ArrivalCandidate, cb: (ArrivalCheck) -> Unit) {
+        locateEdge(arrival, route.destination) { edge -> cb(Arrival.check(arrival, Arrival.routeEnd(route, arrival.point, edge))) }
     }
 
     /**

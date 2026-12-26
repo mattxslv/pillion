@@ -795,13 +795,37 @@ class PhoneNav {
         }
     }
 
-    /** The router moved the destination far onto a road: inside a compound, a mall block, or a wrong pin. */
+    // ---- arrival check (acc/arrival, docs/ARRIVAL.md): tiered snap warning; the request flow is not changed ----
+    /** Result of the last arrival check (for destinationInfo().arrival); null before the first route. */
+    var lastArrivalCheck: app.pillion.nav.route.ArrivalCheck? = null
+        private set
+
+    /**
+     * Grades where the route ends: snap distance from the arrival point (0-25 m ok, 25-75 inspect, 75-150 confirm,
+     * > 150 manual), the road it ends on (/locate: expressway, closed to motorcycles, tunnel / flyover, private),
+     * and a U-turn just before arriving (far side of a divided road). Replaces the single 250 m warning.
+     */
     private fun warnSnap(route: Route) {
-        val m = route.snapM
-        if (m < 250) return
-        NavHost.log("nav: destination is ${m.toInt()} m from the nearest road the route can reach")
-        renderer?.showToast("Destination ${if (m >= 1000) "${(m / 100).toInt() / 10.0} km" else "${m.toInt()} m"} off the road: check the pin", 6000)
+        val dest = target ?: return
+        val arrival = app.pillion.nav.route.Arrival.plan(app.pillion.nav.route.ArrivalInput(dest)).chosen
+        Online.checkArrival(route, arrival) { chk ->
+            if (target != dest) return@checkArrival   // a newer destination came in meanwhile
+            lastArrivalCheck = chk
+            val m = route.snapM
+            NavHost.log("nav: arrival ${chk.tier} snap ${m.toInt()} m conf ${chk.confidence}" +
+                chk.reasons.joinToString("") { "; ${it.code}: ${it.text}" })
+            val far = if (m >= 1000) "${(m / 100).toInt() / 10.0} km" else "${m.toInt()} m"
+            val toast = when {
+                chk.tier == app.pillion.nav.route.SnapTier.MANUAL -> "Destination $far off the road: set the arrival on the iPhone"
+                chk.tier == app.pillion.nav.route.SnapTier.CONFIRM && chk.reasons.all { it.code == "snap_far" } -> "Destination $far off the road: check the pin"
+                chk.needsConfirmation || chk.tier != app.pillion.nav.route.SnapTier.OK ->
+                    chk.reasons.firstOrNull { it.code == "arrival_uncertain" }?.text?.let { "Check arrival: " + it.substringBefore(":").take(60) }
+                else -> null
+            }
+            if (toast != null) renderer?.showToast(toast, 6000)
+        }
     }
+    // ---- end arrival check ----
 
     private fun startOnlineRoute(route: Route, firstStart: Boolean) {
         parked = false
