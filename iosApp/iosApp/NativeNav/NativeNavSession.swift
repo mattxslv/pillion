@@ -87,6 +87,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
 
     /// App launch (main thread): start by itself when Auto start is on.
     func autoStartIfWanted() {
+        installRequestObservers()   // a share saved while the app was closed is picked up now
         guard autoStart, !running else { return }
         if mode == .poc { mode = .live }
         navLog("auto start (\(mode.rawValue))")
@@ -162,7 +163,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         }
         if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
     }
-    func goRecent(_ r: Recent) { if r.shared { handleShared(r.text) } else { navigate(to: r.text) } }
+    func goRecent(_ r: Recent) { if r.shared { enqueueRequest(r.text, source: .share) } else { navigate(to: r.text) } }
     func clearRecents() { recents = []; UserDefaults.standard.removeObject(forKey: "nativenav.recents") }
     /// Save the current GPS position as Home / Office ("lat,lon").
     func setPlaceHere(home isHome: Bool) {
@@ -174,13 +175,6 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
 
     private func pushPlaces() { let h = home, w = work; engine.queue.async { self.engine.setPlaces(home: h, work: w) } }
 
-    // MARK: Share from Google Maps
-
-    private var shareObserverInstalled = false
-    private var lastShared = ""
-    private var lastSharedAt = Date.distantPast
-
-    /// Listen for the share extension (works while we run in the background, e.g. connected to the dash).
     // MARK: Health watchdog + automated test
 
     private var watchdogTimer: DispatchSourceTimer?
@@ -234,56 +228,443 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         #if DEBUG
         runAutotestIfRequested()
         #endif
-        guard !shareObserverInstalled else { return }
-        shareObserverInstalled = true
-        let center = CFNotificationCenterGetDarwinNotifyCenter()
-        CFNotificationCenterAddObserver(center, Unmanaged.passUnretained(self).toOpaque(), { _, _, _, _, _ in
-            DispatchQueue.main.async { NativeNavSession.shared.handleShared(nil) }
-        }, "app.pillion.navshare" as CFString, nil, .deliverImmediately)
-        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-            NativeNavSession.shared.handleShared(nil)
-        }
-        handleShared(nil)   // a share that arrived before we were running
+        installRequestObservers()
     }
 
-    /// Shared text from the URL, or (nil) the pending file the extension wrote to the App Group.
-    func handleShared(_ text: String?) {
-        var t = text
+    // MARK: Destination requests: share sheet, typed search, waypointnav:// link (docs/SHARE_LIFECYCLE.md)
+    //
+    // Every request goes through the durable queue (PendingQueue, App Group `requests/`): the share extension
+    // writes it there; typed searches and links are written here. The queue is drained at launch, when the app
+    // becomes active, on the extension's Darwin notification, when the script engine finished loading, and
+    // once a second while a request waits or is in flight. Only the newest request is handed to the script
+    // (submitRequest with its reqId); older ones are superseded. A request stays on disk until the script
+    // accepted it, so a share is not lost when the app is suspended, killed or still starting.
+
+    /// Rider-facing error of the newest request: contract ErrorCode (docs/DESTINATION_MODEL.md, plus the
+    /// Swift-side "request_failed" = gave up after retries), the Swift message for it (RequestErrors), the
+    /// request it belongs to, and the script's own message when it sent one.
+    struct RequestError: Equatable {
+        let code: String
+        let message: String
+        let reqId: String?
+        let detail: String?
+    }
+    /// Main thread. nil = nothing to show. Replaced when a newer request is submitted; dismissRequestError() clears it.
+    @Published private(set) var requestError: RequestError?
+    /// Requests saved and not yet accepted by the script (waiting, retrying or in flight). Main thread.
+    @Published private(set) var pendingRequests = 0
+    /// reqId of the newest request handed to the script (the `reqId` in destinationInfo()), nil before the first.
+    @Published private(set) var activeRequestId: String?
+    /// "idle" (nothing pending) | "waiting" (script / offline index not ready, or waiting to retry) |
+    /// "submitted" (the script is resolving it).
+    @Published private(set) var requestPhase = "idle"
+    /// Location permission: "not_determined" | "when_in_use" | "always" | "denied" | "restricted" | "unknown".
+    @Published private(set) var locationAccess = "not_determined"
+    /// false = the rider turned Precise Location off for Waypoint (fixes are only km-accurate).
+    @Published private(set) var preciseLocation = true
+    /// Standing hint while location is denied/restricted or imprecise (nil = fine). Not tied to a request.
+    @Published private(set) var locationNote: String?
+
+    func dismissRequestError() { requestError = nil }
+
+    private var requestObserversInstalled = false   // main thread
+    /// Queue file I/O and request bookkeeping. Never blocks on engine.queue (it may be busy loading the script).
+    private let requestQueue = DispatchQueue(label: "app.pillion.nativenav.requests")
+    private let requestStore: PendingQueue? = NativeNavSession.makeRequestStore()
+    /// The request handed to the script; `submittedAt` is set once the script call was actually made.
+    private struct InFlight { let id: String; var submittedAt: Double? }
+    private var inFlight: InFlight?                    // requestQueue
+    private var requestTimer: DispatchSourceTimer?     // requestQueue
+    private var requestTickBusy = false                // requestQueue: an engine.queue round trip is under way
+    /// requestQueue: keep ticking the script until then after handing a request to an OLDER script (no
+    /// outcome to watch), so its fix wait and timeouts also run in the background.
+    private var legacyPumpUntil = Date.distantPast
+    private var engineReadyFlag = false                // guarded by lock: the script engine has a script loaded
+    private var lastEngineFrameAt = Date.distantPast   // guarded by lock: last frame drawn through the script
+    private var locationBlocked = false                // guarded by lock: location denied / restricted
+    private var backgroundTask: UIBackgroundTaskIdentifier = .invalid   // main thread
+
+    /// App Group queue shared with the extension; without an App Group (simulator test, broken re-sign) typed
+    /// searches and links still queue in Application Support (shares can't arrive then anyway).
+    private static func makeRequestStore() -> PendingQueue? {
+        if let d = AppGroup.requestsDir { return PendingQueue(dir: d) }
+        guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        return PendingQueue(dir: support.appendingPathComponent("requests", isDirectory: true))
+    }
+
+    /// The old single-slot handoff `navshare.txt` (older share extensions, the simulator test): read as a request.
+    private static func legacyShareFiles() -> [URL] {
         var dirs = [AppGroup.container].compactMap { $0 }
         #if DEBUG
-        // Simulator test: unsigned builds may have no App Group, so the test drops the file in Documents.
         if let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first { dirs.append(docs) }
         #endif
-        for dir in dirs {
-            let f = dir.appendingPathComponent("navshare.txt")
-            if let pending = try? String(contentsOf: f, encoding: .utf8) { if t == nil { t = pending } }
+        return dirs.map { $0.appendingPathComponent("navshare.txt") }
+    }
+
+    /// Darwin notification from the extension, app activation, and a first look at the queue. Main thread;
+    /// called at launch (also a background relaunch without UI) and when the UI appears.
+    func installRequestObservers() {
+        refreshLocationAccess()
+        guard !requestObserversInstalled else { return }
+        requestObserversInstalled = true
+        let center = CFNotificationCenterGetDarwinNotifyCenter()
+        CFNotificationCenterAddObserver(center, Unmanaged.passUnretained(self).toOpaque(), { _, _, _, _, _ in
+            NativeNavSession.shared.drainRequests("share notification", force: false)
+        }, "app.pillion.navshare" as CFString, nil, .deliverImmediately)
+        // didBecomeActive = the scene became active (single-scene app): the rider opened Waypoint.
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            NativeNavSession.shared.refreshLocationAccess()
+            NativeNavSession.shared.drainRequests("app active", force: true)
+        }
+        drainRequests("launch", force: false)
+    }
+
+    /// [text] from a waypointnav://share?t= link (iOSApp.onOpenURL) is queued as a "url" request; nil only
+    /// looks at the queue (older callers).
+    func handleShared(_ text: String?) {
+        if let t = text { enqueueRequest(t, source: .url) } else { drainRequests("handleShared", force: false) }
+    }
+
+    /// Saves a new request (newest wins) and processes the queue. Any thread.
+    func enqueueRequest(_ text: String, source: PendingRequest.Source) {
+        let clean = source == .typed ? text.trimmingCharacters(in: .whitespacesAndNewlines) : ShareText.combine([text])
+        guard ShareText.isUsable(clean) else { publishRequestError("missing_info", reqId: nil, detail: nil); return }
+        let req = PendingRequest(text: clean, receivedAt: Date().timeIntervalSince1970, source: source)
+        requestQueue.async {
+            self.saveRequest(req)
+            self.drainOnQueue("new \(source.rawValue) request", force: true)
+        }
+    }
+
+    /// Process the queue. Any thread. [force] = retry now even inside a retry backoff (rider action).
+    func drainRequests(_ why: String, force: Bool) {
+        requestQueue.async { self.drainOnQueue(why, force: force) }
+    }
+
+    /// The rider picked a suggestion (direct route): pending requests must not replace it later.
+    private func supersedeRequests(_ why: String) {
+        requestQueue.async {
+            guard let q = self.requestStore else { return }
+            for r in q.all() { q.finish(id: r.id); navLog("request \(r.id.prefix(8)): dropped (\(why))") }
+            self.inFlight = nil
+            self.publishQueueState()
+        }
+    }
+
+    /// requestQueue.
+    private func saveRequest(_ r: PendingRequest) {
+        guard let q = requestStore else { navLog("request \(r.id.prefix(8)): NOT saved (no queue directory)"); return }
+        do { try q.save(r) } catch { navLog("request \(r.id.prefix(8)): save failed: \(error.localizedDescription)") }
+    }
+
+    /// requestQueue.
+    private func ingestLegacyShares() {
+        for f in Self.legacyShareFiles() {
+            guard let t = try? String(contentsOf: f, encoding: .utf8) else { continue }
+            let text = ShareText.combine([t])
+            if ShareText.isUsable(text) { saveRequest(PendingRequest(text: text, receivedAt: Date().timeIntervalSince1970, source: .share)) }
             try? FileManager.default.removeItem(at: f)
         }
-        guard let shared = t?.trimmingCharacters(in: .whitespacesAndNewlines), !shared.isEmpty else { return }
-        // The notification and the app link can both deliver the same share: handle it once.
-        if shared == lastShared && Date().timeIntervalSince(lastSharedAt) < 5 { return }
-        lastShared = shared; lastSharedAt = Date()
-        navLog("shared place: \(shared.replacingOccurrences(of: "\n", with: " | "))")
-        let firstLine = shared.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
-            .first { !$0.isEmpty && !$0.hasPrefix("http") }
-        addRecent(Recent(label: firstLine ?? "Google Maps link", text: shared, shared: true))
+    }
+
+    /// requestQueue.
+    private func drainOnQueue(_ why: String, force: Bool) {
+        guard let q = requestStore else { return }
+        ingestLegacyShares()
+        let now = Date().timeIntervalSince1970
+        lock.lock(); let ready = engineReadyFlag; lock.unlock()
+        let plan = RequestPolicy.plan(q.all(), processed: Set(q.processedIds()), now: now, engineReady: ready,
+                                      inFlight: inFlight?.id, force: force)
+        for id in plan.drop {
+            q.finish(id: id)
+            if inFlight?.id == id { inFlight = nil }
+            navLog("request \(id.prefix(8)): dropped (handled, superseded by a newer one, or too old)")
+        }
+        for r in plan.giveUp {
+            q.finish(id: r.id)
+            if inFlight?.id == r.id { inFlight = nil }
+            let why = r.lastError.map { RequestErrors.message(for: $0) } ?? (ready ? nil : "The navigation script did not load.")
+            navLog("request \(r.id.prefix(8)): GAVE UP after \(r.attempts) attempt(s), last error \(r.lastError ?? "none"), engine ready \(ready)")
+            publishRequestError("request_failed", reqId: r.id, detail: why)
+        }
+        if var w = plan.waiting, !ready, w.state == .queued {
+            w.state = .initializing
+            saveRequest(w)
+            navLog("request \(w.id.prefix(8)): waiting for the script engine (\(why))")
+        }
+        if plan.submit != nil || plan.waiting != nil {
+            DispatchQueue.main.async { self.prepareForRequest() }
+        }
+        if let r = plan.submit { submit(r) }
+        publishQueueState()
+        if inFlight != nil || plan.waiting != nil || Date() < legacyPumpUntil { ensureRequestTimer() } else { stopRequestTimer() }
+    }
+
+    /// Main thread: a request needs the engine running, GPS at navigation accuracy and the map mode.
+    private func prepareForRequest() {
         if mode == .poc { mode = .live }
         if !running { start() }
-        // A share needs a position to search near and to route from. Right after a cold launch no fix has
-        // arrived yet (the road symptom: the first share said "no location", the second worked), so use the
-        // phone's last known position, then the one saved from the previous run; and ask for navigation
-        // accuracy now rather than the idle 3 km one.
-        lock.lock(); var l = loc; lastDashSeen = Date(); lock.unlock()
+        lock.lock(); lastDashSeen = Date(); lock.unlock()
+        setPower(riding: true, why: "destination request")
+    }
+
+    /// requestQueue. Hands [rIn] to the script: submitRequest when the script has it, else (older script) the
+    /// previous navigateShared / navigateTo calls.
+    private func submit(_ rIn: PendingRequest) {
+        var next = rIn
+        next.attempts += 1
+        next.state = .submitted
+        next.notBefore = nil
+        saveRequest(next)
+        let r = next
+        inFlight = InFlight(id: r.id, submittedAt: nil)
+        let flat = r.text.replacingOccurrences(of: "\n", with: " | ")
+        if r.source == .typed { navLog("request \(r.id.prefix(8)) typed: \(flat) (attempt \(r.attempts))") }
+        else { navLog("shared place: \(flat) [request \(r.id.prefix(8)), \(r.source.rawValue), attempt \(r.attempts)]") }
+        lock.lock(); let blocked = locationBlocked; lock.unlock()
+        DispatchQueue.main.async {
+            if r.attempts == 1 && r.source != .typed {
+                let firstLine = r.text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+                    .first { !$0.isEmpty && !$0.lowercased().hasPrefix("http") && !$0.lowercased().hasPrefix("geo:") }
+                self.addRecent(Recent(label: firstLine ?? "Google Maps link", text: r.text, shared: true))
+            }
+            self.activeRequestId = r.id
+            if self.requestError?.reqId != r.id { self.requestError = nil }
+            if blocked { self.publishRequestError("location_denied", reqId: r.id, detail: nil) }
+            self.beginBackgroundWork()
+            // Positions are read here on the main thread (CLLocationManager), then the script call is queued.
+            let fix = self.searchFix()
+            let origin = self.legacyOriginFix()
+            self.engine.queue.async {
+                guard self.engine.isReady else {
+                    self.requestQueue.async { self.backToWaiting(r.id) }
+                    return
+                }
+                let viaContract = self.engine.submitRequest(r.id, text: r.text, lat: fix.lat, lon: fix.lon,
+                                                            accuracyM: fix.accuracy, source: r.source.rawValue)
+                if !viaContract {
+                    let sim = self.currentMode != .live
+                    if r.source == .typed { self.engine.navigateTo(r.text, lat: origin.lat, lon: origin.lon, simulate: sim) }
+                    else { self.engine.navigateShared(r.text, lat: origin.lat, lon: origin.lon, simulate: sim) }
+                }
+                self.requestQueue.async {
+                    guard self.inFlight?.id == r.id else { return }
+                    if viaContract {
+                        self.inFlight?.submittedAt = Date().timeIntervalSince1970
+                        navLog("request \(r.id.prefix(8)): submitRequest (fix \(fix.lat.isNaN ? "none" : "±\(Int(fix.accuracy)) m"))")
+                    } else {
+                        // Older script: no reqId/outcome to watch; it owns the request now (the old behaviour).
+                        navLog("request \(r.id.prefix(8)): script has no submitRequest, used \(r.source == .typed ? "navigateTo" : "navigateShared")")
+                        self.inFlight = nil
+                        self.requestStore?.finish(id: r.id)
+                        self.legacyPumpUntil = Date().addingTimeInterval(90)
+                        self.ensureRequestTimer()
+                        self.publishQueueState()
+                    }
+                }
+            }
+        }
+    }
+
+    /// requestQueue: the engine lost its script between planning and submitting; wait again (not a failed try).
+    private func backToWaiting(_ id: String) {
+        guard inFlight?.id == id else { return }
+        inFlight = nil
+        lock.lock(); engineReadyFlag = false; lock.unlock()
+        if var r = requestStore?.all().first(where: { $0.id == id }) {
+            r.attempts = max(0, r.attempts - 1); r.state = .initializing
+            saveRequest(r)
+        }
+        publishQueueState()
+        ensureRequestTimer()
+    }
+
+    /// Main thread. Position for submitRequest: ONLY a fresh fix (at most 2 min old, accuracy known), else NaN.
+    /// The script searches without it and may use it to ORDER candidates, never to filter or pick a branch;
+    /// a stale or saved position must not steer the search (first vs. second share gave different places).
+    private func searchFix() -> (lat: Double, lon: Double, accuracy: Double) {
+        lock.lock(); let l = loc; lock.unlock()
+        for c in [l, lm.location].compactMap({ $0 }) where c.horizontalAccuracy >= 0 && -c.timestamp.timeIntervalSinceNow < 120 {
+            return (c.coordinate.latitude, c.coordinate.longitude, c.horizontalAccuracy)
+        }
+        return (.nan, .nan, .nan)
+    }
+
+    /// Main thread. Route origin for OLDER scripts (navigateShared/navigateTo wait 30 s for a fix and then fail):
+    /// the current fix, else the phone's last known position (< 30 min), else the one saved last time (< 6 h).
+    private func legacyOriginFix() -> (lat: Double, lon: Double) {
+        lock.lock(); var l = loc; lock.unlock()
         if l == nil, let c = lm.location, Date().timeIntervalSince(c.timestamp) < 1800 {
-            l = c; navLog("share: no fix yet, using the phone's last known position (\(Int(-c.timestamp.timeIntervalSinceNow)) s old)")
+            l = c; navLog("request: no fix yet, route origin = the phone's last known position (\(Int(-c.timestamp.timeIntervalSinceNow)) s old)")
         }
         if l == nil, let c = Self.savedFix() {
-            l = c; navLog("share: no fix yet, using the position saved last time (\(Int(-c.timestamp.timeIntervalSinceNow) / 60) min old)")
+            l = c; navLog("request: no fix yet, route origin = the position saved last time (\(Int(-c.timestamp.timeIntervalSinceNow) / 60) min old)")
         }
-        DispatchQueue.main.async { self.setPower(riding: true, why: "share received") }
-        let lat = l?.coordinate.latitude ?? .nan, lon = l?.coordinate.longitude ?? .nan
-        let sim = mode != .live
-        engine.queue.async { self.engine.navigateShared(shared, lat: lat, lon: lon, simulate: sim) }
+        return (l?.coordinate.latitude ?? .nan, l?.coordinate.longitude ?? .nan)
+    }
+
+    // Watching a submitted request.
+
+    /// requestQueue.
+    private func ensureRequestTimer() {
+        guard requestTimer == nil else { return }
+        let t = DispatchSource.makeTimerSource(queue: requestQueue)
+        t.schedule(deadline: .now() + 1, repeating: 1)
+        t.setEventHandler { [weak self] in self?.requestTick() }
+        t.resume()
+        requestTimer = t
+    }
+
+    /// requestQueue.
+    private func stopRequestTimer() {
+        requestTimer?.cancel()
+        requestTimer = nil
+    }
+
+    /// requestQueue, once a second while a request waits or is in flight.
+    private func requestTick() {
+        guard !requestTickBusy else { return }   // the engine is busy (e.g. loading): don't pile up calls
+        if let f = inFlight {
+            guard let at = f.submittedAt else { return }   // the script call hasn't been made yet
+            requestTickBusy = true
+            let id = f.id
+            engine.queue.async {
+                self.pumpEngineIfIdle()
+                let json = self.engine.isReady ? self.engine.destinationInfo : ""
+                self.requestQueue.async { self.requestTickBusy = false; self.evaluate(id: id, submittedAt: at, json: json) }
+            }
+            return
+        }
+        if Date() < legacyPumpUntil {
+            requestTickBusy = true
+            engine.queue.async {
+                self.pumpEngineIfIdle()
+                self.requestQueue.async { self.requestTickBusy = false; self.drainOnQueue("timer", force: false) }
+            }
+            return
+        }
+        lock.lock(); let ready = engineReadyFlag; lock.unlock()
+        if !ready {
+            // The engine may have been loaded by another path (e.g. the panel): look, without blocking.
+            requestTickBusy = true
+            engine.queue.async {
+                let r = self.engine.isReady
+                if r { self.lock.lock(); self.engineReadyFlag = true; self.lock.unlock() }
+                self.requestQueue.async { self.requestTickBusy = false; self.drainOnQueue("timer", force: false) }
+            }
+            return
+        }
+        drainOnQueue("timer", force: false)
+    }
+
+    /// engine.queue. Without the dash or the app on screen nothing calls the script's frame(), so GPS fixes did
+    /// not reach it and its timers (network timeouts, the wait for a fix) did not run: a share received in
+    /// the background stalled until the app was opened, then failed. While a request is in flight (or for 90 s
+    /// after handing one to an older script without submitRequest): deliver the
+    /// queued fixes and run one frame (dash size, thrown away) a second.
+    private func pumpEngineIfIdle() {
+        guard engine.isReady else { return }
+        lock.lock()
+        let idle = Date().timeIntervalSince(lastEngineFrameAt) > 1.5
+        let fixes = idle ? pendingFixes : []
+        if idle { pendingFixes.removeAll() }
+        lock.unlock()
+        guard idle else { return }
+        for f in fixes { engine.onLocation(f) }
+        let size = NaviLite.defaultDashSize
+        _ = engine.render(width: Int(size.width), height: Int(size.height), nowMs: Date().timeIntervalSince1970 * 1000)
+    }
+
+    /// requestQueue: what destinationInfo() says about the request in flight.
+    private func evaluate(id: String, submittedAt: Double, json: String) {
+        guard inFlight?.id == id, let q = requestStore else { return }
+        let o = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
+        let err = o?["error"] as? [String: Any]
+        let code = err?["code"] as? String
+        let detail = err?["message"] as? String
+        let state = o?["state"] as? String
+        let outcome = RequestPolicy.outcome(reqId: id, infoReqId: o?["reqId"] as? String, state: state, errorCode: code,
+                                            submittedAt: submittedAt, now: Date().timeIntervalSince1970)
+        switch outcome {
+        case .pending:
+            return
+        case .accepted:
+            q.finish(id: id)
+            inFlight = nil
+            navLog("request \(id.prefix(8)): accepted by the script (\(state ?? "?"))")
+        case .failed(let c):
+            q.finish(id: id)
+            inFlight = nil
+            navLog("request \(id.prefix(8)): finished with error \(c)")
+            publishRequestError(c, reqId: id, detail: detail)
+        case .retry(let c):
+            inFlight = nil
+            if var r = q.all().first(where: { $0.id == id }) {
+                // Waiting for the offline index is not a failed try; a network failure is.
+                if c == "initializing" { r.attempts = max(0, r.attempts - 1) }
+                r.state = .retry
+                r.lastError = c
+                r.notBefore = Date().timeIntervalSince1970 + RequestPolicy.retryDelay(attempts: max(1, r.attempts), code: c)
+                saveRequest(r)
+                navLog("request \(id.prefix(8)): \(c), kept for a retry (attempt \(r.attempts) of \(RequestPolicy.maxAttempts))")
+            }
+            publishRequestError(c, reqId: id, detail: detail)
+        }
+        drainOnQueue("request \(outcome == .accepted ? "accepted" : "finished")", force: false)
+    }
+
+    /// requestQueue: publish the queue size / phase; release the background time when nothing is left.
+    private func publishQueueState() {
+        let count = requestStore?.all().count ?? 0
+        let phase = inFlight != nil ? "submitted" : (count > 0 ? "waiting" : "idle")
+        DispatchQueue.main.async {
+            if self.pendingRequests != count { self.pendingRequests = count }
+            if self.requestPhase != phase { self.requestPhase = phase }
+            if phase == "idle" { self.endBackgroundWork() }
+        }
+    }
+
+    /// Any thread.
+    private func publishRequestError(_ code: String, reqId: String?, detail: String?) {
+        let e = RequestError(code: code, message: RequestErrors.message(for: code), reqId: reqId, detail: detail)
+        DispatchQueue.main.async { self.requestError = e }
+    }
+
+    /// Main thread. A little background time so a request that arrived while in the background can finish
+    /// its search even when location updates are not keeping the app alive.
+    private func beginBackgroundWork() {
+        guard backgroundTask == .invalid else { return }
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "destination request") { [weak self] in
+            self?.endBackgroundWork()
+        }
+    }
+
+    private func endBackgroundWork() {
+        guard backgroundTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTask)
+        backgroundTask = .invalid
+    }
+
+    /// Main thread: location permission and precision, published for the UI and checked when submitting.
+    func refreshLocationAccess() {
+        let access: String
+        switch lm.authorizationStatus {
+        case .authorizedAlways: access = "always"
+        case .authorizedWhenInUse: access = "when_in_use"
+        case .denied: access = "denied"
+        case .restricted: access = "restricted"
+        case .notDetermined: access = "not_determined"
+        @unknown default: access = "unknown"
+        }
+        let granted = access == "always" || access == "when_in_use"
+        let precise = lm.accuracyAuthorization == .fullAccuracy
+        let blocked = access == "denied" || access == "restricted"
+        lock.lock(); locationBlocked = blocked; lock.unlock()
+        if locationAccess != access { locationAccess = access }
+        if preciseLocation != (precise || !granted) { preciseLocation = precise || !granted }
+        let note: String? = blocked ? RequestErrors.message(for: "location_denied")
+            : (granted && !precise ? RequestErrors.reducedAccuracyNote : nil)
+        if locationNote != note { locationNote = note }
     }
 
     /// Same actions as the bike's switches (also used by the panel buttons).
@@ -394,7 +775,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         })
         observeAppState()
         let m = mode, n = themeMode
-        engine.queue.async { self.engine.load(fetch: true); self.publishScriptInfo(); self.applyModeOnQueue(m, n) }
+        engine.queue.async { self.engine.load(fetch: true); self.publishScriptInfo(); self.applyModeOnQueue(m, n); self.engineDidLoad() }
         UIApplication.shared.isIdleTimerDisabled = false // we WANT the phone to lock for the test
         setStatus("starting")
         navLog("started; location auth=\(lm.authorizationStatus.rawValue)")
@@ -417,18 +798,23 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     /// Re-download navcore.js + map data and restart the current mode. No Xcode rebuild needed.
     func reloadScript() {
         let m = mode, n = themeMode
-        engine.queue.async { self.engine.load(fetch: true); self.publishScriptInfo(); self.applyModeOnQueue(m, n) }
+        engine.queue.async { self.engine.load(fetch: true); self.publishScriptInfo(); self.applyModeOnQueue(m, n); self.engineDidLoad() }
+    }
+
+    /// engine.queue, right after a script load: requests that waited for the engine go now.
+    private func engineDidLoad() {
+        let ready = engine.isReady
+        lock.lock(); engineReadyFlag = ready; lock.unlock()
+        drainRequests(ready ? "script engine ready" : "script engine NOT ready", force: false)
     }
 
     /// Online destination (search → Valhalla route → corridor map), all inside navcore.js.
     /// Demo mode simulates the ride from the current position (parked test).
+    /// Typed destination: queued as a "typed" request (newest wins, reqId, see enqueueRequest).
     func navigate(to q: String) {
         addRecent(Recent(label: q, text: q, shared: false))
-        lock.lock(); let l = loc; lock.unlock()
-        let lat = l?.coordinate.latitude ?? .nan, lon = l?.coordinate.longitude ?? .nan
-        let sim = mode != .live
         if mode == .poc { mode = .demo }
-        engine.queue.async { self.engine.navigateTo(q, lat: lat, lon: lon, simulate: sim) }
+        enqueueRequest(q, source: .typed)
     }
 
     // MARK: Destination suggestions (search-as-you-type)
@@ -536,6 +922,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         suggestGen += 1
         suggestions = []; suggestionsTitle = ""
         addRecent(Recent(label: s.name, text: s.address.isEmpty ? s.name : "\(s.name), \(s.address)", shared: false))
+        supersedeRequests("a suggestion was picked")
         if mode == .poc { mode = .live }
         if !running { start() }
         lock.lock(); let l = loc; lock.unlock()
@@ -577,7 +964,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     private func produceImage(now: Date) -> CGImage? {
         let w = Int(dash.width), h = Int(dash.height)
         if currentMode != .poc && engine.isReady {
-            lock.lock(); let fixes = pendingFixes; pendingFixes.removeAll(); lock.unlock()
+            lock.lock(); let fixes = pendingFixes; pendingFixes.removeAll(); lastEngineFrameAt = Date(); lock.unlock()
             let img: CGImage? = engine.queue.sync {
                 for f in fixes { engine.onLocation(f) }
                 let rendered = engine.render(width: w, height: h, nowMs: now.timeIntervalSince1970 * 1000)
@@ -629,7 +1016,8 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         Self.saveFix(l)
     }
 
-    // Last good position, kept across launches (a share right after a cold start needs one; see handleShared).
+    // Last good position, kept across launches: route origin for older scripts right after a cold start
+    // (legacyOriginFix). Never used to steer a search.
     private static var fixSavedAt = Date.distantPast
     private static func saveFix(_ l: CLLocation) {
         guard l.horizontalAccuracy >= 0, l.horizontalAccuracy < 500, Date().timeIntervalSince(fixSavedAt) > 60 else { return }
@@ -654,7 +1042,8 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        navLog("location auth changed: \(manager.authorizationStatus.rawValue)")
+        navLog("location auth changed: \(manager.authorizationStatus.rawValue), precise \(manager.accuracyAuthorization == .fullAccuracy)")
+        DispatchQueue.main.async { self.refreshLocationAccess() }
     }
 
     // MARK: session loop (background thread) — same shape as SampleHandler.sessionLoop

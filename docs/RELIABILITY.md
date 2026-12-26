@@ -120,6 +120,12 @@ after it was ended (needs "Always"), (c) opening it. A swiped-away app may stay 
 - Full JVM suite: GeoTest, NavInfoPayloads, NavigationSession, Rings, RoadToken, RouteAndRouter, Search,
   ShareMatch, SimPipeline, Sun, TileUsageSim, TurnSanity: all pass.
 
+## 6. Share lifecycle (2026-12-27)
+
+First share failing with "no location", second share landing elsewhere: root causes, the durable request
+queue (App Group, one file per request, newest wins, retries) and the physical-iPhone checklist are in
+[SHARE_LIFECYCLE.md](SHARE_LIFECYCLE.md).
+
 ## Needs the real NMAX / iPhone
 
 Flicker at 8 fps with this build; IDLE battery and background survival; auto start when the bike connects

@@ -174,6 +174,15 @@ final class ScriptEngine {
     func navigateShared(_ text: String, lat: Double, lon: Double, simulate: Bool) {
         timed("navigateShared") { nav?.invokeMethod("navigateShared", withArguments: [text, lat, lon, simulate]) }
     }
+    // [lifecycle hook, acc/lifecycle — minimal; owned by NativeNavSession's request queue]
+    /// Contract call `submitRequest(reqId, text, lat, lon, accuracyM, source)` (docs/DESTINATION_MODEL.md);
+    /// lat/lon/accuracyM may be NaN. false = the loaded script has no submitRequest (older script: the caller
+    /// falls back to navigateShared / navigateTo). Call on `queue`.
+    func submitRequest(_ reqId: String, text: String, lat: Double, lon: Double, accuracyM: Double, source: String) -> Bool {
+        guard let n = nav, n.hasProperty("submitRequest") else { return false }
+        timed("submitRequest") { n.invokeMethod("submitRequest", withArguments: [reqId, text, lat, lon, accuracyM, source]) }
+        return true
+    }
     /// Navigation state as JSON (for bug reports).
     func debugState() -> String { nav?.invokeMethod("debugState", withArguments: [])?.toString() ?? "{\"script\":\"not loaded\"}" }
     var navStatus: String { nav?.forProperty("status")?.toString() ?? "" }

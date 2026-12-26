@@ -137,6 +137,7 @@ targets:
     sources:
       - path: NavShare
       - path: Shared/AppGroup.swift
+      - path: Shared/PendingRequests.swift
     configFiles:
       Debug: Signing.xcconfig
       Release: Signing.xcconfig

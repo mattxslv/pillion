@@ -79,6 +79,8 @@ jobs:
         run: brew install xcodegen
       - name: Swift unit test (frame pacer)
         run: swiftc -o /tmp/pacer-test iosApp/Shared/FramePacer.swift tools/swift/pacer/main.swift && /tmp/pacer-test
+      - name: Swift unit test (share request queue)
+        run: swiftc -o /tmp/pendingqueue-test iosApp/Shared/PendingRequests.swift tools/swift/pendingqueue/main.swift && /tmp/pendingqueue-test
       - name: Share-flow test (navcore.js, fake network)
         run: node tools/search/share_flow_test.js
       - name: Simulator end-to-end test
