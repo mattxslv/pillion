@@ -133,3 +133,8 @@ place?" with Start route / Not this place / Cancel; nothing moves until Start (o
 is the existing route-choice gate. With the app closed the behaviour is unchanged (route choice on the dash,
 double + starts); the card appears on the home screen when the app is next opened. "Not this place" ends the
 choice / route, puts the name back in the search field and lists the other candidates.
+
+**Since 2026-12-27 (branch acc/ui):** the sheet is replaced by the interactive confirmation screen (pinch / pan,
+numbered results, entrances, manual pin, verification banner, personal verified destinations), drawn by
+`PhoneNav.confirmFrame` (ConfirmMap.kt). It falls back to this overview with older scripts. See
+[CONFIRM_SCREEN.md](CONFIRM_SCREEN.md).

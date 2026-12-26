@@ -1114,6 +1114,15 @@ class PhoneNav {
         return "navigating"
     }
 
+    // [ui agent] Phone confirmation map: delegating hook only, all drawing is in ConfirmMap.kt.
+    private val confirmMap = ConfirmMap()
+    /** Dark colours for the confirmation map (the phone's appearance, set by the app). */
+    var confirmDark: Boolean get() = confirmMap.dark; set(v) { confirmMap.dark = v }
+    /** Interactive confirmation map at phone size (see ConfirmMap.frame); returns a JSON status. */
+    fun confirmFrame(nowMs: Double, width: Int, height: Int, centerLat: Double, centerLon: Double, zoom: Double): String =
+        confirmMap.frame(nowMs, width, height, centerLat, centerLon, zoom, destinationInfo(),
+            (preview?.getOrNull(previewSel) ?: lastState?.route)?.polyline?.points, lastPos, roads, target, targetName)
+
     /** Navigation state as JSON for bug reports. */
     fun debugState(): String {
         val s = lastState

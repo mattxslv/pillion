@@ -143,6 +143,9 @@ final class ScriptEngine {
         ctx = c; nav = n
         info = "\(summary) — \(source) — \(js.count / 1024) KB"
         navLog("script: \(info)")
+        // Personal verified destinations (stored by the app, outside the map packs) and the DEBUG demo destination.
+        setPersonalPlaces(PersonalPlacesStore.engineJSON())
+        if let demo = Self.confirmDemoJSON { setConfirmDemo(demo) }
     }
 
     // All below: call on `queue`.
@@ -284,14 +287,20 @@ final class ScriptEngine {
     /// `width` x `height` logical pixels and rasterised at `scale` x (vector ops, so text and roads stay
     /// sharp). nil when there is no destination. Engine queue.
     func renderOverview(width: Int, height: Int, scale: Int, nowMs: Double) -> CGImage? {
-        guard let n = nav else { return nil }
+        guard let n = nav, has("overviewFrame") else { return nil }
         let st = n.invokeMethod("overviewFrame", withArguments: [nowMs, width, height])?.toString() ?? ""
         guard !st.isEmpty, st != "undefined" else { return nil }
-        let pw = width * scale, ph = height * scale
+        return rasterize(width: width, height: height, scale: CGFloat(scale))
+    }
+
+    /// Draws the current draw list at `width` x `height` logical pixels times `scale` (may be fractional).
+    fileprivate func rasterize(width: Int, height: Int, scale: CGFloat) -> CGImage? {
+        let pw = max(1, Int((CGFloat(width) * scale).rounded())), ph = max(1, Int((CGFloat(height) * scale).rounded()))
         guard let ctx = CGContext(data: nil, width: pw, height: ph, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
-        ctx.translateBy(x: 0, y: CGFloat(ph)); ctx.scaleBy(x: CGFloat(scale), y: -CGFloat(scale))
+        let sx = CGFloat(pw) / CGFloat(max(1, width)), sy = CGFloat(ph) / CGFloat(max(1, height))
+        ctx.translateBy(x: 0, y: CGFloat(ph)); ctx.scaleBy(x: sx, y: -sy)
         ctx.setAllowsFontSubpixelPositioning(true); ctx.setShouldSubpixelPositionFonts(true)
         UIGraphicsPushContext(ctx)
         draw(ctx)
@@ -504,4 +513,61 @@ struct CLLocationLike {
     let timeMs: Double, lat: Double, lon: Double, speed: Double, course: Double, accuracy: Double
     /** Compass (true heading when available), degrees, or -1. */
     var compass: Double = -1
+}
+
+// MARK: - Destination confirmation (docs/DESTINATION_MODEL.md, docs/CONFIRM_SCREEN.md)
+// The JS API may be older than the app: every call checks that PhoneNav has the function and otherwise
+// reports "missing" so the caller can fall back (DestinationController). All: call on `queue`.
+extension ScriptEngine {
+    /// True when the loaded script's PhoneNav has a function `name`.
+    func has(_ name: String) -> Bool {
+        guard let n = nav, let f = n.objectForKeyedSubscript(name) else { return false }
+        return !f.isUndefined && !f.isNull
+    }
+
+    /// Calls PhoneNav.`name`(args) if the script has it; nil (and a log line) when it does not.
+    @discardableResult
+    func callIfPresent(_ name: String, _ args: [Any]) -> JSValue? {
+        guard has(name) else { navLog("script: \(name) not in this script (older navcore.js)"); return nil }
+        return timed(name) { nav?.invokeMethod(name, withArguments: args) }
+    }
+
+    struct ConfirmRender {
+        let image: CGImage?
+        /// JSON status from ConfirmMap.frame: {ok, loading, data, zoom, lat, lon, ms, hits}.
+        let status: String
+        let jsMs: Double
+        let drawMs: Double
+    }
+
+    /// The interactive confirmation map at `width` x `height` points, rasterised at `scale`. nil when the
+    /// script has no confirmFrame (older script: use renderOverview). NaN centre = "on the destination".
+    func renderConfirm(width: Int, height: Int, scale: CGFloat, lat: Double, lon: Double, zoom: Double,
+                       dark: Bool, nowMs: Double) -> ConfirmRender? {
+        guard let n = nav, has("confirmFrame") else { return nil }
+        n.setValue(dark, forProperty: "confirmDark")
+        let t0 = CFAbsoluteTimeGetCurrent()
+        let st = n.invokeMethod("confirmFrame", withArguments: [nowMs, width, height, lat, lon, zoom])?.toString() ?? ""
+        let t1 = CFAbsoluteTimeGetCurrent()
+        guard !st.isEmpty, st != "undefined" else { return ConfirmRender(image: nil, status: "", jsMs: (t1 - t0) * 1000, drawMs: 0) }
+        let img = rasterize(width: width, height: height, scale: scale)
+        let t2 = CFAbsoluteTimeGetCurrent()
+        let r = ConfirmRender(image: img, status: st, jsMs: (t1 - t0) * 1000, drawMs: (t2 - t1) * 1000)
+        if r.jsMs + r.drawMs > 150 { navLog("SLOW confirm map: js \(Int(r.jsMs)) ms, draw \(Int(r.drawMs)) ms, \(cmds.count) numbers") }
+        return r
+    }
+
+    func setPersonalPlaces(_ json: String) {
+        guard has("setPersonalPlaces") else { return }
+        timed("setPersonalPlaces") { nav?.invokeMethod("setPersonalPlaces", withArguments: [json]) }
+    }
+
+    /// DEBUG demo destination (`-WaypointDemoConfirm`): kept across script reloads.
+    static var confirmDemoJSON: String?
+
+    /// Hands the demo destinationInfo JSON to the confirmation map (ConfirmMap.kt `confirmSetDemoInfo`).
+    func setConfirmDemo(_ json: String) {
+        guard let c = ctx, let f = c.evaluateScript("navcore.app.pillion.nav.js.confirmSetDemoInfo"), !f.isUndefined else { return }
+        f.call(withArguments: [json])
+    }
 }
