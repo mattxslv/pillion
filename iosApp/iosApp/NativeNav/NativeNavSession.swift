@@ -327,8 +327,19 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     /// Frame pacing: at most this many pictures per second, never two closer than 1/fps (see FramePacer).
     /// 0 = as fast as the link allows. Default 8: on the bike (2026-12-22) 5 and 8 fps showed no flicker, while
     /// Max, 10 and 12 fps made the dash flash its map black now and then, at every frame size.
-    @Published var fpsCap = UserDefaults.standard.object(forKey: "nativenav.fpsCap") as? Int ?? 8 {
-        didSet { UserDefaults.standard.set(fpsCap, forKey: "nativenav.fpsCap") }
+    /// Pacing cap. 8 fps had no flicker on 2026-12-21, but flickered again on 2026-12-27 once the pacer made
+    /// the stream regular (before, render + ACK time kept the real rate lower), so the default is 6 and a
+    /// stored 8 is moved to 6 once.
+    static func storedFpsCap() -> Int {
+        let d = UserDefaults.standard
+        if !d.bool(forKey: "nativenav.fpsCap.v2") {
+            d.set(true, forKey: "nativenav.fpsCap.v2")
+            if d.object(forKey: "nativenav.fpsCap") as? Int == 8 { d.set(6, forKey: "nativenav.fpsCap") }
+        }
+        return d.object(forKey: "nativenav.fpsCap") as? Int ?? 6
+    }
+    @Published var fpsCap = NativeNavSession.storedFpsCap() {
+        didSet { let f = fpsCap; UserDefaults.standard.set(f, forKey: "nativenav.fpsCap"); engine.queue.async { self.engine.setTargetFps(f) } }
     }
     /// Draw the map for the moment the frame will be SEEN (measured draw + Bluetooth + decode delay), not for now.
     @Published var latencyComp = UserDefaults.standard.object(forKey: "nativenav.latencyComp") as? Bool ?? true {
@@ -503,6 +514,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         engine.setPlaces(home: UserDefaults.standard.string(forKey: "nativenav.home") ?? "",
                          work: UserDefaults.standard.string(forKey: "nativenav.work") ?? "")
         engine.setStyleLite(Self.styleLite(forTargetKB: NativeNavSession.targetKB()))
+        engine.setTargetFps(Self.storedFpsCap())
         switch m {
         case .demo: engine.startDemo(kmh: 40)
         case .live: engine.startLive()
@@ -790,7 +802,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         var pipelineFailed = false
         var latencyMs = 250.0               // frame drawn -> ACK seen (EMA): about when the dash shows it
         var latencySent = -1.0
-        var pacer = FramePacer(fps: UserDefaults.standard.object(forKey: "nativenav.fpsCap") as? Int ?? 8)
+        var pacer = FramePacer(fps: Self.storedFpsCap())
         var gaps = FrameIntervals()         // time between image writes (perf line)
         var lastSentJpg: [UInt8] = [], lastSentAt = Date.distantPast, skippedSame = 0, skipLogAt = Date()
         if depth > 1 { navLog("EXPERIMENTAL pipelining: up to \(depth) frames in flight (unverified on the bike)") }
@@ -840,7 +852,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             let imageType: UInt8 = zoomHidden ? 1 : 3
             var pl: [UInt8] = [imageType, UInt8(seq & 0xff), UInt8((seq >> 8) & 0xff)]; pl.append(contentsOf: jpg); seq = (seq + 1) & 0xffff
             // Never two pictures closer than 1/fps (the dash flickers when they come faster; see FramePacer).
-            let capNow = UserDefaults.standard.object(forKey: "nativenav.fpsCap") as? Int ?? 8
+            let capNow = Self.storedFpsCap()
             pacer.minInterval = capNow > 0 ? 1.0 / Double(capNow) : 0
             let paceWait = pacer.delay(now: Date())
             if paceWait > 0 { usleep(UInt32(paceWait * 1_000_000)) }
@@ -915,7 +927,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
                 let line = String(format: "%.1f fps · %.1f KB/frame · %.0f KB/s · render %.0f ms · jpeg %.0f ms · ack %.0f ms · shown after %.0f ms · q %.2f · replaced %d · timeouts %d · pipeline %d · cap %d · %@ · unchanged skipped %d%@",
                                   Double(st.acks) / dt, Double(st.bytes) / nf / 1024, Double(st.bytes) / 1024 / dt,
                                   st.renderMs / nf, st.jpegMs / nf, st.ackMs / na, latencyMs, q, st.replaced, st.timeouts, depth,
-                                  UserDefaults.standard.object(forKey: "nativenav.fpsCap") as? Int ?? 8, gaps.summary, skippedSame,
+                                  Self.storedFpsCap(), gaps.summary, skippedSame,
                                   fullPower ? " · full power" : "")
                 gaps.newWindow()
                 navLog("perf " + line)

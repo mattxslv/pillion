@@ -107,7 +107,7 @@ struct NativeNavPanel: View {
                 Toggle("Sharper JPEG encoder (optimised tables)", isOn: $session.jpgeEncoder)
                 Toggle("Draw for when the frame is seen (latency compensation)", isOn: $session.latencyComp)
                 Picker("Pacing", selection: $session.fpsCap) {
-                    Text("8 fps (no flicker on the NMAX)").tag(8); Text("5 fps").tag(5); Text("10 fps (flickered)").tag(10); Text("12 fps (flickered)").tag(12); Text("Max (flickered)").tag(0)
+                    Text("6 fps (default)").tag(6); Text("5 fps").tag(5); Text("8 fps (flickered 12-27)").tag(8); Text("10 fps (flickered)").tag(10); Text("Max (flickered)").tag(0)
                 }
                 .pickerStyle(.segmented)
                 Picker("Bluetooth pipelining", selection: $session.pipelineDepth) {
@@ -115,7 +115,7 @@ struct NativeNavPanel: View {
                 }
                 .pickerStyle(.segmented)
                 Toggle("Per-frame timing in the log", isOn: $session.diag)
-                Text("Bluetooth moves about 50 KB/s, so the frame size sets the frame rate (6.5 KB ≈ 6 fps, 4.5 KB ≈ 8 fps). Pacing never sends two pictures closer than 1/fps: above 8 fps the NMAX dash flashes its map black now and then (bike test), so keep 8 or 5. Pipelining sends the next frame before the dash has acknowledged the last one (unverified on the NMAX; it falls back by itself if the dash stops answering, and applies on the next connection).")
+                Text("Bluetooth moves about 50 KB/s, so the frame size sets the frame rate (6.5 KB ≈ 6 fps, 4.5 KB ≈ 8 fps). Pacing never sends two pictures closer than 1/fps: at 8 fps and above the NMAX dash flashes its map black now and then (bike tests 12-21, 12-27), so keep 6 or 5. Pipelining sends the next frame before the dash has acknowledged the last one (unverified on the NMAX; it falls back by itself if the dash stops answering, and applies on the next connection).")
                     .font(.caption2).foregroundColor(.secondary)
                 if !session.perfLine.isEmpty { Text(session.perfLine).font(.caption2.monospaced()) }
 
@@ -235,7 +235,7 @@ struct NativeNavPanel: View {
     }
 
     /// Runs on the script queue, loading the script first if the session has not started yet.
-    private static func onScript(_ body: @escaping (ScriptEngine) -> Void) {
+    static func onScript(_ body: @escaping (ScriptEngine) -> Void) {
         let e = ScriptEngine.shared
         e.queue.async {
             if !e.isReady { e.load(fetch: false) }

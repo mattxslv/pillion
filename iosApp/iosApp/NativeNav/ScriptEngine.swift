@@ -185,6 +185,8 @@ final class ScriptEngine {
     func setDisplayLatency(_ ms: Double) { nav?.setValue(ms, forProperty: "displayLatencyMs") }
     /// JPEG-light map style level (0 = full OSM look, 2 = softer edges + lighter buildings, ~20 % smaller frames).
     func setStyleLite(_ level: Int) { nav?.setValue(level, forProperty: "styleLite") }
+    /// The app's pacing cap (frames per second, 0 = none); the script steers map detail relative to it.
+    func setTargetFps(_ fps: Int) { nav?.setValue(Double(fps), forProperty: "targetFps") }
     /// Handlebar/app command: zoomIn, zoomOut, overview, satellite, start, stop, home, work.
     @discardableResult func command(_ name: String) -> String {
         timed("command \(name)") { nav?.invokeMethod("command", withArguments: [name]) }?.toString() ?? ""

@@ -923,7 +923,11 @@ class PhoneNav {
     private var rateFrames = 0
     /** Frames per second reaching the host over the last few seconds (frame() is called once per frame sent). */
     var measuredFps = 0.0; private set
+    /** Frames per second the host aims for (its pacing cap, 6 on the NMAX); 0 = no cap. Set by the app. */
+    var targetFps = 6.0
+    private var firstFrameAt = 0.0
     private fun steerDetail(nowMs: Double) {
+        if (firstFrameAt == 0.0) firstFrameAt = nowMs
         if (rateT0 == 0.0 || nowMs < rateT0) { rateT0 = nowMs; rateFrames = 0; return }
         rateFrames++
         val dt = nowMs - rateT0
@@ -932,9 +936,15 @@ class PhoneNav {
         rateT0 = nowMs; rateFrames = 0
         if (dt > 15000) return                                    // paused / backgrounded: not a real rate
         if (!autoDetail) return
+        // The host paces the stream (6-8 fps on the NMAX), so the rate is judged against that cap, not fixed
+        // numbers (with a 6 fps cap the old "> 6.5 fps" never brought the detail back). The first 20 s are
+        // not a rate worth steering by either: script and map loading made the roads vanish at start-up and
+        // reappear later (bike 2026-12-27).
+        if (nowMs - firstFrameAt < 20000) return
+        val target = if (targetFps <= 0) 8.0 else targetFps
         val old = mapDetail
-        if (measuredFps < 4.0 && mapDetail > 0) mapDetail--
-        else if (measuredFps > 6.5 && mapDetail < 2) mapDetail++
+        if (measuredFps < target * 0.5 && mapDetail > 0) mapDetail--
+        else if (measuredFps > target * 0.8 && mapDetail < 2) mapDetail++
         if (mapDetail != old) NavHost.log("nav: map detail $old -> $mapDetail (${(measuredFps * 10).toInt() / 10.0} fps)")
     }
 
