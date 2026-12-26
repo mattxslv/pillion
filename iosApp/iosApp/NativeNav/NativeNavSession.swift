@@ -269,7 +269,18 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         addRecent(Recent(label: firstLine ?? "Google Maps link", text: shared, shared: true))
         if mode == .poc { mode = .live }
         if !running { start() }
-        lock.lock(); let l = loc; lock.unlock()
+        // A share needs a position to search near and to route from. Right after a cold launch no fix has
+        // arrived yet (the road symptom: the first share said "no location", the second worked), so use the
+        // phone's last known position, then the one saved from the previous run; and ask for navigation
+        // accuracy now rather than the idle 3 km one.
+        lock.lock(); var l = loc; lastDashSeen = Date(); lock.unlock()
+        if l == nil, let c = lm.location, Date().timeIntervalSince(c.timestamp) < 1800 {
+            l = c; navLog("share: no fix yet, using the phone's last known position (\(Int(-c.timestamp.timeIntervalSinceNow)) s old)")
+        }
+        if l == nil, let c = Self.savedFix() {
+            l = c; navLog("share: no fix yet, using the position saved last time (\(Int(-c.timestamp.timeIntervalSinceNow) / 60) min old)")
+        }
+        DispatchQueue.main.async { self.setPower(riding: true, why: "share received") }
         let lat = l?.coordinate.latitude ?? .nan, lon = l?.coordinate.longitude ?? .nan
         let sim = mode != .live
         engine.queue.async { self.engine.navigateShared(shared, lat: lat, lon: lon, simulate: sim) }
@@ -576,6 +587,23 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
                                compass: heading)
         loc = l; pendingFixes.append(f); if pendingFixes.count > 30 { pendingFixes.removeFirst() }
         lock.unlock()
+        Self.saveFix(l)
+    }
+
+    // Last good position, kept across launches (a share right after a cold start needs one; see handleShared).
+    private static var fixSavedAt = Date.distantPast
+    private static func saveFix(_ l: CLLocation) {
+        guard l.horizontalAccuracy >= 0, l.horizontalAccuracy < 500, Date().timeIntervalSince(fixSavedAt) > 60 else { return }
+        fixSavedAt = Date()
+        UserDefaults.standard.set([l.coordinate.latitude, l.coordinate.longitude, l.timestamp.timeIntervalSince1970], forKey: "nativenav.lastFix")
+    }
+    /// The saved position if it is less than 6 hours old.
+    static func savedFix() -> CLLocation? {
+        guard let a = UserDefaults.standard.array(forKey: "nativenav.lastFix") as? [Double], a.count == 3 else { return nil }
+        let t = Date(timeIntervalSince1970: a[2])
+        guard Date().timeIntervalSince(t) < 6 * 3600 else { return nil }
+        return CLLocation(coordinate: CLLocationCoordinate2D(latitude: a[0], longitude: a[1]), altitude: 0,
+                          horizontalAccuracy: 1000, verticalAccuracy: -1, timestamp: t)
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateHeading newHeading: CLHeading) {
