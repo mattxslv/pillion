@@ -22,6 +22,7 @@ struct WaypointHome: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     statusCard
+                    requestStatus
                     if let d = dest.info { destinationCard(d) }
                     previewCard
                     destinationCard
@@ -124,11 +125,104 @@ struct WaypointHome: View {
         .cornerRadius(14)
     }
 
+    // MARK: request status (NativeNavSession's durable request queue, lifecycle agent)
+
+    /// Saved shares not resolved yet, the newest request's error (when the destination card does not already
+    /// show it), and the standing location note. Each has its own words and action.
+    @ViewBuilder private var requestStatus: some View {
+        if session.pendingRequests > 0 && session.requestPhase != "idle" {
+            HStack(spacing: 10) {
+                if session.requestPhase == "submitted" { ProgressView() } else { Image(systemName: "tray.and.arrow.down.fill").foregroundColor(.accentColor) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(session.requestPhase == "submitted" ? "Looking up your destination…"
+                         : (session.pendingRequests == 1 ? "Destination saved" : "\(session.pendingRequests) destinations saved"))
+                        .font(.subheadline.weight(.semibold))
+                    Text(session.requestPhase == "submitted" ? "You'll be asked to check it here before the route starts."
+                         : "Waiting for the map or a connection; it is searched by itself. Nothing is lost if you close the app.")
+                        .font(.caption).foregroundColor(.secondary)
+                }
+                Spacer()
+                if session.requestPhase == "waiting" {
+                    Button("Retry") { session.drainRequests("rider retry", force: true) }.buttonStyle(.bordered)
+                }
+            }
+            .padding(12)
+            .background(Color(.secondarySystemGroupedBackground))
+            .cornerRadius(14)
+        }
+        if let e = session.requestError, e.reqId == nil || e.reqId != dest.info?.reqId || dest.info?.error == nil {
+            requestErrorCard(e)
+        }
+        if let note = session.locationNote {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: session.preciseLocation ? "location.slash.fill" : "location.circle").foregroundColor(.orange)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(note).font(.caption).fixedSize(horizontal: false, vertical: true)
+                    Button("Open Settings") { openSettings() }.font(.caption.weight(.semibold))
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .background(Color.orange.opacity(0.12))
+            .cornerRadius(14)
+        }
+    }
+
+    private func requestErrorCard(_ e: NativeNavSession.RequestError) -> some View {
+        let symbol: String
+        switch e.code {
+        case "missing_info": symbol = "doc.text.magnifyingglass"
+        case "not_found": symbol = "magnifyingglass"
+        case "gps_unavailable": symbol = "location.slash"
+        case "location_denied": symbol = "location.slash.fill"
+        case "network_unavailable": symbol = "wifi.slash"
+        case "initializing": symbol = "hourglass"
+        case "ambiguous": symbol = "list.number"
+        case "unverified": symbol = "questionmark.diamond"
+        case "routing_failed": symbol = "arrow.triangle.turn.up.right.diamond"
+        default: symbol = "exclamationmark.circle"
+        }
+        let detail = (e.detail ?? "").trimmingCharacters(in: .whitespaces)
+        return HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol).font(.title3).foregroundColor(e.code == "initializing" || e.code == "gps_unavailable" ? .blue : .orange)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(e.message).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                if !detail.isEmpty && detail != e.message {
+                    Text(detail.prefix(1).uppercased() + detail.dropFirst()).font(.caption).foregroundColor(.secondary)
+                }
+                HStack(spacing: 10) {
+                    switch e.code {
+                    case "location_denied":
+                        Button("Open Settings") { openSettings() }.buttonStyle(.borderedProminent)
+                    case "network_unavailable", "request_failed", "routing_failed":
+                        Button("Try again") { session.drainRequests("rider retry", force: true) }.buttonStyle(.bordered)
+                    case "ambiguous", "unverified", "not_found":
+                        if dest.info != nil { Button("Open the map") { showConfirm = true }.buttonStyle(.bordered) }
+                    default:
+                        EmptyView()
+                    }
+                }
+                .font(.caption)
+            }
+            Spacer(minLength: 0)
+            Button { session.dismissRequestError() } label: { Image(systemName: "xmark.circle.fill").foregroundColor(.secondary) }
+                .accessibilityLabel("Dismiss")
+        }
+        .padding(12)
+        .background(Color(.secondarySystemGroupedBackground))
+        .cornerRadius(14)
+    }
+
+    private func openSettings() {
+        if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+    }
+
     private func cardCaption(_ d: DestInfo) -> String {
         switch d.state {
         case "resolving": return "Looking it up…"
-        case "needs_choice": return "Which one?"
-        case "needs_confirmation", "choosing": return "Is this the place?"
+        case "needs_choice": return "Saved — open to choose the branch"
+        case "needs_confirmation": return "Saved — open to confirm"
+        case "choosing": return "Is this the place?"
         case "confirmed": return "Confirmed"
         case "navigating": return "On the way to"
         case "unresolved", "error": return "Destination problem"
@@ -217,9 +311,10 @@ struct WaypointHome: View {
                         }
                         Divider()
                     }
-                    if !session.placesAttribution.isEmpty {
-                        Text(session.placesAttribution).font(.caption2).foregroundColor(.secondary).padding(.top, 4)
-                    }
+                    Text(session.placesAttribution.isEmpty
+                         ? "Places © Overture Maps Foundation · Search © OpenStreetMap contributors (Nominatim, Photon)"
+                         : session.placesAttribution)
+                        .font(.caption2).foregroundColor(.secondary).padding(.top, 4)
                 }
             }
 
@@ -369,6 +464,13 @@ struct WaypointSettings: View {
                         ScriptEngine.shared.baseURL = ScriptEngine.defaultBase
                         session.reloadScript()
                     }
+                }
+                Section("About") {
+                    NavigationLink(destination: DataLicencesView()) {
+                        Label("Data licences and credits", systemImage: "doc.text")
+                    }
+                    Text("Map data © OpenStreetMap contributors (ODbL) · Places © Overture Maps Foundation")
+                        .font(.caption2).foregroundColor(.secondary)
                 }
                 Section("Help") {
                     TextField("What went wrong? (optional)", text: $bugNote)

@@ -358,18 +358,21 @@ final class DestinationController: ObservableObject {
         if demoJSON == nil { pendingPin = nil }
     }
 
-    /// Search the same request again (network back, GPS back).
+    /// Search the same request again (network back, GPS back): a new request through the durable queue
+    /// (NativeNavSession.enqueueRequest, which hands it to submitRequest or the older flow).
     func retry() {
         guard let raw = info?.query?.raw, !raw.isEmpty else { return }
-        let fix = riderFix(), sim = simulate
-        onEngine("retry") { e in
-            if e.callIfPresent("submitRequest", [UUID().uuidString, raw, fix.lat, fix.lon, fix.acc, "retry"]) != nil { return true }
-            e.navigateShared(raw, lat: fix.lat, lon: fix.lon, simulate: sim)
-            return false
-        }
+        if demoJSON != nil { toast = "Demo: retry"; return }
+        NativeNavSession.shared.enqueueRequest(raw, source: raw.contains("http") || raw.contains("\n") ? .share : .typed)
+        toast = "Searching again…"
     }
 
-    // MARK: DEBUG demo (`-WaypointDemoConfirm [conflict|branches|verified|error]`, CI screenshots)
+    /// The destination is confirmed and its route choice is on the dash: start it now (same as Go on the bike).
+    func startRoute() {
+        onEngine("start route") { e in _ = e.command("start"); return true }
+    }
+
+    // MARK: DEBUG demo (`-WaypointDemoConfirm [conflict|branches|sources|area|verified|error|notfound]`, CI screenshots)
 
     #if DEBUG
     /// Shows the confirmation screen with a sample destination (no ride, no network). True when started.

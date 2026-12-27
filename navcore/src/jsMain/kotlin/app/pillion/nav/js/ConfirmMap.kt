@@ -69,6 +69,9 @@ class ConfirmMap {
     private var pendingLat = 0.0
     private var pendingLon = 0.0
     private var pendingRing = 0
+    private var pendingRoadsOnly = false
+    private var loaderRoadsOnly = false
+    private var netRoadsOnly = false
 
     /** Per-network precomputation: everything in "world units" (Web Mercator, 0..1), independent of zoom. */
     private class NetCache(val net: RoadNetwork) {
@@ -170,7 +173,7 @@ class ConfirmMap {
         sel?.let { drawDestinationPin(c, t, it, cands.indexOf(it) + 1, cands.size > 1) }
         rider?.let { drawRider(c, t, it) }
         if ((cc == null || visibleCount == 0) && !loading) noMapCard(c, t)
-        c.text("© OpenStreetMap", vw - 6f, vh - 5f, 9f, if (dark) 0xCCFFFFFF.toInt() else 0xAA000000.toInt(), false, TextAlign.RIGHT)
+        c.text("© OpenStreetMap contributors", vw - 6f, vh - 5f, 9f, if (dark) 0xCCFFFFFF.toInt() else 0xAA000000.toInt(), false, TextAlign.RIGHT)
         c.flush()
 
         val ms = kotlin.js.Date.now() - t0
@@ -182,24 +185,30 @@ class ConfirmMap {
 
     /** Keeps [net] covering the view: offline pack cells around the centre (sliced reading), else the dash's map. */
     private fun ensureData(centre: LatLng, zoom: Double, fallbackNet: RoadNetwork?): Boolean {
+        // Zoomed out: a wider area, roads only (buildings / land use are not drawn there anyway, and a 5 x 5-cell
+        // network with areas took ~250 ms to assemble on a PC).
         val ring = if (zoom < 15.0) 2 else 1
+        val roadsOnly = ring == 2
         // A finished read: its caches are built in a call of their own (then the next call draws), so no single
         // call does reading + assembling + caching + drawing (~250 ms in jitless node, more on the phone).
         pendingNet?.let { r ->
             pendingNet = null
             setNet(r, "offline")
-            netCentreLat = pendingLat; netCentreLon = pendingLon; netRing = pendingRing
+            netCentreLat = pendingLat; netCentreLon = pendingLon; netRing = pendingRing; netRoadsOnly = pendingRoadsOnly
             return true
         }
         if (OfflineMap.ready && OfflineMap.covers(centre)) {
             val cell = 0.01
             val needNew = netSource != "offline" ||
                 abs(centre.lat - netCentreLat) > cell * (netRing - 0.1) || abs(centre.lon - netCentreLon) > cell * (netRing - 0.1) ||
-                ring > netRing
+                ring > netRing || (netRoadsOnly && !roadsOnly)
             if (needNew) {
                 val l = loader?.takeIf {
-                    abs(centre.lat - loaderLat) <= cell * (loaderRing - 0.1) && abs(centre.lon - loaderLon) <= cell * (loaderRing - 0.1) && loaderRing >= ring
-                } ?: OfflineMap.Loader(centre, ring).also { loader = it; loaderLat = centre.lat; loaderLon = centre.lon; loaderRing = ring }
+                    abs(centre.lat - loaderLat) <= cell * (loaderRing - 0.1) && abs(centre.lon - loaderLon) <= cell * (loaderRing - 0.1) &&
+                        loaderRing >= ring && (!loaderRoadsOnly || roadsOnly)
+                } ?: OfflineMap.Loader(centre, ring, roadsOnly = roadsOnly).also {
+                    loader = it; loaderLat = centre.lat; loaderLon = centre.lon; loaderRing = ring; loaderRoadsOnly = roadsOnly
+                }
                 l.sliceMs = 12.0
                 val t0 = kotlin.js.Date.now()
                 var done = false
@@ -216,7 +225,7 @@ class ConfirmMap {
                         pendingNet = r
                         // Centre of the centre cell, which is what the loader read around.
                         pendingLat = (floor(loaderLat / cell) + 0.5) * cell; pendingLon = (floor(loaderLon / cell) + 0.5) * cell
-                        pendingRing = loaderRing
+                        pendingRing = loaderRing; pendingRoadsOnly = loaderRoadsOnly
                         return true
                     }
                 } else return true
@@ -468,6 +477,9 @@ class ConfirmMap {
         }
         if (prop.outline != null) ring(prop.outline)
         if (prop.rings != null && prop.rings.length != undefined) for (k in 0 until (prop.rings.length as Int)) ring(prop.rings[k])
+        // The contract's property is {osm, inside, distanceM}: the outline itself comes from the landmark pack
+        // (the same LandmarkPack / PositionCheck data that judged it), looked up by its OSM ref.
+        if (rings.isEmpty()) (prop.osm as? String)?.let { ref -> rings += landmarkOutline(ref, cd.lat, cd.lon) }
         var guessed = false
         if (rings.isEmpty() && cc != null) {
             areaUnder(cc, cd.lat, cd.lon)?.let { rings += it; guessed = true }
@@ -482,6 +494,22 @@ class ConfirmMap {
             if (guessed) dashed(c, bufX, bufY, r.size + 1, 2f, stroke, 6f, 4f)
             else c.polyline(bufX, bufY, r.size + 1, 2.5f, stroke)
         }
+    }
+
+    private val outlineCache = HashMap<String, List<List<LatLng>>>()
+
+    /** Outer rings of landmark [ref] ("way/…", "relation/…") from the landmark pack; empty when not on the phone. */
+    private fun landmarkOutline(ref: String, lat: Double, lon: Double): List<List<LatLng>> {
+        if (!outlineCache.containsKey(ref) && !LandmarkPack.available()) return emptyList()   // not cached: the pack may come later
+        return outlineCache.getOrPut(ref) { readOutline(ref, lat, lon) }
+    }
+
+    private fun readOutline(ref: String, lat: Double, lon: Double): List<List<LatLng>> {
+        return try {
+            val lm = LandmarkPack.index(listOf(LatLng(lat, lon))).landmarks.firstOrNull { it.ref == ref && it.hasOutline }
+                ?: return emptyList()
+            lm.rings.filter { it.outer && it.lat.size >= 3 }.map { r -> r.lat.indices.map { LatLng(r.lat[it], r.lon[it]) } }
+        } catch (e: Throwable) { NavHost.log("nav: confirm map outline $ref: ${e.message}"); emptyList() }
     }
 
     /** Smallest site (commercial / campus / car park / square) or building polygon containing the point. */
