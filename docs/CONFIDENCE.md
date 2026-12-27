@@ -186,10 +186,28 @@ interface CandidateSource {                       // DestinationPlugins.sources 
 
 ## 4. Benchmark
 
-See the report of this branch (share_eval.js run, verdict table) and docs/SEARCH.md. `share_eval.js` now
-counts a request left waiting for the rider (needs_choice / needs_confirmation) as flagged with no route;
-its position for the verdict is the selected candidate, else the first (nearest) one, and `inList` says whether
-Google's pin is within 250 m of any candidate offered.
+`share_eval.js` now counts a request left waiting for the rider (needs_choice / needs_confirmation) as flagged
+with no route; its position for the verdict is the selected candidate, else the first (nearest) one;
+`truthInCandidates` = Google's pin within 250 m of ANY candidate offered.
+
+61 links, url mode, rider in QC, 2026-12-27. **Photon (photon.komoot.io) did not answer from this machine
+during the whole run** (timeouts for ~1 h; other hosts reachable), so only the offline pack + Nominatim
+contributed, and every Photon call cost its 8–12 s deadline. Baseline = the QA agent's run of the previous
+code earlier the same day, Photon working (`work-qa/base-url-1.json`).
+
+| | OK | OK, flagged | WRONG, flagged | **WRONG, silent** | NONE | no truth | routed | resolve median / p90 |
+|---|---|---|---|---|---|---|---|---|
+| before (QA baseline, Photon up) | 21 | 9 | 8 | **5** | 10 | 8 | 51 | 1.3 s / 2.5 s |
+| this branch (Photon down) | 0 | 26 | 17 | **0** | 10 | 8 | 2 | 10.8 s / 15.7 s |
+
+States: needs_confirmation 32, needs_choice 17, unresolved 8, error 2 (map-view links), confirmed (VERIFIED) 2.
+Google's pin is among the offered candidates in 34 cases. All 5 former silent errors (SEC Dasmariñas 3.6 km,
+Cabanatuan 1.4 km, San Pablo 0.7 km, Trece 0.46 km, the Cubao area centroid) now wait for the rider. 4 cases
+went OK-flagged → WRONG-flagged only because the verdict looks at the FIRST (nearest) candidate of a
+needs_choice list (Café Eight, SM City Novaliches, Vertis North, SEC General Trias); the right place is in the
+list in all 4. Almost nothing is VERIFIED here because single-source (mostly Overture-only) matches are not
+strong position evidence, and with Photon down fewer OSM agreements existed. The latency is dominated by the
+Photon outage; the Nominatim slot now waits (≤ 1.2 s per extra query) instead of being skipped.
 
 ## 5. Known limits / not done
 
