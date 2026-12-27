@@ -92,6 +92,9 @@ object OfflineEvidence : EvidenceProvider {
                 listOf(app.pillion.nav.search.SourceRef("osm", lm.ref, lm.rep, "osm")), lm.category, lm.tags["addr:street"] ?: "",
                 ad?.city ?: "", ad?.barangay ?: "", ad?.province ?: "").also {
                 if (lm.hasOutline) it.property = PropertyEvidence(lm.ref, true, 0.0, true, lm.name)
+                // A found record inside the outline, or within the family tolerance of it, is this landmark.
+                val tol = if (lm.hasOutline) 150.0 else 250.0
+                it.containsPoint = { p -> lm.distanceM(p) <= tol }
             }
         }.distinctBy { it.sources.first().id }
             // Many landmarks of one name = a generic or chain-like name: none of them is "the" place.

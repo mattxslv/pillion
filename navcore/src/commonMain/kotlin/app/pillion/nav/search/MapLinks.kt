@@ -165,6 +165,10 @@ object MapLinks {
 
     private fun parseGoogle(raw: String): Shared? {
         val u = raw
+        // A Google BUSINESS link (ftid / cid / a "!1s0x…" place id): coordinates in it are Google's position of that
+        // business, never the rider's dropped pin, so they are dropped (search by the name instead).
+        val business = param(u, "ftid") != null || param(u, "cid") != null || u.contains("!1s0x")
+        fun place(text: String): PlaceRef { val r = ref(text); return if (business && r.point != null) PlaceRef("", null) else r }
         // Older style directions: maps.google.com/?saddr=…&daddr=<place>[+to:<next>] (`geocode=` is not used).
         param(u, "daddr")?.let { d ->
             val places = d.split(" to:", "+to:").map { it.trim() }.filter { it.isNotEmpty() }
@@ -194,10 +198,10 @@ object MapLinks {
         }
         // /maps/place/<name or dropped-pin coordinates>/@camera/data=…
         Regex("/place/([^/@?]+)").find(path)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }?.let {
-            return Shared(Provider.GOOGLE, ref(it), null)
+            return Shared(Provider.GOOGLE, place(it), null)
         }
-        // ?q=<name, address> or ?q=<lat,lon> (a dropped pin). ftid/cid are Google ids: not used.
-        (param(u, "q") ?: param(u, "query"))?.let { return Shared(Provider.GOOGLE, ref(it), null) }
+        // ?q=<name, address> or ?q=<lat,lon> (a dropped pin; with ftid/cid a business: coordinates dropped).
+        (param(u, "q") ?: param(u, "query"))?.let { return Shared(Provider.GOOGLE, place(it.removePrefix("loc:")), null) }
         return null
     }
 

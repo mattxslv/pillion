@@ -82,7 +82,8 @@ ctx.NavHost = {
     const body = host === 'photon' ? photonReply(u) : host === 'nominatim' ? nominatimReply(u) : valhallaReply(u);
     setTimeout(() => cb(body, body == null ? 0 : 200), d);
   },
-  resolve(u, cb) { setTimeout(() => cb(net.resolve === 'down' ? null : u), 5); },
+  // NavHost.resolve contract: null = network failure, "" = opened but not a Maps place (consent page, 404), else the target.
+  resolve(u, cb) { setTimeout(() => cb(net.resolve === 'down' ? null : net.resolve === 'notmaps' ? '' : u), 5); },
   fileSize(n) { return files[n] ? files[n].length : -1; }, deleteFile() { return true; },
   readChunk(n, off, len, inflate) { const b = files[n].subarray(off, off + len); return (inflate ? zlib.inflateRawSync(b) : b).toString('latin1'); },
   download(u, n, cb) { cb(true, 0, 'offline test'); }, getPref() { return null; }, setPref() {},
@@ -248,6 +249,21 @@ test('share while a route is active: new request shown; the active route is not 
   async () => { resetNet(); const a = await share('Wing2x Korean Chicken'); nav.command('start'); await sleep(500); const before = JSON.parse(nav.destinationInfo()).state;
     dest = null; logs = []; nav.navigateShared('Jollibee', QC[0], QC[1], true); const t0 = RealDate.now(); while (!dest && RealDate.now() - t0 < 5000) await sleep(40);
     return [before === 'navigating' && !dest, `active route state "${before}"; ambiguous share then routed to ${JSON.stringify(dest)} (replaces the running route without a choice)`]; });
+
+// [confidence, wave 3] the 30 s wait for a fix ends: Home / Work and picked suggestions get gps_unavailable
+test('30 s without a fix after a picked suggestion / Home: the request gets gps_unavailable (not stuck)',
+  async () => { nav = freshNav(); resetNet(); nav.navigateToPlace('Wing2X Korean Chicken', P.wing[0], P.wing[1], NaN, NaN, false);
+    await sleep(200); clock.skew += 31000; await sleep(400); const a = info();
+    nav = freshNav(); nav.homeQuery = 'Wing2x Korean Chicken'; nav.command('home'); await sleep(300); clock.skew += 31000; await sleep(400); const b = info();
+    return [a.error?.code === 'gps_unavailable' && b.error?.code === 'gps_unavailable' && b.state === 'error',
+      JSON.stringify({ pick: [a.state, a.error], home: [b.state, b.error] })]; },
+  null);
+// [confidence, wave 3] a short link that opens but leads to no Maps place: missing_info (not retried); offline: network_unavailable
+test('short link to a non-Maps page -> missing_info; network failure -> network_unavailable',
+  async () => { resetNet(); net.resolve = 'notmaps'; const a = await submit('https://maps.app.goo.gl/abc');
+    resetNet(); net.resolve = 'down'; const b = await submit('https://maps.app.goo.gl/abc');
+    return [a.i.error?.code === 'missing_info' && b.i.error?.code === 'network_unavailable', JSON.stringify({ notMaps: a.i.error, offline: b.i.error })]; },
+  null);
 
 (async () => {
   console.log(`lifecycle test: ${NEW ? 'contract API (submitRequest)' : 'old API (navigateShared) - contract API not present'} — ${jsFile}`);

@@ -250,7 +250,7 @@ object ShareResolver {
     const val DEADLINE_MS = 20_000
 
     /** Candidates given the landmark position check, per request. */
-    const val MAX_CHECKS = 4
+    const val MAX_CHECKS = 3
 
     /** Partial matches (words missing) whose missing words are looked up as places, per query. */
     const val MAX_PARTIAL = 3
@@ -277,11 +277,21 @@ object ShareResolver {
 
         // 0. Personal verified places.
         val pm = PersonalPlaces.match(req.name.ifEmpty { qs.firstOrNull()?.substringBefore(",") ?: "" }, (qs + address).joinToString(" "), personal)
-        pm.firstOrNull { it.strong }?.let { m ->
+        // A saved place the request's own address / town contradicts is no strong match (another branch).
+        fun contradicted(p: PersonalPlace): Boolean {
+            if (hints.isEmpty()) return false
+            val ms = hints.map { h -> try { DestinationPlugins.evidence.adminMatch(h, p.pos, hints - h) } catch (e: Throwable) { null } }
+            if (ms.none { it != null && it > 0 } && ms.any { it == 0 }) return true
+            // Without admin areas: the shared street must be the saved place's street when both are known.
+            val sw = addr?.streetWords?.filter { it !in PlaceText.GENERIC && it.length >= 3 && !it.any { ch -> ch.isDigit() } } ?: emptyList()
+            return sw.isNotEmpty() && p.address.isNotBlank() && sw.none { PlaceText.wordEq(PlaceText.lowerFold(p.address), it) }
+        }
+        pm.firstOrNull { it.strong && !contradicted(it.place) }?.let { m ->
             log("found: personal place ${m.place.name} (${m.place.id})")
             cb(Outcome(Confidence.single(PersonalPlaces.candidate(m.place, true)), null, "", "personal")); return
         }
         val weakPersonal = pm.map { PersonalPlaces.candidate(it.place, false) }
+            .filter { c -> !contradicted(pm.first { m -> m.place.id == c.personalId }.place) }
         if (qs.isEmpty() && address.isEmpty()) {
             if (weakPersonal.isNotEmpty()) { cb(Outcome(Confidence.decide(weakPersonal, requestText, near), null, "", "personal")); return }
             cb(Outcome(null, ErrorCode.MISSING_INFO, "nothing to search in that share", "")); return
@@ -433,7 +443,7 @@ object ShareResolver {
         searchQuery = fun(qi: Int) {
             val q = qs[qi]
             val tokens = PlaceText.tokens(q)
-            log("searching \"$q\"")
+            log("searching \"${ShortLinks.redactText(q)}\"")
             gather(q, near, useNominatim = qi == 0, name = req.name) { g ->
                 if (!live()) { log("result dropped (a newer request came in)"); return@gather }
                 if (qi == 0 && g.osmFailed && g.places.isEmpty()) networkMissed = true
@@ -603,17 +613,17 @@ object ShareResolver {
         val cands = ArrayList(cands0)
         val tl0 = kotlin.js.Date.now()
         // (Not for a chain: a brand names no single landmark.)
-        val lms = if (Confidence.chainOf(PlaceText.tokens(name)) != null) emptyList() else try { ev.landmarksNamed(name, (cands0.take(6).map { it.pos } + listOfNotNull(near)).distinct(), hints) } catch (e: Throwable) { log("landmarks failed: ${e.message}"); emptyList() }
+        // Around the found records and the request's named towns only, never around the rider (proximity only orders).
+        val lms = if (Confidence.chainOf(PlaceText.tokens(name)) != null) emptyList() else try { ev.landmarksNamed(name, cands0.take(MAX_CHECKS).map { it.pos }.distinct(), hints) } catch (e: Throwable) { log("landmarks failed: ${e.message}"); emptyList() }
         for (lm in lms) {
             val ref = lm.sources.first()
             val host = cands.firstOrNull { c -> c.kind != PlaceKind.AREA && c.kind != PlaceKind.STREET &&
-                (Geo.distance(c.pos, lm.pos) <= Confidence.toleranceM(lm.category, PlaceKind.LANDMARK) || lm.property?.let { p -> false } == true) &&
+                (Geo.distance(c.pos, lm.pos) <= Confidence.toleranceM(lm.category, PlaceKind.LANDMARK) || lm.containsPoint?.invoke(c.pos) == true) &&
                 Confidence.ownWords(c, PlaceText.tokens(name).toSet()).isEmpty() }
             if (host != null) {
                 if (host.sources.none { it.src == "osm" && it.id == ref.id }) {
-                    val merged = DestCandidate(host.name, host.pos, host.kind, host.nameMatch, host.sources + ref, host.category, host.street, host.city,
-                        host.barangay, host.province, host.missing)
-                    merged.adminInside = host.adminInside; merged.adminLevel = host.adminLevel; merged.verifiedWords += host.verifiedWords
+                    val merged = host.withSources(host.sources + ref)
+                    if (merged.property == null) merged.property = lm.property
                     cands[cands.indexOf(host)] = merged
                     log("landmark ${lm.name} (${ref.id}) agrees with ${host.label()}")
                 }

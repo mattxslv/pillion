@@ -48,7 +48,12 @@ object PersonalPlaces {
             for (form in listOf(p.name) + p.aliases) {
                 val f = distinct(form)
                 if (f.isEmpty()) continue
-                if ((sqName.isNotEmpty() && PlaceText.squash(form) == sqName) || (qn.isNotEmpty() && qn == f)) { strong = true; break }
+                // A bare chain / brand name ("Jollibee") never names ONE saved branch: at most a weak match.
+                val chainOnly = Confidence.chainOf(PlaceText.tokens(form))?.let { Confidence.branchWords(PlaceText.tokens(form), it).isEmpty() } == true
+                if ((sqName.isNotEmpty() && PlaceText.squash(form) == sqName) || (qn.isNotEmpty() && qn == f)) {
+                    if (chainOnly) { weak = true; continue }
+                    strong = true; break
+                }
                 if (f.all { it in qf }) weak = true
                 else if (qn.isNotEmpty() && qn.all { it in f } && qn.any { it.length >= 4 }) weak = true
             }

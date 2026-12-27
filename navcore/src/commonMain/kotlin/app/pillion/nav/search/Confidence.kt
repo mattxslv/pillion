@@ -169,6 +169,20 @@ class DestCandidate(
     var osmPointAgrees = false
     /** Extra reasons from the position check. */
     val checkReasons = ArrayList<Reason>()
+    /** For a landmark candidate: does its outline (plus the family tolerance) hold [p]? Set by the landmark plug-in. */
+    var containsPoint: ((LatLng) -> Boolean)? = null
+
+    /** The same candidate with other [sources], keeping every piece of evidence (landmark merge). */
+    fun withSources(src: List<SourceRef>): DestCandidate {
+        val n = DestCandidate(name, pos, kind, nameMatch, src, category, street, city, barangay, province, missing)
+        n.id = id; n.branch = branch; n.building = building; n.property = property; n.alternatives += alternatives
+        n.adminInside = adminInside; n.verifiedWords += verifiedWords; n.addressAgreement = addressAgreement; n.centroid = centroid
+        n.freshness = freshness; n.arrival = arrival; n.personalId = personalId; n.verifiedAt = verifiedAt; n.distanceKm = distanceKm
+        n.positionConflict = positionConflict; n.branchState = branchState; n.chainName = chainName; n.extraWords = extraWords
+        n.adminLevel = adminLevel; n.suspect = suspect; n.osmPointAgrees = osmPointAgrees; n.checkReasons += checkReasons
+        n.containsPoint = containsPoint
+        return n
+    }
 
     var dims = Dimensions(null, null, null, null, null, null, 0, null)
     val reasons = ArrayList<Reason>()

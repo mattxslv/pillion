@@ -44,6 +44,8 @@ class DestRequest(val reqId: String, val text: String, val source: String) {
     var routeTarget: LatLng? = null
     /** The rider confirmed this destination on the iPhone (confirmDestination): its route starts at once. */
     var riderConfirmed = false
+    /** Where the last route of this request started (a re-route after a pin / entrance change uses it without a fresh fix). */
+    var routeFrom: LatLng? = null
 
     fun setError(code: String, message: String) { errorCode = code; errorMessage = message }
     fun clearError() { errorCode = null; errorMessage = "" }

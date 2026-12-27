@@ -123,6 +123,26 @@ class ConfidenceTest {
         assertEquals("needs_choice", Confidence.decide(listOf(a, b), "holy rosary seminary", qc).state)
     }
 
+    @Test fun wave3ReviewFixes() {
+        // #1 an alias that is a bare chain name never makes a strong personal match.
+        val saved = PersonalPlace("p1", "Jollibee Commonwealth", listOf("Jollibee"), LatLng(14.695, 121.087))
+        assertTrue(!PersonalPlaces.match("Jollibee", "Jollibee SM Megamall", listOf(saved)).single().strong)
+        assertTrue(PersonalPlaces.match("Jollibee Commonwealth", "Jollibee Commonwealth", listOf(saved)).single().strong)
+        // #13 a landmark merge keeps every piece of evidence.
+        val c = cand("Davao Doctors Hospital", qc, "overture").also {
+            it.addressAgreement = 1.0; it.personalId = "p9"; it.verifiedAt = "2026-12-01"; it.centroid = false
+            it.property = PropertyEvidence("way/1", true, 0.0, true, "DDH"); it.adminInside = true; it.adminLevel = 4
+        }
+        val m = c.withSources(c.sources + SourceRef("osm", "way/1", qc, "osm"))
+        assertEquals(1.0, m.addressAgreement); assertEquals("p9", m.personalId); assertEquals("way/1", m.property?.osm)
+        assertEquals(4, m.adminLevel); assertEquals(2, Confidence.independentSources(m.sources))
+        // #7 Google business links: coordinates with ftid / cid / a !1s0x place id are no dropped pin.
+        assertNull(app.pillion.nav.search.MapLinks.parse("https://maps.google.com/?q=14.6,121.0&ftid=0x1:0x2")?.place?.point)
+        assertNull(app.pillion.nav.search.MapLinks.parse("https://www.google.com/maps/place/14.6,121.0/data=!4m2!3m1!1s0x1:0x2")?.place?.point)
+        assertEquals(14.6, app.pillion.nav.search.MapLinks.parse("https://www.google.com/maps?q=14.6,121.0")?.place?.point?.lat)
+        assertEquals(14.6, app.pillion.nav.search.MapLinks.parse("https://www.google.com/maps/search/14.6,+121.0")?.place?.point?.lat)
+    }
+
     @Test fun chainWithoutBranchNeedsChoiceOrderedByDistance() {
         val far = cand("Jollibee", LatLng(14.695, 121.087), "overture", "photon", street = "Commonwealth Avenue")
         val mid = cand("Jollibee", LatLng(14.653, 121.035), "overture", street = "Visayas Avenue")
