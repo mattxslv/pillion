@@ -118,6 +118,27 @@ Swift never re-submits a request the script accepted, so a better fix cannot cha
 Authorization is published (`locationAccess`, `preciseLocation`, `locationNote`); a request submitted while
 location is denied/restricted also sets `requestError` = `location_denied` (the search still runs).
 
+### Shared links (wave 2, per docs/GOOGLE_SHARE_REVIEW.md §5)
+
+- Only Google **short links** are fetched: `maps.app.goo.gl`, `goo.gl/maps…`, `g.co/kgs…` (`ShortLinks.isShort` in
+  navcore, `ShareLinks.isShortLink` in Swift — both check, so an older script can't make the app fetch other URLs).
+  Full `google.com/maps…`, `maps.google.com…` and `maps.apple.com…` links are parsed locally by MapLinks, never fetched.
+- `ShortLinkResolver` (ScriptEngine.swift): one GET, ephemeral session, no cookies / cache / retries, User-Agent
+  `Waypoint/1.0 (personal navigation; github.com/mattxslv/pillion)`. Redirects are followed only between short-link
+  hosts (≤ 3 hops); at the first redirect elsewhere the target URL is taken from the redirect and the request is
+  stopped (`completionHandler(nil)`), so the Maps page is not downloaded. A target that is not a Google Maps page
+  (consent page, anything else) = "not opened"; no workaround.
+- Switch: `NativeNavSession.resolveShortLinks` (UserDefaults `nativenav.script.resolveShortLinks`, "0" = off, default
+  on), read by navcore as `Prefs.get("resolveShortLinks")`; plus the hot-reloadable kill switch
+  `ShortLinks.ENABLED` in navcore.
+- A share that is ONLY a short link which could not be (or may not be) opened ends with `missing_info`: "Couldn't
+  open the shared link (no internet, or Google didn't answer). Type the place name or address." (the confirm
+  screen's `missing_info` card offers "Type a destination"). With a name in the share text the search uses the
+  name. Note: this is not retried automatically (it used to be `network_unavailable`).
+- Logs: `ShareLinks.redact` / `ShortLinks.redact` drop `/@lat,lon,z`, `/data=…` (`!3d/!4d`), and every query
+  parameter except textual `q`/`query`/`daddr` (so `ll=`, `sll=` go) before any URL is logged (Swift
+  `shared place:` / `share: short link` lines, navcore `shared link ->`).
+
 ### API for the UI (NativeNavSession, all main thread)
 
 | member | meaning |
@@ -134,6 +155,7 @@ location is denied/restricted also sets `requestError` = `location_denied` (the 
 | `func navigate(to:)` | typed destination → `enqueueRequest(…, .typed)` |
 | `func handleShared(_ text: String?)` | `waypointnav://share?t=` text → `.url` request; nil = drain |
 | `func drainRequests(_ why: String, force: Bool)` | process the queue now |
+| `@Published var resolveShortLinks: Bool` | settable; follow Google short links (default on) |
 
 ## Physical iPhone test checklist
 

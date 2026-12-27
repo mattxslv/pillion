@@ -143,6 +143,23 @@ check(out("r0", "needs_confirmation", nil, age: 1) == .pending, "older reqId sti
 check(out("r0", "needs_confirmation", nil, age: 5) == .accepted, "another reqId took over: stop tracking")
 check(out(nil, "choosing", nil, age: 1) == .pending && out(nil, "choosing", nil, age: 4) == .accepted, "script without reqId: accepted after a moment")
 
+check(out("r1", "idle", nil, age: 2) == .accepted, "our request cancelled (idle): stop tracking")
+
+// MARK: Shared links
+
+check(ShareLinks.isShortLink(URL(string: "https://maps.app.goo.gl/AbC123")!), "maps.app.goo.gl is a short link")
+check(ShareLinks.isShortLink(URL(string: "https://goo.gl/maps/xyz")!), "goo.gl/maps is a short link")
+check(!ShareLinks.isShortLink(URL(string: "https://goo.gl/other")!), "other goo.gl links are not")
+check(!ShareLinks.isShortLink(URL(string: "https://www.google.com/maps/place/X/@14.6,121.0,17z")!), "full Google URL is never fetched")
+check(!ShareLinks.isShortLink(URL(string: "https://maps.apple.com/?q=X&ll=14.6,121.0")!), "Apple Maps URL is never fetched")
+check(ShareLinks.isMapsTarget(URL(string: "https://www.google.com/maps/place/X")!), "google.com/maps is a target")
+check(!ShareLinks.isMapsTarget(URL(string: "https://consent.google.com/ml?continue=x")!), "consent page is not a target")
+let red = ShareLinks.redactURL("https://www.google.com/maps/place/Jollibee+Cainta/@14.6234,121.1011,17z/data=!3m1!4b1!8m2!3d14.62!4d121.10?entry=ttu&ll=14.6,121.1&q=Jollibee")
+check(red == "https://www.google.com/maps/place/Jollibee+Cainta/@…/data=…?q=Jollibee", "redacted: \(red)")
+check(!ShareLinks.redactURL("https://maps.google.com/?q=14.6234,121.1011&sll=14.6,121.1").contains("14.6"), "coordinate q / sll dropped")
+check(ShareLinks.redactURL("https://maps.google.com/maps?ll=1.5,2.5&z=3") == "https://maps.google.com/maps", "query without text dropped")
+check(ShareLinks.redact("Jollibee\nhttps://www.google.com/maps/@14.6,121.1,17z") == "Jollibee\nhttps://www.google.com/maps/@…", "links inside share text redacted")
+
 // MARK: Messages
 
 let msgs = RequestErrors.codes.map { RequestErrors.message(for: $0) }

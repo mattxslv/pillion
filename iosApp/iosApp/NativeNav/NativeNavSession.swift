@@ -267,6 +267,13 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
 
     func dismissRequestError() { requestError = nil }
 
+    /// Follow Google short links (maps.app.goo.gl) to read the place's address from the redirect target (header
+    /// only, see ShortLinkResolver). Off = shares use only their own text; a bare short link then asks the rider
+    /// to type the place (missing_info). Read by navcore too (Prefs "resolveShortLinks"). Default on.
+    @Published var resolveShortLinks = UserDefaults.standard.string(forKey: ShortLinkResolver.prefKey) != "0" {
+        didSet { UserDefaults.standard.set(resolveShortLinks ? "1" : "0", forKey: ShortLinkResolver.prefKey) }
+    }
+
     private var requestObserversInstalled = false   // main thread
     /// Queue file I/O and request bookkeeping. Never blocks on engine.queue (it may be busy loading the script).
     private let requestQueue = DispatchQueue(label: "app.pillion.nativenav.requests")
@@ -418,7 +425,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         saveRequest(next)
         let r = next
         inFlight = InFlight(id: r.id, submittedAt: nil)
-        let flat = r.text.replacingOccurrences(of: "\n", with: " | ")
+        let flat = ShareLinks.redact(r.text).replacingOccurrences(of: "\n", with: " | ")   // no coordinates in logs
         if r.source == .typed { navLog("request \(r.id.prefix(8)) typed: \(flat) (attempt \(r.attempts))") }
         else { navLog("shared place: \(flat) [request \(r.id.prefix(8)), \(r.source.rawValue), attempt \(r.attempts)]") }
         lock.lock(); let blocked = locationBlocked; lock.unlock()
@@ -877,44 +884,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         }
     }
 
-    // MARK: Destination overview for the app (route choice / active route), shown by WaypointHome
-
-    struct DestinationInfo: Decodable, Equatable {
-        let state: String; let label: String; let how: String; let verified: Bool; let km: Double; let min: Double; let routes: Int
-    }
-    /// nil = no destination; state "choosing" = routes found, waiting for Start; "navigating" = on the way.
-    @Published private(set) var destination: DestinationInfo?
-    /// Phone-size overview drawn by our own renderer (no MapKit), refreshed every few seconds while polled.
-    @Published private(set) var destinationPreview: UIImage?
-    private var destinationPolledAt = Date.distantPast
-
-    /// Polled by the home screen once a second (so only while it is on screen); asks the script every 2.5 s.
-    func pollDestination() {
-        guard Date().timeIntervalSince(destinationPolledAt) > 2.5 else { return }
-        destinationPolledAt = Date()
-        guard running else {
-            if destination != nil { destination = nil; destinationPreview = nil }
-            return
-        }
-        let scale = max(1, min(3, Int(UIScreen.main.scale.rounded())))
-        engine.queue.async {
-            guard self.engine.isReady else { return }
-            let json = self.engine.destinationInfo
-            let info = try? JSONDecoder().decode(DestinationInfo.self, from: Data(json.utf8))
-            let next = (info?.state ?? "none") == "none" ? nil : info
-            var ui: UIImage? = nil
-            if next != nil, let cg = self.engine.renderOverview(width: 480, height: 540, scale: scale, nowMs: Date().timeIntervalSince1970 * 1000) {
-                ui = UIImage(cgImage: cg, scale: CGFloat(scale), orientation: .up)
-            }
-            DispatchQueue.main.async {
-                if self.destination != next { self.destination = next }
-                if ui != nil || next == nil { self.destinationPreview = ui }
-            }
-        }
-    }
-
-    /// The rider says the found place is wrong: end the route choice / route (the name stays for a new search).
-    func notThisPlace() { command("stop"); destinationPolledAt = Date.distantPast }
+    // (The destination overview moved to DestinationController / DestinationConfirmView, 2026-12-27.)
 
     /// The rider picked a suggestion: route to its position (starts Live GPS if needed).
     func pick(_ s: PlaceSuggestion) {

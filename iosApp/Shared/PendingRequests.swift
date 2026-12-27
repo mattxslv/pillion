@@ -296,13 +296,75 @@ enum RequestPolicy {
         case "error":
             let code = errorCode ?? "unknown"
             return recoverable.contains(code) ? .retry(code: code) : .failed(code: code)
-        case "resolving", "idle", "":
+        case "resolving", "":
             if let code = errorCode, recoverable.contains(code) { return .retry(code: code) }
             return age >= submitTimeout ? .accepted : .pending
+        case "idle":
+            // Our reqId back at idle: the rider (or the dash) cancelled it.
+            return .accepted
         default:
             // needs_choice / needs_confirmation / confirmed / navigating / unresolved: the UI takes over.
             return .accepted
         }
+    }
+}
+
+// MARK: - Shared links (docs/GOOGLE_SHARE_REVIEW.md §5)
+
+/// Which links the app may follow over the network, and how links are written to logs.
+enum ShareLinks {
+    /// Google short links: the only links ever fetched (to read the redirect target's text).
+    static func isShortLink(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              let host = url.host?.lowercased() else { return false }
+        let path = url.path.lowercased()
+        return host == "maps.app.goo.gl" || (host == "goo.gl" && path.hasPrefix("/maps")) || (host == "g.co" && path.hasPrefix("/kgs"))
+    }
+
+    /// Hosts a short link's redirect chain may pass through before the target (at most 3 hops).
+    static func isShortLinkHost(_ host: String) -> Bool {
+        return ["maps.app.goo.gl", "goo.gl", "g.co"].contains(host.lowercased())
+    }
+
+    /// A Google Maps page (the only acceptable redirect target; a consent page or anything else = not opened).
+    static func isMapsTarget(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased(), host.contains("google.") else { return false }
+        return host.hasPrefix("maps.") || url.path.lowercased().hasPrefix("/maps")
+    }
+
+    private static func regex(_ p: String) -> NSRegularExpression? { return try? NSRegularExpression(pattern: p, options: [.caseInsensitive]) }
+    private static let atCamera = regex("/@[^/?#]*")
+    private static let dataPart = regex("/data=[^?#]*")
+    private static let bangCoord = regex("!(3d|4d)-?[0-9.]+")
+    private static let latLonValue = regex("^-?[0-9.]+(,|%2C)\+?-?[0-9.]+$")
+
+    private static func strip(_ s: String, _ re: NSRegularExpression?, _ with: String) -> String {
+        guard let re = re else { return s }
+        return re.stringByReplacingMatches(in: s, options: [], range: NSRange(location: 0, length: (s as NSString).length), withTemplate: with)
+    }
+
+    /// [url] for logs: no "/@lat,lon,zoom", no "/data=…" (Google ids, !3d/!4d coordinates), and of the query only
+    /// q / query / daddr when they are text (ll=, sll=, center= and coordinate values dropped).
+    static func redactURL(_ url: String) -> String {
+        var base = url.components(separatedBy: "#")[0]
+        var query = ""
+        if let q = base.range(of: "?") { query = String(base[q.upperBound...]); base = String(base[..<q.lowerBound]) }
+        base = strip(strip(strip(base, atCamera, "/@…"), dataPart, "/data=…"), bangCoord, "")
+        let keep = query.components(separatedBy: "&").filter { p in
+            let parts = p.components(separatedBy: "=")
+            let k = parts[0].lowercased()
+            guard k == "q" || k == "query" || k == "daddr", parts.count > 1 else { return false }
+            let v = parts.dropFirst().joined(separator: "=")
+            return strip(v, latLonValue, "") == v || v.isEmpty   // drop a bare "lat,lon"
+        }
+        return keep.isEmpty ? base : base + "?" + keep.joined(separator: "&")
+    }
+
+    /// [text] with every link in it redacted (share text for logs).
+    static func redact(_ text: String) -> String {
+        var out = text
+        for u in ShareText.urlTokens(in: text) { out = out.replacingOccurrences(of: u, with: redactURL(u)) }
+        return out
     }
 }
 
