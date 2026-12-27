@@ -231,6 +231,8 @@ class PhoneNav {
     private var previewDeadline = 0.0
     private var previewFrom: LatLng? = null
     private var previewQuery = ""
+    /** Destination of the route choice on the dash (becomes [target] when a route is started). */
+    private var previewTarget: LatLng? = null
     private var areaCenter: LatLng? = null
     private var areaBusy = false
     /** Human-readable progress of the online destination flow (shown in the app panel). */
@@ -259,13 +261,16 @@ class PhoneNav {
     private fun say(s: String) { status = s; NavHost.log("nav: $s") }
 
     /** Offline map state for the app panel. */
-    val mapStatus: String get() { OfflineMap.peekRemote(); OfflinePlaces.refreshStatus(); return OfflineMap.status + "\n" + OfflinePlaces.status }
+    val mapStatus: String get() { OfflineMap.peekRemote(); OfflinePlaces.refreshStatus()
+        return OfflineMap.status + "\n" + OfflinePlaces.status + (if (LandmarkPack.status.isEmpty()) "" else "\n" + LandmarkPack.status) }
     /** Offline map and the offline places pack (search) download together. */
     fun downloadMap() {
         OfflineMap.download { offlineCell = ""; NavHost.log("nav: offline map downloaded") }
-        OfflinePlaces.download { NavHost.log("nav: offline places downloaded") }
+        // Landmark pack (outlines / entrances for the position check and arrival) after the places pack; an older map
+        // server without it just says "not available" and everything works as before.
+        OfflinePlaces.download { NavHost.log("nav: offline places downloaded"); LandmarkPack.download { NavHost.log("nav: landmarks: ${LandmarkPack.status}") } }
     }
-    fun deleteMap() { OfflineMap.delete(); OfflinePlaces.delete(); offlineCell = "" }
+    fun deleteMap() { OfflineMap.delete(); OfflinePlaces.delete(); LandmarkPack.delete(); offlineCell = "" }
 
     /** Cell the offline map was last loaded around ("" = not loaded). Reloaded when the rider enters another cell. */
     private var offlineCell = ""
@@ -473,13 +478,14 @@ class PhoneNav {
     private fun startPreview() {
         val pv = preview ?: return
         preview = null
+        previewTarget?.let { target = it }
         startOnlineRoute(pv[previewSel], firstStart = true)
     }
 
     private fun goPlace(q: String, label: String) {
         if (q.isBlank()) { say("set $label in the app first"); renderer?.showToast("Set $label in the app"); return }
         renderer?.showToast("Going $label")
-        navigateTo(q, Double.NaN, Double.NaN, demo != null || simulateOnline)
+        navigateDirectSearch(q, Double.NaN, Double.NaN, demo != null || simulateOnline)
     }
 
     fun stopNavigation() {
@@ -534,6 +540,13 @@ class PhoneNav {
      */
     fun navigateTo(query: String, lat: Double, lon: Double, simulate: Boolean) {
         lastHow = "searched"; lastVerified = true
+        // Typed and Go: the same candidates / confidence as a share. One uniquely named place (VERIFIED) goes to the
+        // dash's route choice; a chain, an area, an unsure match waits for the rider on the iPhone.
+        startRequest("typed-${++autoReq}", query, lat, lon, "typed", simulate)
+    }
+
+    /** The old direct search (first name match): Home / Work from the dash, the rider's own saved addresses. */
+    private fun navigateDirectSearch(query: String, lat: Double, lon: Double, simulate: Boolean) {
         val r = newRequest("typed-${++autoReq}", query, "typed", simulate)
         r.queryName = query.trim()
         navigate(query, lat, lon, simulate, "", onFound = { pos, name ->
@@ -596,12 +609,13 @@ class PhoneNav {
     }
 
     private fun startRequest(reqId: String, text: String, lat: Double, lon: Double, source: String, simulate: Boolean) {
+        Wiring.install()
         val r = newRequest(reqId, text, source, simulate)
         requestGen++
         Online.resetSearchDown()                    // a retry really retries (a failure is never kept as "not found")
         shareChoices = ""
         // A new destination: an old route choice must not be startable from the dash meanwhile.
-        if (preview != null) { preview = null; freeRide() }
+        if (preview != null) { preview = null; if (target == null) freeRide() }
         val near = searchNear(lat, lon)
         val url = Regex("(?:https?://|geo:)\\S+", RegexOption.IGNORE_CASE).find(text)?.value
         val allLines = text.lines().map { it.trim() }
@@ -629,8 +643,13 @@ class PhoneNav {
             if (lines.isEmpty()) { requestError(r, ErrorCode.MISSING_INFO, "nothing to search in that share"); return }
             // Typed / pasted coordinates.
             MapLinks.parseLatLng(text.trim())?.let { resolvedPoint(r, it, "Dropped pin", lat, lon); return }
-            val nm = name.substringBefore(" - ").trim()
-            val addr = if (lines.size > 1) lines.drop(1).joinToString(", ") else name.substringAfter(" - ", "").trim()
+            var nm = name.substringBefore(" - ").trim()
+            var addr = if (lines.size > 1) lines.drop(1).joinToString(", ") else name.substringAfter(" - ", "").trim()
+            // One line "Name, Town" (typed, or pasted): the name and its address.
+            if (lines.size == 1 && addr.isEmpty() && nm.contains(',')) { addr = nm.substringAfter(',').trim(); nm = nm.substringBefore(',').trim() }
+            // A street address typed / shared alone ("100 Dove Street"): also the address for the street fallback.
+            if (addr.isEmpty() && app.pillion.nav.search.PhAddress.classify(nm) == app.pillion.nav.search.PhAddress.Kind.STREET) addr = nm
+            r.queryName = nm
             resolveShare(r, listOf(cleanLines.joinToString(", "), nm), addr, nm, lat, lon)
             return
         }
@@ -788,9 +807,32 @@ class PhoneNav {
             return
         }
         r.state = "confirmed"; r.routeTarget = to
-        if (r.via.isNotEmpty()) { navigateDirect(r.via, to, from, r.simulate, c.label()); return }
-        navigate("${to.lat},${to.lon}", from.lat, from.lon, r.simulate, c.label(),
-            onFail = { code, msg -> if (dest === r) r.setError(code, msg) })
+        val onFail: (String, String) -> Unit = { code, msg -> if (dest === r) r.setError(code, msg) }
+        if (r.via.isNotEmpty()) { navigateDirect(r.via, to, from, r.simulate, c.label(), onFail); return }
+        navigate("${to.lat},${to.lon}", from.lat, from.lon, r.simulate, c.label(), onFail = onFail,
+            arrival = r.arrival?.candidate, startNow = r.riderConfirmed, onCheck = { route, chk -> if (dest === r) arrivalChecked(r, route, chk) })
+    }
+
+    /**
+     * The route's end graded (snap tier, road): snapM / confidence / reasons into the request. A tier that needs
+     * the rider (snap >= 75 m, a road closed to motorcycles…) takes a destination the rider has not confirmed yet
+     * off the dash's route choice and back to the iPhone.
+     */
+    private fun arrivalChecked(r: DestRequest, route: Route, chk: app.pillion.nav.route.ArrivalCheck) {
+        val rs = chk.reasons.map { app.pillion.nav.search.Reason(it.code, it.text) }
+        val a = r.arrival ?: ArrivalPlan(route.destination, "place", "The place itself (no entrance data)", null, null)
+        r.arrival = a.withCheck(route.snapM, chk.confidence, rs)
+        r.selected?.arrival = chk.confidence
+        r.confidence = r.confidence?.let { d -> app.pillion.nav.search.Dimensions(d.identity, d.branch, d.position, d.address, d.admin, d.freshness, d.independentSources, chk.confidence) }
+        if (rs.isNotEmpty()) r.reasons = (r.reasons + rs).distinctBy { it.code + it.text }
+        if (chk.needsConfirmation && !r.riderConfirmed && r.state == "confirmed" && preview != null) {
+            NavHost.log("nav: arrival needs the rider (${chk.tier}): back to the iPhone")
+            preview = null
+            r.state = "needs_confirmation"
+            r.classification = app.pillion.nav.search.Classification.NEEDS_CONFIRMATION
+            r.selected?.classification = app.pillion.nav.search.Classification.NEEDS_CONFIRMATION
+            dashWaitForRider(r)
+        }
     }
 
     // ---- the iPhone's confirmation screen (contract JS API) ----
@@ -828,7 +870,7 @@ class PhoneNav {
         r.classification = c.classification; r.kind = c.kind; r.reasons = c.reasons.toList(); r.confidence = c.dims
         r.clearError()
         r.state = "needs_confirmation"
-        r.arrival = app.pillion.nav.search.ArrivalPlan(pos, "manual", "Your pin", null, 1.0)
+        r.arrival = LandmarkArrival.manual(pos, pos, "Your pin")
         dashWaitForRider(r)
     }
 
@@ -842,7 +884,7 @@ class PhoneNav {
     /** The rider set the arrival point by hand. */
     fun setArrival(reqId: String, lat: Double, lon: Double) {
         val r = current(reqId) ?: return
-        r.arrival = app.pillion.nav.search.ArrivalPlan(LatLng(lat, lon), "manual", "Your arrival point", null, 1.0, r.arrival?.entrances ?: emptyList())
+        r.arrival = LandmarkArrival.manual(r.selected?.pos ?: LatLng(lat, lon), LatLng(lat, lon), "Your arrival point")
         r.selected?.arrival = 1.0
     }
 
@@ -854,7 +896,7 @@ class PhoneNav {
         val r = current(reqId) ?: return
         if (r.selected == null && r.candidates.size == 1) r.selected = r.candidates[0]
         if (r.selected == null) { NavHost.log("nav: confirm $reqId: no candidate selected"); return }
-        r.state = "confirmed"; r.clearError()
+        r.state = "confirmed"; r.clearError(); r.riderConfirmed = true
         shareChoices = ""
         busy(null)
         if (r.arrival == null) planArrival(r) { routeTo(r, lat, lon) } else routeTo(r, lat, lon)
@@ -869,7 +911,7 @@ class PhoneNav {
         busy(null)
         requestGen++                                   // drop this request's pending answers
         afterFix = null
-        if (preview != null) { preview = null; freeRide() }
+        if (preview != null) { preview = null; if (target == null) freeRide() }
         if (routing) { target = null; viaPoints = ArrayList(); freeRide() }
     }
 
@@ -955,9 +997,10 @@ class PhoneNav {
     }
 
     /** Route of shared directions: no route choice, the ride starts right away. */
-    private fun navigateDirect(stops: List<LatLng>, dest: LatLng, fromIn: LatLng?, simulate: Boolean, label: String) {
+    private fun navigateDirect(stops: List<LatLng>, dest: LatLng, fromIn: LatLng?, simulate: Boolean, label: String,
+                               onFail: ((String, String) -> Unit)? = null) {
         val from = fromIn ?: lastPos
-        if (from == null) { waitForFix(label) { navigateDirect(stops, dest, lastPos, simulate, label) }; return }
+        if (from == null) { waitForFix(label) { navigateDirect(stops, dest, lastPos, simulate, label, onFail) }; return }
         preview = null
         if (simulate) { demo = null; target = null; lastPos = from; freeRide(); parked = true }
         simulateOnline = simulate
@@ -966,7 +1009,7 @@ class PhoneNav {
         say("shared route to $label$via…")
         busy("Starting route…", label + via)
         Online.routes(from, dest, lastHeading, 0, viaPoints) { routes, msg ->
-            if (routes.isEmpty()) { say(msg); fail(msg); return@routes }
+            if (routes.isEmpty()) { onFail?.invoke(ErrorCode.ROUTING_FAILED, msg); say(msg); fail(msg); return@routes }
             busy(null)
             startOnlineRoute(routes[0], firstStart = true)
             renderer?.showToast("Route to ${label.substringBefore(",")}$via")
@@ -1050,11 +1093,13 @@ class PhoneNav {
     private var requestGen = 0
 
     private fun navigate(query: String, lat: Double, lon: Double, simulate: Boolean, label: String, fallbacks: List<String> = emptyList(),
-                         onFound: ((LatLng, String) -> Unit)? = null, onFail: ((String, String) -> Unit)? = null) {
+                         onFound: ((LatLng, String) -> Unit)? = null, onFail: ((String, String) -> Unit)? = null,
+                         arrival: app.pillion.nav.route.ArrivalCandidate? = null, startNow: Boolean = false,
+                         onCheck: ((Route, app.pillion.nav.route.ArrivalCheck) -> Unit)? = null) {
         val from = if (!lat.isNaN() && !lon.isNaN()) LatLng(lat, lon) else lastPos
         val gen = ++requestGen
         if (from == null) {
-            waitForFix(label.ifEmpty { query }) { navigate(query, Double.NaN, Double.NaN, simulate, label, fallbacks, onFound, onFail) }; return
+            waitForFix(label.ifEmpty { query }) { navigate(query, Double.NaN, Double.NaN, simulate, label, fallbacks, onFound, onFail, arrival, startNow, onCheck) }; return
         }
         viaPoints = ArrayList()
         // Go again on the same destination while choosing = start the selected route.
@@ -1071,22 +1116,32 @@ class PhoneNav {
         Online.search(query, from) { pos, name ->
             if (gen != requestGen) { NavHost.log("nav: result for \"$query\" dropped (a newer request came in)"); return@search }
             if (pos == null) {
-                if (fallbacks.isNotEmpty()) { navigate(fallbacks[0], lat, lon, simulate, label, fallbacks.drop(1), onFound, onFail); return@search }
+                if (fallbacks.isNotEmpty()) { navigate(fallbacks[0], lat, lon, simulate, label, fallbacks.drop(1), onFound, onFail, arrival, startNow, onCheck); return@search }
                 onFail?.invoke(ErrorCode.NOT_FOUND, name)
                 say(name); fail(name); return@search
             }
             onFound?.invoke(pos, name)
-            target = pos; targetName = label.ifEmpty { name }
-            say("routing to $targetName…")
-            busy("Finding routes…", targetName.substringBefore(","))
-            Online.routes(from, pos, lastHeading, 2) { routes, msg ->
+            // The running route (if any) keeps its target until the new route actually starts (Go / confirm).
+            val label2 = label.ifEmpty { name }
+            say("routing to $label2…")
+            busy("Finding routes…", label2.substringBefore(","))
+            Online.routes(from, pos, lastHeading, if (startNow) 0 else 2, arrival = arrival) { routes, msg ->
                 if (gen != requestGen) { NavHost.log("nav: routes for \"$query\" dropped (a newer request came in)"); return@routes }
                 if (routes.isEmpty()) { onFail?.invoke(ErrorCode.ROUTING_FAILED, msg); say(msg); fail(msg); return@routes }
                 busy(null)
+                targetName = label2
+                if (startNow) {
+                    // The rider confirmed on the iPhone: the route starts (it replaces a running one only now).
+                    preview = null; target = pos
+                    startOnlineRoute(routes[0], firstStart = true)
+                    renderer?.showToast("Route to ${label2.substringBefore(",")}")
+                    warnSnap(routes[0], pos, arrival, onCheck)
+                    return@routes
+                }
                 // Show the options on the dash; zoom +/- switches; Go / Start (or double-press +) starts.
-                preview = routes; previewSel = 0; previewFrom = from; previewQuery = query.trim()
+                preview = routes; previewSel = 0; previewFrom = from; previewQuery = query.trim(); previewTarget = pos
                 previewDeadline = Date.now() + 10_000
-                warnSnap(routes[0])
+                warnSnap(routes[0], pos, arrival, onCheck)
                 say("${routes.size} route${if (routes.size > 1) "s" else ""} to ${targetName.substringBefore(",")} — choose, then Go / Start")
             }
         }
@@ -1102,12 +1157,15 @@ class PhoneNav {
      * > 150 manual), the road it ends on (/locate: expressway, closed to motorcycles, tunnel / flyover, private),
      * and a U-turn just before arriving (far side of a divided road). Replaces the single 250 m warning.
      */
-    private fun warnSnap(route: Route) {
-        val dest = target ?: return
-        val arrival = app.pillion.nav.route.Arrival.plan(app.pillion.nav.route.ArrivalInput(dest)).chosen
+    private fun warnSnap(route: Route, to: LatLng? = target, arrivalIn: app.pillion.nav.route.ArrivalCandidate? = null,
+                         onCheck: ((Route, app.pillion.nav.route.ArrivalCheck) -> Unit)? = null) {
+        val dest = to ?: return
+        val arrival = arrivalIn ?: app.pillion.nav.route.Arrival.plan(app.pillion.nav.route.ArrivalInput(dest)).chosen
+        val gen = requestGen
         Online.checkArrival(route, arrival) { chk ->
-            if (target != dest) return@checkArrival   // a newer destination came in meanwhile
+            if (gen != requestGen) return@checkArrival   // a newer destination came in meanwhile
             lastArrivalCheck = chk
+            onCheck?.invoke(route, chk)
             val m = route.snapM
             NavHost.log("nav: arrival ${chk.tier} snap ${m.toInt()} m conf ${chk.confidence}" +
                 chk.reasons.joinToString("") { "; ${it.code}: ${it.text}" })
@@ -1276,7 +1334,7 @@ class PhoneNav {
 
     /** Render one frame into the host canvas. Returns a short status line for logs. */
     fun frame(nowMs: Double, width: Int, height: Int): String {
-        OfflinePlaces.tick(nowMs); Online.tick(nowMs)
+        OfflinePlaces.tick(nowMs); LandmarkPack.tick(nowMs); Online.tick(nowMs)
         if (afterFix != null && Date.now() > afterFixDeadline) {
             afterFix = null; say("no GPS position (30 s)"); fail("No GPS position: go outside and share again")
         }
@@ -1397,10 +1455,11 @@ class PhoneNav {
         }
         val state = when {
             r == null -> if (running) "navigating" else "idle"
-            r.state == "confirmed" && running && r.routeTarget != null -> "navigating"
+            // "navigating" only when the running route is THIS request's (a previous route may still run meanwhile).
+            r.state == "confirmed" && running && r.routeTarget?.let { t -> target?.let { app.pillion.nav.geo.Geo.distance(it, t) < 1.0 } } == true -> "navigating"
             else -> r.state
         }
-        return DestinationJson.toJson(r, state, if (r == null || r.state == "confirmed" || state == "navigating") route else null,
+        return DestinationJson.toJson(r, state, if (r == null || pv != null || state == "navigating") route else null,
             pv?.size ?: (if (running) 1 else 0), myPlaces)
     }
 

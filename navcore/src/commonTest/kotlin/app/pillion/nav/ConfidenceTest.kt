@@ -65,6 +65,64 @@ class ConfidenceTest {
         assertTrue(d.reasons.any { it.code == ReasonCode.OUTSIDE_ADMIN })
     }
 
+    @Test fun calibratedSingleSourcePaths() {
+        // One OSM POI, the town the request names agrees: VERIFIED. Without the town: confirmation.
+        val osm = cand("Kanto Freestyle Breakfast", qc, "photon", "nominatim").also { it.adminInside = true; it.adminLevel = 3 }
+        Confidence.assess(osm)
+        assertEquals(Classification.VERIFIED, osm.classification, osm.reasons.toString())
+        val osmNoTown = cand("Kanto Freestyle Breakfast", qc, "photon")
+        Confidence.assess(osmNoTown)
+        assertEquals(Classification.NEEDS_CONFIRMATION, osmNoTown.classification)
+        // One Overture record: only the BARANGAY agreeing is enough, a city is not.
+        val brgy = cand("Wing2X Korean Chicken", qc, "overture").also { it.adminInside = true; it.adminLevel = 4 }
+        Confidence.assess(brgy)
+        assertEquals(Classification.VERIFIED, brgy.classification, brgy.reasons.toString())
+        val city = cand("Wing2X Korean Chicken", qc, "overture").also { it.adminInside = true; it.adminLevel = 3 }
+        Confidence.assess(city)
+        assertEquals(Classification.NEEDS_CONFIRMATION, city.classification)
+        // A placeholder / stacked coordinate is never verified, whatever else agrees.
+        val stacked = cand("Wing2X Korean Chicken", qc, "overture", "photon").also { it.suspect = true }
+        Confidence.assess(stacked)
+        assertEquals(Classification.NEEDS_CONFIRMATION, stacked.classification)
+        assertTrue(stacked.reasons.any { it.code == ReasonCode.ADMIN_CENTROID })
+        // An OSM point of the same name agreeing = a second (osm) upstream for an Overture record.
+        val agrees = cand("Wing2X Korean Chicken", qc, "overture").also { it.osmPointAgrees = true }
+        Confidence.assess(agrees)
+        assertEquals(2, agrees.dims.independentSources)
+        assertEquals(Classification.VERIFIED, agrees.classification)
+        // Outside the property outline (beyond tolerance): position conflict.
+        val out = cand("SM City Fairview", qc, "overture", "photon", cat = "shopping mall", kind = PlaceKind.LANDMARK)
+        out.property = PropertyEvidence("way/1", false, 900.0, false, "SM City Fairview")
+        Confidence.assess(out)
+        assertEquals(Classification.NEEDS_CONFIRMATION, out.classification)
+        assertTrue(out.reasons.any { it.code == ReasonCode.POSITION_CONFLICT })
+    }
+
+    @Test fun exactNamesBeatTenantsAndNumbersMustAgree() {
+        val tenant = cand("Timezone Fairview Terraces", LatLng(14.6931, 121.0303), "overture")
+        val mall = cand("Fairview Terraces", LatLng(14.7360, 121.0586), "overture", "photon", cat = "shopping mall", kind = PlaceKind.LANDMARK)
+        val d = Confidence.decide(listOf(tenant, mall), "Fairview Terraces", qc)
+        assertEquals(1, d.candidates.size)
+        assertEquals("Fairview Terraces", d.selected!!.name)
+        // A town at the START is part of another name; at the end it is a descriptor.
+        assertTrue(Confidence.ownWords(cand("San Simon High School, Pampanga", qc, "overture", city = "San Simon"), setOf("pampanga", "high", "school")).isNotEmpty())
+        assertTrue(Confidence.ownWords(cand("Lucky Chinatown Mall - Binondo, Manila", qc, "overture"), setOf("lucky", "chinatown")).isEmpty())
+        assertTrue(Confidence.ownWords(cand("Makati Homes 2", qc, "overture"), setOf("makati", "homes", "1")).isNotEmpty())
+    }
+
+    @Test fun copiesOfOnePlaceResolvedByEvidenceNotDistance() {
+        val good = cand("Davao Doctors Hospital", LatLng(7.0704, 125.6047), "overture", "photon", cat = "hospital").also { it.adminInside = true }
+        val copy = cand("Davao Doctors Hospital", LatLng(7.1039, 125.6118), "overture", cat = "hospital").also { it.adminInside = true }
+        val d = Confidence.decide(listOf(copy, good), "Davao Doctors Hospital", LatLng(7.11, 125.61))   // the copy is nearer
+        assertEquals(1, d.candidates.size)
+        assertEquals(7.0704, d.selected!!.pos.lat)
+        assertEquals(1, d.selected!!.alternatives.size)
+        // Different names ("Major" / "Minor" seminary) are never collapsed: a choice.
+        val a = cand("Holy Rosary Major Seminary", LatLng(13.62, 123.19), "overture", "photon")
+        val b = cand("Holy Rosary Minor Seminary", LatLng(13.64, 123.20), "overture")
+        assertEquals("needs_choice", Confidence.decide(listOf(a, b), "holy rosary seminary", qc).state)
+    }
+
     @Test fun chainWithoutBranchNeedsChoiceOrderedByDistance() {
         val far = cand("Jollibee", LatLng(14.695, 121.087), "overture", "photon", street = "Commonwealth Avenue")
         val mid = cand("Jollibee", LatLng(14.653, 121.035), "overture", street = "Visayas Avenue")

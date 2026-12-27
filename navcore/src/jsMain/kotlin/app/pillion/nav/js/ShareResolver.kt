@@ -3,6 +3,10 @@ package app.pillion.nav.js
 import app.pillion.nav.geo.Geo
 import app.pillion.nav.geo.LatLng
 import app.pillion.nav.search.AddressText
+import app.pillion.nav.search.AdminArea
+import app.pillion.nav.search.AdminAreas
+import app.pillion.nav.search.PhAddress
+import app.pillion.nav.search.PropertyEvidence
 import app.pillion.nav.search.Classification
 import app.pillion.nav.search.Confidence
 import app.pillion.nav.search.Decision
@@ -144,8 +148,12 @@ object ShareResolver {
      * All sources for [query] near [near] (shared-name rules), waiting for every one of them (or its deadline).
      * The merged list is sorted by [Place.RANK]: the same answers in any arrival order give the same list.
      */
-    private fun gather(query: String, near: LatLng?, cb: (Gathered) -> Unit) {
-        val local = OfflinePlaces.search(query, near, 12, exact = true)
+    private fun gather(query: String, near: LatLng?, useNominatim: Boolean = true, name: String = "", cb: (Gathered) -> Unit) {
+        // Offline: the query, and the bare name too (cheap): with the town in the query, shops named "X <name> <town>"
+        // outscore the place itself, whose town is only in its city field, and the 12-result cut drops it.
+        val local = (OfflinePlaces.search(query, near, 12, exact = true) +
+            (if (name.isNotBlank() && PlaceText.squash(name) != PlaceText.squash(query)) OfflinePlaces.search(name, near, 8, exact = true) else emptyList()))
+            .let { l -> PlaceText.dedupe(l.sortedWith(Place.RANK)) }
         val plugins = DestinationPlugins.sources.toList()
         val parts = arrayOfNulls<List<Place>>(2 + plugins.size)
         val failed = ArrayList<String>()
@@ -159,7 +167,10 @@ object ShareResolver {
         }
         // An exact offline match only waits briefly for the cross-check (no signal must not mean a 12 s wait).
         val wait = if (local.any { it.missing.isEmpty() }) 4000 else 12_000
-        Online.nominatimQuery(query, near, exact = true, timeoutMs = wait) { l, f -> done(0, l, f, "nominatim") }
+        // Nominatim (1 request/s) only for a request's first search: the later ones (shorter name, around the named
+        // town) use Photon and the offline pack, instead of waiting a second for Nominatim's next slot every time.
+        if (useNominatim) Online.nominatimQuery(query, near, exact = true, timeoutMs = wait) { l, f -> done(0, l, f, "nominatim") }
+        else done(0, emptyList(), true, "nominatim")   // (not asked: only Photon can answer online)
         Online.photonQuery(query, near, exact = true, timeoutMs = wait) { l, f -> done(1, l, f, "photon") }
         plugins.forEachIndexed { i, s ->
             try { s.search(query, near) { l, f -> done(2 + i, l, f, s.name) } } catch (e: Throwable) { done(2 + i, emptyList(), true, s.name) }
@@ -173,11 +184,21 @@ object ShareResolver {
         val missing: List<String> get() = first.missing.filter { m -> places.all { m in it.missing } }
     }
 
+    /**
+     * Two records name the same place: the same letters, or one name is the other plus only generic / outlet / place
+     * words ("SM City North EDSA" = "SM North EDSA"). A tenant ("Starbucks Ayala Malls Feliz") is NOT its mall.
+     */
     private fun sameName(a: Place, b: Place): Boolean {
         val x = PlaceText.squash(a.name); val y = PlaceText.squash(b.name)
-        return x == y || (x.length >= 5 && y.contains(x)) || (y.length >= 5 && x.contains(y)) ||
-            (x.length >= 6 && y.length >= 6 && (x.contains(y.take(6)) || y.contains(x.take(6))))
+        if (x == y) return true
+        val ta = PlaceText.tokens(a.name).toSet(); val tb = PlaceText.tokens(b.name).toSet()
+        fun minor(w: String) = w in PlaceText.GENERIC || w in MINOR_WORDS || PhPlaces.isPlace(w) || w.any { it.isDigit() } || w.length < 3
+        return (ta - tb).all { minor(it) } && (tb - ta).all { minor(it) } && ta.intersect(tb).any { !minor(it) }
     }
+
+    /** Words that don't change which place a name means (outlet / branch descriptors). */
+    private val MINOR_WORDS = setOf("mall", "malls", "branch", "main", "official", "inc", "corp", "center", "centre", "store", "shop",
+        "restaurant", "resto", "cafe", "hospital", "school", "college", "university", "church", "parish", "office", "station")
 
     private fun cluster(places: List<Place>): List<Cluster> {
         val out = ArrayList<Cluster>()
@@ -228,6 +249,9 @@ object ShareResolver {
     /** Longest a request may take before giving up (the phone shows "Finding shared place…" meanwhile). */
     const val DEADLINE_MS = 20_000
 
+    /** Candidates given the landmark position check, per request. */
+    const val MAX_CHECKS = 4
+
     /** Partial matches (words missing) whose missing words are looked up as places, per query. */
     const val MAX_PARTIAL = 3
 
@@ -243,6 +267,10 @@ object ShareResolver {
         val requestText = listOf(req.name.ifEmpty { qs.firstOrNull()?.substringBefore(",") ?: "" },
             addr?.street?.takeIf { it.isNotEmpty() } ?: addr?.city ?: "").filter { it.isNotEmpty() }.joinToString(" ")
             .ifEmpty { qs.firstOrNull() ?: "" }
+        // Admin context of the request (PhAddress: barangay, district, city, province of the shared address).
+        // No address: a town the name itself names ("estrella hospital silang", "SM City Dasmariñas"), if unambiguous.
+        val hints = addr?.parts?.let { p -> listOf(p.barangay, p.district, p.city, p.province) }?.filter { it.isNotEmpty() }?.distinct()?.ifEmpty { null }
+            ?: listOfNotNull(trailingTown(req.name.ifEmpty { qs.firstOrNull() ?: "" }))
         var finished = false
         val cb: (Outcome) -> Unit = { o -> if (!finished) { finished = true; if (alive()) cbIn(o) else log("result dropped (a newer request came in)") } }
         fun live() = !finished && alive()
@@ -265,8 +293,10 @@ object ShareResolver {
         Online.after(DEADLINE_MS) {
             if (live()) { log("gave up after ${DEADLINE_MS / 1000} s"); cb(Outcome(null, ErrorCode.NETWORK_UNAVAILABLE, "search took too long (slow connection), try again", "")) }
         }
-        fun finish(cands: List<DestCandidate>, how: String) {
-            val d = Confidence.decide(cands + weakPersonal, requestText, near)
+        fun finish(cands0: List<DestCandidate>, how: String) {
+            val cands = enrich(cands0, hints, req.name.ifEmpty { qs.firstOrNull()?.substringBefore(",") ?: "" }, near)
+            val d = Confidence.decide(cands + weakPersonal, requestText, near, req.name.ifEmpty { qs.firstOrNull()?.substringBefore(",") ?: "" },
+                addr?.let { "${it.number} ${it.street}".trim() } ?: "")
             if (d.state == "needs_choice") log("NOT SURE: ${d.candidates.size} candidates (${d.reasons.firstOrNull()?.code}): " +
                 d.candidates.take(4).joinToString(" | ") { "${it.label()} (${it.sources.joinToString("+") { s -> s.src }})" })
             else d.selected?.let { c -> log("found: ${c.label()} (${c.sources.joinToString("+") { it.src }}) ${c.classification}" +
@@ -280,13 +310,19 @@ object ShareResolver {
             else if (networkMissed) cb(Outcome(null, ErrorCode.NETWORK_UNAVAILABLE, "couldn't search for \"$what\" (no connection)", ""))
             else cb(Outcome(null, ErrorCode.NOT_FOUND, "no place found for \"$what\"", ""))
         }
+        /** A fallback position outside every town the shared address names (admin polygons): not that address. */
+        fun outsideHints(p: LatLng): Boolean {
+            if (hints.isEmpty()) return false
+            val ms = hints.map { h -> try { DestinationPlugins.evidence.adminMatch(h, p, hints - h) } catch (e: Throwable) { null } }
+            return ms.none { it != null && it > 0 } && ms.any { it == 0 }
+        }
         fun fallback() {
             if (!live()) return
             if (address.isBlank() || addr == null) { failNothing(); return }
             log("not found by name, trying the address: $address")
             // 1. Other places listed at the same house number and street (Overture): the spot, approximately.
             if (addr.number.isNotEmpty()) {
-                val same = OfflinePlaces.atAddress(addr.number, addr.streetWords, near)
+                val same = OfflinePlaces.atAddress(addr.number, addr.streetWords, near).filter { !outsideHints(it.pos) }
                 if (same.isNotEmpty()) {
                     val n = same.first()
                     log("ADDRESS MATCH: ${addr.number} ${addr.streetWords.joinToString(" ")} = ${n.label()} (${n.source}) APPROXIMATE")
@@ -305,6 +341,13 @@ object ShareResolver {
                     if (Online.isDown(Online.photon) && Online.isDown(Online.nominatim)) networkMissed = true
                     failNothing(); return@search
                 }
+                if (outsideHints(pos)) { log("street match $lbl is outside ${hints.joinToString()}: not used"); failNothing(); return@search }
+                // The geocoder's last resort is any weak match: the street's own words must be in what it found.
+                val sw = PlaceText.tokens(addr.street).filter { it !in PlaceText.GENERIC && !it.any { ch -> ch.isDigit() } && it.length >= 3 }
+                val lf = PlaceText.lowerFold(lbl)
+                if (sw.isNotEmpty() && !sw.all { PlaceText.wordEq(lf, it) || PlaceText.joinedWordsHit(lbl, it) }) {
+                    log("street match $lbl lacks the street's words $sw: not used"); failNothing(); return@search
+                }
                 log("APPROXIMATE (street only): $lbl")
                 val c = DestCandidate("≈ $lbl", pos, PlaceKind.STREET, NameMatch.STREET_ONLY,
                     listOf(SourceRef("geocoder", "", pos, "unknown")), "street", addr.street, addr.city)
@@ -315,10 +358,11 @@ object ShareResolver {
         /** The name searched around [a] (e.g. Davao); only matches inside it count. */
         fun aroundAnchor(query: String, a: ShareCheck.Anchor, cb2: (List<DestCandidate>, Boolean) -> Unit) {
             log("searching \"$query\" around ${a.word}")
-            gather(query, a.pos) { g ->
+            gather(query, a.pos, useNominatim = false) { g ->
                 if (!live()) { log("result dropped (a newer request came in)"); return@gather }
                 val inside = cluster(g.places).filter { cl ->
-                    a.contains(cl.first.pos) && cl.missing.all { m -> a.word.split(' ').contains(m) || ShareCheck.anchorQueries(listOf(m)).isEmpty() }
+                    a.contains(cl.first.pos) && cl.missing.all { m -> a.word.split(' ').contains(m) || ShareCheck.anchorQueries(listOf(m)).isEmpty() } &&
+                        (try { DestinationPlugins.evidence.adminMatch(a.word, cl.first.pos, hints) } catch (e: Throwable) { null }) != 0
                 }.take(10).map { cl ->
                     build(cl, NameMatch.FULL, emptyList(), addr).also { it.adminInside = true; it.verifiedWords += cl.missing }
                 }
@@ -337,7 +381,39 @@ object ShareResolver {
                 // A shared AREA ("Cubao, Quezon City, Metro Manila"): the town / district itself (OpenStreetMap), not
                 // a shop that happens to have the area in its name. Its point is a centre: never presented as exact.
                 val head = qs[0].substringBefore(",").trim()
-                if (head.isNotEmpty() && PlaceText.tokens(head).size <= 3) {
+                val headCtx = (qs[0].substringAfter(",", "").split(',').map { it.trim() }.filter { it.isNotEmpty() } + hints).distinct()
+                val areas = if (head.isNotEmpty() && PlaceText.tokens(head).size <= 4) offlineAreas(head, headCtx) else emptyList()
+                fun areaCand(a: AdminArea): DestCandidate {
+                    val pt = interiorPoint(a)
+                    val chainNames = try { OfflinePlaces.adminAreas()!!.chain(a).drop(1).map { it.name } } catch (e: Throwable) { emptyList() }
+                    val c = DestCandidate(head, pt, PlaceKind.AREA, NameMatch.PLACE_NAME,
+                        listOf(SourceRef(if (a.isDistrict) "osm" else "admin", a.psgc.ifEmpty { "admin/${a.id}" }, pt, if (a.isDistrict) "osm" else "codab")),
+                        a.kind.ifEmpty { "area" }, "", chainNames.firstOrNull() ?: headCtx.firstOrNull() ?: "", "", chainNames.getOrNull(1) ?: "")
+                    c.centroid = true
+                    near?.let { c.distanceKm = Geo.distance(it, c.pos) / 1000.0 }
+                    return c
+                }
+                if (areas.size == 1) {
+                    log("found: area ${areas[0].name} (admin areas) — NOT SURE: area, centre point")
+                    cb(Outcome(Confidence.single(areaCand(areas[0])), null, "", "area")); return
+                }
+                if (areas.size > 1) {
+                    // Several places of that name (San Isidro, Malanday): the rider chooses; proximity only orders.
+                    val cs = areas.map { areaCand(it) }
+                    for (c in cs) Confidence.assess(c)
+                    val ordered = Confidence.order(cs, near).take(10)
+                    ordered.forEachIndexed { i, c -> c.id = "c${i + 1}" }
+                    log("NOT SURE: ${areas.size} areas named $head: " + ordered.take(4).joinToString(" | ") { it.label() })
+                    val rs = listOf(app.pillion.nav.search.Reason(app.pillion.nav.search.ReasonCode.AREA_RESULT, "Several places are called \"$head\": choose one"))
+                    cb(Outcome(app.pillion.nav.search.Decision("needs_choice", app.pillion.nav.search.Classification.NEEDS_CONFIRMATION, ordered, null, rs,
+                        ordered[0].dims, ErrorCode.AMBIGUOUS, "Several places are called $head"), null, "", "area")); return
+                }
+                // The admin pack knows every town / barangay and the OSM districts: no online area lookup then, except for
+                // informal districts it lacks (Ortigas Center, Divisoria). Without it (old pack): the online lookup,
+                // unless the offline pack already has a place of exactly that name (no wait for a hanging server).
+                val askOnline = if (OfflinePlaces.adminAreas() != null) PhAddress.isInformalDistrict(head)
+                    else OfflinePlaces.search(head, near, 4, exact = true).none { PlaceText.squash(it.name) == PlaceText.squash(head) }
+                if (askOnline && head.isNotEmpty() && PlaceText.tokens(head).size <= 3) {
                     anchor(PlaceText.lowerFold(head)) { a, _ ->
                         if (!live()) return@anchor
                         if (a != null) {
@@ -358,10 +434,10 @@ object ShareResolver {
             val q = qs[qi]
             val tokens = PlaceText.tokens(q)
             log("searching \"$q\"")
-            gather(q, near) { g ->
+            gather(q, near, useNominatim = qi == 0, name = req.name) { g ->
                 if (!live()) { log("result dropped (a newer request came in)"); return@gather }
                 if (qi == 0 && g.osmFailed && g.places.isEmpty()) networkMissed = true
-                val clusters = cluster(g.places).take(10)
+                val clusters = cluster(g.places).take(16)
                 if (clusters.isEmpty()) { log("no match for \"$q\""); tryQuery(qi + 1); return@gather }
                 val credible = ArrayList<DestCandidate>()
                 var rejectedBy: ShareCheck.Anchor? = null
@@ -391,13 +467,21 @@ object ShareResolver {
                     if (partialSeen++ >= MAX_PARTIAL) { check(ci + 1); return }
                     // Offline admin areas first (AdminAreas plug-in), else the online place lookup.
                     val placeWords = ShareCheck.anchorQueries(missing, tokens)
-                    val offline = placeWords.mapNotNull { w -> try { DestinationPlugins.evidence.inAdmin(w, cl.first.pos)?.let { w to it } } catch (e: Throwable) { null } }
-                    if (offline.any { it.second }) {
-                        val inWords = offline.filter { it.second }.map { it.first }
+                    val offline = placeWords.mapNotNull { w -> try { DestinationPlugins.evidence.adminMatch(w, cl.first.pos, hints)?.let { w to it } } catch (e: Throwable) { null } }
+                    if (offline.any { it.second > 0 }) {
+                        val inWords = offline.filter { it.second > 0 }.map { it.first }
                         val verified = missing.filter { m -> inWords.any { w -> w.split(' ').contains(m) || ShareCheck.ALIASES[m] == w } }
                         val rest = missing - verified.toSet()
                         credible += build(cl, if (rest.isEmpty()) NameMatch.FULL else NameMatch.DESCRIPTIVE_MISSING, rest, addr)
-                            .also { it.adminInside = true; it.verifiedWords += verified }
+                            .also { it.adminInside = true; it.adminLevel = offline.maxOf { o -> o.second }; it.verifiedWords += verified }
+                        check(ci + 1); return
+                    }
+                    // A town / province / district the match is clearly outside of (admin polygons): the wrong branch.
+                    // (Barangay names repeat everywhere and appear in business names: they may confirm, never reject.)
+                    val outside = offline.filter { it.second == 0 }.map { it.first }.firstOrNull { w -> townAnchor(w, hints) != null }
+                    if (outside != null) {
+                        log("rejected ${cl.first.label()} (${cl.first.source}): not in $outside (admin areas)")
+                        if (rejectedBy == null) rejectedBy = townAnchor(outside, hints)
                         check(ci + 1); return
                     }
                     anchors(missing, tokens) { an, failed ->
@@ -434,6 +518,151 @@ object ShareResolver {
             }
         }
         tryQuery(0)
+    }
+
+    /**
+     * The admin areas a request's head names exactly ("Cubao", "Silang" + "Cavite", "Fairview" + "Quezon City"): one,
+     * or several distinct places of that name (towns > 30 km apart, districts / barangays > 3 km apart), or none.
+     */
+    private fun offlineAreas(head: String, ctx: List<String>): List<AdminArea> {
+        if (OfflinePlaces.adminAreas() == null || head.length < 3) return emptyList()
+        val levels = if (ctx.isNotEmpty()) setOf(AdminAreas.CITY, AdminAreas.PROVINCE, AdminAreas.BARANGAY, AdminAreas.DISTRICT)
+            else setOf(AdminAreas.CITY, AdminAreas.PROVINCE, AdminAreas.DISTRICT)
+        var found = try { OfflinePlaces.findAdmin(head, ctx, levels) } catch (e: Throwable) { emptyList() }
+        // Barangays often carry a sitio / old name after the official one ("San Pedro Cutud" = barangay San Pedro): the
+        // head without its last word, as a barangay / district INSIDE the town the share names.
+        val ws = head.split(' ').filter { it.isNotEmpty() }
+        if (found.isEmpty() && ctx.isNotEmpty() && ws.size >= 3) {
+            val aa = OfflinePlaces.adminAreas()!!
+            val ck = ctx.map { PhAddress.adminKey(it) }.toSet()
+            found = (try { OfflinePlaces.findAdmin(ws.dropLast(1).joinToString(" "), ctx, setOf(AdminAreas.BARANGAY, AdminAreas.DISTRICT)) } catch (e: Throwable) { emptyList() })
+                .filter { ar -> aa.chain(ar).drop(1).any { PhAddress.adminKey(it.name) in ck || it.altNames.any { n -> PhAddress.adminKey(n) in ck } } }
+        }
+        if (found.isEmpty()) return emptyList()
+        // Distinct places: a district point near a barangay of the same name is one place; keep the first of each.
+        val out = ArrayList<AdminArea>()
+        for (a in found) {
+            val lim = if (a.level <= AdminAreas.CITY) 30_000.0 else 3_000.0
+            if (out.none { o -> Geo.distance(o.center, a.center) < maxOf(lim, if (o.level <= AdminAreas.CITY) 30_000.0 else 3_000.0) }) out += a
+        }
+        return out
+    }
+
+    /** The town / district a name ENDS with ("Estrella Hospital Silang", "SM City Dasmariñas"), if one and unambiguous. */
+    private fun trailingTown(name: String): String? {
+        if (OfflinePlaces.adminAreas() == null) return null
+        val ws = PlaceText.words(name)
+        for (n in minOf(3, ws.size - 1) downTo 1) {
+            val phrase = ws.takeLast(n).joinToString(" ")
+            if (n == 1 && (phrase.length < 4 || phrase in PlaceText.GENERIC)) continue
+            // Towns only (district names repeat in school / church names: "Montessori dei San Lorenzo"); a longer
+            // phrase naming several towns ("San Fernando") is ambiguous: no hint, and no shorter guess.
+            val f = try { OfflinePlaces.findAdmin(phrase, emptyList(), setOf(AdminAreas.CITY)) } catch (e: Throwable) { emptyList() }
+            if (f.isEmpty()) continue
+            return if (f.all { Geo.distance(it.center, f[0].center) < 30_000 }) f[0].name else null
+        }
+        return null
+    }
+
+    /** A point inside [a] (a district's own point; else the centre of its largest ring if inside, else its box centre). */
+    private fun interiorPoint(a: AdminArea): LatLng {
+        if (a.isDistrict) return a.center
+        val aa = OfflinePlaces.adminAreas() ?: return a.center
+        // A town / city: its OpenStreetMap place node (the poblacion, where a "go to <town>" usually means), when the
+        // landmark pack has it inside the polygon.
+        if (a.level == AdminAreas.CITY && LandmarkPack.available()) try {
+            val keys = (listOf(a.name) + a.altNames).map { PhAddress.adminKey(it) }.toSet()
+            val node = LandmarkPack.index(listOf(a.center)).suspects.filter { it.kind == "place" && PhAddress.adminKey(it.label.substringBefore(" (")) in keys && aa.contains(a, it.pos.lat, it.pos.lon) }
+            if (node.size == 1) return node[0].pos
+        } catch (e: Throwable) { }
+        return try {
+            val ring = aa.polygon(a).maxByOrNull { it.size } ?: return a.center
+            val c = LatLng(ring.sumOf { it.lat } / ring.size, ring.sumOf { it.lon } / ring.size)
+            if (aa.contains(a, c.lat, c.lon)) c else a.center
+        } catch (e: Throwable) { a.center }
+    }
+
+    /** A town / province / district named [word] as an anchor (offline admin areas), or null. */
+    private fun townAnchor(word: String, ctx: List<String>): ShareCheck.Anchor? {
+        val a = (try { OfflinePlaces.findAdmin(word, ctx, setOf(AdminAreas.CITY, AdminAreas.PROVINCE, AdminAreas.DISTRICT)) } catch (e: Throwable) { emptyList() }).firstOrNull() ?: return null
+        val r = when (a.level) { AdminAreas.PROVINCE -> 35.0; AdminAreas.DISTRICT -> 3.0; else -> 8.0 }
+        val b = if (a.isDistrict) null else doubleArrayOf(a.minLat, a.minLon, a.maxLat, a.maxLon)
+        return ShareCheck.Anchor(word, a.center, r, b, "admin", a.kind)
+    }
+
+    /**
+     * Evidence from the plug-ins for the request's candidates: admin agreement with the shared address (barangay /
+     * city / province), the landmark pack's position check (property, suspect coordinates, an OSM point agreeing)
+     * and a proposed position from a uniquely identified OSM property (a separate candidate, provenance osm).
+     * Candidates clearly outside the shared town are dropped when another one is inside it.
+     */
+    private fun enrich(cands0: List<DestCandidate>, hints: List<String>, name: String, near: LatLng?): List<DestCandidate> {
+        val ev = DestinationPlugins.evidence
+        // OSM landmarks of exactly the requested name near what was found / the stated town: an outline is strong
+        // position evidence; a found record lying in / at it gains an independent (osm) source, else it is added.
+        val cands = ArrayList(cands0)
+        val tl0 = kotlin.js.Date.now()
+        // (Not for a chain: a brand names no single landmark.)
+        val lms = if (Confidence.chainOf(PlaceText.tokens(name)) != null) emptyList() else try { ev.landmarksNamed(name, (cands0.take(6).map { it.pos } + listOfNotNull(near)).distinct(), hints) } catch (e: Throwable) { log("landmarks failed: ${e.message}"); emptyList() }
+        for (lm in lms) {
+            val ref = lm.sources.first()
+            val host = cands.firstOrNull { c -> c.kind != PlaceKind.AREA && c.kind != PlaceKind.STREET &&
+                (Geo.distance(c.pos, lm.pos) <= Confidence.toleranceM(lm.category, PlaceKind.LANDMARK) || lm.property?.let { p -> false } == true) &&
+                Confidence.ownWords(c, PlaceText.tokens(name).toSet()).isEmpty() }
+            if (host != null) {
+                if (host.sources.none { it.src == "osm" && it.id == ref.id }) {
+                    val merged = DestCandidate(host.name, host.pos, host.kind, host.nameMatch, host.sources + ref, host.category, host.street, host.city,
+                        host.barangay, host.province, host.missing)
+                    merged.adminInside = host.adminInside; merged.adminLevel = host.adminLevel; merged.verifiedWords += host.verifiedWords
+                    cands[cands.indexOf(host)] = merged
+                    log("landmark ${lm.name} (${ref.id}) agrees with ${host.label()}")
+                }
+            } else { log("landmark ${lm.name} (${ref.id}) added"); cands += lm }
+        }
+        val out = ArrayList<DestCandidate>(cands)
+        log("timing: landmarks ${(kotlin.js.Date.now() - tl0).toInt()} ms (${lms.size})")
+        fun adminOf(c: DestCandidate) {
+            if (hints.isEmpty()) return
+            val ms = hints.map { h -> try { ev.adminMatch(h, c.pos, hints - h) } catch (e: Throwable) { null } }
+            val lv = ms.filterNotNull().filter { it > 0 }.maxOrNull()
+            if (lv != null) { if (c.adminInside != false) { c.adminInside = true; c.adminLevel = maxOf(c.adminLevel, lv) } }
+            else if (ms.any { it == 0 } && c.adminInside == null) c.adminInside = false
+        }
+        // A chain named without its branch becomes a choice whatever the positions say: no position checks then.
+        val nt = PlaceText.tokens(name)
+        val bareChain = Confidence.chainOf(nt)?.let { Confidence.branchWords(nt, it).isEmpty() && hints.isEmpty() } == true
+        var checked = if (bareChain) MAX_CHECKS else 0
+        for (c in cands) {
+            if (c.kind == PlaceKind.PERSONAL || c.kind == PlaceKind.AREA || c.kind == PlaceKind.STREET || c.kind == PlaceKind.COORDINATE) continue
+            adminOf(c)
+            if (c.kind == PlaceKind.ADDRESS) continue
+            // The position check costs ~0.1-0.4 s per candidate on a PC (more on the phone): the best few (by rank,
+            // landmark candidates always) are checked; the rest of a long list gets no evidence (null, never high).
+            if (checked++ >= MAX_CHECKS) continue
+            val tp0 = kotlin.js.Date.now()
+            val pi0 = try { ev.position(c, cands, hints) } catch (e: Throwable) { null }
+            log("timing: position ${c.name.take(20)} ${(kotlin.js.Date.now() - tp0).toInt()} ms")
+            val pi = try { pi0 } catch (e: Throwable) { log("position check failed: ${e.message}"); null } ?: continue
+            pi.property?.let { c.property = it }
+            c.suspect = pi.suspect; c.osmPointAgrees = pi.osmPointAgrees; c.checkReasons += pi.reasons
+            val pr = pi.proposed ?: continue
+            val tol = Confidence.toleranceM(c.category, c.kind)
+            if (out.any { o -> o !== c && Geo.distance(o.pos, pr.first) <= tol }) continue
+            log("proposed: ${pr.second} (${pi.proposedRef}) for ${c.label()}, ${Geo.distance(c.pos, pr.first).toInt()} m away")
+            val n = DestCandidate(pr.second.ifEmpty { c.name }, pr.first, PlaceKind.LANDMARK, c.nameMatch, listOf(SourceRef("osm", pi.proposedRef, pr.first, "osm")),
+                c.category, c.street, c.city, c.barangay, c.province, c.missing)
+            n.building = pr.second
+            n.property = PropertyEvidence(pi.proposedRef, true, 0.0, true, pr.second)
+            n.verifiedWords += c.verifiedWords
+            if (c.adminInside == true && hints.isEmpty()) { n.adminInside = true; n.adminLevel = c.adminLevel }
+            adminOf(n)
+            out += n
+        }
+        if (out.any { it.adminInside == true } && out.any { it.adminInside == false }) {
+            log("dropped (outside ${hints.joinToString()}): " + out.filter { it.adminInside == false }.joinToString(" | ") { it.label() })
+            out.removeAll { it.adminInside == false }
+        }
+        return out
     }
 
     /**

@@ -98,10 +98,11 @@ object LandmarkPack {
 
     /** [PositionCheck.check] with the tiles around the candidate and the stated town's [centres]; null without the pack. */
     fun check(c: PoiCandidate, adminAt: ((Double, Double) -> AdminHit?)? = null, others: List<PoiCandidate> = emptyList(),
-              centres: List<LatLng> = emptyList()): PositionReport? {
+              centres: List<LatLng> = emptyList(), radiusM: Double = 30_000.0): PositionReport? {
         val idx = index(listOf(c.pos) + centres)
         if (idx.landmarks.isEmpty()) return null
-        return try { PositionCheck.check(c, idx, adminAt, others, centres) } catch (e: Throwable) { NavHost.log("nav: position check: ${e.message}"); null }
+        // [confidence agent] radiusM passed through (the resolver uses a smaller one: the check's cost grows with it).
+        return try { PositionCheck.check(c, idx, adminAt, others, centres, radiusM) } catch (e: Throwable) { NavHost.log("nav: position check: ${e.message}"); null }
     }
 
     fun tick(nowMs: Double) {

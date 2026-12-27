@@ -17,7 +17,10 @@
 // (nearest) one. "inList" = Google's pin is within 250 m of ANY candidate offered.
 const fs = require('fs'), vm = require('vm'), zlib = require('zlib'), path = require('path');
 const [repo, packDir, linksFile, mode = 'url', outFile] = process.argv.slice(2);
-const files = new Proxy({}, { get(_, n) { const f = path.join(packDir, String(n).replace(/^map-/, '')); return fs.existsSync(f) ? fs.readFileSync(f) : undefined; } });
+// packDir may list several folders, comma separated (places pack + landmark pack); files are read once.
+const fileCache = new Map();
+const files = new Proxy({}, { get(_, n) { const k = String(n).replace(/^map-/, ''); if (fileCache.has(k)) return fileCache.get(k);
+  const d = packDir.split(',').find(d => fs.existsSync(path.join(d, k))); const b = d ? fs.readFileSync(path.join(d, k)) : undefined; fileCache.set(k, b); return b; } });
 const links = fs.readFileSync(linksFile, 'utf8').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => l.split('\t'));
 const RIDER = (process.env.RIDER || '14.676,121.0437').split(',').map(Number);
 let dest = null, route = null, logs = [];

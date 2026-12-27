@@ -42,7 +42,14 @@ enum class NameMatch {
 }
 
 /** Whether the request identifies one branch of a chain. */
-enum class BranchState { NOT_CHAIN, NAMED, UNNAMED }
+enum class BranchState {
+    NOT_CHAIN,
+    /** The request's NAME names the branch ("SM City Dasmariñas", "Jollibee Visayas Avenue"). */
+    NAMED,
+    /** Only the shared ADDRESS (a street, a town) points at this branch: a long street may have several. */
+    NAMED_BY_ADDRESS,
+    UNNAMED,
+}
 
 /** Contract reason codes. */
 object ReasonCode {
@@ -81,7 +88,23 @@ class Reason(val code: String, val text: String) {
 class SourceRef(val src: String, val id: String, val pos: LatLng, val upstream: String)
 
 /** The candidate against a landmark / property outline (PositionCheck plug-in). */
-class PropertyEvidence(val osm: String, val inside: Boolean, val distanceM: Double)
+class PropertyEvidence(val osm: String, val inside: Boolean, val distanceM: Double,
+    /** Inside, or within the category's tolerance of the outline (PositionCheck: inside / near property, point agrees). */
+    val withinTolerance: Boolean = inside, val name: String = "")
+
+/** What the position check (landmark pack, admin areas, suspect coordinates) says about one candidate. */
+class PositionInfo(
+    val property: PropertyEvidence?,
+    /** A better position from a uniquely identified OSM property (its representative point), with its name / ref. */
+    val proposed: Pair<LatLng, String>?,
+    val proposedRef: String = "",
+    /** Contract reasons from the check (position_conflict, outside_admin, admin_centroid, branch_conflict). */
+    val reasons: List<Reason> = emptyList(),
+    /** A placeholder / stacked coordinate: the point says nothing about where the place is. */
+    val suspect: Boolean = false,
+    /** An OpenStreetMap point of the same name within the point tolerance (an independent position, upstream osm). */
+    val osmPointAgrees: Boolean = false,
+)
 
 /** Another position given for the SAME candidate (another source disagreeing). */
 class Alternative(val src: String, val pos: LatLng, val distanceM: Double, val why: String)
@@ -134,8 +157,18 @@ class DestCandidate(
     /** Set by [Confidence.decide]: independent sources put the same place far apart. */
     var positionConflict = false
     var branchState = BranchState.NOT_CHAIN
+    /** Words of a chain candidate's own name that are neither the brand, the branch, nor its street / town ("Petron TREATS"). */
+    var extraWords: List<String> = emptyList()
     /** Set by the resolver: the chain/brand display name when the request names a chain. */
     var chainName: String? = null
+    /** Admin level at which the candidate lies inside the area the request names (4 barangay, 3 city, 2 province). */
+    var adminLevel = 0
+    /** Placeholder / stacked coordinate (PositionCheck). */
+    var suspect = false
+    /** An OSM point of the same name agrees within the point tolerance (counts as an osm upstream). */
+    var osmPointAgrees = false
+    /** Extra reasons from the position check. */
+    val checkReasons = ArrayList<Reason>()
 
     var dims = Dimensions(null, null, null, null, null, null, 0, null)
     val reasons = ArrayList<Reason>()
@@ -282,7 +315,8 @@ object Confidence {
     fun branchWords(tokens: List<String>, brand: List<String>): List<String> {
         val t = if (tokens.firstOrNull() == "the") tokens.drop(1) else tokens
         val rest = if (t.size >= brand.size && t.subList(0, brand.size) == brand) t.drop(brand.size) else t.filter { it !in brand }
-        return rest.filter { it !in PlaceText.GENERIC && it !in OUTLET_WORDS && !it.any { c -> c.isDigit() } && it.length >= 2 }.distinct()
+        // ("manila" is generic for search, but names a branch: "Robinsons Place Manila".)
+        return rest.filter { (it !in PlaceText.GENERIC || it == "manila") && it !in OUTLET_WORDS && !it.any { c -> c.isDigit() } && it.length >= 2 }.distinct()
     }
 
     /** [word] (or its alias' words: "bgc" -> bonifacio global city) is in the candidate's name, street or towns. */
@@ -293,6 +327,24 @@ object Confidence {
         val alias = ShareCheck.ALIASES[word] ?: return false
         val aw = PlaceText.tokens(alias).filter { it !in PlaceText.GENERIC }
         return aw.isNotEmpty() && aw.all { hit(it) }
+    }
+
+    /** Distinctive words of [c]'s name that the request doesn't have (generic, outlet, place words and its own street / town excluded). */
+    fun ownWords(c: DestCandidate, requestTokens: Set<String>): List<String> {
+        if (c.kind == PlaceKind.AREA || c.kind == PlaceKind.STREET || c.kind == PlaceKind.ADDRESS || c.kind == PlaceKind.COORDINATE) return emptyList()
+        val own = PlaceText.lowerFold(listOf(c.street, c.city, c.barangay, c.province).joinToString(" "))
+        fun placeLike(w: String) = w in PlaceText.GENERIC || w in OUTLET_WORDS || PlaceText.wordEq(own, w) || PhPlaces.isPlace(w) ||
+            ShareCheck.ALIASES.containsKey(w) || w.any { ch -> ch.isDigit() }
+        // Town / street words count as descriptors only at the END of the name ("Lucky Chinatown Mall - Binondo,
+        // Manila"); at the start they are part of another name ("San Simon High School" is not "Pampanga High School").
+        val ws = PlaceText.tokens(c.name).toMutableList()
+        // A number the request has and the name contradicts ("Makati Homes 1" vs "Makati Homes 2", "Phase 3").
+        val rn = requestTokens.filter { t -> t.all { it.isDigit() } }.toSet()
+        val cn = ws.filter { t -> t.all { it.isDigit() } }.toSet()
+        val numClash = rn.isNotEmpty() && cn.isNotEmpty() && rn.intersect(cn).isEmpty()
+        while (ws.isNotEmpty() && ws.last() !in requestTokens && placeLike(ws.last())) ws.removeAt(ws.size - 1)
+        return (if (numClash) listOf("#" + cn.sorted().joinToString("/")) else emptyList()) + ws.filter { w -> w !in requestTokens && w !in PlaceText.GENERIC && w !in OUTLET_WORDS && w.length >= 3 &&
+            !w.any { ch -> ch.isDigit() } && requestTokens.none { r -> r.length >= 4 && (w.startsWith(r) || r.startsWith(w)) } }
     }
 
     /** Longest common prefix of the candidates' distinctive name words: the brand of a chain found in the data. */
@@ -323,41 +375,58 @@ object Confidence {
      */
     fun assess(c: DestCandidate) {
         c.reasons.clear()
-        val n = independentSources(c.sources)
+        val n0 = independentSources(c.sources)
+        // An OSM point of the same name confirming the position is an independent (osm) upstream when we lack one.
+        val n = if (c.osmPointAgrees && "osm" !in c.upstreams) n0 + 1 else n0
         val exact = c.nameMatch == NameMatch.EXACT_POINT || c.nameMatch == NameMatch.PERSONAL || c.personalId != null
-        val identity = identityOf(c.nameMatch)
+        // A chain candidate with words of its own ("Petron Treats" for "Petron") may be another business using the brand.
+        val identity = if (c.extraWords.isNotEmpty()) minOf(0.6, identityOf(c.nameMatch)) else identityOf(c.nameMatch)
         val branch: Double? = when (c.branchState) {
             BranchState.NAMED -> if (c.adminInside == true) 0.95 else 0.9
+            BranchState.NAMED_BY_ADDRESS -> 0.7
             BranchState.UNNAMED -> 0.2
             BranchState.NOT_CHAIN -> if (c.positionConflict) 0.3 else null
         }
         val prop = c.property
         var position: Double = when {
             exact -> 1.0
-            prop != null && prop.inside -> 0.95
+            c.suspect -> 0.3
+            prop != null && prop.withinTolerance -> 0.95
             prop != null -> 0.25
             c.centroid -> 0.3
             c.kind == PlaceKind.STREET || c.nameMatch == NameMatch.STREET_ONLY -> 0.2
             c.kind == PlaceKind.ADDRESS || c.nameMatch == NameMatch.ADDRESS_AT -> 0.5
             c.positionConflict -> 0.25
             n >= 2 -> 0.85
-            c.upstreams.firstOrNull() == "osm" -> 0.6
+            // One OpenStreetMap POI (Nominatim / Photon / offline OSM count once): mapped on imagery, usually at its
+            // door; strong when the name is the request's and the town agrees (checked below).
+            c.upstreams.firstOrNull() == "osm" -> 0.7
+            // One Overture record lying inside the BARANGAY the request names: the listing's area agrees with
+            // the share's at street-block scale (a city is too big to say anything about a shop's door).
+            n == 1 && c.adminLevel >= 4 -> 0.75
             n == 1 -> 0.5
             else -> 0.3
         }
-        if (!exact && c.adminInside == true && position >= 0.5) position = minOf(0.95, position + 0.05)
+        // Inside the town / barangay the request names (offline admin polygons, or the online place lookup).
+        if (!exact && c.adminInside == true && position >= 0.5 && !c.positionConflict) position = minOf(0.95, position + 0.1)
         if (c.adminInside == false) position = minOf(position, 0.2)
+        position = kotlin.math.round(position * 1000) / 1000      // 0.7 + 0.1 must be 0.8, not 0.7999…
         val admin: Double? = when (c.adminInside) { true -> 1.0; false -> 0.0; null -> null }
         c.dims = Dimensions(identity, branch, position, c.addressAgreement, admin, c.freshness, n, c.arrival)
 
         val what = c.chainName ?: c.name
+        if (c.branchState == BranchState.NAMED_BY_ADDRESS)
+            c.reasons += Reason(ReasonCode.BRANCH_CONFLICT, "Only the address points at this branch of $what: check it is the right one")
         if (c.branchState == BranchState.UNNAMED)
             c.reasons += Reason(ReasonCode.BRANCH_CONFLICT, "$what has several branches and the request doesn't say which one")
         if (c.positionConflict)
             c.reasons += Reason(ReasonCode.POSITION_CONFLICT, "Sources put \"${c.name}\" at different spots" +
                 (c.alternatives.firstOrNull()?.let { " (${fmtM(it.distanceM)} apart)" } ?: ""))
-        if (prop != null && !prop.inside)
-            c.reasons += Reason(ReasonCode.POSITION_CONFLICT, "${fmtM(prop.distanceM)} outside the outline of ${c.name}")
+        if (prop != null && !prop.withinTolerance)
+            c.reasons += Reason(ReasonCode.POSITION_CONFLICT, "${fmtM(prop.distanceM)} outside the outline of ${prop.name.ifEmpty { c.name }}")
+        for (r in c.checkReasons) if (c.reasons.none { it.code == r.code }) c.reasons += r
+        if (c.suspect && c.reasons.none { it.code == ReasonCode.ADMIN_CENTROID })
+            c.reasons += Reason(ReasonCode.ADMIN_CENTROID, "The pin is a placeholder point shared by many places")
         if (c.adminInside == false) c.reasons += Reason(ReasonCode.OUTSIDE_ADMIN, "Not inside the town the request names")
         if (c.kind == PlaceKind.AREA) c.reasons += Reason(ReasonCode.AREA_RESULT, "\"${c.name}\" is an area, not one building")
         if (c.centroid) c.reasons += Reason(ReasonCode.ADMIN_CENTROID, "The pin is the centre of ${c.name}, not an exact spot")
@@ -369,6 +438,8 @@ object Confidence {
             c.reasons += Reason(ReasonCode.UNMATCHED_WORDS, if (c.nameMatch == NameMatch.UNCHECKED_MISSING) "Couldn't check \"$ws\" (no connection)"
                 else if (ws.isEmpty()) "The name only partly matches" else "Words not in its name: $ws")
         }
+        if (c.extraWords.isNotEmpty())
+            c.reasons += Reason(ReasonCode.UNMATCHED_WORDS, "Its name has words the request doesn't: ${c.extraWords.joinToString(", ")}")
         if (c.kind == PlaceKind.LANDMARK && prop == null && !exact)
             c.reasons += Reason(ReasonCode.NO_GEOMETRY, "No outline of ${c.name} to check the position against")
         if (!exact && n <= 1 && c.kind != PlaceKind.AREA && c.kind != PlaceKind.STREET && c.kind != PlaceKind.ADDRESS)
@@ -395,7 +466,7 @@ object Confidence {
      * [requestText] = the most specific text of the request (name + address), used to tell whether it names a
      * branch. [near] = the rider (orders the list only; it never picks a branch).
      */
-    fun decide(cands: List<DestCandidate>, requestText: String, near: LatLng?): Decision {
+    fun decide(cands: List<DestCandidate>, requestText: String, near: LatLng?, nameText: String = requestText, streetText: String = ""): Decision {
         if (cands.isEmpty()) return Decision("unresolved", Classification.UNRESOLVED, emptyList(), null, emptyList(), null,
             ErrorCode.NOT_FOUND, "no place found")
         for (c in cands) c.distanceKm = near?.let { Geo.distance(it, c.pos) / 1000.0 }
@@ -405,9 +476,18 @@ object Confidence {
         if (strong.isNotEmpty()) return single(strong.first())
 
         val personal = cands.filter { it.kind == PlaceKind.PERSONAL }
-        val others = cands.filter { it.kind != PlaceKind.PERSONAL }
         val tokens = PlaceText.tokens(requestText)
         val chain = chainOf(tokens)
+        var others = cands.filter { it.kind != PlaceKind.PERSONAL }
+        // A unique (non-chain) name: records whose name is exactly the request's (apart from generic, outlet and
+        // place words, or words of their own street / town) are the place; records that only CONTAIN the name
+        // ("Timezone Fairview Terraces", "Admitting Section - Davao Doctors Hospital") are tenants or departments
+        // and drop out when an exact one exists.
+        if ((chain == null || branchWords(tokens, chain).isNotEmpty()) && others.size > 1) {
+            val nameTokens = PlaceText.tokens(nameText).toSet() + tokens
+            val exact = others.filter { ownWords(it, nameTokens).isEmpty() }
+            if (exact.isNotEmpty() && exact.size < others.size) others = exact
+        }
         var keep = others
         var reason: Reason? = null
 
@@ -416,21 +496,77 @@ object Confidence {
         val pairs = ArrayList<Pair<DestCandidate, DestCandidate>>()
         for (i in others.indices) for (j in i + 1 until others.size) if (far(others[i], others[j])) pairs += others[i] to others[j]
         val sameUpstreamFar = pairs.any { (a, b) -> a.upstreams.intersect(b.upstreams).isNotEmpty() }
-        val chainLike = chain != null || sameUpstreamFar
         val named = cands.firstOrNull()?.name ?: ""
+        // Copies of ONE (non-chain) place inside the town the request names (Overture often lists an institution
+        // twice): when exactly one of them has independent position evidence (a property outline it lies in, two
+        // upstreams agreeing, an OSM point of that name) and the others have none, it is the place; the others
+        // are kept as alternatives. Evidence decides, never proximity.
+        fun strong(c: DestCandidate) = c.adminInside != false && !c.suspect &&
+            (c.property?.withinTolerance == true || independentSources(c.sources) >= 2 || c.osmPointAgrees)
+        var resolvedCopies = false
+        val reqTokens = PlaceText.tokens(nameText).toSet() + tokens
+        if (chain == null && pairs.isNotEmpty() && others.size >= 2 && others.all { ownWords(it, reqTokens).isEmpty() }) {
+            val st = others.filter { strong(it) }
+            if (st.size == 1 && others.filter { it !== st[0] }.all { o -> independentSources(o.sources) <= 1 && o.property?.withinTolerance != true && !o.osmPointAgrees }) {
+                val w = st[0]
+                for (o in others) if (o !== w) {
+                    val d = Geo.distance(o.pos, w.pos)
+                    w.alternatives += Alternative(srcList(o), o.pos, d, "${srcList(o)} lists it ${fmtM(d)} away (no other source agrees)")
+                }
+                keep = listOf(w); resolvedCopies = true
+            }
+        }
+        val chainLike = !resolvedCopies && (chain != null || sameUpstreamFar)
 
-        if (chainLike && others.isNotEmpty()) {
+        if (resolvedCopies) {
+            // nothing more to decide
+        } else if (chainLike && others.isNotEmpty()) {
             val brand = chain ?: commonBrand(others)
             val bw = branchWords(tokens, brand)
-            val matching = if (bw.isEmpty()) emptyList() else others.filter { c -> bw.all { present(c, it) } }
+            // A word of the shared STREET must be in the candidate's street or name ("Quezon Avenue" is not "Quezon City").
+            val streetOnly = PlaceText.tokens(streetText).toSet() - PlaceText.tokens(nameText).toSet()
+            fun hit(c: DestCandidate, w: String) = if (w in streetOnly) {
+                val nm = PlaceText.lowerFold(c.name).replace("$w city", " ")
+                PlaceText.wordEq(PlaceText.lowerFold(c.street), w) || PlaceText.joinedWordsHit(c.street, w) || PlaceText.wordEq(nm, w)
+            } else present(c, w)
+            val matching = if (bw.isEmpty()) emptyList() else others.filter { c -> bw.all { hit(c, it) } }
             // A branch whose own NAME carries the branch words ("SEC Motosupply - Pangasinan") beats one that only
             // lies in the named province / town ("SEC Motosupply - Urdaneta", also in Pangasinan).
             val byName = matching.filter { c -> bw.all { w -> PlaceText.wordEq(PlaceText.lowerFold(c.name), w) || PlaceText.joinedWordsHit(c.name, w) } }
-            val identified = if (byName.isNotEmpty()) byName else matching
+            var identified = if (byName.isNotEmpty()) byName else matching
+            if (identified.size > 1 && identified.all { ownWords(it, reqTokens).isEmpty() }) {
+                // Several records of the SAME named branch ("SM Southmall" listed three times): one with independent
+                // position evidence and the others with none -> it is the branch, the others are alternatives.
+                val st = identified.filter { strong(it) }
+                if (st.size == 1 && identified.filter { it !== st[0] }.all { o -> independentSources(o.sources) <= 1 && o.property?.withinTolerance != true && !o.osmPointAgrees }) {
+                    for (o in identified) if (o !== st[0]) {
+                        val d = Geo.distance(o.pos, st[0].pos)
+                        st[0].alternatives += Alternative(srcList(o), o.pos, d, "${srcList(o)} lists it ${fmtM(d)} away (no other source agrees)")
+                    }
+                    identified = st
+                }
+            }
             val chainName = if (chain != null) displayBrand(named, chain) else displayBrand(named, brand)
+            if (chain != null) for (c in others) {
+                val own = listOf(c.street, c.city, c.barangay, c.province).joinToString(" ").let { PlaceText.lowerFold(it) }
+                c.extraWords = PlaceText.tokens(c.name).filter { w -> w !in brand && w !in tokens && w !in PlaceText.GENERIC && w !in OUTLET_WORDS &&
+                    !w.any { ch -> ch.isDigit() } && w.length >= 3 && !PlaceText.wordEq(own, w) && !PhPlaces.isPlace(w) && !ShareCheck.ALIASES.containsKey(w) }
+            }
             for (c in others) c.chainName = chainName
             when {
-                identified.size == 1 -> { keep = identified; identified[0].branchState = BranchState.NAMED }
+                identified.size == 1 -> {
+                    keep = identified
+                    // Named by the request's own name, or only by its address (street / town)?
+                    val bwName = branchWords(PlaceText.tokens(nameText), brand)
+                    // Named by the shared street AND house number, both in the record's own street field: the branch.
+                    // (A street alone does not name a branch: a long road has several.)
+                    val num = PlaceText.tokens(streetText).firstOrNull { t -> t.any { it.isDigit() } }
+                    val st0 = PlaceText.lowerFold(identified[0].street)
+                    val viaStreet = num != null && PlaceText.wordEq(st0, num) && bw.filter { it in streetOnly }.let { sw -> sw.isNotEmpty() &&
+                        sw.all { PlaceText.wordEq(st0, it) || PlaceText.joinedWordsHit(identified[0].street, it) } }
+                    identified[0].branchState = if ((bwName.isNotEmpty() && bwName.all { present(identified[0], it) }) || viaStreet) BranchState.NAMED
+                        else BranchState.NAMED_BY_ADDRESS
+                }
                 identified.size > 1 -> { keep = identified; for (c in keep) c.branchState = BranchState.UNNAMED }
                 else -> { keep = others; for (c in keep) c.branchState = BranchState.UNNAMED }
             }
@@ -507,12 +643,30 @@ object Confidence {
  * packs already on the phone. Default: no evidence (every dimension it feeds stays null).
  */
 interface EvidenceProvider {
+    /**
+     * Full position check of [c] (PositionCheck with the landmark pack): property, a proposed position, suspect
+     * coordinates, admin contradictions. [others] = the request's other candidates, [statedTowns] = towns the
+     * request names. Null = no evidence.
+     */
+    fun position(c: DestCandidate, others: List<DestCandidate>, statedTowns: List<String>): PositionInfo? = null
+    /**
+     * Landmarks (OSM outlines / points) whose name IS the request's [name] (strict SAME), near [points] (the
+     * candidates found, the stated towns, the rider). Each becomes a candidate of upstream osm with its own outline.
+     */
+    fun landmarksNamed(name: String, points: List<LatLng>, statedTowns: List<String>): List<DestCandidate> = emptyList()
+
     /** The candidate against the outline of the property it names (mall, campus, hospital…), or null if unknown. */
     fun property(name: String, category: String, pos: LatLng): PropertyEvidence? = null
     /** Barangay / city / province containing [pos] (admin point-in-polygon), or null if unknown. */
     fun adminAt(pos: LatLng): AdminInfo? = null
     /** True / false when [pos] lies inside / outside the admin area named [name]; null when the area is unknown. */
-    fun inAdmin(name: String, pos: LatLng): Boolean? = null
+    fun inAdmin(name: String, pos: LatLng): Boolean? = adminMatch(name, pos)?.let { it > 0 }
+    /**
+     * [pos] against the admin area(s) named [name] ([context] = other names of the request, to pick the right
+     * "San Jose"): the level of the area containing it (2 province, 3 city, 4 barangay, 5 district), 0 = clearly
+     * outside, null = unknown / undecidable (no such area, near a border, a boundary dispute).
+     */
+    fun adminMatch(name: String, pos: LatLng, context: List<String> = emptyList()): Int? = null
 }
 
 /** Admin areas of a point (from the AdminAreas plug-in). */
@@ -527,7 +681,13 @@ class ArrivalPlan(
     val snapM: Double?,
     val confidence: Double?,
     val entrances: List<Entrance> = emptyList(),
-)
+    /** The Arrival module's chosen candidate (Valhalla location options); null = route to [pos] plainly. */
+    val candidate: app.pillion.nav.route.ArrivalCandidate? = null,
+    /** Reasons from the route check (snap_far, arrival_uncertain). */
+    val reasons: List<Reason> = emptyList(),
+) {
+    fun withCheck(snap: Double?, conf: Double?, rs: List<Reason>) = ArrivalPlan(pos, type, description, snap, conf, entrances, candidate, rs)
+}
 
 class Entrance(val id: String, val pos: LatLng, val type: String, val label: String, val access: String)
 
