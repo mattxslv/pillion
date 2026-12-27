@@ -139,12 +139,26 @@ location is denied/restricted also sets `requestError` = `location_denied` (the 
   parameter except textual `q`/`query`/`daddr` (so `ll=`, `sll=` go) before any URL is logged (Swift
   `shared place:` / `share: short link` lines, navcore `shared link ->`).
 
+### Wave 3 fixes (review ../work-review/REVIEW.md)
+
+- `NavHost.resolve` result convention: target URL string; `""` = opened but not a Google Maps place (consent page,
+  404, another host) or short links turned off — permanent; `null` = no answer (offline, timeout) — retryable, and
+  also returned for any non-short URL so older scripts keep parsing it locally.
+- A pending request prepares the engine once per request id. It starts navigation only if the rider has not pressed
+  Stop; after Stop the request is resolved in the script engine only (no dash stream, no navigation GPS), and
+  `lastDashSeen` is never refreshed by requests, so the IDLE power fallback still applies.
+- `setStreaming(true/false)` is called on the script (if it has it) when dash streaming starts / ends, so background
+  keep-alive frames don't count for map-detail steering.
+- Log redaction also removes coordinate pairs in path segments (`/maps/place/<lat>,<lon>`, `/search/<lat>,+<lon>`,
+  `/dir/<lat>,<lon>/…`), `q=loc:…`, encoded pairs (`%2C`) and pairs in the share's text lines.
+
 ### API for the UI (NativeNavSession, all main thread)
 
 | member | meaning |
 |---|---|
 | `@Published private(set) var requestError: RequestError?` | `RequestError { code, message, reqId, detail }`: `code` = contract ErrorCode or `request_failed`; `message` = Swift text (`RequestErrors.message(for:)`); `detail` = the script's own message, if any. Replaced when a newer request is submitted. |
 | `func dismissRequestError()` | clear it |
+| `func retryRequest()` | "Try again": drains a request still queued (network retry), otherwise queues `requestError.text` again (`RequestError` now also carries `text` and `source`) |
 | `@Published private(set) var pendingRequests: Int` | requests on disk not yet accepted (waiting, retrying, in flight) |
 | `@Published private(set) var requestPhase: String` | `idle` / `waiting` (engine or offline index not ready, or retry backoff) / `submitted` |
 | `@Published private(set) var activeRequestId: String?` | reqId of the newest request handed to the script = `reqId` to use with `chooseCandidate`, `confirmDestination`, … |

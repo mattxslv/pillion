@@ -337,6 +337,9 @@ enum ShareLinks {
     private static let dataPart = regex("/data=[^?#]*")
     private static let bangCoord = regex("!(3d|4d)-?[0-9.]+")
     private static let latLonValue = regex("^-?[0-9.]+(,|%2C)[+]?-?[0-9.]+$")
+    /// A coordinate pair anywhere: "14.6567,121.0302", "14.65, +121.03", "14.65%2C121.03", "loc:14.65,121.03".
+    /// (No backslashes: [.] and [ ] instead of escapes.)
+    private static let coordPair = regex("-?[0-9]{1,3}[.][0-9]+[ ]*(,|%2C)[ +]*-?[0-9]{1,3}[.][0-9]+")
 
     private static func strip(_ s: String, _ re: NSRegularExpression?, _ with: String) -> String {
         guard let re = re else { return s }
@@ -350,21 +353,26 @@ enum ShareLinks {
         var query = ""
         if let q = base.range(of: "?") { query = String(base[q.upperBound...]); base = String(base[..<q.lowerBound]) }
         base = strip(strip(strip(base, atCamera, "/@…"), dataPart, "/data=…"), bangCoord, "")
+        // [wave 3, review #5] Coordinates in path segments (/maps/place/<lat>,<lon>, /maps/search/<lat>,+<lon>,
+        // /maps/dir/<lat>,<lon>/…) too.
+        base = strip(base, coordPair, "…")
         let keep = query.components(separatedBy: "&").filter { p in
             let parts = p.components(separatedBy: "=")
             let k = parts[0].lowercased()
             guard k == "q" || k == "query" || k == "daddr", parts.count > 1 else { return false }
             let v = parts.dropFirst().joined(separator: "=")
-            return strip(v, latLonValue, "") == v || v.isEmpty   // drop a bare "lat,lon"
+            // Drop a bare "lat,lon", "loc:lat,lon" or any value holding a coordinate pair.
+            return (strip(v, latLonValue, "") == v && strip(v, coordPair, "") == v) || v.isEmpty
         }
         return keep.isEmpty ? base : base + "?" + keep.joined(separator: "&")
     }
 
-    /// [text] with every link in it redacted (share text for logs).
+    /// [text] with every link in it redacted and every coordinate pair in the text lines replaced by "…"
+    /// (share text for logs; [wave 3, review #5]).
     static func redact(_ text: String) -> String {
         var out = text
         for u in ShareText.urlTokens(in: text) { out = out.replacingOccurrences(of: u, with: redactURL(u)) }
-        return out
+        return strip(out, coordPair, "…")
     }
 }
 

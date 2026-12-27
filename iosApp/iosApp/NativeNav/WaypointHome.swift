@@ -195,7 +195,8 @@ struct WaypointHome: View {
                     case "location_denied":
                         Button("Open Settings") { openSettings() }.buttonStyle(.borderedProminent)
                     case "network_unavailable", "request_failed", "routing_failed":
-                        Button("Try again") { session.drainRequests("rider retry", force: true) }.buttonStyle(.bordered)
+                        // [lifecycle wave 3, review #8] re-queues the request text when it is no longer in the queue
+                        Button("Try again") { session.retryRequest() }.buttonStyle(.bordered)
                     case "ambiguous", "unverified", "not_found":
                         if dest.info != nil { Button("Open the map") { showConfirm = true }.buttonStyle(.bordered) }
                     default:

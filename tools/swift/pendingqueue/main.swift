@@ -159,6 +159,21 @@ check(red == "https://www.google.com/maps/place/Jollibee+Cainta/@…/data=…?q=
 check(!ShareLinks.redactURL("https://maps.google.com/?q=14.6234,121.1011&sll=14.6,121.1").contains("14.6"), "coordinate q / sll dropped")
 check(ShareLinks.redactURL("https://maps.google.com/maps?ll=1.5,2.5&z=3") == "https://maps.google.com/maps", "query without text dropped")
 check(ShareLinks.redact("Jollibee\nhttps://www.google.com/maps/@14.6,121.1,17z") == "Jollibee\nhttps://www.google.com/maps/@…", "links inside share text redacted")
+// [wave 3, review #5] coordinates in path segments, q=loc:, and in plain text lines
+func noCoords(_ s: String) -> Bool { return !s.contains("14.65") && !s.contains("121.03") }
+let p1 = ShareLinks.redactURL("https://www.google.com/maps/place/14.6567,121.0302/@14.6,121.0,17z")
+check(noCoords(p1) && p1.hasPrefix("https://www.google.com/maps/place/…"), "place/<lat>,<lon> redacted: \(p1)")
+let p2 = ShareLinks.redactURL("https://www.google.com/maps/search/14.653100,+121.049000?entry=tts")
+check(p2 == "https://www.google.com/maps/search/…", "search/<lat>,+<lon> redacted: \(p2)")
+let p3 = ShareLinks.redactURL("https://www.google.com/maps/dir/14.6501,121.0301/SM+North+EDSA")
+check(p3 == "https://www.google.com/maps/dir/…/SM+North+EDSA", "dir/<lat>,<lon>/<place> redacted: \(p3)")
+let p4 = ShareLinks.redactURL("https://maps.google.com/maps?q=loc:14.6501,121.0301&z=17")
+check(p4 == "https://maps.google.com/maps", "q=loc:<lat>,<lon> dropped: \(p4)")
+let p5 = ShareLinks.redactURL("https://maps.google.com/?q=Jollibee+14.6501%2C121.0301")
+check(noCoords(p5), "q with an encoded pair dropped: \(p5)")
+let t1 = ShareLinks.redact("Dropped pin\n14.6567, 121.0302\nhttps://www.google.com/maps/search/14.6567,+121.0302")
+check(noCoords(t1) && t1.hasPrefix("Dropped pin\n…"), "coordinates in share text lines redacted: \(t1)")
+check(ShareLinks.redact("SM City Dasmariñas, Governor's Drive") == "SM City Dasmariñas, Governor's Drive", "plain text without coordinates unchanged")
 
 // MARK: Messages
 

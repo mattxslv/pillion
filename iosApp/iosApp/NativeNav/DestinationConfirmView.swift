@@ -438,7 +438,8 @@ struct DestinationConfirmView: View {
         let c = i.selectedCandidate
         guard let la = dest.pendingPin?.lat ?? c?.lat, let lo = dest.pendingPin?.lon ?? c?.lon else { return nil }
         var p = PersonalPlace(name: c?.title ?? i.displayName, lat: la, lon: lo, verifiedAt: PersonalPlace.today())
-        if let q = i.query?.name, !q.isEmpty, q.caseInsensitiveCompare(p.name) != .orderedSame { p.aliases = [q] }
+        // [lifecycle wave 3, review #1] No automatic alias: the bare query ("Jollibee") would make every later request
+        // for the brand match this one branch. The rider can type aliases in the editor.
         if let a = i.arrival, let al = a.lat, let ao = a.lon, a.type != "place" {
             let pt = PlacePoint(lat: al, lon: ao, note: a.description ?? "")
             p.arrival = pt
