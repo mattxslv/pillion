@@ -1,0 +1,1466 @@
+{
+ "meta": {
+  "label": "acc5-moto",
+  "date": "2026-12-27T10:20:26.901Z",
+  "api": "new",
+  "net": "replay",
+  "repeat": 1,
+  "fastReplay": false,
+  "navcoreSha256": "f6d85afbb86b",
+  "gitHead": "4db49ac",
+  "cases": "C:\\Users\\matth\\.t3-ai-innov\\scratch\\2026-12-19-yamaha-nmax-tech-max-custom-d98f66fe\\pillion\\tools\\search\\bench\\cases.json",
+  "net_stats": {
+   "hits": 30,
+   "misses": 11,
+   "live": 0,
+   "liveFail": 0,
+   "missHosts": {
+    "nominatim.openstreetmap.org": 4,
+    "photon.komoot.io": 4,
+    "valhalla1.openstreetmap.de": 3
+   }
+  }
+ },
+ "attempts": [
+  {
+   "id": "b150",
+   "reps": [
+    {
+     "state": "confirmed",
+     "classification": "VERIFIED",
+     "reasons": [],
+     "confidence": {
+      "identity": 0.9,
+      "branch": null,
+      "position": 0.95,
+      "address": null,
+      "admin": 1,
+      "freshness": null,
+      "independentSources": 2,
+      "arrival": null
+     },
+     "dest": {
+      "lat": 14.5341,
+      "lon": 121.05187
+     },
+     "arrival": {
+      "lat": 14.53505,
+      "lon": 121.05181,
+      "type": "parking_entrance"
+     },
+     "flagged": false,
+     "found": "The Venice Grand Canal Mall",
+     "choices": [],
+     "latencyMs": 1669,
+     "error": null,
+     "route": {
+      "km": 20.73,
+      "min": 75,
+      "end": [
+       14.535054,
+       121.051812
+      ]
+     },
+     "log": [
+      "nav: share searching \"venice grand canal mall taguig\"",
+      "nav: share landmark Venice Grand Canal Mall (node/4199926130) agrees with The Venice Grand Canal Mall, Taguig City",
+      "nav: share landmark Venice Grand Canal Mall (relation/6320197) agrees with The Venice Grand Canal Mall, Taguig City",
+      "nav: share timing: landmarks 53 ms (2)",
+      "nav: share timing: position Venice Grand Canal M 25 ms",
+      "nav: share timing: position The Venice Grand Can 11 ms",
+      "nav: share timing: position Mich & Myl Nails Ven 9 ms",
+      "nav: share found: The Venice Grand Canal Mall, Taguig City (overture+nominatim+nominatim+photon+osm+osm) VERIFIED"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "b151",
+   "reps": [
+    {
+     "state": "confirmed",
+     "classification": "VERIFIED",
+     "reasons": [],
+     "confidence": {
+      "identity": 0.9,
+      "branch": null,
+      "position": 0.95,
+      "address": 0.2,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 2,
+      "arrival": null
+     },
+     "dest": {
+      "lat": 14.551192,
+      "lon": 121.049326
+     },
+     "arrival": {
+      "lat": 14.5521,
+      "lon": 121.04867,
+      "type": "parking_entrance"
+     },
+     "flagged": false,
+     "found": "Bonifacio High Street",
+     "choices": [],
+     "latencyMs": 1572,
+     "error": null,
+     "route": {
+      "km": 16.1,
+      "min": 52,
+      "end": [
+       14.5521,
+       121.048665
+      ]
+     },
+     "log": [
+      "nav: share motorcycle parking of \"Bonifacio High Street\": searching the place (arrival = its motorcycle parking)",
+      "nav: share searching \"Bonifacio High Street\"",
+      "nav: request timed out",
+      "nav: share landmark Bonifacio High Street (relation/17552612) agrees with Bonifacio High Street, Taguig",
+      "nav: share timing: landmarks 6 ms (1)",
+      "nav: share timing: position Bonifacio High Stree 11 ms",
+      "nav: share timing: position Saint Vincent High S 2 ms",
+      "nav: share timing: position Bonifacio National H 1 ms",
+      "nav: share dropped (name states another town): Bonifacio High Street, Taguig City, Quezon City | Bonifacio High Street, Taguig City, Quezon City",
+      "nav: share found: Bonifacio High Street, Taguig (nominatim+photon+overture+overture+osm) VERIFIED"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "b152",
+   "reps": [
+    {
+     "state": "confirmed",
+     "classification": "VERIFIED",
+     "reasons": [],
+     "confidence": {
+      "identity": 0.9,
+      "branch": null,
+      "position": 0.95,
+      "address": null,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 2,
+      "arrival": null
+     },
+     "dest": {
+      "lat": 14.59732,
+      "lon": 120.98199
+     },
+     "arrival": {
+      "lat": 14.59786,
+      "lon": 120.98045,
+      "type": "vehicle_entrance"
+     },
+     "flagged": false,
+     "found": "FEATI University",
+     "choices": [],
+     "latencyMs": 63,
+     "error": null,
+     "route": {
+      "error": "HTTP 0 null"
+     },
+     "log": [
+      "nav: share motorcycle parking of \"FEATI University\": searching the place (arrival = its motorcycle parking)",
+      "nav: share searching \"FEATI University\"",
+      "nav: nominatim.openstreetmap.org unavailable (HTTP 0), skipped for 30 s",
+      "nav: Nominatim search failed (HTTP 0)",
+      "nav: photon.komoot.io unavailable (HTTP 0), skipped for 30 s",
+      "nav: Photon search failed (HTTP 0)",
+      "nav: share landmark FEATI University (way/50834021) agrees with FEATI University, Manila",
+      "nav: share timing: landmarks 6 ms (1)",
+      "nav: share timing: position FEATI University 5 ms",
+      "nav: share timing: position FEATI University Aer 9 ms",
+      "nav: share timing: position FEATI University Col 11 ms",
+      "nav: share found: FEATI University, Manila (overture+osm) VERIFIED",
+      "nav: request timed out"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "b153",
+   "reps": [
+    {
+     "state": "needs_choice",
+     "classification": "NEEDS_CONFIRMATION",
+     "reasons": [
+      "branch_conflict",
+      "no_geometry",
+      "single_source",
+      "admin_centroid"
+     ],
+     "confidence": {
+      "identity": 0.9,
+      "branch": 0.2,
+      "position": 0.5,
+      "address": null,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 1,
+      "arrival": null
+     },
+     "dest": null,
+     "arrival": null,
+     "flagged": true,
+     "found": "",
+     "choices": [
+      {
+       "id": "c1",
+       "name": "UZ Medical Center Inc.",
+       "lat": 6.91376,
+       "lon": 122.06313,
+       "classification": "NEEDS_CONFIRMATION"
+      },
+      {
+       "id": "c2",
+       "name": "Socomedics Medical Center",
+       "lat": 6.49136,
+       "lon": 124.83967,
+       "classification": "NEEDS_CONFIRMATION"
+      },
+      {
+       "id": "c3",
+       "name": "Socomedics Medical Center",
+       "lat": 6.49168,
+       "lon": 124.84524,
+       "classification": "NEEDS_CONFIRMATION"
+      },
+      {
+       "id": "c4",
+       "name": "Allah Valley Medical Specialists' Center",
+       "lat": 6.47853,
+       "lon": 124.86746,
+       "classification": "NEEDS_CONFIRMATION"
+      },
+      {
+       "id": "c5",
+       "name": "Utama Medical Centre",
+       "lat": 5.86426,
+       "lon": 118.05729,
+       "classification": "NEEDS_CONFIRMATION"
+      },
+      {
+       "id": "c6",
+       "name": "Mindanao Medical Center",
+       "lat": 6.12787,
+       "lon": 125.16015,
+       "classification": "NEEDS_CONFIRMATION"
+      },
+      {
+       "id": "c7",
+       "name": "Dadiangas Medical Center",
+       "lat": 6.1248,
+       "lon": 125.17751,
+       "classification": "NEEDS_CONFIRMATION"
+      },
+      {
+       "id": "c8",
+       "name": "ACE Medical Center General Santos City",
+       "lat": 6.12884,
+       "lon": 125.19715,
+       "classification": "NEEDS_CONFIRMATION"
+      },
+      {
+       "id": "c9",
+       "name": "Specialist Medical Center and Pharmacy",
+       "lat": 6.10967,
+       "lon": 125.1792,
+       "classification": "NEEDS_CONFIRMATION"
+      },
+      {
+       "id": "c10",
+       "name": "Gensan Medical Center",
+       "lat": 6.08259,
+       "lon": 125.14821,
+       "classification": "NEEDS_CONFIRMATION"
+      }
+     ],
+     "latencyMs": 173,
+     "error": {
+      "code": "ambiguous",
+      "message": "Several found: choose one"
+     },
+     "route": null,
+     "log": [
+      "nav: share motorcycle parking of \"Medical Center Manila\": searching the place (arrival = its motorcycle parking)",
+      "nav: share searching \"Medical Center Manila\"",
+      "nav: nominatim.openstreetmap.org unavailable (HTTP 0), skipped for 30 s",
+      "nav: Nominatim search failed (HTTP 0)",
+      "nav: photon.komoot.io unavailable (HTTP 0), skipped for 30 s",
+      "nav: Photon search failed (HTTP 0)",
+      "nav: share timing: landmarks 1 ms (0)",
+      "nav: share timing: position ACE Medical Center G 1 ms",
+      "nav: share timing: position Allah Valley Medical 1 ms",
+      "nav: share timing: position Dadiangas Medical Ce 0 ms",
+      "nav: share NOT SURE: 10 candidates (branch_conflict): UZ Medical Center Inc., Zamboanga City (overture) | Socomedics Medical Center, Koronadal (overture) | Socomedics Medical Center, Koronadal (overture) | Allah Valley M"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "b154",
+   "reps": [
+    {
+     "state": "confirmed",
+     "classification": "VERIFIED",
+     "reasons": [],
+     "confidence": {
+      "identity": 0.9,
+      "branch": null,
+      "position": 0.95,
+      "address": null,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 2,
+      "arrival": null
+     },
+     "dest": {
+      "lat": 14.64501,
+      "lon": 120.95685
+     },
+     "arrival": {
+      "lat": 14.64501,
+      "lon": 120.95685,
+      "type": "roadside"
+     },
+     "flagged": false,
+     "found": "Navotas Polytechnic College",
+     "choices": [],
+     "latencyMs": 979,
+     "error": {
+      "code": "routing_failed",
+      "message": "routing failed (no connection)"
+     },
+     "route": {
+      "error": "HTTP 0 null"
+     },
+     "log": [
+      "nav: share motorcycle parking of \"Navotas Polytechnic College\": searching the place (arrival = its motorcycle parking)",
+      "nav: share searching \"Navotas Polytechnic College\"",
+      "nav: request timed out",
+      "nav: request timed out",
+      "nav: nominatim.openstreetmap.org unavailable (HTTP 0), skipped for 30 s",
+      "nav: Nominatim search failed (HTTP 0)",
+      "nav: photon.komoot.io unavailable (HTTP 0), skipped for 30 s",
+      "nav: Photon search failed (HTTP 0)",
+      "nav: share landmark Navotas Polytechnic College (way/554811967) agrees with Navotas Polytechnic College, Navotas",
+      "nav: share timing: landmarks 5 ms (1)",
+      "nav: share timing: position Navotas Polytechnic  6 ms",
+      "nav: share timing: position 278th NROTCU-Navotas 21 ms",
+      "nav: share found: Navotas Polytechnic College, Navotas (overture+osm) VERIFIED"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "b155",
+   "reps": [
+    {
+     "state": "confirmed",
+     "classification": "VERIFIED",
+     "reasons": [
+      "single_source"
+     ],
+     "confidence": {
+      "identity": 0.9,
+      "branch": 0.9,
+      "position": 0.95,
+      "address": null,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 1,
+      "arrival": null
+     },
+     "dest": {
+      "lat": 14.576449,
+      "lon": 120.984658
+     },
+     "arrival": {
+      "lat": 14.57464,
+      "lon": 120.9845,
+      "type": "parking_entrance"
+     },
+     "flagged": false,
+     "found": "Robinsons Place Manila",
+     "choices": [],
+     "latencyMs": 710,
+     "error": null,
+     "route": {
+      "km": 15.85,
+      "min": 59,
+      "end": [
+       14.574642,
+       120.984496
+      ]
+     },
+     "log": [
+      "nav: share motorcycle parking of \"Robinsons Place Manila\": searching the place (arrival = its motorcycle parking)",
+      "nav: share searching \"Robinsons Place Manila\"",
+      "nav: request timed out",
+      "nav: share landmark Robinsons Manila (way/48894714) agrees with Robinsons Place Manila, Manila",
+      "nav: share timing: landmarks 9 ms (1)",
+      "nav: share timing: position Robinsons Place Mani 7 ms",
+      "nav: share timing: position Jollibee Robinsons P 5 ms",
+      "nav: share timing: position Lay Bare Robinsons P 5 ms",
+      "nav: share found: Robinsons Place Manila, Manila (nominatim+nominatim+photon+photon+photon+osm) VERIFIED [single_source]"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "b156",
+   "reps": [
+    {
+     "state": "confirmed",
+     "classification": "VERIFIED",
+     "reasons": [],
+     "confidence": {
+      "identity": 0.9,
+      "branch": 0.95,
+      "position": 0.95,
+      "address": null,
+      "admin": 1,
+      "freshness": null,
+      "independentSources": 2,
+      "arrival": null
+     },
+     "dest": {
+      "lat": 14.66917,
+      "lon": 120.96656
+     },
+     "arrival": {
+      "lat": 14.66976,
+      "lon": 120.96692,
+      "type": "parking_entrance"
+     },
+     "flagged": false,
+     "found": "Robinsons Town Mall Malabon",
+     "choices": [],
+     "latencyMs": 54,
+     "error": {
+      "code": "routing_failed",
+      "message": "routing failed (no connection)"
+     },
+     "route": {
+      "error": "HTTP 0 null"
+     },
+     "log": [
+      "nav: share motorcycle parking of \"Robinsons Town Mall Malabon\": searching the place (arrival = its motorcycle parking)",
+      "nav: share searching \"Robinsons Town Mall Malabon\"",
+      "nav: nominatim.openstreetmap.org unavailable (HTTP 0), skipped for 30 s",
+      "nav: Nominatim search failed (HTTP 0)",
+      "nav: photon.komoot.io unavailable (HTTP 0), skipped for 30 s",
+      "nav: Photon search failed (HTTP 0)",
+      "nav: share rejected Robinsons Town Mall, Los Baños (Overture Maps): not in malabon (admin areas)",
+      "nav: share rejected Robinsons Appliances CLA Town Mall (Pagsanjan), G/F, CLA Town Center, National Hwy, Pagsanjan (Overture Maps): not in malabon (admin areas)",
+      "nav: share landmark Robinsons Town Mall Malabon (way/293691048) agrees with Robinsons Town Mall Malabon, Malabon",
+      "nav: share timing: landmarks 11 ms (1)",
+      "nav: share timing: position Robinsons Town Mall  6 ms",
+      "nav: share timing: position Handyman - Robinsons 10 ms",
+      "nav: share found: Robinsons Town Mall Malabon, Malabon (overture+osm) VERIFIED"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "b157",
+   "reps": [
+    {
+     "state": "confirmed",
+     "classification": "VERIFIED",
+     "reasons": [
+      "single_source"
+     ],
+     "confidence": {
+      "identity": 0.9,
+      "branch": null,
+      "position": 0.8,
+      "address": null,
+      "admin": 1,
+      "freshness": null,
+      "independentSources": 1,
+      "arrival": null
+     },
+     "dest": {
+      "lat": 14.746203,
+      "lon": 120.957591
+     },
+     "arrival": {
+      "lat": 14.74587,
+      "lon": 120.95798,
+      "type": "vehicle_entrance"
+     },
+     "flagged": false,
+     "found": "113",
+     "choices": [],
+     "latencyMs": 1086,
+     "error": null,
+     "route": {
+      "km": 15.49,
+      "min": 52,
+      "end": [
+       14.745866,
+       120.957979
+      ]
+     },
+     "log": [
+      "nav: share searching \"113 MacArthur Highway, Meycauayan\"",
+      "nav: request timed out",
+      "nav: request timed out",
+      "nav: share timing: landmarks 7 ms (0)",
+      "nav: share timing: position 113 4 ms",
+      "nav: share found: 113, Meycauayan (nominatim) VERIFIED [single_source]"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "b158",
+   "reps": [
+    {
+     "state": "confirmed",
+     "classification": "VERIFIED",
+     "reasons": [
+      "single_source"
+     ],
+     "confidence": {
+      "identity": 0.9,
+      "branch": null,
+      "position": 0.8,
+      "address": null,
+      "admin": 1,
+      "freshness": null,
+      "independentSources": 1,
+      "arrival": null
+     },
+     "dest": {
+      "lat": 14.649972,
+      "lon": 121.055968
+     },
+     "arrival": {
+      "lat": 14.649972,
+      "lon": 121.055968,
+      "type": "roadside"
+     },
+     "flagged": false,
+     "found": "14",
+     "choices": [],
+     "latencyMs": 318,
+     "error": null,
+     "route": {
+      "km": 4.44,
+      "min": 18,
+      "end": [
+       14.649991,
+       121.056108
+      ]
+     },
+     "log": [
+      "nav: share searching \"14 Malinis Street, Quezon City\"",
+      "nav: request timed out",
+      "nav: share rejected Blk. 14 lot 7 bldg. D Bistekville 1 Molave Street Payatas B Quezon Cit, Talisay, Quezon City (Overture Maps): not in malinis (admin areas)",
+      "nav: share rejected 14 bolivar st phase 8 north fairview quezon city, Phase 8, 14 bolivar st, Quezon City (Overture Maps): not in malinis (admin areas)",
+      "nav: share timing: landmarks 12 ms (0)",
+      "nav: share timing: position 14 6 ms",
+      "nav: share found: 14, Quezon City (nominatim) VERIFIED [single_source]"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "b159",
+   "reps": [
+    {
+     "state": "confirmed",
+     "classification": "VERIFIED",
+     "reasons": [
+      "single_source"
+     ],
+     "confidence": {
+      "identity": 0.9,
+      "branch": null,
+      "position": 0.8,
+      "address": null,
+      "admin": 1,
+      "freshness": null,
+      "independentSources": 1,
+      "arrival": null
+     },
+     "dest": {
+      "lat": 14.441832,
+      "lon": 120.94287
+     },
+     "arrival": {
+      "lat": 14.441832,
+      "lon": 120.94287,
+      "type": "roadside"
+     },
+     "flagged": false,
+     "found": "16",
+     "choices": [],
+     "latencyMs": 823,
+     "error": null,
+     "route": {
+      "km": 33.96,
+      "min": 107,
+      "end": [
+       14.441736,
+       120.942877
+      ]
+     },
+     "log": [
+      "nav: share searching \"16 Ilang-ilang Street, Bacoor\"",
+      "nav: request timed out",
+      "nav: share timing: landmarks 8 ms (0)",
+      "nav: share timing: position 16 3 ms",
+      "nav: share found: 16, Bacoor (nominatim) VERIFIED [single_source]"
+     ]
+    }
+   ]
+  }
+ ],
+ "scored": {
+  "all": {
+   "n": 10,
+   "OK": 5,
+   "OK-flagged": 0,
+   "WRONG-flagged": 0,
+   "WRONG-silent": 4,
+   "NONE": 0,
+   "CHOICE": 0,
+   "CHOICE-MISSING": 1,
+   "CHOICE-OK": 0,
+   "SINGLE-flagged": 0,
+   "SINGLE-silent": 0,
+   "positionCases": 10,
+   "correctPct": 50,
+   "wrongSilentPct": 40,
+   "unnecessaryWarningPct": 0,
+   "unresolvedPct": 0,
+   "needsChoiceCases": 0,
+   "needsChoiceCorrectPct": null,
+   "identityPct": 66.7,
+   "identityN": 6,
+   "branchPct": null,
+   "branchN": 0,
+   "containmentPct": 0,
+   "containmentN": 1,
+   "firstAttemptPct": 50,
+   "consistencyPct": null,
+   "consistencyN": 0,
+   "routedPct": 66.7,
+   "routedN": "6/9",
+   "endpointMedianM": 140,
+   "endpointOkPct": 66.7,
+   "latencyP50": 823,
+   "latencyP90": 1669,
+   "latencyP95": 1669
+  },
+  "bySplit": {
+   "dev": {
+    "n": 6,
+    "OK": 3,
+    "OK-flagged": 0,
+    "WRONG-flagged": 0,
+    "WRONG-silent": 2,
+    "NONE": 0,
+    "CHOICE": 0,
+    "CHOICE-MISSING": 1,
+    "CHOICE-OK": 0,
+    "SINGLE-flagged": 0,
+    "SINGLE-silent": 0,
+    "positionCases": 6,
+    "correctPct": 50,
+    "wrongSilentPct": 33.3,
+    "unnecessaryWarningPct": 0,
+    "unresolvedPct": 0,
+    "needsChoiceCases": 0,
+    "needsChoiceCorrectPct": null,
+    "identityPct": 100,
+    "identityN": 4,
+    "branchPct": null,
+    "branchN": 0,
+    "containmentPct": 0,
+    "containmentN": 1,
+    "firstAttemptPct": 50,
+    "consistencyPct": null,
+    "consistencyN": 0,
+    "routedPct": 60,
+    "routedN": "3/5",
+    "endpointMedianM": 140,
+    "endpointOkPct": 66.7,
+    "latencyP50": 710,
+    "latencyP90": 1669,
+    "latencyP95": 1669
+   },
+   "holdout": {
+    "n": 4,
+    "OK": 2,
+    "OK-flagged": 0,
+    "WRONG-flagged": 0,
+    "WRONG-silent": 2,
+    "NONE": 0,
+    "CHOICE": 0,
+    "CHOICE-MISSING": 0,
+    "CHOICE-OK": 0,
+    "SINGLE-flagged": 0,
+    "SINGLE-silent": 0,
+    "positionCases": 4,
+    "correctPct": 50,
+    "wrongSilentPct": 50,
+    "unnecessaryWarningPct": 0,
+    "unresolvedPct": 0,
+    "needsChoiceCases": 0,
+    "needsChoiceCorrectPct": null,
+    "identityPct": 0,
+    "identityN": 2,
+    "branchPct": null,
+    "branchN": 0,
+    "containmentPct": null,
+    "containmentN": 0,
+    "firstAttemptPct": 50,
+    "consistencyPct": null,
+    "consistencyN": 0,
+    "routedPct": 75,
+    "routedN": "3/4",
+    "endpointMedianM": 60,
+    "endpointOkPct": 66.7,
+    "latencyP50": 1086,
+    "latencyP90": 1572,
+    "latencyP95": 1572
+   }
+  },
+  "bySource": {
+   "osm": {
+    "n": 9,
+    "OK": 4,
+    "OK-flagged": 0,
+    "WRONG-flagged": 0,
+    "WRONG-silent": 4,
+    "NONE": 0,
+    "CHOICE": 0,
+    "CHOICE-MISSING": 1,
+    "CHOICE-OK": 0,
+    "SINGLE-flagged": 0,
+    "SINGLE-silent": 0,
+    "positionCases": 9,
+    "correctPct": 44.4,
+    "wrongSilentPct": 44.4,
+    "unnecessaryWarningPct": 0,
+    "unresolvedPct": 0,
+    "needsChoiceCases": 0,
+    "needsChoiceCorrectPct": null,
+    "identityPct": 60,
+    "identityN": 5,
+    "branchPct": null,
+    "branchN": 0,
+    "containmentPct": null,
+    "containmentN": 0,
+    "firstAttemptPct": 44.4,
+    "consistencyPct": null,
+    "consistencyN": 0,
+    "routedPct": 62.5,
+    "routedN": "5/8",
+    "endpointMedianM": 60,
+    "endpointOkPct": 60,
+    "latencyP50": 710,
+    "latencyP90": 1572,
+    "latencyP95": 1572
+   },
+   "wikidata": {
+    "n": 1,
+    "OK": 1,
+    "OK-flagged": 0,
+    "WRONG-flagged": 0,
+    "WRONG-silent": 0,
+    "NONE": 0,
+    "CHOICE": 0,
+    "CHOICE-MISSING": 0,
+    "CHOICE-OK": 0,
+    "SINGLE-flagged": 0,
+    "SINGLE-silent": 0,
+    "positionCases": 1,
+    "correctPct": 100,
+    "wrongSilentPct": 0,
+    "unnecessaryWarningPct": 0,
+    "unresolvedPct": 0,
+    "needsChoiceCases": 0,
+    "needsChoiceCorrectPct": null,
+    "identityPct": 100,
+    "identityN": 1,
+    "branchPct": null,
+    "branchN": 0,
+    "containmentPct": 0,
+    "containmentN": 1,
+    "firstAttemptPct": 100,
+    "consistencyPct": null,
+    "consistencyN": 0,
+    "routedPct": 100,
+    "routedN": "1/1",
+    "endpointMedianM": 140,
+    "endpointOkPct": 100,
+    "latencyP50": 1669,
+    "latencyP90": 1669,
+    "latencyP95": 1669
+   }
+  },
+  "byCategory": {
+   "mall": {
+    "n": 1,
+    "OK": 1,
+    "OK-flagged": 0,
+    "WRONG-flagged": 0,
+    "WRONG-silent": 0,
+    "NONE": 0,
+    "CHOICE": 0,
+    "CHOICE-MISSING": 0,
+    "CHOICE-OK": 0,
+    "SINGLE-flagged": 0,
+    "SINGLE-silent": 0,
+    "positionCases": 1,
+    "correctPct": 100,
+    "wrongSilentPct": 0,
+    "unnecessaryWarningPct": 0,
+    "unresolvedPct": 0,
+    "needsChoiceCases": 0,
+    "needsChoiceCorrectPct": null,
+    "identityPct": 100,
+    "identityN": 1,
+    "branchPct": null,
+    "branchN": 0,
+    "containmentPct": 0,
+    "containmentN": 1,
+    "firstAttemptPct": 100,
+    "consistencyPct": null,
+    "consistencyN": 0,
+    "routedPct": 100,
+    "routedN": "1/1",
+    "endpointMedianM": 140,
+    "endpointOkPct": 100,
+    "latencyP50": 1669,
+    "latencyP90": 1669,
+    "latencyP95": 1669
+   },
+   "motorcycle parking": {
+    "n": 6,
+    "OK": 1,
+    "OK-flagged": 0,
+    "WRONG-flagged": 0,
+    "WRONG-silent": 4,
+    "NONE": 0,
+    "CHOICE": 0,
+    "CHOICE-MISSING": 1,
+    "CHOICE-OK": 0,
+    "SINGLE-flagged": 0,
+    "SINGLE-silent": 0,
+    "positionCases": 6,
+    "correctPct": 16.7,
+    "wrongSilentPct": 66.7,
+    "unnecessaryWarningPct": 0,
+    "unresolvedPct": 0,
+    "needsChoiceCases": 0,
+    "needsChoiceCorrectPct": null,
+    "identityPct": 60,
+    "identityN": 5,
+    "branchPct": null,
+    "branchN": 0,
+    "containmentPct": null,
+    "containmentN": 0,
+    "firstAttemptPct": 16.7,
+    "consistencyPct": null,
+    "consistencyN": 0,
+    "routedPct": 40,
+    "routedN": "2/5",
+    "endpointMedianM": 900,
+    "endpointOkPct": 0,
+    "latencyP50": 710,
+    "latencyP90": 1572,
+    "latencyP95": 1572
+   },
+   "residential address": {
+    "n": 3,
+    "OK": 3,
+    "OK-flagged": 0,
+    "WRONG-flagged": 0,
+    "WRONG-silent": 0,
+    "NONE": 0,
+    "CHOICE": 0,
+    "CHOICE-MISSING": 0,
+    "CHOICE-OK": 0,
+    "SINGLE-flagged": 0,
+    "SINGLE-silent": 0,
+    "positionCases": 3,
+    "correctPct": 100,
+    "wrongSilentPct": 0,
+    "unnecessaryWarningPct": 0,
+    "unresolvedPct": 0,
+    "needsChoiceCases": 0,
+    "needsChoiceCorrectPct": null,
+    "identityPct": null,
+    "identityN": 0,
+    "branchPct": null,
+    "branchN": 0,
+    "containmentPct": null,
+    "containmentN": 0,
+    "firstAttemptPct": 100,
+    "consistencyPct": null,
+    "consistencyN": 0,
+    "routedPct": 100,
+    "routedN": "3/3",
+    "endpointMedianM": 17,
+    "endpointOkPct": 100,
+    "latencyP50": 823,
+    "latencyP90": 1086,
+    "latencyP95": 1086
+   }
+  },
+  "byRegion": {
+   "Bulacan": {
+    "n": 1,
+    "OK": 1,
+    "OK-flagged": 0,
+    "WRONG-flagged": 0,
+    "WRONG-silent": 0,
+    "NONE": 0,
+    "CHOICE": 0,
+    "CHOICE-MISSING": 0,
+    "CHOICE-OK": 0,
+    "SINGLE-flagged": 0,
+    "SINGLE-silent": 0,
+    "positionCases": 1,
+    "correctPct": 100,
+    "wrongSilentPct": 0,
+    "unnecessaryWarningPct": 0,
+    "unresolvedPct": 0,
+    "needsChoiceCases": 0,
+    "needsChoiceCorrectPct": null,
+    "identityPct": null,
+    "identityN": 0,
+    "branchPct": null,
+    "branchN": 0,
+    "containmentPct": null,
+    "containmentN": 0,
+    "firstAttemptPct": 100,
+    "consistencyPct": null,
+    "consistencyN": 0,
+    "routedPct": 100,
+    "routedN": "1/1",
+    "endpointMedianM": 60,
+    "endpointOkPct": 100,
+    "latencyP50": 1086,
+    "latencyP90": 1086,
+    "latencyP95": 1086
+   },
+   "Cavite": {
+    "n": 1,
+    "OK": 1,
+    "OK-flagged": 0,
+    "WRONG-flagged": 0,
+    "WRONG-silent": 0,
+    "NONE": 0,
+    "CHOICE": 0,
+    "CHOICE-MISSING": 0,
+    "CHOICE-OK": 0,
+    "SINGLE-flagged": 0,
+    "SINGLE-silent": 0,
+    "positionCases": 1,
+    "correctPct": 100,
+    "wrongSilentPct": 0,
+    "unnecessaryWarningPct": 0,
+    "unresolvedPct": 0,
+    "needsChoiceCases": 0,
+    "needsChoiceCorrectPct": null,
+    "identityPct": null,
+    "identityN": 0,
+    "branchPct": null,
+    "branchN": 0,
+    "containmentPct": null,
+    "containmentN": 0,
+    "firstAttemptPct": 100,
+    "consistencyPct": null,
+    "consistencyN": 0,
+    "routedPct": 100,
+    "routedN": "1/1",
+    "endpointMedianM": 12,
+    "endpointOkPct": 100,
+    "latencyP50": 823,
+    "latencyP90": 823,
+    "latencyP95": 823
+   },
+   "Metro Manila": {
+    "n": 7,
+    "OK": 2,
+    "OK-flagged": 0,
+    "WRONG-flagged": 0,
+    "WRONG-silent": 4,
+    "NONE": 0,
+    "CHOICE": 0,
+    "CHOICE-MISSING": 1,
+    "CHOICE-OK": 0,
+    "SINGLE-flagged": 0,
+    "SINGLE-silent": 0,
+    "positionCases": 7,
+    "correctPct": 28.6,
+    "wrongSilentPct": 57.1,
+    "unnecessaryWarningPct": 0,
+    "unresolvedPct": 0,
+    "needsChoiceCases": 0,
+    "needsChoiceCorrectPct": null,
+    "identityPct": 66.7,
+    "identityN": 6,
+    "branchPct": null,
+    "branchN": 0,
+    "containmentPct": 0,
+    "containmentN": 1,
+    "firstAttemptPct": 28.6,
+    "consistencyPct": null,
+    "consistencyN": 0,
+    "routedPct": 50,
+    "routedN": "3/6",
+    "endpointMedianM": 425,
+    "endpointOkPct": 33.3,
+    "latencyP50": 710,
+    "latencyP90": 1669,
+    "latencyP95": 1669
+   },
+   "QC": {
+    "n": 1,
+    "OK": 1,
+    "OK-flagged": 0,
+    "WRONG-flagged": 0,
+    "WRONG-silent": 0,
+    "NONE": 0,
+    "CHOICE": 0,
+    "CHOICE-MISSING": 0,
+    "CHOICE-OK": 0,
+    "SINGLE-flagged": 0,
+    "SINGLE-silent": 0,
+    "positionCases": 1,
+    "correctPct": 100,
+    "wrongSilentPct": 0,
+    "unnecessaryWarningPct": 0,
+    "unresolvedPct": 0,
+    "needsChoiceCases": 0,
+    "needsChoiceCorrectPct": null,
+    "identityPct": null,
+    "identityN": 0,
+    "branchPct": null,
+    "branchN": 0,
+    "containmentPct": null,
+    "containmentN": 0,
+    "firstAttemptPct": 100,
+    "consistencyPct": null,
+    "consistencyN": 0,
+    "routedPct": 100,
+    "routedN": "1/1",
+    "endpointMedianM": 17,
+    "endpointOkPct": 100,
+    "latencyP50": 318,
+    "latencyP90": 318,
+    "latencyP95": 318
+   }
+  },
+  "split_source": {
+   "dev": {
+    "osm": {
+     "n": 5,
+     "OK": 2,
+     "OK-flagged": 0,
+     "WRONG-flagged": 0,
+     "WRONG-silent": 2,
+     "NONE": 0,
+     "CHOICE": 0,
+     "CHOICE-MISSING": 1,
+     "CHOICE-OK": 0,
+     "SINGLE-flagged": 0,
+     "SINGLE-silent": 0,
+     "positionCases": 5,
+     "correctPct": 40,
+     "wrongSilentPct": 40,
+     "unnecessaryWarningPct": 0,
+     "unresolvedPct": 0,
+     "needsChoiceCases": 0,
+     "needsChoiceCorrectPct": null,
+     "identityPct": 100,
+     "identityN": 3,
+     "branchPct": null,
+     "branchN": 0,
+     "containmentPct": null,
+     "containmentN": 0,
+     "firstAttemptPct": 40,
+     "consistencyPct": null,
+     "consistencyN": 0,
+     "routedPct": 50,
+     "routedN": "2/4",
+     "endpointMedianM": 425,
+     "endpointOkPct": 50,
+     "latencyP50": 318,
+     "latencyP90": 979,
+     "latencyP95": 979
+    },
+    "wikidata": {
+     "n": 1,
+     "OK": 1,
+     "OK-flagged": 0,
+     "WRONG-flagged": 0,
+     "WRONG-silent": 0,
+     "NONE": 0,
+     "CHOICE": 0,
+     "CHOICE-MISSING": 0,
+     "CHOICE-OK": 0,
+     "SINGLE-flagged": 0,
+     "SINGLE-silent": 0,
+     "positionCases": 1,
+     "correctPct": 100,
+     "wrongSilentPct": 0,
+     "unnecessaryWarningPct": 0,
+     "unresolvedPct": 0,
+     "needsChoiceCases": 0,
+     "needsChoiceCorrectPct": null,
+     "identityPct": 100,
+     "identityN": 1,
+     "branchPct": null,
+     "branchN": 0,
+     "containmentPct": 0,
+     "containmentN": 1,
+     "firstAttemptPct": 100,
+     "consistencyPct": null,
+     "consistencyN": 0,
+     "routedPct": 100,
+     "routedN": "1/1",
+     "endpointMedianM": 140,
+     "endpointOkPct": 100,
+     "latencyP50": 1669,
+     "latencyP90": 1669,
+     "latencyP95": 1669
+    }
+   },
+   "holdout": {
+    "osm": {
+     "n": 4,
+     "OK": 2,
+     "OK-flagged": 0,
+     "WRONG-flagged": 0,
+     "WRONG-silent": 2,
+     "NONE": 0,
+     "CHOICE": 0,
+     "CHOICE-MISSING": 0,
+     "CHOICE-OK": 0,
+     "SINGLE-flagged": 0,
+     "SINGLE-silent": 0,
+     "positionCases": 4,
+     "correctPct": 50,
+     "wrongSilentPct": 50,
+     "unnecessaryWarningPct": 0,
+     "unresolvedPct": 0,
+     "needsChoiceCases": 0,
+     "needsChoiceCorrectPct": null,
+     "identityPct": 0,
+     "identityN": 2,
+     "branchPct": null,
+     "branchN": 0,
+     "containmentPct": null,
+     "containmentN": 0,
+     "firstAttemptPct": 50,
+     "consistencyPct": null,
+     "consistencyN": 0,
+     "routedPct": 75,
+     "routedN": "3/4",
+     "endpointMedianM": 60,
+     "endpointOkPct": 66.7,
+     "latencyP50": 1086,
+     "latencyP90": 1572,
+     "latencyP95": 1572
+    }
+   }
+  },
+  "perCase": [
+   {
+    "id": "b150",
+    "category": "mall",
+    "region": "Metro Manila",
+    "split": "dev",
+    "source": "wikidata",
+    "expect": "exact",
+    "input": "venice grand canal mall taguig",
+    "verdict": "OK",
+    "distM": 65,
+    "inside": false,
+    "identity": true,
+    "branchOk": null,
+    "endpointM": 140,
+    "endpointOk": true,
+    "routed": true,
+    "choiceHasTruth": null,
+    "consistent": null,
+    "latencyMs": 1669,
+    "found": "The Venice Grand Canal Mall",
+    "state": "confirmed",
+    "reasons": [],
+    "hint": "",
+    "repVerdicts": [
+     "OK"
+    ]
+   },
+   {
+    "id": "b151",
+    "category": "motorcycle parking",
+    "region": "Metro Manila",
+    "split": "holdout",
+    "source": "osm",
+    "expect": "exact",
+    "input": "Bonifacio High Street motorcycle parking",
+    "verdict": "WRONG-silent",
+    "distM": 789,
+    "inside": null,
+    "identity": false,
+    "branchOk": null,
+    "endpointM": 900,
+    "endpointOk": false,
+    "routed": true,
+    "choiceHasTruth": null,
+    "consistent": null,
+    "latencyMs": 1572,
+    "found": "Bonifacio High Street",
+    "state": "confirmed",
+    "reasons": [],
+    "hint": "typed search: different place matched: \"Bonifacio High Street\"",
+    "repVerdicts": [
+     "WRONG-silent"
+    ]
+   },
+   {
+    "id": "b152",
+    "category": "motorcycle parking",
+    "region": "Metro Manila",
+    "split": "holdout",
+    "source": "osm",
+    "expect": "exact",
+    "input": "FEATI University motorcycle parking",
+    "verdict": "WRONG-silent",
+    "distM": 307,
+    "inside": null,
+    "identity": false,
+    "branchOk": null,
+    "endpointM": null,
+    "endpointOk": null,
+    "routed": false,
+    "choiceHasTruth": null,
+    "consistent": null,
+    "latencyMs": 63,
+    "found": "FEATI University",
+    "state": "confirmed",
+    "reasons": [],
+    "hint": "typed search: different place matched: \"FEATI University\"",
+    "repVerdicts": [
+     "WRONG-silent"
+    ]
+   },
+   {
+    "id": "b153",
+    "category": "motorcycle parking",
+    "region": "Metro Manila",
+    "split": "dev",
+    "source": "osm",
+    "expect": "exact",
+    "input": "Medical Center Manila motorcycle parking",
+    "verdict": "CHOICE-MISSING",
+    "distM": null,
+    "inside": null,
+    "identity": null,
+    "branchOk": null,
+    "endpointM": null,
+    "endpointOk": null,
+    "routed": false,
+    "choiceHasTruth": false,
+    "consistent": null,
+    "latencyMs": 173,
+    "found": "",
+    "state": "needs_choice",
+    "reasons": [
+     "branch_conflict",
+     "no_geometry",
+     "single_source",
+     "admin_centroid"
+    ],
+    "hint": "",
+    "repVerdicts": [
+     "CHOICE-MISSING"
+    ]
+   },
+   {
+    "id": "b154",
+    "category": "motorcycle parking",
+    "region": "Metro Manila",
+    "split": "dev",
+    "source": "osm",
+    "expect": "exact",
+    "input": "Navotas Polytechnic College motorcycle parking",
+    "verdict": "OK",
+    "distM": 115,
+    "inside": null,
+    "identity": true,
+    "branchOk": null,
+    "endpointM": null,
+    "endpointOk": null,
+    "routed": false,
+    "choiceHasTruth": null,
+    "consistent": null,
+    "latencyMs": 979,
+    "found": "Navotas Polytechnic College",
+    "state": "confirmed",
+    "reasons": [],
+    "hint": "",
+    "repVerdicts": [
+     "OK"
+    ]
+   },
+   {
+    "id": "b155",
+    "category": "motorcycle parking",
+    "region": "Metro Manila",
+    "split": "dev",
+    "source": "osm",
+    "expect": "exact",
+    "input": "Robinsons Place Manila motorcycle parking",
+    "verdict": "WRONG-silent",
+    "distM": 298,
+    "inside": null,
+    "identity": true,
+    "branchOk": null,
+    "endpointM": 425,
+    "endpointOk": false,
+    "routed": true,
+    "choiceHasTruth": null,
+    "consistent": null,
+    "latencyMs": 710,
+    "found": "Robinsons Place Manila",
+    "state": "confirmed",
+    "reasons": [
+     "single_source"
+    ],
+    "hint": "typed search: name matches, 298 m off (tolerance 150 m; source position / entrance vs centroid)",
+    "repVerdicts": [
+     "WRONG-silent"
+    ]
+   },
+   {
+    "id": "b156",
+    "category": "motorcycle parking",
+    "region": "Metro Manila",
+    "split": "dev",
+    "source": "osm",
+    "expect": "exact",
+    "input": "Robinsons Town Mall Malabon motorcycle parking",
+    "verdict": "WRONG-silent",
+    "distM": 442,
+    "inside": null,
+    "identity": true,
+    "branchOk": null,
+    "endpointM": null,
+    "endpointOk": null,
+    "routed": false,
+    "choiceHasTruth": null,
+    "consistent": null,
+    "latencyMs": 54,
+    "found": "Robinsons Town Mall Malabon",
+    "state": "confirmed",
+    "reasons": [],
+    "hint": "typed search: name matches, 442 m off (tolerance 150 m; source position / entrance vs centroid)",
+    "repVerdicts": [
+     "WRONG-silent"
+    ]
+   },
+   {
+    "id": "b157",
+    "category": "residential address",
+    "region": "Bulacan",
+    "split": "holdout",
+    "source": "osm",
+    "expect": "exact",
+    "input": "113 MacArthur Highway, Meycauayan",
+    "verdict": "OK",
+    "distM": 3,
+    "inside": null,
+    "identity": null,
+    "branchOk": null,
+    "endpointM": 60,
+    "endpointOk": true,
+    "routed": true,
+    "choiceHasTruth": null,
+    "consistent": null,
+    "latencyMs": 1086,
+    "found": "113",
+    "state": "confirmed",
+    "reasons": [
+     "single_source"
+    ],
+    "hint": "",
+    "repVerdicts": [
+     "OK"
+    ]
+   },
+   {
+    "id": "b158",
+    "category": "residential address",
+    "region": "QC",
+    "split": "dev",
+    "source": "osm",
+    "expect": "exact",
+    "input": "14 Malinis Street, Quezon City",
+    "verdict": "OK",
+    "distM": 2,
+    "inside": null,
+    "identity": null,
+    "branchOk": null,
+    "endpointM": 17,
+    "endpointOk": true,
+    "routed": true,
+    "choiceHasTruth": null,
+    "consistent": null,
+    "latencyMs": 318,
+    "found": "14",
+    "state": "confirmed",
+    "reasons": [
+     "single_source"
+    ],
+    "hint": "",
+    "repVerdicts": [
+     "OK"
+    ]
+   },
+   {
+    "id": "b159",
+    "category": "residential address",
+    "region": "Cavite",
+    "split": "holdout",
+    "source": "osm",
+    "expect": "exact",
+    "input": "16 Ilang-ilang Street, Bacoor",
+    "verdict": "OK",
+    "distM": 1,
+    "inside": null,
+    "identity": null,
+    "branchOk": null,
+    "endpointM": 12,
+    "endpointOk": true,
+    "routed": true,
+    "choiceHasTruth": null,
+    "consistent": null,
+    "latencyMs": 823,
+    "found": "16",
+    "state": "confirmed",
+    "reasons": [
+     "single_source"
+    ],
+    "hint": "",
+    "repVerdicts": [
+     "OK"
+    ]
+   }
+  ]
+ }
+}
