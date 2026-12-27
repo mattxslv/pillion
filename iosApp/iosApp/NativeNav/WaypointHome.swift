@@ -50,12 +50,11 @@ struct WaypointHome: View {
                                   scrollTo: model.resultSel, scrollTopToken: scrollTop) { sheetContent }
                             .ignoresSafeArea(.keyboard)
                             .sheet(item: $model.editSaved) { p in SavedPlaceEditor(model: model, place: p) }
+                        if typing { Color(.systemBackground).ignoresSafeArea() }
                         VStack(spacing: 8) {
                             HomeSearchBar(model: model, session: session, typing: $typing, onSettings: { showSettings = true })
-                            // empty field with no recents: nothing (no empty card)
-                            if typing && !(model.query.trimmingCharacters(in: .whitespaces).isEmpty && session.recents.isEmpty) {
-                                HomeSuggestions(model: model, session: session, typing: $typing)
-                            }
+                            // searching: a full-screen page (Home / Work / Saved, recents, live suggestions)
+                            if typing { HomeSearchPage(model: model, session: session, typing: $typing).padding(.horizontal, -12) }
                         }
                         .padding(.horizontal, 12).padding(.top, 6)
                     }
@@ -181,7 +180,7 @@ struct WaypointHome: View {
             if tripVisible || model.routeActive {
                 roundButton("point.topleft.down.curvedto.point.bottomright.up", "Show the route") { HomeMap.shared.showRoute() }
             }
-            roundButton("location.fill", "Show my position") { HomeMap.shared.centerOnMe() }
+            roundButton("scope", "Show my position") { HomeMap.shared.centerOnMe() }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.trailing, 14)

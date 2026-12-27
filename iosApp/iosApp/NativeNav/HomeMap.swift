@@ -11,8 +11,8 @@ import QuartzCore
 /// "Choose on the map". Without tiles the home screen falls back to our own map ([failed]).
 final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRecognizerDelegate {
     static let shared = HomeMap()
-    static let dayStyle = URL(string: ScriptEngine.defaultBase + "map-style-day.json")!
-    static let nightStyle = URL(string: ScriptEngine.defaultBase + "map-style-night.json")!
+    static let dayStyle = URL(string: ScriptEngine.defaultBase + "map-style2-day.json")!
+    static let nightStyle = URL(string: ScriptEngine.defaultBase + "map-style2-night.json")!
     static let fallbackDay = URL(string: "https://tiles.openfreemap.org/styles/liberty")!
     static let fallbackNight = URL(string: "https://tiles.openfreemap.org/styles/dark")!
 
@@ -64,6 +64,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         m.delegate = self
         m.automaticallyAdjustsContentInset = false
         m.showsUserLocation = true
+        m.showsUserHeadingIndicator = true  // blue cone: where the phone points
         m.isRotateEnabled = true            // two-finger rotate; the locate button turns it back to north-up
         m.isPitchEnabled = true             // two-finger swipe up / down tilts the map (3-D)
         m.compassView.isHidden = true
@@ -208,21 +209,22 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         bub.iconAllowsOverlap = NSExpression(forConstantValue: true)
         style.addLayer(bub)
         // saved places (heart), Home, Work: round badges with the name under them (below the search pins)
-        for (n, sym, col) in [("wp-mk-saved", "heart.fill", UIColor(hex: 0xE91E63)), ("wp-mk-home", "house.fill", UIColor(hex: 0x1A73E8)),
+        for (n, sym, col) in [("wp-mk-saved", "heart.fill", UIColor(hex: 0xE53A5B)), ("wp-mk-home", "house.fill", UIColor(hex: 0x1A73E8)),
                               ("wp-mk-work", "briefcase.fill", UIColor(hex: 0x1A73E8))] {
-            style.setImage(Self.badge(sym, col), forName: n)
+            style.setImage(Self.teardrop(sym, col, scale: 1.15), forName: n)
         }
         let mk = MLNSymbolStyleLayer(identifier: "wp-saved", source: src("wp-saved"))
         mk.iconImageName = NSExpression(forKeyPath: "img")
         mk.iconAllowsOverlap = NSExpression(forConstantValue: true); mk.iconIgnoresPlacement = NSExpression(forConstantValue: true)
         mk.text = NSExpression(forKeyPath: "name")
         mk.textFontNames = NSExpression(forConstantValue: ["Noto Sans Bold"])
-        mk.textFontSize = NSExpression(forConstantValue: 12)
-        mk.textAnchor = NSExpression(forConstantValue: "top")
-        mk.textOffset = NSExpression(forConstantValue: NSValue(cgVector: CGVector(dx: 0, dy: 1.25)))
+        mk.textFontSize = NSExpression(forConstantValue: 13)
+        mk.textAnchor = NSExpression(forConstantValue: "left")
+        mk.textOffset = NSExpression(forConstantValue: NSValue(cgVector: CGVector(dx: 1.2, dy: 0)))
         mk.textOptional = NSExpression(forConstantValue: true)
-        mk.maximumTextWidth = NSExpression(forConstantValue: 8)
-        mk.textColor = NSExpression(forConstantValue: dark ? UIColor.white : UIColor(hex: 0x202124))
+        mk.maximumTextWidth = NSExpression(forConstantValue: 9)
+        mk.textColor = NSExpression(format: "TERNARY(kind == 'saved', %@, %@)", dark ? UIColor(hex: 0xFF8FB1) : UIColor(hex: 0xD81B60),
+                                    dark ? UIColor(hex: 0x8AB4F8) : UIColor(hex: 0x1A73E8))
         mk.textHaloColor = NSExpression(forConstantValue: dark ? UIColor(red: 20 / 255, green: 40 / 255, blue: 62 / 255, alpha: 0.95) : UIColor(white: 1, alpha: 0.97))
         mk.textHaloWidth = NSExpression(forConstantValue: 2.0)
         style.addLayer(mk)
@@ -275,6 +277,21 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         drawSaved()
         poll()
     }
+
+    /// Place pins of our map style ("wp-poi-<group>", tools/mapstyle/make_style.py): drawn on demand.
+    func mapView(_ mapView: MLNMapView, didFailToLoadImage imageName: String) -> UIImage? {
+        guard imageName.hasPrefix("wp-poi-") else { return nil }
+        let g = Self.poiGroups[String(imageName.dropFirst(7))] ?? Self.poiGroups["other"]!
+        return Self.teardrop(g.symbol, UIColor(hex: g.color), scale: 1)
+    }
+    /// Same groups as make_style.py POI_GROUPS: SF Symbol + pin colour (Google-Maps-like).
+    static let poiGroups: [String: (symbol: String, color: UInt32)] = [
+        "food": ("fork.knife", 0xF57C00), "cafe": ("cup.and.saucer.fill", 0xF57C00), "shop": ("bag.fill", 0x4A7BE8),
+        "bank": ("banknote.fill", 0x7C80C9), "health": ("cross.fill", 0xE8453C), "lodging": ("bed.double.fill", 0xE8457C),
+        "fuel": ("fuelpump.fill", 0x4A7BE8), "car": ("car.fill", 0x4A7BE8), "education": ("graduationcap.fill", 0x7A8089),
+        "worship": ("building.columns.fill", 0x7A8089), "park": ("leaf.fill", 0x34A853), "fun": ("theatermasks.fill", 0x12B5CB),
+        "civic": ("building.2.fill", 0x7A8089), "other": ("mappin", 0x7A8089),
+    ]
 
     func mapViewDidFailLoadingMap(_ mapView: MLNMapView, withError error: Error) {
         if !usingFallback {
@@ -546,7 +563,8 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         if let f = m.visibleFeatures(in: box, styleLayerIdentifiers: ["wp-saved"]).first as? MLNPointFeature {
             let name = f.attribute(forKey: "name") as? String ?? ""
             let kind = f.attribute(forKey: "kind") as? String ?? ""
-            let label = kind == "home" ? model.homeLabel : kind == "work" ? model.workLabel : ""
+            let label = kind == "home" ? model.homeLabel : kind == "work" ? model.workLabel
+                : (model.savedEntry(lat: f.coordinate.latitude, lon: f.coordinate.longitude)?.label ?? "")
             model.openPlace(lat: f.coordinate.latitude, lon: f.coordinate.longitude, name: name, category: kind, address: label)
             return
         }
@@ -644,6 +662,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         navFrom = nil; navTo = nil; navBusyUntil = 0
         shapeSource("wp-me")?.shape = nil; shapeSource("wp-street")?.shape = nil; shapeSource("wp-done")?.shape = nil
         m.showsUserLocation = true
+        m.showsUserHeadingIndicator = true
         m.attributionButtonMargins = CGPoint(x: 10, y: sheetHeight + 8)
         if let c = model.riderCoord {
             let cam = MLNMapCamera(lookingAtCenter: c, altitude: MLNAltitudeForZoomLevel(15, 0, c.latitude, m.bounds.size), pitch: 0, heading: 0)
@@ -673,6 +692,25 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         return name
     }
 
+    /// Small teardrop pin (place pins, saved / Home / Work): coloured head with a white symbol and outline, short
+    /// point. The head is at the image centre (the style anchors the icon at its centre).
+    static func teardrop(_ symbol: String, _ color: UIColor, scale k: CGFloat) -> UIImage {
+        let r: CGFloat = 10 * k, tip: CGFloat = 5.5 * k, w = 2 * r + 4, h = 2 * (r + tip + 2)
+        let cx = w / 2, cy = h / 2
+        return UIGraphicsImageRenderer(size: CGSize(width: w, height: h)).image { ctx in
+            let p = UIBezierPath()
+            p.addArc(withCenter: CGPoint(x: cx, y: cy), radius: r, startAngle: .pi * 0.72, endAngle: .pi * 2.28, clockwise: true)
+            p.addLine(to: CGPoint(x: cx, y: cy + r + tip)); p.close()
+            ctx.cgContext.setShadow(offset: CGSize(width: 0, height: 0.8), blur: 1.6, color: UIColor.black.withAlphaComponent(0.28).cgColor)
+            color.setFill(); p.fill()
+            ctx.cgContext.setShadow(offset: .zero, blur: 0, color: nil)
+            UIColor.white.setStroke(); p.lineWidth = 1.2; p.stroke()
+            if let s = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 10 * k, weight: .bold))?
+                .withTintColor(.white, renderingMode: .alwaysOriginal) {
+                s.draw(in: CGRect(x: cx - s.size.width / 2, y: cy - s.size.height / 2, width: s.size.width, height: s.size.height))
+            }
+        }
+    }
     /// Round badge (saved place / Home / Work): coloured disc, white outline, white symbol.
     static func badge(_ symbol: String, _ color: UIColor) -> UIImage {
         let d: CGFloat = 26, pad: CGFloat = 3

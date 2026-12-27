@@ -24,9 +24,17 @@ struct HomeSearchBar: View {
     var onSettings: () -> Void
 
     var body: some View {
+        let open = typing.wrappedValue
         HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundColor(.secondary)
-            TextField("Where to?", text: $model.query)
+            if open {
+                Button { typing.wrappedValue = false } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold)).foregroundColor(.primary)
+                }
+                .accessibilityLabel("Back to the map")
+            } else {
+                Image(systemName: "magnifyingglass").foregroundColor(.secondary)
+            }
+            TextField(open ? "Search here" : "Where to?", text: $model.query)
                 .autocapitalization(.none).disableAutocorrection(true)
                 .focused(typing)
                 .submitLabel(.search)
@@ -36,14 +44,17 @@ struct HomeSearchBar: View {
                 Button { model.clearSearch() } label: { Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundColor(.secondary) }
                     .accessibilityLabel("Clear")
             }
-            Divider().frame(height: 22)
-            Button { typing.wrappedValue = false; onSettings() } label: {
-                Image(systemName: "gearshape.fill").font(.title3).foregroundColor(.secondary)
+            if !open {
+                Divider().frame(height: 22)
+                Button { typing.wrappedValue = false; onSettings() } label: {
+                    Image(systemName: "gearshape.fill").font(.title3).foregroundColor(.secondary)
+                }
+                .accessibilityLabel("Settings")
             }
-            .accessibilityLabel("Settings")
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
-        .background(Capsule().fill(Color(.systemBackground)).shadow(color: .black.opacity(0.2), radius: 6, y: 2))
+        .background(Capsule().fill(open ? Color(.secondarySystemBackground) : Color(.systemBackground))
+            .shadow(color: .black.opacity(open ? 0 : 0.2), radius: 6, y: 2))
     }
 }
 
@@ -111,6 +122,117 @@ struct HomeSuggestions: View {
 private struct SuggestListHeight: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+// MARK: full-screen search page
+
+/// Shown while the search field is focused, over the map: Home / Work / Saved, then recents (empty field), or
+/// the live suggestions (offline first, then online + typo tolerant).
+struct HomeSearchPage: View {
+    @ObservedObject var model: HomeModel
+    @ObservedObject var session: NativeNavSession
+    var typing: FocusState<Bool>.Binding
+    @State private var showSaved = false
+    private static let pink = Color(red: 0.90, green: 0.23, blue: 0.36)
+
+    var body: some View {
+        let q = model.query.trimmingCharacters(in: .whitespaces)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if q.isEmpty {
+                    HStack(alignment: .top, spacing: 6) {
+                        quick("house.fill", "Home", session.home.isEmpty ? "Tap to set" : HomeChips.short(model.homeLabel), wpChip, .accentColor) {
+                            typing.wrappedValue = false
+                            session.home.isEmpty ? model.openPicker(.home) : model.goTo(spot: session.home, name: "Home")
+                        }
+                        quick("briefcase.fill", "Work", session.work.isEmpty ? "Tap to set" : HomeChips.short(model.workLabel), wpChip, .accentColor) {
+                            typing.wrappedValue = false
+                            session.work.isEmpty ? model.openPicker(.work) : model.goTo(spot: session.work, name: "Work")
+                        }
+                        quick("heart.fill", "Saved", model.saved.isEmpty ? "Add a place" : "\(model.saved.count) place\(model.saved.count == 1 ? "" : "s")",
+                              Self.pink, .white) {
+                            if model.saved.isEmpty { typing.wrappedValue = false; model.openPicker(.add) } else { withAnimation { showSaved.toggle() } }
+                        }
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 14)
+                    if showSaved {
+                        ForEach(Array(model.saved.enumerated()), id: \.element.id) { i, p in
+                            row(icon: "heart.fill", tint: Self.pink, title: p.name, sub: p.note.isEmpty ? p.label : p.note, last: i == model.saved.count - 1) {
+                                typing.wrappedValue = false
+                                if let c = p.coordinate { model.openPlace(lat: c.latitude, lon: c.longitude, name: p.name, category: "", address: p.label) }
+                                else { model.goTo(spot: p.spot, name: p.name) }
+                            }
+                        }
+                    }
+                    Rectangle().fill(Color(.systemGroupedBackground)).frame(height: 8)
+                    Text("Recent").font(.subheadline.weight(.semibold)).padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 4)
+                    if session.recents.isEmpty {
+                        Text("Places you search for show here.").font(.subheadline).foregroundColor(.secondary).padding(.horizontal, 16).padding(.vertical, 10)
+                    }
+                    ForEach(Array(session.recents.enumerated()), id: \.offset) { i, r in
+                        let isSaved = model.saved.contains { $0.name.lowercased() == r.label.lowercased() }
+                        row(icon: isSaved ? "heart.fill" : "clock", tint: isSaved ? Self.pink : nil, title: r.label,
+                            sub: isSaved ? "Saved place" : (r.shared ? "Shared place" : ""), last: i == session.recents.count - 1) {
+                            typing.wrappedValue = false
+                            if r.shared { session.goRecent(r) } else { model.submitSearch(r.label) }
+                        }
+                    }
+                } else if session.suggestions.isEmpty {
+                    Text(session.suggestDone || q.count < 3 ? "No suggestions: press Search to look for “\(q)”" : "Searching…")
+                        .font(.subheadline).foregroundColor(.secondary).padding(16)
+                } else {
+                    ForEach(Array(session.suggestions.enumerated()), id: \.offset) { i, s in
+                        row(icon: "mappin.and.ellipse", tint: nil, title: s.name,
+                            sub: [s.address, s.km >= 0 ? String(format: "%.1f km", s.km) : "", s.category].filter { !$0.isEmpty }.joined(separator: " · "),
+                            last: i == session.suggestions.count - 1) {
+                            typing.wrappedValue = false
+                            // like Google Maps: a suggestion pins the place (card with Directions), it does not route yet
+                            model.query = s.name; session.noteRecent(s.name)
+                            model.openPlace(lat: s.lat, lon: s.lon, name: s.name, category: s.category, address: s.address)
+                        }
+                    }
+                }
+            }
+            .padding(.bottom, 30)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func quick(_ icon: String, _ title: String, _ sub: String, _ bg: Color, _ fg: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                ZStack { Circle().fill(bg).frame(width: 36, height: 36); Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundColor(fg) }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(.primary)
+                    Text(sub).font(.caption).foregroundColor(.secondary).lineLimit(1).minimumScaleFactor(0.75)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func row(icon: String, tint: Color?, title: String, sub: String, last: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(alignment: .center, spacing: 14) {
+                ZStack {
+                    Circle().fill(tint ?? Color(.secondarySystemBackground)).frame(width: 36, height: 36)
+                    Image(systemName: icon).font(.system(size: 15, weight: .medium)).foregroundColor(tint == nil ? .primary : .white)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 16)).foregroundColor(.primary).fixedSize(horizontal: false, vertical: true)
+                    if !sub.isEmpty { Text(sub).font(.system(size: 14)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true) }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 11)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(last ? nil : Rectangle().fill(wpLine).frame(height: 0.5).padding(.leading, 66), alignment: .bottom)
+    }
 }
 
 // MARK: results list
@@ -475,7 +597,11 @@ struct HomeChips: View {
                     session.work.isEmpty ? model.openPicker(.work) : model.goTo(spot: session.work, name: "Work")
                 }
                 ForEach(model.saved) { p in
-                    chip("heart.fill", p.name, p.note.isEmpty ? p.label : p.note) { model.goTo(spot: p.spot, name: p.name) }
+                    // a saved place: its details first (place card with Directions), like Google Maps
+                    chip("heart.fill", p.name, p.note.isEmpty ? p.label : p.note) {
+                        if let c = p.coordinate { model.openPlace(lat: c.latitude, lon: c.longitude, name: p.name, category: "", address: p.label) }
+                        else { model.goTo(spot: p.spot, name: p.name) }
+                    }
                         .contextMenu {
                             Button { model.editSaved = p } label: { Label("Rename or add a note", systemImage: "square.and.pencil") }
                             Button(role: .destructive) { model.deleteSaved(p) } label: { Label("Delete", systemImage: "trash") }

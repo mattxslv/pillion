@@ -29,6 +29,51 @@ DROP = {"building-3d", "road_area_pattern", "natural_earth",
 # place / building names one zoom earlier than liberty (like Google Maps); collisions keep them readable
 MINZOOM = {"poi_r1": 14, "poi_r7": 15, "poi_r20": 16}
 
+# Google-Maps-like place pins (our own look; OpenStreetMap data): one colour per kind of place, the name in the
+# same colour, beside the pin. The pin images ("wp-poi-<group>") are drawn by the app (HomeMap.poiPin) and by
+# phonejs/home.html (styleimagemissing), so no sprite sheet is needed.
+# (group, OpenMapTiles poi classes, label colour day, label colour night)
+POI_GROUPS = [
+    ("food", ["restaurant", "fast_food", "food_court", "bar", "pub", "beer", "biergarten", "ice_cream", "bakery"], "#D9640A", "#FFB067"),
+    ("cafe", ["cafe"], "#D9640A", "#FFB067"),
+    ("shop", ["shop", "grocery", "alcohol_shop", "clothing_store", "furniture", "hardware", "florist", "jewelry",
+              "mobile_phone", "laundry", "books", "gift", "convenience", "supermarket", "marketplace"], "#3B5BDB", "#9DB6FF"),
+    ("bank", ["bank", "atm", "money_transfer", "bureau_de_change"], "#5C62B8", "#B9BCF2"),
+    ("health", ["hospital", "pharmacy", "doctors", "doctor", "dentist", "veterinary", "clinic"], "#C5221F", "#FF9C94"),
+    ("lodging", ["lodging"], "#C2185B", "#FF9DBE"),
+    ("fuel", ["fuel"], "#3B5BDB", "#9DB6FF"),
+    ("car", ["car", "bicycle", "motorcycle"], "#3B5BDB", "#9DB6FF"),
+    ("education", ["school", "college", "university", "library", "kindergarten"], "#5F6368", "#C9D1DB"),
+    ("worship", ["place_of_worship"], "#5F6368", "#C9D1DB"),
+    ("park", ["park", "playground", "garden", "zoo", "pitch", "stadium", "golf", "swimming", "campsite", "dog_park", "sports"], "#188038", "#8FE0A6"),
+    ("fun", ["cinema", "theatre", "museum", "art_gallery", "attraction", "music", "castle", "monument", "entertainment"], "#0B8A9B", "#7FE3F0"),
+    ("civic", ["town_hall", "police", "fire_station", "post", "prison", "embassy"], "#5F6368", "#C9D1DB"),
+]
+
+
+def poi_layout(l, night):
+    lay = l.setdefault("layout", {})
+    img = ["match", ["get", "class"]]
+    col = ["match", ["get", "class"]]
+    for g, classes, day_c, night_c in POI_GROUPS:
+        img += [classes, "wp-poi-" + g]
+        col += [classes, night_c if night else day_c]
+    img.append("wp-poi-other")
+    col.append("#C9D1DB" if night else "#5F6368")
+    lay["icon-image"] = img
+    lay["icon-anchor"] = "center"
+    lay.pop("text-anchor", None)
+    lay.pop("text-offset", None)
+    lay["text-variable-anchor"] = ["left", "right"]
+    lay["text-radial-offset"] = 1.05
+    lay["text-justify"] = "auto"
+    lay["text-font"] = ["Noto Sans Regular"]
+    lay["text-size"] = 12.5
+    lay["text-max-width"] = 8
+    paint = l.setdefault("paint", {})
+    paint["text-color"] = col
+    paint["icon-opacity"] = 1
+
 
 def recolour(style, p):
     s = copy.deepcopy(style)
@@ -53,11 +98,12 @@ def recolour(style, p):
                 paint.pop("fill-pattern", None)
                 if lid == "building":
                     # liberty draws flat buildings only to zoom 14 and 3-D ones above (dropped here: the map is
-                    # top-down), so the flat layer is used at every zoom.
+                    # top-down). Like Google Maps: no buildings zoomed out, they fade in from zoom 16.
                     l.pop("maxzoom", None)
+                    l["minzoom"] = 15.5
                     paint["fill-color"] = "#2C5680" if p is NIGHT else "#E4E6EB"
                     paint["fill-outline-color"] = "#3D6893" if p is NIGHT else "#CFD3DB"
-                    paint["fill-opacity"] = 1
+                    paint["fill-opacity"] = ["interpolate", ["linear"], ["zoom"], 15.5, 0, 16.3, 1]
         elif t == "line":
             if lid.startswith("waterway"):
                 paint["line-color"] = p["water"]
@@ -87,6 +133,8 @@ def recolour(style, p):
                 paint["text-halo-width"] = 1.4
             if lid.startswith(("poi_", "airport")):
                 paint["icon-opacity"] = 0.85
+            if lid in ("poi_r1", "poi_r7", "poi_r20"):
+                poi_layout(l, p is NIGHT)
         out.append(l)
     s["layers"] = out
     s["name"] = "Waypoint " + ("night" if p is NIGHT else "day") + " (OpenFreeMap liberty, dash colours)"
@@ -97,7 +145,7 @@ def main():
     src, out_dir = sys.argv[1], sys.argv[2]
     style = json.load(open(src, encoding="utf-8"))
     for name, p in (("day", DAY), ("night", NIGHT)):
-        path = f"{out_dir}/map-style-{name}.json"
+        path = f"{out_dir}/map-style2-{name}.json"   # v2: wp-poi-* pins drawn by the app (older builds keep map-style-*.json)
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             json.dump(recolour(style, p), f, ensure_ascii=False, separators=(",", ":"))
         print("wrote", path)
