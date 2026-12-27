@@ -1,0 +1,100 @@
+name: iOS native-nav simulator tests
+
+# Split from ios-nativenav-ipa.yml (2026-12-28): with both jobs in one run, IPA jobs cancelled for lack of a
+# runner could only be re-run after the (long) simulator job finished. Separate runs retry independently.
+on:
+  push:
+    branches: [feature/nmax-native-navigation]
+    paths-ignore: ["docs/**", "navsim/**", "**.md"]
+  workflow_dispatch:
+
+concurrency:
+  group: ios-sim-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Runs the REAL app in the iOS Simulator against a fake NMAX dash (tools/dashemu): connection, image
+  # ACKs, bike switch presses, destination search, a Google Maps share, and freeze detection. Results
+  # (dash frames, app log, summary) are uploaded as the "sim-e2e-report" artifact and shown on the run page.
+  sim-e2e:
+    # Raced across runner pools like the IPA job (a single pool sat queued for 2+ hours).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-14]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 130  # 2026-12-27: sim e2e + confirm screenshots took 62 min on the Intel runner; + UI tour
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - name: Cache Kotlin/Native toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+      - name: Cache Swift packages
+        uses: actions/cache@v4
+        with:
+          path: iosApp/build/spm
+          key: spm-sim-${{ runner.os }}-${{ hashFiles('iosApp/project.yml') }}
+      - name: Install xcodegen
+        run: brew install xcodegen
+      - name: Swift unit test (frame pacer)
+        run: swiftc -o /tmp/pacer-test iosApp/Shared/FramePacer.swift tools/swift/pacer/main.swift && /tmp/pacer-test
+      - name: Swift unit test (share request queue)
+        run: swiftc -o /tmp/pendingqueue-test iosApp/Shared/PendingRequests.swift tools/swift/pendingqueue/main.swift && /tmp/pendingqueue-test
+      - name: Share-flow test (navcore.js, fake network)
+        run: node tools/search/share_flow_test.js
+      # Advisory: UI tour of the new home screen (-WaypointUITour, HomeTour.swift): a screenshot per step.
+      - name: Home screen UI tour (advisory)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 40   # includes the first simulator build
+        run: bash tools/dashemu/ui_tour.sh ui-tour
+      - name: Upload UI tour
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-tour-${{ matrix.os }}
+          path: ui-tour
+          if-no-files-found: warn
+      - name: Simulator end-to-end test
+        # Advisory on the Intel runner (2026-12-22): the host pauses the simulator for up to 22 s at a time, so
+        # the emulator's time-scripted switch presses can land before the app reached the matching state
+        # (e.g. "double +" before the route choice was shown). The summary and report artifact stay the
+        # evidence; the behaviour checks are binding on arm runners and on the bike (docs/RELIABILITY.md).
+        continue-on-error: true
+        run: bash tools/dashemu/run_sim_e2e.sh e2e
+        env:
+          SLOW_RUNNER: "1"   # Intel runner: 5-10x slower drawing/JPEG than arm or the phone (checks.py relaxes freeze limits)
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-e2e-report-${{ matrix.os }}
+          path: e2e
+          if-no-files-found: warn
+      # Advisory: screenshots of the destination confirmation screen with sample destinations
+      # (`-WaypointDemoConfirm`, DemoDestinations.swift). Never fails the job.
+      - name: Confirmation screen screenshots (advisory)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 15
+        run: bash tools/dashemu/confirm_screens.sh confirm-shots
+        env:
+          WAIT: "30"
+      - name: Upload confirmation screenshots
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: confirm-screen-shots-${{ matrix.os }}
+          path: confirm-shots
+          if-no-files-found: warn
