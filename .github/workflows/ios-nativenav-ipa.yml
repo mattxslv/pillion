@@ -17,7 +17,14 @@ concurrency:
 
 jobs:
   ipa:
-    runs-on: macos-15-intel   # arm64 macOS runners (macos-latest, macos-15) kept getting cancelled: "not acquired by Runner" (capacity)
+    # Race several runner pools (free on a public repo): each pool alone was often never acquired
+    # ("not acquired by Runner", capacity) and the job was cancelled after ~15 min queued.
+    # Use the first artifact that finishes; the others are identical builds.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15, macos-14]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -46,7 +53,7 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: waypoint-nativenav-ipa
+          name: waypoint-nativenav-ipa-${{ matrix.os }}
           path: iosApp/Waypoint.ipa
           if-no-files-found: error
 
@@ -54,7 +61,7 @@ jobs:
   # ACKs, bike switch presses, destination search, a Google Maps share, and freeze detection. Results
   # (dash frames, app log, summary) are uploaded as the "sim-e2e-report" artifact and shown on the run page.
   sim-e2e:
-    runs-on: macos-15-intel   # same as the IPA job: arm64 runners were never acquired (both queued 15 min, cancelled)
+    runs-on: macos-15   # arm64: faster simulator than Intel; IPA no longer waits for this job
     timeout-minutes: 130  # 2026-12-27: sim e2e + confirm screenshots took 62 min on the Intel runner; + UI tour
     steps:
       - uses: actions/checkout@v4
