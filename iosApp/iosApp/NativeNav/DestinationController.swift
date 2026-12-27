@@ -325,7 +325,9 @@ final class DestinationController: ObservableObject {
 
     func tapped(_ hit: ConfirmFrame.Hit) {
         switch hit.k {
-        case "cand": if let c = info?.candidates.first(where: { $0.id == hit.id }) { choose(c) }
+        // [lifecycle wave 3, review #9] The selected pin is a hit too: tapping it must not re-choose (that would demote
+        // a confirmed destination and drop the chosen entrance).
+        case "cand": if hit.id != info?.selected, let c = info?.candidates.first(where: { $0.id == hit.id }) { choose(c) }
         case "ent": chooseEntrance(hit.id)
         case "alt":
             if let s = info?.selectedCandidate, let i = Int(hit.id), i >= 0, i < s.alternatives.count {

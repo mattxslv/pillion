@@ -122,13 +122,17 @@ final class ScriptEngine {
         // [lifecycle] Google SHORT links only (maps.app.goo.gl, goo.gl/maps, g.co/kgs): read the redirect target,
         // never the page (ShortLinkResolver, docs/GOOGLE_SHARE_REVIEW.md §5). Any other URL - full Google and Apple
         // Maps links included - is not fetched: cb(null) and the script parses the link locally.
+        // [wave 3, review #10] cb(url) = the Maps target; cb("") = opened but not a Google Maps place (consent page,
+        // 404, other host) or short links turned off: permanent, ask the rider to type the place; cb(null) = network
+        // failure (retryable), and also any non-short URL (an older script then parses it locally, as before).
         let resolve: @convention(block) (String, JSValue) -> Void = { [weak self] urlString, cb in
-            guard let self = self, let url = URL(string: urlString), ShareLinks.isShortLink(url), ShortLinkResolver.enabled else {
+            guard let self = self, let url = URL(string: urlString), ShareLinks.isShortLink(url) else {
                 cb.call(withArguments: [NSNull()]); return
             }
+            guard ShortLinkResolver.enabled else { cb.call(withArguments: [""]); return }
             let id = self.hold(cb)
-            ShortLinkResolver.resolve(url) { target in
-                let final: Any = target?.absoluteString ?? NSNull()
+            ShortLinkResolver.resolve(url) { result in
+                let final: Any = result ?? NSNull()
                 self.queue.async { self.release(id)?.call(withArguments: [final]) }
             }
         }
@@ -319,7 +323,11 @@ final class ScriptEngine {
         return ctx.makeImage()
     }
     /// {state, label, how, verified, km, min, routes} of the current destination ("" before the script runs).
-    var destinationInfo: String { nav?.invokeMethod("destinationInfo", withArguments: [])?.toString().replacingOccurrences(of: "undefined", with: "") ?? "" }
+    /// [wave 3, review #12] "" when the script returns nothing (undefined / null); the JSON itself is never altered.
+    var destinationInfo: String {
+        guard let v = nav?.invokeMethod("destinationInfo", withArguments: []), !v.isUndefined, !v.isNull else { return "" }
+        return v.toString() ?? ""
+    }
 
     private func draw(_ g: CGContext) {
         let c = cmds
@@ -535,8 +543,9 @@ final class ShortLinkResolver: NSObject, URLSessionTaskDelegate {
     private var target: URL?      // delegate queue
     private var hops = 0          // delegate queue
 
-    /// `done` runs on a URLSession queue.
-    static func resolve(_ url: URL, done: @escaping (URL?) -> Void) {
+    /// `done` runs on a URLSession queue with the target URL string, "" (opened, but not a Google Maps place) or
+    /// nil (no answer: offline, timeout, DNS - retryable).
+    static func resolve(_ url: URL, done: @escaping (String?) -> Void) {
         let r = ShortLinkResolver()
         let cfg = URLSessionConfiguration.ephemeral
         cfg.httpCookieAcceptPolicy = .never
@@ -559,12 +568,17 @@ final class ShortLinkResolver: NSObject, URLSessionTaskDelegate {
                 final = URL(string: loc, relativeTo: url)?.absoluteURL
             }
             if let f = final, !ShareLinks.isMapsTarget(f) { final = nil }
+            let result: String?
             let outcome: String
-            if let f = final { outcome = ShareLinks.redactURL(f.absoluteString) }
-            else if let e = error { outcome = "not opened (\(e.localizedDescription))" }
-            else { outcome = "not opened (HTTP \(http?.statusCode ?? 0))" }
+            if let f = final {
+                result = f.absoluteString; outcome = ShareLinks.redactURL(f.absoluteString)
+            } else if http == nil {
+                result = nil; outcome = "no answer (\(error?.localizedDescription ?? "unknown error")), retryable"
+            } else {
+                result = ""; outcome = "opened, but not a Google Maps place (HTTP \(http?.statusCode ?? 0))"
+            }
             navLog("share: short link \(url.host ?? "") -> \(outcome)")
-            done(final)
+            done(result)
         }.resume()
         session.finishTasksAndInvalidate()
     }

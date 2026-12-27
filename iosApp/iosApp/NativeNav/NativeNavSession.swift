@@ -248,6 +248,9 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         let message: String
         let reqId: String?
         let detail: String?
+        /// The request's text and source, so "Try again" can queue it again (retryRequest); nil when unknown.
+        var text: String? = nil
+        var source: PendingRequest.Source? = nil
     }
     /// Main thread. nil = nothing to show. Replaced when a newer request is submitted; dismissRequestError() clears it.
     @Published private(set) var requestError: RequestError?
@@ -267,6 +270,20 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
 
     func dismissRequestError() { requestError = nil }
 
+    /// "Try again" on a request error ([wave 3, review #8]): a request still in the queue (network retry) is
+    /// processed now; a finished one (request_failed, routing_failed, not_found …) is queued again from its text.
+    func retryRequest() {
+        let e = requestError
+        requestError = nil
+        if let e = e, RequestPolicy.recoverable.contains(e.code), pendingRequests > 0 {
+            drainRequests("rider retry", force: true)
+        } else if let t = e?.text, !t.isEmpty {
+            enqueueRequest(t, source: e?.source ?? .share)
+        } else {
+            drainRequests("rider retry", force: true)
+        }
+    }
+
     /// Follow Google short links (maps.app.goo.gl) to read the place's address from the redirect target (header
     /// only, see ShortLinkResolver). Off = shares use only their own text; a bare short link then asks the rider
     /// to type the place (missing_info). Read by navcore too (Prefs "resolveShortLinks"). Default on.
@@ -283,6 +300,9 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     private var inFlight: InFlight?                    // requestQueue
     private var requestTimer: DispatchSourceTimer?     // requestQueue
     private var requestTickBusy = false                // requestQueue: an engine.queue round trip is under way
+    private var preparedForId: String?                 // requestQueue: prepareForRequest already ran for this request
+    /// Main thread: the rider pressed Stop; requests no longer start navigation until the rider starts it again.
+    private var riderStopped = false
     /// requestQueue: keep ticking the script until then after handing a request to an OLDER script (no
     /// outcome to watch), so its fix wait and timeouts also run in the background.
     private var legacyPumpUntil = Date.distantPast
@@ -392,14 +412,16 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             if inFlight?.id == r.id { inFlight = nil }
             let why = r.lastError.map { RequestErrors.message(for: $0) } ?? (ready ? nil : "The navigation script did not load.")
             navLog("request \(r.id.prefix(8)): GAVE UP after \(r.attempts) attempt(s), last error \(r.lastError ?? "none"), engine ready \(ready)")
-            publishRequestError("request_failed", reqId: r.id, detail: why)
+            publishRequestError("request_failed", reqId: r.id, detail: why, text: r.text, source: r.source)
         }
         if var w = plan.waiting, !ready, w.state == .queued {
             w.state = .initializing
             saveRequest(w)
             navLog("request \(w.id.prefix(8)): waiting for the script engine (\(why))")
         }
-        if plan.submit != nil || plan.waiting != nil {
+        // [wave 3, review #6] Once per request (not on every timer tick of a retry or engine wait).
+        if let target = plan.submit ?? plan.waiting, target.id != preparedForId {
+            preparedForId = target.id
             DispatchQueue.main.async { self.prepareForRequest() }
         }
         if let r = plan.submit { submit(r) }
@@ -407,12 +429,21 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         if inFlight != nil || plan.waiting != nil || Date() < legacyPumpUntil { ensureRequestTimer() } else { stopRequestTimer() }
     }
 
-    /// Main thread: a request needs the engine running, GPS at navigation accuracy and the map mode.
+    /// Main thread, once per request: the request needs the script engine. Navigation is started only when the
+    /// rider has not stopped it ([wave 3, review #6]); after Stop the engine resolves the request without the dash
+    /// stream or navigation GPS. `lastDashSeen` is not touched, so the IDLE power fallback still follows.
     private func prepareForRequest() {
-        if mode == .poc { mode = .live }
-        if !running { start() }
-        lock.lock(); lastDashSeen = Date(); lock.unlock()
-        setPower(riding: true, why: "destination request")
+        if !running && !riderStopped {
+            if mode == .poc { mode = .live }
+            start()
+        } else if running {
+            setPower(riding: true, why: "destination request")
+        } else {
+            engine.queue.async {
+                if !self.engine.isReady { self.engine.load(fetch: false); self.publishScriptInfo() }
+                self.engineDidLoad()
+            }
+        }
     }
 
     /// requestQueue. Hands [rIn] to the script: submitRequest when the script has it, else (older script) the
@@ -437,7 +468,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             }
             self.activeRequestId = r.id
             if self.requestError?.reqId != r.id { self.requestError = nil }
-            if blocked { self.publishRequestError("location_denied", reqId: r.id, detail: nil) }
+            if blocked { self.publishRequestError("location_denied", reqId: r.id, detail: nil, text: r.text, source: r.source) }
             self.beginBackgroundWork()
             // Positions are read here on the main thread (CLLocationManager), then the script call is queued.
             let fix = self.searchFix()
@@ -592,6 +623,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         let state = o?["state"] as? String
         let outcome = RequestPolicy.outcome(reqId: id, infoReqId: o?["reqId"] as? String, state: state, errorCode: code,
                                             submittedAt: submittedAt, now: Date().timeIntervalSince1970)
+        let record = outcome == .pending ? nil : q.all().first(where: { $0.id == id })   // text for "Try again"
         switch outcome {
         case .pending:
             return
@@ -603,7 +635,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             q.finish(id: id)
             inFlight = nil
             navLog("request \(id.prefix(8)): finished with error \(c)")
-            publishRequestError(c, reqId: id, detail: detail)
+            publishRequestError(c, reqId: id, detail: detail, text: record?.text, source: record?.source)
         case .retry(let c):
             inFlight = nil
             if var r = q.all().first(where: { $0.id == id }) {
@@ -615,7 +647,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
                 saveRequest(r)
                 navLog("request \(id.prefix(8)): \(c), kept for a retry (attempt \(r.attempts) of \(RequestPolicy.maxAttempts))")
             }
-            publishRequestError(c, reqId: id, detail: detail)
+            publishRequestError(c, reqId: id, detail: detail, text: record?.text, source: record?.source)
         }
         drainOnQueue("request \(outcome == .accepted ? "accepted" : "finished")", force: false)
     }
@@ -632,8 +664,10 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     }
 
     /// Any thread.
-    private func publishRequestError(_ code: String, reqId: String?, detail: String?) {
-        let e = RequestError(code: code, message: RequestErrors.message(for: code), reqId: reqId, detail: detail)
+    private func publishRequestError(_ code: String, reqId: String?, detail: String?,
+                                     text: String? = nil, source: PendingRequest.Source? = nil) {
+        let e = RequestError(code: code, message: RequestErrors.message(for: code), reqId: reqId, detail: detail,
+                             text: text, source: source)
         DispatchQueue.main.async { self.requestError = e }
     }
 
@@ -764,6 +798,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     func start() {
         guard !running else { return }
         running = true
+        riderStopped = false
         startedAt = Date(); sessions = 0; frames = 0; acks = 0; timeouts = 0
         DebugLog.rotate(header: "NativeNav PoC start — \(ProcessInfo.processInfo.operatingSystemVersionString)")
         lm.delegate = self
@@ -792,6 +827,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     func stop() {
         guard running else { return }
         running = false
+        riderStopped = true
         lm.stopUpdatingLocation(); lm.stopUpdatingHeading(); lm.stopMonitoringSignificantLocationChanges(); riding = false; powerSet = false
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         observers.removeAll()
@@ -1072,14 +1108,22 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
                 try next.connect()
                 try handshake()
                 setStatus("streaming to dash \(Int(dash.width))x\(Int(dash.height))")
+                setScriptStreaming(true)
                 pushLoop()
             } catch {
                 navLog("session error: \((error as NSError).localizedDescription)")
             }
+            setScriptStreaming(false)
             next.close()
             lock.lock(); lastDashSeen = Date(); lock.unlock()
             if running { setStatus("reconnecting…"); navLog("session ended — retrying in 1.5 s"); Thread.sleep(forTimeInterval: 1.5) }
         }
+    }
+
+    /// [wave 3, review #11] The script's map-detail steering must only count frames that go to the dash, not the
+    /// keep-alive frames pumped for a request in the background (older scripts: no setStreaming, nothing happens).
+    private func setScriptStreaming(_ on: Bool) {
+        engine.queue.async { if self.engine.has("setStreaming") { self.engine.callIfPresent("setStreaming", [on]) } }
     }
 
     private func handshake() throws {
