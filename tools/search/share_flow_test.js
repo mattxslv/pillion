@@ -270,7 +270,7 @@ const codes = r => (r.info.reasons || []).map(x => x.code);
   check('no internet, name in share text -> offline place, needs confirmation (single source)', near(r.found, PLACES.wing) && r.state === 'needs_confirmation' && !r.dest, brief(r));
   r = await share('https://maps.app.goo.gl/W');
   // [lifecycle 2026-12-27] link only + short link not opened -> missing_info "type the place" (GOOGLE_SHARE_REVIEW §5.5)
-  check('no internet, link only -> clear message, missing_info (type the place)', !r.found && /couldn.t open the shared link/i.test(r.status) && /type the place/i.test(r.status) && r.info.error?.code === 'missing_info', brief(r));
+  check('no internet, link only -> clear message, network_unavailable (retried; or type the place)', !r.found && /couldn.t open the shared link/i.test(r.status) && /type the place/i.test(r.status) && r.info.error?.code === 'network_unavailable', brief(r));
 
   net.mode = 'hang';
   r = await share('Wing2x Korean Chicken\nhttps://maps.app.goo.gl/W', 20000);

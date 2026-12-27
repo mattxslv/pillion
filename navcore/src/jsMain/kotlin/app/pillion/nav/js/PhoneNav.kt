@@ -659,9 +659,12 @@ class PhoneNav {
                 .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             if (queries.isEmpty()) {
                 // [lifecycle] A bare short link that could not be (or may not be) opened: ask the rider to type it.
-                if (final == null && ShortLinks.isShort(url)) requestError(r, ErrorCode.MISSING_INFO,
-                    if (ShortLinks.enabled()) "Couldn't open the shared link (no internet, or Google didn't answer). Type the place name or address."
-                    else "Shared links are not opened (setting). Type the place name or address.")
+                // Coordinator: a link that could not be opened is a network failure (the app retries it when the
+                // connection is back), not missing information; the message still offers typing the name.
+                if (final == null && ShortLinks.isShort(url) && ShortLinks.enabled()) requestError(r, ErrorCode.NETWORK_UNAVAILABLE,
+                    "Couldn't open the shared link (no internet, or Google didn't answer). Waypoint tries again when online, or type the place name or address.")
+                else if (final == null && ShortLinks.isShort(url)) requestError(r, ErrorCode.MISSING_INFO,
+                    "Shared links are not opened (setting). Type the place name or address.")
                 else requestError(r, ErrorCode.MISSING_INFO, "no place in that link (a map view, not a place)")
                 return
             }
@@ -1352,7 +1355,8 @@ class PhoneNav {
         }
         val now = Date(nowMs)
         val eta = Date(nowMs + s.remainingS * 1000)
-        if (!buildShown) { buildShown = true; scriptBuild().takeIf { it.isNotEmpty() }?.let { renderer!!.showToast("Script $it") } }
+        // First frame of each dash session: the map data credit (ODbL attribution, docs/DATA_SOURCES.md) + script build.
+        if (!buildShown) { buildShown = true; renderer!!.showToast("© OpenStreetMap contributors" + scriptBuild().let { if (it.isEmpty()) "" else " · $it" }, 5000) }
         renderer!!.satellite = false
         renderer!!.fullScreen = layout == "full"
         renderer!!.tripInDashBar = nowMs - autoBarAt < 3000
