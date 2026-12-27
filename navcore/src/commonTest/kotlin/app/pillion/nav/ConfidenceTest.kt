@@ -98,6 +98,31 @@ class ConfidenceTest {
         assertTrue(out.reasons.any { it.code == ReasonCode.POSITION_CONFLICT })
     }
 
+    @Test fun exactNamesBeatTenantsAndNumbersMustAgree() {
+        val tenant = cand("Timezone Fairview Terraces", LatLng(14.6931, 121.0303), "overture")
+        val mall = cand("Fairview Terraces", LatLng(14.7360, 121.0586), "overture", "photon", cat = "shopping mall", kind = PlaceKind.LANDMARK)
+        val d = Confidence.decide(listOf(tenant, mall), "Fairview Terraces", qc)
+        assertEquals(1, d.candidates.size)
+        assertEquals("Fairview Terraces", d.selected!!.name)
+        // A town at the START is part of another name; at the end it is a descriptor.
+        assertTrue(Confidence.ownWords(cand("San Simon High School, Pampanga", qc, "overture", city = "San Simon"), setOf("pampanga", "high", "school")).isNotEmpty())
+        assertTrue(Confidence.ownWords(cand("Lucky Chinatown Mall - Binondo, Manila", qc, "overture"), setOf("lucky", "chinatown")).isEmpty())
+        assertTrue(Confidence.ownWords(cand("Makati Homes 2", qc, "overture"), setOf("makati", "homes", "1")).isNotEmpty())
+    }
+
+    @Test fun copiesOfOnePlaceResolvedByEvidenceNotDistance() {
+        val good = cand("Davao Doctors Hospital", LatLng(7.0704, 125.6047), "overture", "photon", cat = "hospital").also { it.adminInside = true }
+        val copy = cand("Davao Doctors Hospital", LatLng(7.1039, 125.6118), "overture", cat = "hospital").also { it.adminInside = true }
+        val d = Confidence.decide(listOf(copy, good), "Davao Doctors Hospital", LatLng(7.11, 125.61))   // the copy is nearer
+        assertEquals(1, d.candidates.size)
+        assertEquals(7.0704, d.selected!!.pos.lat)
+        assertEquals(1, d.selected!!.alternatives.size)
+        // Different names ("Major" / "Minor" seminary) are never collapsed: a choice.
+        val a = cand("Holy Rosary Major Seminary", LatLng(13.62, 123.19), "overture", "photon")
+        val b = cand("Holy Rosary Minor Seminary", LatLng(13.64, 123.20), "overture")
+        assertEquals("needs_choice", Confidence.decide(listOf(a, b), "holy rosary seminary", qc).state)
+    }
+
     @Test fun chainWithoutBranchNeedsChoiceOrderedByDistance() {
         val far = cand("Jollibee", LatLng(14.695, 121.087), "overture", "photon", street = "Commonwealth Avenue")
         val mid = cand("Jollibee", LatLng(14.653, 121.035), "overture", street = "Visayas Avenue")

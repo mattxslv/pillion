@@ -116,8 +116,9 @@ object OfflineEvidence : EvidenceProvider {
         for (e in rep.evidence) {
             when (e.kind) {
                 "outside_property", "far_from_landmark" -> if (e.severity != Severity.INFO) reasons += Reason(ReasonCode.POSITION_CONFLICT, e.text)
-                // (The listing's own town vs its point: only a clear contradiction; near a border it is noise.)
-                "outside_admin" -> if (e.severity == Severity.BAD) reasons += Reason(ReasonCode.OUTSIDE_ADMIN, e.text)
+                // "outside_admin" (the LISTING's own town vs its point) is not used: NCR has no provinces in COD-AB
+                // (districts instead), so it fired on correct Metro Manila places; the request's own towns are checked
+                // by adminMatch instead.
                 "admin_centroid", "stacked_coordinates" -> if (e.severity != Severity.INFO) suspect = true
                 "branch_name_conflict", "duplicate_branch" -> if (e.severity != Severity.INFO) reasons += Reason(ReasonCode.BRANCH_CONFLICT, e.text)
                 "landmark_point_agrees" -> agrees = rep.matches.any { it.landmark.source == "osm" }

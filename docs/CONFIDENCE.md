@@ -138,6 +138,8 @@ and arrival point (position 1.0).
 
 ## 3. Plug-in interfaces (commonMain `Confidence.kt`) and wiring
 
+(Wave 1 design; the integrated wiring as built is in §6.)
+
 All registered in `DestinationPlugins` (a Kotlin object; set them once at start, e.g. in `PhoneNav`'s init or
 the module's own init called from `PhoneNav.load`). Defaults are no-ops, so nothing changes until wired.
 
@@ -219,3 +221,121 @@ Photon outage; the Nominatim slot now waits (≤ 1.2 s per extra query) instead 
   apart (`upstream = "overture"`); the pack builder could keep `sources[1].dataset`.
 - Freshness is always null (no dates in the sources used).
 - Offline without a fix only searches already-loaded tiles (finding 21).
+## 6. Wave 2 (integrated branch `acc2/confidence`): wiring, calibration, lifecycle
+
+### Wiring (`jsMain/.../js/Wiring.kt`, installed on every request)
+
+| plug-in | implementation | what it feeds |
+|---|---|---|
+| `EvidenceProvider.adminAt` | `OfflinePlaces.locate` (COD-AB polygons) | empty barangay / city / province of candidates |
+| `EvidenceProvider.adminMatch(name, pos, context)` | `AdminAreas.find` + `contains` (pad 100 m barangay / 200 m town) | level containing the point (4 barangay, 3 city/district, 2 province), 0 = clearly outside, null = undecidable: within 500 m (barangay) / 1 km (town, `SNAP_M`) / 3 km (district point) of the border, or a Makati / Taguig / BGC / Fort Bonifacio name with the point in Makati or Taguig (COD-AB boundary dispute) — never a hard contradiction there |
+| `EvidenceProvider.position` | `LandmarkPack.check` → `PositionCheck` (radius 8 km, new optional `radiusM` hook in LandmarkPack) | `property` (inside / within the family tolerance), `osmPointAgrees` (an OSM point of the name within 75 m = an osm upstream), suspects (`admin_centroid` / `stacked_coordinates` WARN → position ≤ 0.3, reason admin_centroid), `outside_property` / `far_from_landmark` → position_conflict, `outside_admin` (BAD only), branch conflicts; a `ProposedPosition` becomes its own candidate (source osm, the landmark's name, property inside) |
+| `EvidenceProvider.landmarksNamed` | `LandmarkMatch.identify` (strict SAME, OSM only) around the found records (5 km) and the stated towns (15 km); > 3 hits = a generic name, none used; not for chains | an outline of exactly the requested name: a found record at it gains an osm source (often → VERIFIED), else the landmark is added as a candidate |
+| `ArrivalPlanner` | `LandmarkArrival`: `Arrival.plan` with the matched outline's rings and its mapped entrances (else entrances within 150 m), the personal arrival, the place | `arrival` (type, entrances); the chosen `ArrivalCandidate` goes to `Online.routes(arrival=)`; `Online.checkArrival` → `arrival.snapM`, `confidence.arrival`, reasons `snap_far` / `arrival_uncertain`; `needsConfirmation` on a destination the rider has not confirmed takes it off the dash's route choice and back to `needs_confirmation` |
+| candidate source "nationwide" | none needed: `OfflinePlaces.search` (the resolver's offline source) already queries the format-3 name index nationwide, ranked from the named town else the rider (order only) | — |
+| request building | `AddressText.parse` = `PhAddress.parse` (admin lookup when loaded): barangay / district / city / province of the shared address = the request's admin hints; no address: a town / district the NAME ends with ("Estrella Hospital Silang") | admin agreement of every candidate; town checks of missing words; drops candidates clearly outside the stated town when another one is inside |
+
+Landmark pack download: `PhoneNav.downloadMap` → places pack, then `LandmarkPack.download` (an older map server
+without it: "Landmarks: not available", everything else unchanged); `LandmarkPack.tick` in the frame loop;
+`deleteMap` deletes it; `mapStatus` shows its status line.
+
+### Calibration (VERIFIED needs one of these, plus strong identity, no branch conflict, no blocking reason)
+
+| path | position |
+|---|---|
+| two independent upstreams within the category tolerance (Nominatim + Photon + offline OSM = one) | 0.85 (+0.1 inside the named town) |
+| inside / within tolerance of the OSM outline it names (PositionCheck), or an OSM landmark of exactly that name agrees | 0.95 |
+| an OSM point of the same name within 75 m of an Overture record | counts as the second upstream |
+| one OpenStreetMap POI, **and** it lies inside the town / barangay the request names | 0.7 + 0.1 = 0.8 |
+| one Overture record lying inside the **barangay** the request names | 0.75 + 0.1 = 0.85 |
+| one Overture record, town only / no town | ≤ 0.6 → needs confirmation |
+| suspect coordinate (placeholder / stack), outside the outline, position conflict, outside the named town | ≤ 0.3 |
+
+Identity / disambiguation rules added:
+- **Exact names beat tenants and departments** (non-chain, or a chain request that names its branch): records whose
+  name is the request's apart from generic / outlet words and town or street words at the END of the name
+  ("Lucky Chinatown Mall - Binondo, Manila") are the place; "Timezone Fairview Terraces", "Admitting Section -
+  Davao Doctors Hospital", "San Simon High School, Pampanga" (a town at the start is part of the name) drop out
+  when an exact one exists. A number in the request must not be contradicted ("Makati Homes 1" ≠ "… 2").
+  Record clustering follows the same idea (a tenant is never merged into its mall).
+- **Copies of one place**: several records of the same name (non-chain, or the same named branch of a chain)
+  far apart: when exactly one has independent evidence (outline, two upstreams, OSM point) and the others have
+  none, it is the place and the others become `alternatives` (evidence decides, never distance).
+- **Branch named only by the address** (a street / town, not the name): branch 0.7 + reason branch_conflict
+  ("check it is the right one") — a long street has several branches ("Mercury Drug, Aguinaldo Highway, Imus").
+  A street word must be in the candidate's street or name ("Quezon Avenue" is not "Quezon City").
+- **Chain names with words of their own** ("Petron Treats" for "Petron"): identity ≤ 0.6, unmatched_words.
+- **Areas**: offline first (admin pack: barangay with the share's town as context, town, province, OSM district;
+  "San Pedro Cutud" = barangay San Pedro inside the stated town), its point = the OSM town node for a town (the
+  poblacion), else the polygon's centre; **several places of that name** ("San Isidro", "Malanday") → needs_choice
+  of the areas. The online Photon area lookup only for informal districts missing from the pack, or without it.
+- Street fallback: the result must be inside the shared town and carry the street's own words (the geocoder's
+  last resort used to be any weak match: "Dapitan Street, Quezon City" went to Dapitan City).
+
+### Lifecycle
+
+- Confirm → the route **starts** (no second step on the dash); a VERIFIED destination still shows the dash's route
+  choice.
+- A share while a route is active: the running route keeps its target until a new route actually starts (Go on the
+  route choice, or confirm on the iPhone); an unconfirmed destination never replaces it. ("navigating" in
+  `destinationInfo` only when the running route is this request's.)
+- Servers that never answer: the online area lookup is skipped when the admin pack is present (or, without it,
+  when the offline pack has a place of exactly that name); offline town checks use the admin polygons; an exact
+  offline match waits 4 s for the cross-check (rule, not arrival order) → resolves in ~4 s.
+- Nominatim (1 request/s) only for a request's first search; later searches use Photon + offline (no slot waits).
+- Shared directions: a failed route sets the request's error (`routing_failed`), not only a toast.
+- Typed Go (`navigateTo`) goes through the same pipeline (one line "Name, Town" is split; a typed street address
+  is also the street fallback). Dash Home / Work keep the old direct search.
+
+### Measured (2026-12-27, PC, `tools/search/bench`, record → replay; rider QC / Cebu / Davao per case)
+
+`node tools/search/bench/run.js --label wire1 --repeat 2 --pack ../work-geocode/ph3,../work-poi/landmarks` (record:
+1 909 cached + 363 polite live requests) and the same with `--net replay --repeat 1` (`wire1-replay`, 0 misses, identical
+outcomes). Tuning used the dev split only (runs dev1–dev6); holdout was run once at the end and not tuned on (one
+change suggested by a holdout failure was reverted). Baseline = QA's old-API run (`results/baseline`).
+
+| | split | OK | OK flag | WRONG flag | **WRONG silent** | NONE | choice (unneeded) | choice OK | single silent | correct % | silent-wrong % | unneeded warn % | p50 / p90 ms |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| baseline | dev (167) | 44 | 27 | 33 | **43** | 6 | 0 | 0 | 10 | 46.4 | 31.7 | 38 | 746 / 3 252 |
+| baseline | holdout (92) | 17 | 13 | 25 | **25** | 2 | 0 | 0 | 5 | 36.6 | 32.6 | 43.3 | 696 / 3 350 |
+| wire1-replay | dev (167) | 63 | 57 | 10 | **0** | 0 | 23 | 14 | 0 | 78.4 | **0** | 47.5 | 1 621 / 3 378 |
+| wire1-replay | holdout (92) | 33 | 29 | 11 | **0** | 0 | 9 | 10 | 0 | 75.6 | **0** | 46.8 | 1 746 / 2 995 |
+
+Precision / coverage (position cases; precision = right among single answers, coverage = single answers / cases;
+a choice is not a single answer):
+
+| | split | precision | coverage | VERIFIED (silent) precision | VERIFIED answers | needs_choice correct |
+|---|---|---|---|---|---|---|
+| baseline | dev | 48.3 % | 96.1 % | 50.6 % | 87 | 0 / 14 |
+| baseline | holdout | 37.5 % | 97.6 % | 40.5 % | 42 | 0 / 10 |
+| wire1 | dev | 92.3 % | 85.0 % | **100 %** | 63 | 14 / 14 |
+| wire1 | holdout | 84.9 % | 89.0 % | **100 %** | 33 | 10 / 10 |
+
+Consistency (2 repetitions, record run): 100 %. Routed 203 / 203, route end median 83 m from the truth. "Unneeded
+warnings" include the 30 area / barangay cases, which are NEEDS_CONFIRMATION by design (area_result).
+
+61 Google share links (`share_eval.js`, live, Photon reachable again; rider QC): OK 3, OK-flagged 28, WRONG-flagged 12,
+**WRONG-silent 0**, NONE 10, no truth 8; states needs_confirmation 34, needs_choice 12, unresolved 8, error 2,
+confirmed 5; Google's pin among the candidates in 35; resolve median 1.1 s, p90 2.4 s. (Most of these links are
+Overture-only motorcycle shops named with a town: one source, town-level agreement → confirmation.)
+
+Remaining non-OK cases (wire1), by cause — none silent:
+- **Chain + street, no house number** (b024 b025 b030 b033 b039 b042 b043 b050 b069 b070 b085 b086 b087 b088 b089 b090
+  b091): a street names no branch and most branch records have no street field; several branches → choice, or the
+  only one on that street with a warning (position error of the right branch or another branch: flagged).
+- **Several records / institutions of one name, no independent evidence for one of them** (b107 b116 b123 b128 b141
+  b148 b171 b193 b211 b232 b238 b241 b245 b247; b176 Major / Minor seminary; b242 "Pio Chapel"): choice, the truth
+  is in the list in most.
+- **"… motorcycle parking" inputs** (b151–b156): parking features are not searchable by name; the place's name match
+  is flagged (unmatched_words) or a choice.
+- **Address only** (b164 b165 b166): the business is in no data; same-address listings / the street are 0.9–1.9 km
+  off (approximate_address).
+- **Overture position error of a single record** (b113 a different "Tagaytay Medical Center", b167 18 km, b169 12 km,
+  b178 680 m, b195 3 km, b200 another salon): single_source / position_conflict, flagged.
+- **Areas**: b015 the barangay is "San Pedro" in COD-AB (sitio name "Cutud" dropped), 6 km from Wikidata's point;
+  b246 "Rizal Monument" matched an OSM quarter "Rizal Monument Area" (Baguio, alt name) — holdout, left as is;
+  b258 two "San Agustin" villages in Biñan → choice.
+
+Latency: p50 1.6–1.7 s, p90 3.0–3.4 s with replayed (recorded) server times — slightly above the 1.5 / 3 s target;
+~1 s is the two OSM servers, ~0.3 s the landmark position checks (≤ 4 per request), ~0.17 s the landmark name
+lookup. Not measured on the iPhone (JavaScriptCore without JIT: expect slower offline parts).

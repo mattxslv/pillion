@@ -45,7 +45,7 @@ let caseLive = false;
 const fileCache = new Map();
 const files = new Proxy({}, { get(_, n) { const k = String(n).replace(/^map-/, ''); if (fileCache.has(k)) return fileCache.get(k);
   const d = packDirs.find(d => fs.existsSync(path.join(d, k))); const b = d ? fs.readFileSync(path.join(d, k)) : undefined; fileCache.set(k, b); return b; } });
-let valhallaDest = null, route = null, logs = [], pending = 0, lastActivity = Date.now();
+let valhallaDest = null, route = null, logs = [], pending = 0, lastActivity = Date.now(), attemptNo = 0;
 // The app's clock = real time + skew (see the per-attempt jump below). Harness timeouts use real time.
 const clock = { skew: 0 }; const RealDate = Date;
 class FakeDate extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + clock.skew); } static now() { return RealDate.now() + clock.skew; } }
@@ -65,7 +65,9 @@ ctx.NavHost = {
     const isRoute = u.includes('valhalla') && !u.includes('%22osrm%22') && !u.includes('"osrm"');
     if (isRoute) { try { const j = JSON.parse(decodeURIComponent(u.split('json=')[1] || '{}')); const l = j.locations || []; if (l.length) valhallaDest = l[l.length - 1]; } catch (e) {} }
     pending++; lastActivity = Date.now();
-    const done = (t, st) => { pending--; lastActivity = Date.now(); if (isRoute) onRouteBody(t, st); try { cb(t, st); } catch (e) { logs.push('nav: HOST callback threw ' + e); } };
+    // (a route answer belongs to the attempt that asked for it: a late answer of the previous case is not this case's route)
+    const myAttempt = attemptNo;
+    const done = (t, st) => { pending--; lastActivity = Date.now(); if (isRoute && myAttempt === attemptNo) onRouteBody(t, st); try { cb(t, st); } catch (e) { logs.push('nav: HOST callback threw ' + e); } };
     const hit = netMode !== 'live' && cache[u];
     if (hit) { netStats.hits++; setTimeout(() => done(hit.body, hit.status), fastReplay ? 5 : Math.min(hit.ms, 30000)); return; }
     if (netMode === 'replay') { netStats.misses++; (netStats.missHosts ||= {})[hostOf(u)] = (netStats.missHosts[hostOf(u)] || 0) + 1; setTimeout(() => done(null, 0), 5); return; }
@@ -98,7 +100,7 @@ const FAIL_RE = /no place|not found|failed|couldn|nothing to|took too long|no ro
 const FLAG_RE = /NOT SURE|words not in its name|APPROXIMATE|lookup failed|could not be checked/;
 
 async function runOld(c) {
-  valhallaDest = null; route = null; logs = [];
+  valhallaDest = null; route = null; logs = []; attemptNo++;
   nav.stopNavigation();
   const [rl, ro] = c.rider; const t0 = Date.now();
   if (c.api === 'typed') nav.navigateTo(c.input, rl, ro, true); else nav.navigateShared(c.input, rl, ro, true);
@@ -123,7 +125,7 @@ async function runOld(c) {
 }
 
 async function runNew(c, rep) {
-  valhallaDest = null; route = null; logs = [];
+  valhallaDest = null; route = null; logs = []; attemptNo++;
   const reqId = `${c.id}-${rep}-${Date.now()}`;
   const [rl, ro] = c.rider; const t0 = Date.now();
   try { nav.cancelDestination && nav.cancelDestination('') } catch (e) {}

@@ -315,7 +315,8 @@ object Confidence {
     fun branchWords(tokens: List<String>, brand: List<String>): List<String> {
         val t = if (tokens.firstOrNull() == "the") tokens.drop(1) else tokens
         val rest = if (t.size >= brand.size && t.subList(0, brand.size) == brand) t.drop(brand.size) else t.filter { it !in brand }
-        return rest.filter { it !in PlaceText.GENERIC && it !in OUTLET_WORDS && !it.any { c -> c.isDigit() } && it.length >= 2 }.distinct()
+        // ("manila" is generic for search, but names a branch: "Robinsons Place Manila".)
+        return rest.filter { (it !in PlaceText.GENERIC || it == "manila") && it !in OUTLET_WORDS && !it.any { c -> c.isDigit() } && it.length >= 2 }.distinct()
     }
 
     /** [word] (or its alias' words: "bgc" -> bonifacio global city) is in the candidate's name, street or towns. */
@@ -332,9 +333,18 @@ object Confidence {
     fun ownWords(c: DestCandidate, requestTokens: Set<String>): List<String> {
         if (c.kind == PlaceKind.AREA || c.kind == PlaceKind.STREET || c.kind == PlaceKind.ADDRESS || c.kind == PlaceKind.COORDINATE) return emptyList()
         val own = PlaceText.lowerFold(listOf(c.street, c.city, c.barangay, c.province).joinToString(" "))
-        return PlaceText.tokens(c.name).filter { w -> w !in requestTokens && w !in PlaceText.GENERIC && w !in OUTLET_WORDS &&
-            !w.any { ch -> ch.isDigit() } && w.length >= 3 && !PlaceText.wordEq(own, w) && !PhPlaces.isPlace(w) && !ShareCheck.ALIASES.containsKey(w) &&
-            requestTokens.none { r -> r.length >= 4 && (w.startsWith(r) || r.startsWith(w)) } }
+        fun placeLike(w: String) = w in PlaceText.GENERIC || w in OUTLET_WORDS || PlaceText.wordEq(own, w) || PhPlaces.isPlace(w) ||
+            ShareCheck.ALIASES.containsKey(w) || w.any { ch -> ch.isDigit() }
+        // Town / street words count as descriptors only at the END of the name ("Lucky Chinatown Mall - Binondo,
+        // Manila"); at the start they are part of another name ("San Simon High School" is not "Pampanga High School").
+        val ws = PlaceText.tokens(c.name).toMutableList()
+        // A number the request has and the name contradicts ("Makati Homes 1" vs "Makati Homes 2", "Phase 3").
+        val rn = requestTokens.filter { t -> t.all { it.isDigit() } }.toSet()
+        val cn = ws.filter { t -> t.all { it.isDigit() } }.toSet()
+        val numClash = rn.isNotEmpty() && cn.isNotEmpty() && rn.intersect(cn).isEmpty()
+        while (ws.isNotEmpty() && ws.last() !in requestTokens && placeLike(ws.last())) ws.removeAt(ws.size - 1)
+        return (if (numClash) listOf("#" + cn.sorted().joinToString("/")) else emptyList()) + ws.filter { w -> w !in requestTokens && w !in PlaceText.GENERIC && w !in OUTLET_WORDS && w.length >= 3 &&
+            !w.any { ch -> ch.isDigit() } && requestTokens.none { r -> r.length >= 4 && (w.startsWith(r) || r.startsWith(w)) } }
     }
 
     /** Longest common prefix of the candidates' distinctive name words: the brand of a chain found in the data. */
@@ -456,7 +466,7 @@ object Confidence {
      * [requestText] = the most specific text of the request (name + address), used to tell whether it names a
      * branch. [near] = the rider (orders the list only; it never picks a branch).
      */
-    fun decide(cands: List<DestCandidate>, requestText: String, near: LatLng?, nameText: String = requestText): Decision {
+    fun decide(cands: List<DestCandidate>, requestText: String, near: LatLng?, nameText: String = requestText, streetText: String = ""): Decision {
         if (cands.isEmpty()) return Decision("unresolved", Classification.UNRESOLVED, emptyList(), null, emptyList(), null,
             ErrorCode.NOT_FOUND, "no place found")
         for (c in cands) c.distanceKm = near?.let { Geo.distance(it, c.pos) / 1000.0 }
@@ -494,7 +504,8 @@ object Confidence {
         fun strong(c: DestCandidate) = c.adminInside != false && !c.suspect &&
             (c.property?.withinTolerance == true || independentSources(c.sources) >= 2 || c.osmPointAgrees)
         var resolvedCopies = false
-        if (chain == null && pairs.isNotEmpty() && others.size >= 2) {
+        val reqTokens = PlaceText.tokens(nameText).toSet() + tokens
+        if (chain == null && pairs.isNotEmpty() && others.size >= 2 && others.all { ownWords(it, reqTokens).isEmpty() }) {
             val st = others.filter { strong(it) }
             if (st.size == 1 && others.filter { it !== st[0] }.all { o -> independentSources(o.sources) <= 1 && o.property?.withinTolerance != true && !o.osmPointAgrees }) {
                 val w = st[0]
@@ -512,11 +523,29 @@ object Confidence {
         } else if (chainLike && others.isNotEmpty()) {
             val brand = chain ?: commonBrand(others)
             val bw = branchWords(tokens, brand)
-            val matching = if (bw.isEmpty()) emptyList() else others.filter { c -> bw.all { present(c, it) } }
+            // A word of the shared STREET must be in the candidate's street or name ("Quezon Avenue" is not "Quezon City").
+            val streetOnly = PlaceText.tokens(streetText).toSet() - PlaceText.tokens(nameText).toSet()
+            fun hit(c: DestCandidate, w: String) = if (w in streetOnly) {
+                val nm = PlaceText.lowerFold(c.name).replace("$w city", " ")
+                PlaceText.wordEq(PlaceText.lowerFold(c.street), w) || PlaceText.joinedWordsHit(c.street, w) || PlaceText.wordEq(nm, w)
+            } else present(c, w)
+            val matching = if (bw.isEmpty()) emptyList() else others.filter { c -> bw.all { hit(c, it) } }
             // A branch whose own NAME carries the branch words ("SEC Motosupply - Pangasinan") beats one that only
             // lies in the named province / town ("SEC Motosupply - Urdaneta", also in Pangasinan).
             val byName = matching.filter { c -> bw.all { w -> PlaceText.wordEq(PlaceText.lowerFold(c.name), w) || PlaceText.joinedWordsHit(c.name, w) } }
-            val identified = if (byName.isNotEmpty()) byName else matching
+            var identified = if (byName.isNotEmpty()) byName else matching
+            if (identified.size > 1 && identified.all { ownWords(it, reqTokens).isEmpty() }) {
+                // Several records of the SAME named branch ("SM Southmall" listed three times): one with independent
+                // position evidence and the others with none -> it is the branch, the others are alternatives.
+                val st = identified.filter { strong(it) }
+                if (st.size == 1 && identified.filter { it !== st[0] }.all { o -> independentSources(o.sources) <= 1 && o.property?.withinTolerance != true && !o.osmPointAgrees }) {
+                    for (o in identified) if (o !== st[0]) {
+                        val d = Geo.distance(o.pos, st[0].pos)
+                        st[0].alternatives += Alternative(srcList(o), o.pos, d, "${srcList(o)} lists it ${fmtM(d)} away (no other source agrees)")
+                    }
+                    identified = st
+                }
+            }
             val chainName = if (chain != null) displayBrand(named, chain) else displayBrand(named, brand)
             if (chain != null) for (c in others) {
                 val own = listOf(c.street, c.city, c.barangay, c.province).joinToString(" ").let { PlaceText.lowerFold(it) }
@@ -529,7 +558,14 @@ object Confidence {
                     keep = identified
                     // Named by the request's own name, or only by its address (street / town)?
                     val bwName = branchWords(PlaceText.tokens(nameText), brand)
-                    identified[0].branchState = if (bwName.isNotEmpty() && bwName.all { present(identified[0], it) }) BranchState.NAMED else BranchState.NAMED_BY_ADDRESS
+                    // Named by the shared street AND house number, both in the record's own street field: the branch.
+                    // (A street alone does not name a branch: a long road has several.)
+                    val num = PlaceText.tokens(streetText).firstOrNull { t -> t.any { it.isDigit() } }
+                    val st0 = PlaceText.lowerFold(identified[0].street)
+                    val viaStreet = num != null && PlaceText.wordEq(st0, num) && bw.filter { it in streetOnly }.let { sw -> sw.isNotEmpty() &&
+                        sw.all { PlaceText.wordEq(st0, it) || PlaceText.joinedWordsHit(identified[0].street, it) } }
+                    identified[0].branchState = if ((bwName.isNotEmpty() && bwName.all { present(identified[0], it) }) || viaStreet) BranchState.NAMED
+                        else BranchState.NAMED_BY_ADDRESS
                 }
                 identified.size > 1 -> { keep = identified; for (c in keep) c.branchState = BranchState.UNNAMED }
                 else -> { keep = others; for (c in keep) c.branchState = BranchState.UNNAMED }

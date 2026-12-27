@@ -184,11 +184,21 @@ object ShareResolver {
         val missing: List<String> get() = first.missing.filter { m -> places.all { m in it.missing } }
     }
 
+    /**
+     * Two records name the same place: the same letters, or one name is the other plus only generic / outlet / place
+     * words ("SM City North EDSA" = "SM North EDSA"). A tenant ("Starbucks Ayala Malls Feliz") is NOT its mall.
+     */
     private fun sameName(a: Place, b: Place): Boolean {
         val x = PlaceText.squash(a.name); val y = PlaceText.squash(b.name)
-        return x == y || (x.length >= 5 && y.contains(x)) || (y.length >= 5 && x.contains(y)) ||
-            (x.length >= 6 && y.length >= 6 && (x.contains(y.take(6)) || y.contains(x.take(6))))
+        if (x == y) return true
+        val ta = PlaceText.tokens(a.name).toSet(); val tb = PlaceText.tokens(b.name).toSet()
+        fun minor(w: String) = w in PlaceText.GENERIC || w in MINOR_WORDS || PhPlaces.isPlace(w) || w.any { it.isDigit() } || w.length < 3
+        return (ta - tb).all { minor(it) } && (tb - ta).all { minor(it) } && ta.intersect(tb).any { !minor(it) }
     }
+
+    /** Words that don't change which place a name means (outlet / branch descriptors). */
+    private val MINOR_WORDS = setOf("mall", "malls", "branch", "main", "official", "inc", "corp", "center", "centre", "store", "shop",
+        "restaurant", "resto", "cafe", "hospital", "school", "college", "university", "church", "parish", "office", "station")
 
     private fun cluster(places: List<Place>): List<Cluster> {
         val out = ArrayList<Cluster>()
@@ -285,7 +295,8 @@ object ShareResolver {
         }
         fun finish(cands0: List<DestCandidate>, how: String) {
             val cands = enrich(cands0, hints, req.name.ifEmpty { qs.firstOrNull()?.substringBefore(",") ?: "" }, near)
-            val d = Confidence.decide(cands + weakPersonal, requestText, near, req.name.ifEmpty { qs.firstOrNull()?.substringBefore(",") ?: "" })
+            val d = Confidence.decide(cands + weakPersonal, requestText, near, req.name.ifEmpty { qs.firstOrNull()?.substringBefore(",") ?: "" },
+                addr?.let { "${it.number} ${it.street}".trim() } ?: "")
             if (d.state == "needs_choice") log("NOT SURE: ${d.candidates.size} candidates (${d.reasons.firstOrNull()?.code}): " +
                 d.candidates.take(4).joinToString(" | ") { "${it.label()} (${it.sources.joinToString("+") { s -> s.src }})" })
             else d.selected?.let { c -> log("found: ${c.label()} (${c.sources.joinToString("+") { it.src }}) ${c.classification}" +
@@ -371,16 +382,31 @@ object ShareResolver {
                 // a shop that happens to have the area in its name. Its point is a centre: never presented as exact.
                 val head = qs[0].substringBefore(",").trim()
                 val headCtx = (qs[0].substringAfter(",", "").split(',').map { it.trim() }.filter { it.isNotEmpty() } + hints).distinct()
-                val offArea = if (head.isNotEmpty() && PlaceText.tokens(head).size <= 4) offlineArea(head, headCtx) else null
-                if (offArea != null) {
-                    log("found: area ${offArea.name} (admin areas) — NOT SURE: area, centre point")
-                    val pt = interiorPoint(offArea)
+                val areas = if (head.isNotEmpty() && PlaceText.tokens(head).size <= 4) offlineAreas(head, headCtx) else emptyList()
+                fun areaCand(a: AdminArea): DestCandidate {
+                    val pt = interiorPoint(a)
+                    val chainNames = try { OfflinePlaces.adminAreas()!!.chain(a).drop(1).map { it.name } } catch (e: Throwable) { emptyList() }
                     val c = DestCandidate(head, pt, PlaceKind.AREA, NameMatch.PLACE_NAME,
-                        listOf(SourceRef(if (offArea.isDistrict) "osm" else "admin", offArea.psgc.ifEmpty { "admin/${offArea.id}" }, pt,
-                            if (offArea.isDistrict) "osm" else "codab")), offArea.kind.ifEmpty { "area" }, "", headCtx.firstOrNull() ?: "")
+                        listOf(SourceRef(if (a.isDistrict) "osm" else "admin", a.psgc.ifEmpty { "admin/${a.id}" }, pt, if (a.isDistrict) "osm" else "codab")),
+                        a.kind.ifEmpty { "area" }, "", chainNames.firstOrNull() ?: headCtx.firstOrNull() ?: "", "", chainNames.getOrNull(1) ?: "")
                     c.centroid = true
                     near?.let { c.distanceKm = Geo.distance(it, c.pos) / 1000.0 }
-                    cb(Outcome(Confidence.single(c), null, "", "area")); return
+                    return c
+                }
+                if (areas.size == 1) {
+                    log("found: area ${areas[0].name} (admin areas) — NOT SURE: area, centre point")
+                    cb(Outcome(Confidence.single(areaCand(areas[0])), null, "", "area")); return
+                }
+                if (areas.size > 1) {
+                    // Several places of that name (San Isidro, Malanday): the rider chooses; proximity only orders.
+                    val cs = areas.map { areaCand(it) }
+                    for (c in cs) Confidence.assess(c)
+                    val ordered = Confidence.order(cs, near).take(10)
+                    ordered.forEachIndexed { i, c -> c.id = "c${i + 1}" }
+                    log("NOT SURE: ${areas.size} areas named $head: " + ordered.take(4).joinToString(" | ") { it.label() })
+                    val rs = listOf(app.pillion.nav.search.Reason(app.pillion.nav.search.ReasonCode.AREA_RESULT, "Several places are called \"$head\": choose one"))
+                    cb(Outcome(app.pillion.nav.search.Decision("needs_choice", app.pillion.nav.search.Classification.NEEDS_CONFIRMATION, ordered, null, rs,
+                        ordered[0].dims, ErrorCode.AMBIGUOUS, "Several places are called $head"), null, "", "area")); return
                 }
                 // The admin pack knows every town / barangay and the OSM districts: no online area lookup then, except for
                 // informal districts it lacks (Ortigas Center, Divisoria). Without it (old pack): the online lookup,
@@ -494,9 +520,12 @@ object ShareResolver {
         tryQuery(0)
     }
 
-    /** The admin area a request's head names exactly ("Cubao", "Silang" + "Cavite", "Fairview" + "Quezon City"), if unambiguous. */
-    private fun offlineArea(head: String, ctx: List<String>): AdminArea? {
-        if (OfflinePlaces.adminAreas() == null || head.length < 3) return null
+    /**
+     * The admin areas a request's head names exactly ("Cubao", "Silang" + "Cavite", "Fairview" + "Quezon City"): one,
+     * or several distinct places of that name (towns > 30 km apart, districts / barangays > 3 km apart), or none.
+     */
+    private fun offlineAreas(head: String, ctx: List<String>): List<AdminArea> {
+        if (OfflinePlaces.adminAreas() == null || head.length < 3) return emptyList()
         val levels = if (ctx.isNotEmpty()) setOf(AdminAreas.CITY, AdminAreas.PROVINCE, AdminAreas.BARANGAY, AdminAreas.DISTRICT)
             else setOf(AdminAreas.CITY, AdminAreas.PROVINCE, AdminAreas.DISTRICT)
         var found = try { OfflinePlaces.findAdmin(head, ctx, levels) } catch (e: Throwable) { emptyList() }
@@ -509,9 +538,14 @@ object ShareResolver {
             found = (try { OfflinePlaces.findAdmin(ws.dropLast(1).joinToString(" "), ctx, setOf(AdminAreas.BARANGAY, AdminAreas.DISTRICT)) } catch (e: Throwable) { emptyList() })
                 .filter { ar -> aa.chain(ar).drop(1).any { PhAddress.adminKey(it.name) in ck || it.altNames.any { n -> PhAddress.adminKey(n) in ck } } }
         }
-        if (found.isEmpty()) return null
-        val c0 = found[0].center
-        return if (found.all { Geo.distance(it.center, c0) < 30_000 }) found[0] else null
+        if (found.isEmpty()) return emptyList()
+        // Distinct places: a district point near a barangay of the same name is one place; keep the first of each.
+        val out = ArrayList<AdminArea>()
+        for (a in found) {
+            val lim = if (a.level <= AdminAreas.CITY) 30_000.0 else 3_000.0
+            if (out.none { o -> Geo.distance(o.center, a.center) < maxOf(lim, if (o.level <= AdminAreas.CITY) 30_000.0 else 3_000.0) }) out += a
+        }
+        return out
     }
 
     /** The town / district a name ENDS with ("Estrella Hospital Silang", "SM City Dasmariñas"), if one and unambiguous. */
@@ -521,8 +555,11 @@ object ShareResolver {
         for (n in minOf(3, ws.size - 1) downTo 1) {
             val phrase = ws.takeLast(n).joinToString(" ")
             if (n == 1 && (phrase.length < 4 || phrase in PlaceText.GENERIC)) continue
-            val f = try { OfflinePlaces.findAdmin(phrase, emptyList(), setOf(AdminAreas.CITY, AdminAreas.DISTRICT)) } catch (e: Throwable) { emptyList() }
-            if (f.isNotEmpty() && f.all { Geo.distance(it.center, f[0].center) < 30_000 }) return f[0].name
+            // Towns only (district names repeat in school / church names: "Montessori dei San Lorenzo"); a longer
+            // phrase naming several towns ("San Fernando") is ambiguous: no hint, and no shorter guess.
+            val f = try { OfflinePlaces.findAdmin(phrase, emptyList(), setOf(AdminAreas.CITY)) } catch (e: Throwable) { emptyList() }
+            if (f.isEmpty()) continue
+            return if (f.all { Geo.distance(it.center, f[0].center) < 30_000 }) f[0].name else null
         }
         return null
     }
@@ -591,7 +628,10 @@ object ShareResolver {
             if (lv != null) { if (c.adminInside != false) { c.adminInside = true; c.adminLevel = maxOf(c.adminLevel, lv) } }
             else if (ms.any { it == 0 } && c.adminInside == null) c.adminInside = false
         }
-        var checked = 0
+        // A chain named without its branch becomes a choice whatever the positions say: no position checks then.
+        val nt = PlaceText.tokens(name)
+        val bareChain = Confidence.chainOf(nt)?.let { Confidence.branchWords(nt, it).isEmpty() && hints.isEmpty() } == true
+        var checked = if (bareChain) MAX_CHECKS else 0
         for (c in cands) {
             if (c.kind == PlaceKind.PERSONAL || c.kind == PlaceKind.AREA || c.kind == PlaceKind.STREET || c.kind == PlaceKind.COORDINATE) continue
             adminOf(c)
