@@ -57,6 +57,7 @@ struct WaypointHome: View {
                         .ignoresSafeArea(edges: .bottom)
                         .allowsHitTesting(model.toast != nil)
                 }
+                .sheet(item: $model.picker) { k in HomePlacePicker(model: model, kind: k) }   // (own view: one sheet per view)
             }
             .navigationBarHidden(true)
             .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { typing = false } } }
@@ -68,8 +69,14 @@ struct WaypointHome: View {
                 model.refreshWeather(force: true)
                 #if DEBUG
                 if dest.startDemoIfRequested() { showConfirm = true }
+                HomeTour.start()
                 #endif
             }
+            #if DEBUG
+            .onReceive(NotificationCenter.default.publisher(for: HomeTour.focusNote)) { _ in typing = true }
+            .onReceive(NotificationCenter.default.publisher(for: HomeTour.settingsNote)) { _ in showSettings = true }
+            .onReceive(NotificationCenter.default.publisher(for: HomeTour.closeSettingsNote)) { _ in showSettings = false }
+            #endif
             .onDisappear { dest.setHomeVisible(false); dest.setMapVisible(false) }
             .onChange(of: scheme) { dest.setDark($0 == .dark) }
             .onChange(of: typing) { model.searchFocused = $0; if $0 { session.updateSuggestions(model.query) } }
@@ -90,7 +97,6 @@ struct WaypointHome: View {
             .onChange(of: attentionKey) { _ in autoOpenConfirm() }
             .onChange(of: scenePhase) { ph in if ph == .active { autoOpenConfirm(); HomeMap.shared.retryIfFailed() } }
             .sheet(isPresented: $showSettings) { WaypointSettings(showMirroring: $showMirroring) }
-            .sheet(item: $model.picker) { k in HomePlacePicker(model: model, kind: k) }
             .fullScreenCover(isPresented: $showMirroring) { MirroringScreen(bridge: bridge) }
         }
         .navigationViewStyle(.stack)

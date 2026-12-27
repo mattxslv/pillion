@@ -55,7 +55,7 @@ jobs:
   # (dash frames, app log, summary) are uploaded as the "sim-e2e-report" artifact and shown on the run page.
   sim-e2e:
     runs-on: macos-15-intel   # same as the IPA job: arm64 runners were never acquired (both queued 15 min, cancelled)
-    timeout-minutes: 80   # 2026-12-27: sim e2e + confirm screenshots took 62 min on the Intel runner
+    timeout-minutes: 130  # 2026-12-27: sim e2e + confirm screenshots took 62 min on the Intel runner; + UI tour
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -83,6 +83,20 @@ jobs:
         run: swiftc -o /tmp/pendingqueue-test iosApp/Shared/PendingRequests.swift tools/swift/pendingqueue/main.swift && /tmp/pendingqueue-test
       - name: Share-flow test (navcore.js, fake network)
         run: node tools/search/share_flow_test.js
+      # Advisory: UI tour of the new home screen (-WaypointUITour, HomeTour.swift): a screenshot per step.
+      - name: Home screen UI tour (advisory)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 40   # includes the first simulator build
+        run: bash tools/dashemu/ui_tour.sh ui-tour
+      - name: Upload UI tour
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-tour
+          path: ui-tour
+          if-no-files-found: warn
       - name: Simulator end-to-end test
         # Advisory on the Intel runner (2026-12-22): the host pauses the simulator for up to 22 s at a time, so
         # the emulator's time-scripted switch presses can land before the app reached the matching state
