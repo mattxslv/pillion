@@ -89,6 +89,9 @@ ctx.NavHost = {
   readChunk(n, off, len, inflate) { const b = files[n].subarray(off, off + len); return (inflate ? zlib.inflateRawSync(b) : b).toString('utf8'); },
   download(u, n, cb) { cb(true, 0, 'offline test') }, getPref() { return null }, setPref() {},
 };
+// --host-timer: the app's NavHost.later(ms, cb) (ScriptEngine.swift, builds after 2026-12-27): search slices also run
+// between dash frames. Without it only frames / network callbacks advance the search (older app builds).
+if (opt('host-timer', false)) ctx.NavHost.later = (ms, cb) => setTimeout(cb, ms);
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(repo, 'phonejs', 'navcore.js'), 'utf8'), ctx);
 const nav = new (vm.runInContext('navcore.app.pillion.nav.js.PhoneNav', ctx))();

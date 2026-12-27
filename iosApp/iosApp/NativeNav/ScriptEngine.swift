@@ -137,6 +137,18 @@ final class ScriptEngine {
             }
         }
         host.setObject(resolve, forKeyedSubscript: "resolve" as NSString)
+        // [perf] A one-shot timer on `queue` (navcore Work.kt): destination search slices (~40 ms each) also run
+        // between dash frames, so a search finishes sooner without one long slice. The dash frames share this
+        // serial queue, so a frame waits at most one slice. Callback held strongly until it fires (see fetch).
+        let later: @convention(block) (Double, JSValue) -> Void = { [weak self] ms, cb in
+            guard let self = self else { return }
+            let id = self.hold(cb)
+            self.queue.asyncAfter(deadline: .now() + max(0, min(ms, 60_000)) / 1000) {
+                let cb = self.release(id)
+                self.timed("search work") { cb?.call(withArguments: []) }
+            }
+        }
+        host.setObject(later, forKeyedSubscript: "later" as NSString)
         installFileHost(host)
         c.setObject(host, forKeyedSubscript: "NavHost" as NSString)
         c.evaluateScript("var console = { log: function(s){ NavHost.log(String(s)); }, warn: function(s){ NavHost.log('WARN ' + s); }, error: function(s){ NavHost.log('ERROR ' + s); } };")

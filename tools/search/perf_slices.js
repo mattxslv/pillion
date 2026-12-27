@@ -41,6 +41,8 @@ ctx.NavHost = {
   readChunk(n, off, len, inflate) { const b = file(n).subarray(off, off + len); return (inflate ? zlib.inflateRawSync(b) : b).toString('utf8'); },
   download(u, n, cb) { cb(true, 0, 'offline test'); }, getPref() { return null; }, setPref() {},
 };
+// --host-timer: NavHost.later (app builds after 2026-12-27), each call timed as its own slice.
+if (argv.includes('--host-timer')) ctx.NavHost.later = (ms, cb) => setTimeout(() => timed('host later', () => cb()), ms);
 vm.createContext(ctx);
 let t0 = performance.now();
 // --navcore FILE: e.g. navcore/build/dist/js/productionExecutable/navcore.js (same code, with its source map, for --cpu-prof)
