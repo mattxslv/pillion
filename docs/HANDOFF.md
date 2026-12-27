@@ -40,15 +40,15 @@ Rebuild the script after Kotlin changes (needs the JDK): `./gradlew :navcore:syn
 
 ## 3. How the owner works with you
 
-He takes screenshots of the preview (`home.html`) and says what to change. You change `phonejs/home.html`
+The owner takes screenshots (of the preview `home.html`, or of the installed app) and says what to change. You change `phonejs/home.html`
 (or the navcore Kotlin + rebuild), reload the preview, and say in 1-3 lines what changed.
 
-His preferences (learned the hard way):
+Their preferences (learned the hard way):
 - Look and feel like Google Maps; symmetric buttons; no "…" truncation (let text wrap); no wasted space.
 - Every action must visibly confirm itself (toast with Undo, chip updates, map moves). Never a silent button.
 - The dash preview must show exactly what the real bike shows (app defaults: full-screen layout, strip mode
   "Auto" => the trip text goes in the dash's own bottom bar and NOT as a pill in our picture).
-- Don't spam preview screenshots/automation; he sometimes declines them. Reload and let him look.
+- Don't spam preview screenshots/automation; they sometimes decline them. Reload and let them look.
 - Be honest about what is verified (tested in the browser / on the bike) and what is not.
 
 ## 4. Working rules
@@ -69,48 +69,51 @@ His preferences (learned the hard way):
 - Do not modify the motorcycle's firmware, ECU, smart key, ABS or electronics. Keep the original screen
   mirroring working.
 - No Google Maps / Google Places / Apple MapKit data or coordinates shown on our OSM-based maps; no scraping.
-- No paid APIs, subscriptions, accounts or charges without telling the owner the exact cost and getting his
+- No paid APIs, subscriptions, accounts or charges without telling the owner the exact cost and getting their
   explicit OK. Current free services: OpenFreeMap tiles, Photon, Nominatim, Valhalla (public), Overpass,
   Open-Meteo, Esri basemap tiles (dash overview). Keep all attributions (Settings > About, map credit).
 - Never commit signing certificates, provisioning profiles or secrets.
 - Don't claim something works on the bike unless the owner tested it physically.
 
-## 6. Current state (2026-12-27 evening)
+## 6. Current state (2026-12-28)
 
-Installed on his phone: IPA from commit 22816bb (release `waypoint-test-2026-12-21` on the fork):
-MapLibre full-screen home map, share from Google Maps without App Group, Settings feedback. Script fixes since
-then arrive automatically.
+The `home.html` design is now ported to the iPhone app (Swift):
+- `iosApp/iosApp/NativeNav/HomeModel.swift`: state + actions (search, results, place card, Home/Work/saved,
+  picker, trip/route choice, live navigation info, toasts with Undo, weather).
+- `HomeMap.swift`: MapLibre Native map (pins, time bubbles, routes under labels, follow camera 3-D/2-D,
+  ridden part grey, dropped pin, tap/long-press).
+- `HomeViews.swift`: search bar + suggestions, results list, place card, trip card, sheet content, nav overlay,
+  picker. `WaypointHome.swift`: the screen, the 3-height sheet, Settings (with Appearance).
+- `HomeTour.swift` (Debug only): `-WaypointUITour` walks 22 screens for the CI screenshot tour.
+Keep `phonejs/home.html` and the Swift port in sync: design in the browser, then port.
 
-Designed in `phonejs/home.html` but NOT yet in the iPhone app (this is the main open task):
-- Search bar with live + typo-tolerant suggestions (navcore `suggestOnline` / `typoRetry`); results as
-  category pins with names (canvas icons) + a compact list; a single result opens the place card.
-- Place card (tap a map label, or long-press anywhere): Directions / Home / Work / Save / Copy, toast + Undo.
-- Home / Work / Add picker: search, "Use my current location", "Choose on the map" (reverse geocoding: Photon).
-- Bottom sheet: 3 heights following the finger; greeting + weather pill (Open-Meteo); Home/Work/saved chips;
-  Nearby categories; Recent.
-- Trip card: big time, "to X · arrive hh:mm", equal route-choice buttons (navcore `chooseRoute`,
-  `mapOverlay().info`), Start; time bubbles on each route on the map; routes drawn under map labels.
-- Navigation view after Start: 3-D heading-up / 2-D north-up follow camera interpolated every frame,
-  Google-style green turn card + "Then" box, speed square, street bubble at the turn, ridden part grey,
-  Re-centre (navcore `navInfo()`).
-- Settings: the app's sections + new "Appearance" (Automatic / Light / Dark).
+Published IPA: release `waypoint-test-2026-12-21` on the fork (see its notes for the commit). Verified only:
+it compiles; the simulator dash end-to-end test passes (24/24 checks); the UI tour runs. NOT verified on the
+owner's phone or on the bike yet.
 
-Already live in the script (no reinstall needed): typo retry, chooseRoute, mapOverlay info, navInfo,
-dashStripText, the dash keeps the live map while the route is chosen on the phone (`routeChoiceOnDash`),
-no "Check destination on iPhone" card during that choice.
+First UI tour (commit 90079a3) found and fixed (ac5db90): the search field kept focus after a search /
+Directions so the suggestion box covered every later screen; the suggestion box overflowed up behind the
+search bar and its empty hint filled 340 pt; "Set your ho…" truncated on the chip. Check the next tour's
+screenshots for the screens the first one could not show (results, place card, route choice, navigation).
+
+CI (`.github/workflows/ios-nativenav-ipa.yml`): GitHub's macOS runners are often full (jobs cancelled
+after ~15 min queued with 0 steps). Both jobs therefore race three runner pools (matrix
+macos-15 / macos-15-intel / macos-14; free on a public repo); use whichever finishes first. Artifacts are
+suffixed with the runner: `waypoint-nativenav-ipa-<os>`, `ui-tour-<os>`, `sim-e2e-report-<os>`,
+`confirm-screen-shots-<os>`. If all three are cancelled, `gh run rerun <id> --failed`.
+
+Script (navcore.js) changes need no reinstall: the app hot-updates from the branch on launch.
 
 ## 7. Next steps
 
-1. Keep refining `home.html` with the owner until he is happy.
-2. Port the design to Swift in one go: `iosApp/iosApp/NativeNav/WaypointHome.swift` (home screen, sheet,
-   settings), `HomeMap.swift` (MapLibre Native: pins, bubbles, follow camera, ridden part), using the same
-   navcore functions. You cannot compile Swift on Windows: push and let CI build
-   (`.github/workflows/ios-nativenav-ipa.yml`, job "ipa"). If a job is "cancelled" with 0 steps, the macOS
-   runner was not available: `gh run rerun <id> --failed`.
-3. Publish: `gh run download <id> -n waypoint-nativenav-ipa`, check the IPA has no .mobileprovision/.p12,
-   `gh release upload waypoint-test-2026-12-21 Waypoint.ipa --clobber`, update the release notes. The owner
-   installs it with Sideloadly.
-4. Bike test with the owner: `docs/ACCURACY_REPORT.md` section 13, plus the new screens.
+1. Owner installs the latest IPA (Sideloadly) and reports bugs with screenshots; fix in Swift (and in
+   `home.html` if it is a design change), push, wait for CI, publish.
+2. Look at every `ui-tour-*` screenshot after each Swift change (`gh run download <id> -n ui-tour-<os>`).
+3. Publish: `gh run download <id> -n waypoint-nativenav-ipa-<os>`, check the IPA has no
+   .mobileprovision/.p12, `gh release upload waypoint-test-2026-12-21 Waypoint.ipa --clobber`, update the
+   release notes honestly (what was simulator-tested vs untested).
+4. Bike test with the owner: `docs/ACCURACY_REPORT.md` section 13, plus the new screens and live navigation.
+5. Optional, faster builds: a Codemagic free account (owner must create it; ~500 macOS min/month).
 
 Background docs: `docs/ACCURACY_REPORT.md` (search accuracy work), `docs/SHARE_LIFECYCLE.md`,
 `docs/DESTINATION_MODEL.md`, `docs/SEARCH.md`, `docs/DESK_TEST.md`.
