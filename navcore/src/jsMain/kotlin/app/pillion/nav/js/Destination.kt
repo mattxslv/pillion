@@ -46,6 +46,13 @@ class DestRequest(val reqId: String, val text: String, val source: String) {
     var riderConfirmed = false
     /** Where the last route of this request started (a re-route after a pin / entrance change uses it without a fresh fix). */
     var routeFrom: LatLng? = null
+    /** The position given with the request (NaN = none), to resume it the same way. */
+    var lat = Double.NaN
+    var lon = Double.NaN
+    /** "initializing": waiting for the offline packs; resumed by PhoneNav when they are on the phone. */
+    var waitingForPacks = false
+    /** The share names two different places ("X\nY", "X or Y", two shares pasted): never verified. */
+    var twoPlaces: String? = null
 
     fun setError(code: String, message: String) { errorCode = code; errorMessage = message }
     fun clearError() { errorCode = null; errorMessage = "" }

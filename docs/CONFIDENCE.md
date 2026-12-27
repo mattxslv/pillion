@@ -363,3 +363,38 @@ only pumps keep-alive frames and `setStreaming(true)` while streaming to the das
 are ignored anyway).
 
 Latency: position checks and the landmark name lookup now run for the top 3 candidates (was 4 / 6 + rider).
+
+## 8. Wave 4: QA accuracy defects (adversarial set `tools/search/adv`, strict scoring)
+
+| # | general cause fixed | test |
+|---|---|---|
+| 1 | a share naming two places ("X\nY" where Y is a place of its own, not an address; "X or Y"; a second share pasted after the link) is searched for the first and **never VERIFIED** (reason names the other); a chain + its location line ("Jollibee\nSM Megamall") is not two places | share_flow ×3 |
+| 2 | area candidates carry the area's own name; the "barangay + sitio" rule is not applied when the dropped word says what the place is (basilica, church, mall…); a well-known informal district the admin pack has only elsewhere is looked up online too; a record whose own name states a town it lies outside of is dropped / suspect; aliases come only from the data (landmark `alt_name` / `short_name` match = exact name; `PhAddress` / `ShareCheck` alias tables for request words) | lifecycle_adv (area labels) |
+| 3 | a branch word that is an area ("BGC") prefers records lying in it; exact names beat longer ones ("UST Hospital" has a word of its own; outlet words only ignored for chains); a candidate outside the **explicitly stated** town is never selected or offered (nothing left → the address, then the stated barangay / town as an approximate area); a PositionCheck proposal only from a landmark the record IS, never one it is "in" | lifecycle_adv (block/lot) |
+| 4 | share-sheet filler / emoji / non-map links with no searchable word → `missing_info` | share_flow ×3 |
+| 5 | **position independence**: with the nationwide index the offline search runs without the rider (ranked from the named town, else text only); Photon / Nominatim get no rider bias (only around a named town); the street fallback and same-address search use the stated town; the area-choice cut is by name, then ordered by the rider. The rider only orders a choice list | share_flow (same set QC / Davao / no GPS), lifecycle_adv (5 places × 4 positions) |
+| 6 | `initializing`: no connection and the offline packs not (completely) on the phone → error `initializing`, the request resumes by itself when `OfflinePlaces.available()` turns true (checked every 2 s in `frame`) | lifecycle_adv ×2 |
+| 7 | `tools/search/bench/score.js`: a choice without the truth = **CHOICE-MISSING** (own column); a chain's choice counts only if it holds the truth or a record carrying the chain's name | — |
+| – | specificity: tenants / departments drop out only where the exact name is confirmed (2 upstreams or an outline) or share its upstream; a one-word request ("Ateneo") keeps far records of that family as choices; PositionCheck `duplicate_branch` ignored (decide() weighs duplicates); named-branch chains get the landmark lookup | ConfidenceTest |
+
+259-case benchmark, strict scoring (re-scored with the new score.js; replay):
+
+| run | split | OK | OK flag | WRONG flag | WRONG silent | NONE | choice (unneeded, truth in) | **choice missing truth** | choice OK | correct % | p50 / p90 ms |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| baseline | dev | 44 | 27 | 33 | 43 (+10 single silent) | 6 | 0 | 0 | 0/14 | 46.4 | 746 / 3 252 |
+| wave 3 | dev | 65 | 56 | 10 | 0 | 0 | 10 | 14 | 12/14 | 79.1 | 1 541 / 3 656 |
+| **wave 4** | dev | 69 | 42 | 12 | **0** | 2 | 20 | **10** | 12/14 | 72.5 | **1 008 / 2 198** |
+| baseline | holdout | 17 | 13 | 25 | 25 (+5) | 2 | 0 | 0 | 0/10 | 36.6 | 696 / 3 350 |
+| wave 3 | holdout | 33 | 29 | 11 | 0 | 0 | 8 | 2 | 9/10 | 75.6 | 1 662 / 2 999 |
+| **wave 4** | holdout | 38 | 18 | 4 | **1** | 1 | 18 | 3 | 9/10 | 68.3 | 1 190 / 2 158 |
+
+More choices (truth in the list) than wave 3: candidate sets no longer cut around the rider, so copies far away
+stay visible; fewer OK-flagged. Holdout (run once, not tuned on): b178 "La Consolacion University Philippines" now
+VERIFIED 637 m from Wikidata's point (university tolerance 400 m; wave 3 had it flagged). Remaining CHOICE-MISSING:
+duplicate-name areas ("San Isidro", "Villahermosa", "Cogon": more places than the 20 offered), "SM Southmall",
+"… motorcycle parking" inputs, several churches of one name, "Colegio de San Lorenzo", Orchard Golf.
+
+Adversarial set (88 cases, `score_adv.js`, record): before (4703258) — WRONG-silent 0, CHOICE-no-truth 6, CHOICE 2,
+WRONG-choice 2, WRONG-flagged 8; after — **WRONG-silent 0, CHOICE-no-truth 1** (Divisoria), WRONG-flagged 3,
+inconsistent 0; groups good: similar names 16/18, rider variants 13/14, block/lot 4/4, malformed 9/9, two places 3/3.
+lifecycle_adv_test 23/23 (initializing, position independence: were 5 failures).
