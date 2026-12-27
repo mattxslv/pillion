@@ -79,6 +79,10 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate {
         let raw = o["routes"] as? [[[Double]]] ?? []
         routes = raw.map { r in r.compactMap { $0.count >= 2 ? CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) : nil } }
         applyRoutes()
+        // New route / route choices: show all of it (after the destination pin of this poll is placed).
+        if routes.contains(where: { $0.count >= 2 }) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.updateDestination(); self.showDestination() }
+        }
     }
 
     private func applyRoutes() {

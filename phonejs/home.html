@@ -1,0 +1,268 @@
+<!doctype html>
+<!-- Browser preview of the app's home screen (iosApp WaypointHome.swift + HomeMap.swift), for trying the design
+     without installing an IPA. Same parts as the phone: MapLibre (here MapLibre GL JS, on the phone MapLibre
+     Native) with the same OpenFreeMap styles, the SAME navcore.js (search, routes, the dash picture), a floating
+     search bar, round map buttons and a draggable bottom sheet. Layout is a copy, not the Swift code itself.
+     Open via serve-phone-js.cmd (or python -I tools/phonejs/serve.py 8765): http://localhost:8765/home.html -->
+<html><head><meta charset="utf-8"><title>Waypoint – home preview</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+ :root { --bg:#fff; --card:#fff; --sheet:#f2f2f7; --text:#111; --sub:#6b6b70; --line:#e2e2e6; --accent:#0a84ff; }
+ body.dark { --bg:#000; --card:#1c1c1e; --sheet:#000; --text:#f2f2f7; --sub:#98989f; --line:#38383a; --accent:#0a84ff; }
+ html,body { margin:0; height:100%; background:#2b2f36; font:15px -apple-system, "Segoe UI", system-ui, sans-serif; }
+ #wrap { display:flex; gap:24px; justify-content:center; align-items:flex-start; padding:18px; }
+ #phone { position:relative; width:390px; height:844px; border-radius:46px; overflow:hidden; border:10px solid #0b0b0c;
+          box-shadow:0 20px 60px rgba(0,0,0,.5); background:var(--bg); color:var(--text); }
+ #map { position:absolute; inset:0; }
+ #statusbar { position:absolute; top:0; left:0; right:0; height:44px; z-index:5; pointer-events:none;
+              display:flex; justify-content:space-between; align-items:center; padding:0 28px; font-weight:600; font-size:15px; color:#111; }
+ body.dark #statusbar { color:#fff; }
+ #top { position:absolute; top:50px; left:12px; right:12px; z-index:6; }
+ #search { display:flex; align-items:center; gap:10px; background:var(--card); border-radius:999px; padding:12px 16px;
+           box-shadow:0 2px 8px rgba(0,0,0,.2); }
+ #search input { flex:1; border:0; outline:0; background:transparent; color:var(--text); font-size:17px; }
+ #search .ic { color:var(--sub); cursor:pointer; font-size:18px; user-select:none; }
+ #search .sep { width:1px; height:22px; background:var(--line); }
+ #sugg { display:none; margin-top:8px; background:var(--card); border-radius:16px; box-shadow:0 2px 8px rgba(0,0,0,.18);
+         max-height:340px; overflow:auto; padding:4px 14px; }
+ .srow { display:flex; gap:10px; align-items:center; padding:9px 0; border-bottom:1px solid var(--line); cursor:pointer; }
+ .srow:last-child { border-bottom:0; }
+ .srow .pin { color:var(--accent); font-size:20px; }
+ .srow b { display:block; font-size:15px; }
+ .srow small { color:var(--sub); font-size:12px; }
+ .hint { color:var(--sub); padding:10px 0; font-size:14px; }
+ #btns { position:absolute; right:14px; bottom:264px; z-index:4; display:flex; flex-direction:column; gap:12px; transition:opacity .2s; }
+ .round { width:52px; height:52px; border-radius:50%; background:var(--card); box-shadow:0 2px 6px rgba(0,0,0,.25);
+          display:flex; align-items:center; justify-content:center; font-size:20px; cursor:pointer; color:var(--accent); border:0; }
+ #sheet { position:absolute; left:0; right:0; bottom:0; z-index:5; background:var(--sheet); border-radius:22px 22px 0 0;
+          box-shadow:0 -2px 12px rgba(0,0,0,.25); height:250px; transition:height .3s cubic-bezier(.2,.8,.2,1); display:flex; flex-direction:column; }
+ #sheet.up { height:754px; }
+ #handle { height:24px; display:flex; justify-content:center; align-items:center; cursor:grab; flex:none; touch-action:none; }
+ #handle i { width:40px; height:5px; border-radius:3px; background:#a0a0a8; }
+ #sheetbody { overflow:auto; padding:0 16px 30px; flex:1; }
+ .card { background:var(--card); border-radius:14px; padding:14px; margin-bottom:14px; }
+ .row { display:flex; align-items:center; gap:12px; }
+ .dot { width:14px; height:14px; border-radius:50%; flex:none; }
+ .title { font-weight:600; font-size:17px; }
+ .mono { font:12px ui-monospace, Menlo, Consolas, monospace; color:var(--sub); }
+ .btn { border:0; border-radius:10px; padding:8px 14px; font-size:15px; cursor:pointer; color:#fff; background:var(--accent); }
+ .btn.red { background:#ff453a; } .btn.green { background:#30d158; } .btn.grey { background:var(--line); color:var(--text); }
+ .quick { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:14px; }
+ .quick button { background:var(--card); border:0; border-radius:14px; padding:12px 0 10px; color:var(--accent); cursor:pointer; font-size:12px; }
+ .quick button span { display:block; font-size:22px; margin-bottom:4px; }
+ h4 { margin:4px 0 8px; font-size:17px; }
+ #dash { width:100%; border-radius:14px; display:block; background:#000; }
+ .banner { font-size:13px; font-weight:600; color:#ff9f0a; margin-top:6px; }
+ .foot { color:var(--sub); font-size:13px; padding:0 4px; }
+ #side { width:360px; color:#ddd; font-size:13px; }
+ #side h3 { margin:6px 0; color:#fff; }
+ #side input { width:100%; box-sizing:border-box; background:#1e2228; color:#fff; border:1px solid #444; padding:6px; border-radius:6px; }
+ #side button { margin:4px 4px 0 0; background:#3a3f47; color:#fff; border:0; padding:6px 10px; border-radius:6px; cursor:pointer; }
+ #log { height:330px; overflow:auto; background:#111; font:11px ui-monospace, Consolas, monospace; padding:6px; white-space:pre-wrap; margin-top:8px; border-radius:6px; }
+ .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom:258px !important; }
+ .maplibregl-ctrl-top-right { top:118px !important; }
+</style></head><body>
+<div id="wrap">
+ <div id="phone">
+  <div id="map"></div>
+  <div id="statusbar"><span id="clock">20:42</span><span>●●● ▲ ▮</span></div>
+  <div id="top">
+   <div id="search">
+    <span class="ic">🔍</span>
+    <input id="q" placeholder="Where to?" autocomplete="off">
+    <span class="ic" id="clear" style="display:none">✕</span>
+    <span class="ic" id="gobtn" style="display:none;color:var(--accent)">➤</span>
+    <span class="sep"></span>
+    <span class="ic" id="gear" title="Settings (not in this preview)">⚙</span>
+   </div>
+   <div id="sugg"></div>
+  </div>
+  <div id="btns">
+   <button class="round" id="bdest" title="Show the destination" style="display:none">📍</button>
+   <button class="round" id="bme" title="Show my position">➤</button>
+  </div>
+  <div id="sheet">
+   <div id="handle"><i></i></div>
+   <div id="sheetbody">
+    <div class="card row">
+     <div class="dot" id="sdot" style="background:#ff9f0a"></div>
+     <div style="flex:1;min-width:0"><div class="title" id="stitle">Navigation on</div>
+      <div class="mono" id="sline" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">waiting for bike</div></div>
+     <button class="btn red" id="sbtn">Stop</button>
+    </div>
+    <div class="card" id="destcard" style="display:none">
+     <div class="mono" id="dcap">Destination</div>
+     <div class="row"><div class="title" id="dname" style="flex:1"></div><div class="mono" id="dkm"></div></div>
+     <div class="banner" id="dbanner"></div>
+     <div class="row" style="margin-top:10px;gap:10px">
+      <button class="btn" style="flex:1" id="dcheck">Map</button>
+      <button class="btn grey" style="flex:1;color:#ff453a" id="dnot">Not this</button>
+     </div>
+    </div>
+    <div class="quick">
+     <button data-cmd="home"><span>🏠</span>Home</button>
+     <button data-cmd="work"><span>🏢</span>Office</button>
+     <button data-cmd="map"><span>🗺</span>Map only</button>
+     <button data-cmd="stop"><span>✖</span>End route</button>
+    </div>
+    <div class="mono" id="navst" style="margin:-4px 4px 12px"></div>
+    <h4>On the dash</h4>
+    <canvas id="dash" width="480" height="234"></canvas>
+    <p class="foot">Share any place from Google Maps or Apple Maps to Waypoint and the route starts on the dash, even with the app closed.</p>
+   </div>
+  </div>
+ </div>
+ <div id="side">
+  <h3>Preview controls</h3>
+  Your position (lat,lon) <input id="pos" value="14.6518,121.0493">
+  <button id="here">Use my location</button><button id="dark">Dark / light</button><button id="ride">Simulated ride: on</button>
+  <p>Type in the search bar (offline places need the map download below; Enter searches online). Drag the sheet handle,
+   drag / pinch the map. The dash picture is the real 480×234 frame.</p>
+  <button id="mapdl">Download offline map + places (191 MB, this tab only)</button>
+  <div id="mapst" class="mono" style="color:#aaa"></div>
+  <div id="log"></div>
+ </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('dash'), g = cv.getContext('2d');
+const log = s => { const l = $('log'); l.textContent += s + '\n'; l.scrollTop = 1e9; };
+</script>
+<script src="host.js"></script>
+<script>
+const DAY = 'https://tiles.openfreemap.org/styles/liberty', NIGHT = 'https://tiles.openfreemap.org/styles/dark';
+let fitPending = false, nav, simT = Date.now(), last = performance.now(), dark = false, simulate = true, overlayV = -1, destKey = '';
+const pos = () => $('pos').value.split(',').map(Number);
+
+// ---- map (MapLibre GL JS; the phone uses MapLibre Native with the same styles)
+const map = new maplibregl.Map({ container: 'map', style: DAY, center: [pos()[1], pos()[0]], zoom: 15, attributionControl: { compact: true } });
+map.addControl(new maplibregl.NavigationControl({ showZoom: false }), 'top-right');
+const me = new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { style: 'width:18px;height:18px;border-radius:50%;background:#0a84ff;border:3px solid #fff;box-shadow:0 0 0 6px rgba(10,132,255,.2)' }) })
+  .setLngLat([pos()[1], pos()[0]]).addTo(map);
+let destMarkers = [];
+function addOverlayLayers() {
+  if (map.getSource('wp-alt')) return;
+  map.addSource('wp-alt', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addSource('wp-sel', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  const L = (id, src, color, w) => map.addLayer({ id, type: 'line', source: src, layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': color, 'line-width': w } });
+  L('wp-alt', 'wp-alt', 'rgba(142,142,147,.85)', 6); L('wp-casing', 'wp-sel', '#0f52c7', 9); L('wp-sel', 'wp-sel', '#0a84ff', 6);
+  overlayV = -1;
+}
+map.on('style.load', addOverlayLayers);
+map.on('dragstart', () => { $('q').blur(); setSheet(false); });
+map.on('zoomstart', e => { if (e.originalEvent) { $('q').blur(); setSheet(false); } });
+
+// ---- script
+async function boot() {
+  const s = document.createElement('script'); s.src = 'navcore.js?t=' + Date.now();
+  await new Promise((ok, bad) => { s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  const [roads, route] = await Promise.all(['qc.roads.txt', 'qc.route.txt'].map(f => fetch(f).then(r => r.text())));
+  nav = new navcore.app.pillion.nav.js.PhoneNav();
+  log(nav.load(roads, route));
+  nav.command('stop');
+  feedPos();
+  setInterval(tick, 100);
+  setInterval(slow, 1000);
+}
+function feedPos() { const [la, lo] = pos(); nav.onLocation(simT, la, lo, 0, -1, 30); }
+function tick() {
+  const now = performance.now(); simT += (now - last) * (simulate ? 4 : 1); last = now;
+  nav.frame(simT, 480, 234); draw();
+}
+function slow() {
+  // rider: simulated position from the script while riding, else the preview position
+  let rider = pos();
+  try { const st = JSON.parse(nav.debugState()); const p = (st.position || st.lastPos || '').split(','); if (p.length === 2 && +p[0]) rider = [+p[0], +p[1]]; } catch (e) {}
+  me.setLngLat([rider[1], rider[0]]);
+  if (!simulate || nav.status.indexOf('NAVIG') < 0) feedPos();
+  // route lines
+  const o = JSON.parse(nav.mapOverlay());
+  if (o.v !== overlayV && map.getSource('wp-sel')) {
+    overlayV = o.v;
+    const f = (r) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: r.map(p => [p[1], p[0]]) } });
+    map.getSource('wp-sel').setData({ type: 'FeatureCollection', features: (o.routes || []).filter((r, i) => i === o.sel && r.length > 1).map(f) });
+    map.getSource('wp-alt').setData({ type: 'FeatureCollection', features: (o.routes || []).filter((r, i) => i !== o.sel && r.length > 1).map(f) });
+    if ((o.routes || []).length) fitPending = true;
+  }
+  // destination card + pin
+  let info = null; try { info = JSON.parse(nav.destinationInfo() || 'null'); } catch (e) {}
+  const has = info && info.state && info.state !== 'idle';
+  $('destcard').style.display = has ? '' : 'none'; $('bdest').style.display = has ? '' : 'none';
+  if (has) {
+    const cands = info.candidates || [], sel = cands.find(c => c.id === info.selected) || (cands.length === 1 ? cands[0] : null);
+    const title = c => c.branch && !c.name.toLowerCase().includes(c.branch.toLowerCase()) ? c.name + ' – ' + c.branch : c.name;
+    $('dname').textContent = sel ? title(sel) : (info.query && info.query.name) || info.label || 'Destination';
+    $('dcap').textContent = { resolving: 'Looking it up…', needs_choice: 'Saved — open to choose the branch', needs_confirmation: 'Saved — open to confirm',
+      choosing: 'Is this the place?', confirmed: 'Confirmed', navigating: 'On the way to' }[info.state] || 'Destination';
+    const km = (info.route && info.route.km) || info.km; $('dkm').textContent = km ? km.toFixed(1) + ' km' : '';
+    $('dbanner').textContent = info.verified === false && info.state !== 'resolving' ? '⚠ Check destination' : '';
+    const pts = (sel ? [sel] : cands).filter(c => c.lat != null);
+    const key = pts.map(c => c.lat + ',' + c.lon).join(';');
+    if (key !== destKey) { destKey = key; destMarkers.forEach(m => m.remove()); destMarkers = pts.map(c => new maplibregl.Marker({ color: '#ea4335' }).setLngLat([c.lon, c.lat]).addTo(map)); }
+  } else if (destKey) { destKey = ''; destMarkers.forEach(m => m.remove()); destMarkers = []; }
+  if (fitPending) { fitPending = false; showDest(); }
+  // status card
+  const running = true;
+  $('sline').textContent = nav.status;
+  $('navst').textContent = nav.status;
+  $('mapst').textContent = nav.mapStatus;
+}
+function showDest() {
+  const o = JSON.parse(nav.mapOverlay()); const r = (o.routes || [])[o.sel] || [];
+  const pts = r.map(p => [p[1], p[0]]).concat(destMarkers.map(m => m.getLngLat().toArray()), [me.getLngLat().toArray()]);
+  if (pts.length < 2) return;
+  const b = pts.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(pts[0], pts[0]));
+  map.fitBounds(b, { padding: { top: 130, left: 40, right: 40, bottom: 290 }, duration: 800 });
+}
+
+// ---- search bar + suggestions
+let st = null;
+$('q').addEventListener('input', () => {
+  const v = $('q').value; $('clear').style.display = $('gobtn').style.display = v ? '' : 'none';
+  clearTimeout(st); st = setTimeout(suggest, 200);
+});
+$('q').addEventListener('focus', suggest);
+$('q').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('q')) $('sugg').style.display = 'none'; }, 200));
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+$('clear').onclick = () => { $('q').value = ''; $('clear').style.display = $('gobtn').style.display = 'none'; suggest(); };
+$('gobtn').onclick = go;
+function suggest() {
+  const v = $('q').value.trim(), box = $('sugg'); box.style.display = 'block';
+  if (!v) { box.innerHTML = '<div class="hint">Type a shop, place, address or lat,lon</div>'; return; }
+  let list = []; try { const [la, lo] = pos(); list = JSON.parse(nav.suggest(v, la, lo)) || []; } catch (e) {}
+  box.innerHTML = list.length ? '' : '<div class="hint">Press Enter to search for “' + v.replace(/</g, '&lt;') + '”</div>';
+  for (const s of list) {
+    const d = document.createElement('div'); d.className = 'srow';
+    d.innerHTML = '<span class="pin">📍</span><div><b></b><small></small></div>';
+    d.querySelector('b').textContent = s.name;
+    d.querySelector('small').textContent = [s.address, s.km >= 0 ? s.km.toFixed(1) + ' km' : '', s.category].filter(Boolean).join(' · ');
+    d.onmousedown = () => { $('q').value = s.name; $('q').blur(); box.style.display = 'none'; const [la, lo] = pos(); nav.navigateToPlace(s.name, s.lat, s.lon, la, lo, simulate); };
+    box.appendChild(d);
+  }
+}
+function go() { const v = $('q').value.trim(); if (!v) return; $('q').blur(); $('sugg').style.display = 'none'; const [la, lo] = pos(); nav.navigateTo(v, la, lo, simulate); }
+
+// ---- sheet, buttons
+function setSheet(up) { $('sheet').classList.toggle('up', up); $('btns').style.opacity = up ? 0 : 1; }
+let dragY = null;
+$('handle').addEventListener('pointerdown', e => { dragY = e.clientY; $('handle').setPointerCapture(e.pointerId); });
+$('handle').addEventListener('pointerup', e => {
+  if (dragY == null) return; const dy = e.clientY - dragY; dragY = null;
+  setSheet(Math.abs(dy) < 5 ? !$('sheet').classList.contains('up') : dy < 0);
+});
+$('bme').onclick = () => map.easeTo({ center: me.getLngLat(), zoom: Math.max(map.getZoom(), 15), duration: 600 });
+$('bdest').onclick = showDest;
+document.querySelectorAll('.quick button').forEach(b => b.onclick = () => log('command ' + b.dataset.cmd + ': ' + nav.command(b.dataset.cmd)));
+$('sbtn').onclick = () => log(nav.command('stop'));
+$('dnot').onclick = () => { log(nav.command('stop')); $('q').focus(); };
+$('dcheck').onclick = () => log('(the destination check screen is iPhone-only; showing the route)') || showDest();
+$('dark').onclick = () => { dark = !dark; document.body.classList.toggle('dark', dark); map.setStyle(dark ? NIGHT : DAY); };
+$('ride').onclick = () => { simulate = !simulate; $('ride').textContent = 'Simulated ride: ' + (simulate ? 'on' : 'off'); };
+$('here').onclick = () => navigator.geolocation.getCurrentPosition(p => { $('pos').value = p.coords.latitude.toFixed(5) + ',' + p.coords.longitude.toFixed(5); feedPos(); map.easeTo({ center: [p.coords.longitude, p.coords.latitude] }); }, e => log('location: ' + e.message));
+$('mapdl').onclick = () => nav.downloadMap();
+setInterval(() => { const d = new Date(); $('clock').textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); }, 5000);
+boot();
+</script>
+</body></html>
