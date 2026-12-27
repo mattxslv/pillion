@@ -116,7 +116,9 @@
  #sheet.trip #dend { position:absolute; top:12px; right:12px; width:34px; height:34px; padding:0 !important; border-radius:50%; flex:none; background:var(--line); color:var(--text); }
  #sheet.trip #dend .ms { font-size:20px; }
  #sheet.trip #dname { padding-right:40px; }
- #sheet.trip #dactions.empty { display:none; }
+ #sheet.trip #dactions.empty { margin:0; height:0; }
+ .pname { font-size:18px; font-weight:700; color:var(--text); padding-right:44px; line-height:1.25; }
+ .pfind { display:flex; align-items:center; gap:8px; color:var(--sub); font-size:14px; margin-top:6px; } .pfind .spin { margin:0; }
  .spin { display:inline-block; width:14px; height:14px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:sp .8s linear infinite; vertical-align:-2px; margin-right:6px; }
  @keyframes sp { to { transform:rotate(360deg); } }
  .btn.start { background:#188038; } body.dark .btn.start { background:#1e8e3e; }
@@ -213,25 +215,42 @@
  #mappick .pin .ms { font-size:46px; text-shadow:0 2px 4px rgba(0,0,0,.3); }
  #mappick .bar { position:absolute; left:12px; right:12px; bottom:28px; background:var(--card); border-radius:16px; padding:14px; box-shadow:0 4px 16px rgba(0,0,0,.25); pointer-events:auto; }
  #mappick .bar .t { font-weight:600; margin-bottom:4px; } #mappick .bar .cap { margin-bottom:10px; }
- /* navigation view (after Start): turn banner on top, trip bar at the bottom, follow camera */
- #navbanner { position:absolute; top:48px; left:10px; right:10px; z-index:7; background:#0b6e4f; color:#fff; border-radius:18px; padding:12px 14px;
-              display:none; align-items:center; gap:12px; box-shadow:0 4px 14px rgba(0,0,0,.3); }
- #navbanner .ms { font-size:44px; flex:none; }
- #navbanner .nd { font-size:26px; font-weight:700; line-height:1.1; }
- #navbanner .ns { font-size:17px; font-weight:500; opacity:.95; line-height:1.25; }
- #navbanner .nh { font-size:13px; opacity:.85; margin-top:2px; }
- #navbar { position:absolute; left:0; right:0; bottom:0; z-index:7; background:var(--sheet); border-radius:22px 22px 0 0; padding:14px 16px 26px;
-           display:none; align-items:center; gap:12px; box-shadow:0 -2px 12px rgba(0,0,0,.25); }
- #navbar .nt { font-size:24px; font-weight:700; color:#188038; } body.dark #navbar .nt { color:#7be0d6; }
- #navbar .nk { color:var(--sub); font-size:15px; }
- #navbar .end { margin-left:auto; background:#d93025; color:#fff; border:0; border-radius:999px; padding:11px 20px; font:inherit; font-weight:600; font-size:16px; cursor:pointer; }
- #navbtns { position:absolute; right:14px; bottom:110px; z-index:7; display:none; flex-direction:column; gap:12px; }
+ /* navigation view (after Start), Google-style: green turn card + "Then" box on top, round buttons on the right,
+    speed bottom-left, trip bar at the bottom; follow camera (3-D heading-up / 2-D north-up, rider centred) */
+ #navtop { position:absolute; top:46px; left:10px; right:10px; z-index:7; display:none; flex-direction:column; align-items:flex-start; }
+ #navbanner { width:100%; box-sizing:border-box; background:#0f7b45; color:#fff; border-radius:14px; padding:12px 14px 12px 12px;
+              display:flex; align-items:center; gap:12px; box-shadow:0 3px 10px rgba(0,0,0,.3); }
+ #navbanner .tcol { display:flex; flex-direction:column; align-items:center; flex:none; width:56px; }
+ #navbanner .tcol .ms { font-size:46px; line-height:46px; }
+ #navbanner .nd { font-size:15px; font-weight:700; margin-top:2px; white-space:nowrap; }
+ #navbanner .ns { font-size:25px; font-weight:700; line-height:1.15; }
+ #navbanner .nto { font-size:15px; opacity:.92; margin-top:2px; } #navbanner .nto b { font-size:17px; }
+ #navbanner .nh { font-size:13px; opacity:.85; margin-top:3px; }
+ #navthen { display:none; margin-top:-6px; padding:12px 14px 7px; background:#0a5c33; color:#fff; border-radius:0 0 12px 12px; font-size:15px; font-weight:600;
+            align-items:center; gap:6px; box-shadow:0 3px 8px rgba(0,0,0,.25); }
+ #navthen .ms { font-size:22px; }
+ #navbtns { position:absolute; right:12px; top:200px; z-index:7; display:none; flex-direction:column; gap:10px; }
+ #navbtns .round { width:46px; height:46px; }
+ #navspeed { position:absolute; left:12px; bottom:108px; z-index:7; display:none; flex-direction:column; align-items:center; justify-content:center;
+             width:56px; height:56px; border-radius:12px; background:#fff; color:#202124; box-shadow:0 2px 6px rgba(0,0,0,.3); }
+ #navspeed b { font-size:22px; line-height:1; } #navspeed small { font-size:11px; color:#5f6368; }
  #recenter { position:absolute; left:50%; transform:translateX(-50%); bottom:110px; z-index:7; display:none; border:0; border-radius:999px; padding:10px 18px;
              background:var(--card); color:var(--accent); font:inherit; font-weight:600; box-shadow:0 2px 8px rgba(0,0,0,.3); cursor:pointer; align-items:center; gap:6px; }
+ #navbar { position:absolute; left:0; right:0; bottom:0; z-index:7; background:var(--sheet); border-radius:22px 22px 0 0; padding:14px 16px 26px;
+           display:none; align-items:center; gap:14px; box-shadow:0 -2px 12px rgba(0,0,0,.25); }
+ #navbar .x { width:46px; height:46px; border-radius:50%; border:0; background:var(--line); color:var(--text); display:flex; align-items:center; justify-content:center; cursor:pointer; flex:none; }
+ #navbar .nt { font-size:26px; font-weight:700; color:#188038; line-height:1.1; } body.dark #navbar .nt { color:#7be0d6; }
+ #navbar .nk { color:var(--sub); font-size:15px; }
  body.navmode #top, body.navmode #sheet, body.navmode #btns { display:none !important; }
- body.navmode #navbanner, body.navmode #navbar, body.navmode #navbtns { display:flex; }
+ body.navmode #navtop, body.navmode #navbar, body.navmode #navbtns, body.navmode #navspeed { display:flex; }
  .navarrow { width:0; height:0; }
  .navarrow svg { transform:translate(-50%,-50%); filter:drop-shadow(0 2px 3px rgba(0,0,0,.4)); }
+ /* street bubble at the next turn: blue label, arrow in a white circle, pointer whose tip is on the turn */
+ .streetbub { position:relative; background:#1a73e8; color:#fff; font:600 14px -apple-system, "Segoe UI", system-ui, sans-serif; padding:4px 12px 4px 4px;
+              border-radius:12px; display:flex; align-items:center; gap:7px; box-shadow:0 3px 10px rgba(0,0,0,.35); white-space:nowrap; }
+ .streetbub .ic { width:24px; height:24px; border-radius:50%; background:#fff; color:#1a73e8; display:flex; align-items:center; justify-content:center; }
+ .streetbub .ic .ms { font-size:18px; }
+ .streetbub::after { content:''; position:absolute; left:14px; bottom:-7px; border:7px solid transparent; border-top-color:#1a73e8; border-bottom:0; }
  #toast { position:absolute; left:12px; right:12px; bottom:270px; z-index:40; background:#202124; color:#fff; border-radius:14px; padding:13px 14px;
           display:flex; align-items:center; gap:10px; box-shadow:0 6px 20px rgba(0,0,0,.35); transform:translateY(20px); opacity:0; pointer-events:none;
           transition:opacity .2s, transform .2s; font-size:15px; }
@@ -243,13 +262,25 @@
  #addbox.open { display:flex; }
  #addbox .panel { background:var(--sheet); width:100%; border-radius:22px 22px 0 0; padding:18px 16px 30px; }
  #addbox input { width:100%; box-sizing:border-box; border:0; outline:0; background:var(--card); color:var(--text); font-size:16px; padding:12px; border-radius:10px; margin-top:8px; }
+ /* NMAX screen 480x272: dash status bar 38 px, our 480x234 picture below it, the dash's road bar (y 226-272) and
+    +/- triangles drawn on top (positions from the dash UI source, as tools/dashemu/fake_dash.html) */
+ #nmaxwrap { width:100%; aspect-ratio:480/272; position:relative; border-radius:10px; overflow:hidden; background:#000; border:6px solid #000; box-sizing:content-box; }
+ #nmax { position:absolute; left:0; top:0; width:480px; height:272px; transform-origin:0 0; background:#000; }
+ #nxtop { position:absolute; left:0; top:0; width:480px; height:38px; color:#fff; font:600 26px system-ui; padding-left:8px; line-height:38px; }
+ #nximg { position:absolute; left:0; top:38px; width:480px; height:234px; display:block; }
+ #nxbar { position:absolute; left:0; right:0; top:226px; height:46px; background:#0c0c0c; color:#fff; font:600 22px system-ui; line-height:46px; white-space:nowrap; overflow:hidden; text-align:center; }
+ .nxz { position:absolute; left:9px; width:40px; height:40px; background:rgba(230,230,230,.85); color:#333; font:700 22px system-ui; text-align:center; line-height:46px; clip-path:polygon(50% 0, 100% 100%, 0 100%); }
+ .nxz.m { clip-path:polygon(0 0, 100% 0, 50% 100%); line-height:26px; }
+ #nxin { top:122px; } #nxout { top:170px; }
+ #nmax.raw #nxtop, #nmax.raw #nxbar, #nmax.raw .nxz { display:none; }
  #side { width:380px; color:#ddd; font-size:13px; }
  #side h3 { margin:6px 0; color:#fff; }
  #side input { width:100%; box-sizing:border-box; background:#1e2228; color:#fff; border:1px solid #444; padding:6px; border-radius:6px; }
  #side button { margin:4px 4px 0 0; background:#3a3f47; color:#fff; border:0; padding:6px 10px; border-radius:6px; cursor:pointer; }
  #log { height:330px; overflow:auto; background:#111; font:11px ui-monospace, Consolas, monospace; padding:6px; white-space:pre-wrap; margin-top:8px; border-radius:6px; }
- .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom:258px !important; }
+ .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom:258px; }
  body.navmode .maplibregl-ctrl-bottom-left { bottom:96px !important; }
+ body.navmode .maplibregl-ctrl-bottom-left[style] { bottom:96px !important; }
  .maplibregl-ctrl-attrib.maplibregl-compact { min-height:22px; }
  .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) .maplibregl-ctrl-attrib-inner { display:none; }
 </style></head><body>
@@ -416,10 +447,19 @@
    <div class="bar"><div class="t" id="mptitle">Set as Home</div><div class="cap">Move the map so the pin is on the place</div>
     <div class="row" style="gap:10px"><button class="btn grey" style="flex:1" id="mpcancel">Cancel</button><button class="btn" style="flex:1" id="mpok">Set as Home</button></div></div>
   </div>
-  <div id="navbanner"><span class="ms" id="nvic">straight</span><div style="min-width:0"><div class="nd" id="nvdist"></div><div class="ns" id="nvst"></div><div class="nh" id="nvhint"></div></div></div>
-  <div id="navbtns"><button class="round" id="nv3d" title="2D / 3D"><span class="ms" id="nv3dic">3d_rotation</span></button></div>
+  <div id="navtop">
+   <div id="navbanner"><div class="tcol"><span class="ms" id="nvic">straight</span><div class="nd" id="nvdist"></div></div>
+    <div style="min-width:0;flex:1"><div class="ns" id="nvst"></div><div class="nto" id="nvto"></div><div class="nh" id="nvhint"></div></div></div>
+   <div id="navthen">Then <span class="ms" id="nvthenic">turn_left</span></div>
+  </div>
+  <div id="navbtns">
+   <button class="round" id="nvsearch" title="Search along the route"><span class="ms">search</span></button>
+   <button class="round" id="nv3d" title="2D / 3D"><span class="ms" id="nv3dic">explore</span></button>
+  </div>
+  <div id="navspeed"><b id="nvspd">0</b><small>km/h</small></div>
   <button id="recenter"><span class="ms">navigation</span>Re-centre</button>
-  <div id="navbar"><div><div class="nt" id="nvtime"></div><div class="nk" id="nvsub"></div></div><button class="end" id="nvend">End</button></div>
+  <div id="navbar"><button class="x" id="nvend" title="End"><span class="ms">close</span></button>
+   <div><div class="nt" id="nvtime"></div><div class="nk" id="nvsub"></div></div></div>
   <div id="toast"><span class="ms">check_circle</span><div class="msg"><div id="toastmsg"></div><small id="toastsub"></small></div><button id="toastundo">Undo</button></div>
   <div id="addbox"><div class="panel">
    <div class="title">Add a place</div>
@@ -437,8 +477,15 @@
   <button id="here">Use my location</button><button id="dark">Dark / light</button><button id="ride">Simulated ride: on</button>
   <p>Type in the search bar (Enter searches online; offline suggestions need the map download in Settings). Drag the sheet
    handle, drag / pinch the map, tap the gear for Settings. Press Start with "Simulated ride: on" to watch the ride.</p>
-  <h3 style="margin-top:14px">NMAX dash (live)</h3>
-  <canvas id="dash" width="480" height="234" style="width:100%;border-radius:8px;background:#000;display:block"></canvas>
+  <h3 style="margin-top:14px">NMAX dash (as on the bike)</h3>
+  <div id="nmaxwrap"><div id="nmax">
+   <div id="nxtop"></div>
+   <img id="nximg" alt="">
+   <div id="nxbar"></div>
+   <div class="nxz" id="nxin">+</div><div class="nxz m" id="nxout">&minus;</div>
+  </div></div>
+  <label style="display:block;margin-top:4px;color:#aaa"><input type="checkbox" id="nxraw"> Show only our picture (without what the dash draws)</label>
+  <canvas id="dash" width="480" height="234" style="display:none"></canvas>
   <h3 style="margin-top:14px">Live location</h3>
   <div id="live" class="mono" style="color:#ddd;font-size:13px;line-height:1.7;background:#1e2228;border-radius:8px;padding:8px 10px">–</div>
   <div style="margin-top:6px"><button id="slower">Ride slower</button><button id="faster">Ride faster</button> <span id="ridest" class="mono" style="color:#aaa"></span></div>
@@ -470,7 +517,7 @@ map.touchZoomRotate.disableRotation();
 // map credit (required by the OSM / OpenFreeMap licences): a small (i) bottom-left, clear of the round buttons
 map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
 // start collapsed: MapLibre opens the compact attribution once on load
-map.on('load', () => document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(a => a.classList.remove('maplibregl-compact-show')));
+map.on('load', () => { document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(a => a.classList.remove('maplibregl-compact-show')); placeSheet(sheetH, false); });
 const me = new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { style: 'width:18px;height:18px;border-radius:50%;background:#0a84ff;border:3px solid #fff;box-shadow:0 0 0 6px rgba(10,132,255,.2)' }) })
   .setLngLat([pos()[1], pos()[0]]).addTo(map);
 let destMarkers = [];
@@ -530,6 +577,7 @@ async function boot() {
   nav.command('stop');
   // dash colours like the app's default ("Auto (sunset)"): night a little after sunset at the rider's position
   nav.theme = ls.wpDashTheme || 'auto'; $('dashtheme').value = nav.theme;
+  nav.layout = 'full';   // app default: "Full-screen map (no left panel)" on
   $('dashtheme').onchange = () => { nav.theme = ls.wpDashTheme = $('dashtheme').value; };
   pushPlaces();
   feedPos();
@@ -630,7 +678,7 @@ function slow() {
       $('dend').innerHTML = '<span class="ms">close</span>'; $('dend').title = overlay.choice ? 'Cancel' : 'End route';
       const ri = (overlay.info || [])[overlay.sel] || {}; const min = ri.min || info.min || 0, km = ri.km || info.km || 0;
       const eta = new Date(Date.now() + min * 60000);
-      if (!routeActive) { $('dtrip').innerHTML = '<div class="tsub" style="font-size:16px"><b></b></div><span class="cap"><span class="spin"></span>Finding routes…</span>'; $('dtrip').querySelector('b').textContent = $('dname').textContent; }
+      if (!routeActive) { $('dtrip').innerHTML = '<div class="pname"></div><div class="pfind"><span class="spin"></span>Finding routes…</div>'; $('dtrip').querySelector('.pname').textContent = $('dname').textContent; }
       else {
         const arr = eta.getHours() + ':' + String(eta.getMinutes()).padStart(2, '0');
         $('dtrip').innerHTML = '<span class="tt"></span> <span class="tk"></span><div class="tsub">to <b></b> · arrive ' + arr + '</div>';
@@ -827,7 +875,7 @@ $('q').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
 $('clear').onclick = () => {
   const open = !!resultsQuery || !!pv;
   $('q').value = ''; $('clear').style.display = $('gobtn').style.display = 'none';
-  if (open) { closeResults(); if (pv) closePlace(); placeSheet(DETENTS[0], true); centerOnMe(); $('q').blur(); $('sugg').style.display = 'none'; }
+  if (open) { closeResults(); if (pv) closePlace(); placeSheet(DETENTS[0], true); $('q').blur(); $('sugg').style.display = 'none'; }
   else suggest();
 };
 $('gobtn').onclick = go;
@@ -1019,7 +1067,7 @@ function closePlace() { pvSeq++; pv = null; if (pvMarker) { pvMarker.remove(); p
 function haversine(a, b, c, d) { const R = 6371, r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r, h = Math.sin(x / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(y / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
 const pvWhere = () => pv.lat.toFixed(6) + ',' + pv.lon.toFixed(6);
 const pvLabel = () => pv.name + (pv.addr && pv.addr !== pv.name ? ', ' + pv.addr.split(',').filter(x => x.trim() !== pv.name).slice(0, 2).join(',').trim() : '');
-$('pvclose').onclick = closePlace;
+$('pvclose').onclick = () => { closePlace(); placeSheet(DETENTS[0], true); };   // the map stays where it is
 $('pvgo').onclick = () => { const p = pv; closePlace(); directions({ name: p.name, lat: p.lat, lon: p.lon }); };
 function pvSet(kind) {
   const before = { home, work }, label = pvLabel(), where = pvWhere();
@@ -1064,7 +1112,7 @@ function closeResults() {
   resultsQuery = null; results = []; resultSel = -1; drawResults();
   $('results').style.display = 'none'; $('homebody').style.display = 'block';
 }
-$('rclose').onclick = () => { closeResults(); $('q').value = ''; $('clear').style.display = $('gobtn').style.display = 'none'; placeSheet(DETENTS[0], true); centerOnMe(); };
+$('rclose').onclick = () => { closeResults(); $('q').value = ''; $('clear').style.display = $('gobtn').style.display = 'none'; placeSheet(DETENTS[0], true); };
 let recents = JSON.parse(ls.wpRecent || '[]');
 function addRecent(v) { recents = [v, ...recents.filter(r => r !== v)].slice(0, 6); ls.wpRecent = JSON.stringify(recents); renderRecent(); }
 function renderRecent() {
@@ -1092,7 +1140,10 @@ let sheetH = 250;
 function placeSheet(h, animate) {
   const el = $('sheet'); el.classList.toggle('dragging', !animate);
   sheetH = Math.max(120, Math.min(760, h)); el.style.height = sheetH + 'px';
-  $('btns').style.opacity = sheetH > 330 ? 0 : 1;
+  // round buttons and the map credit sit just above the sheet, whatever its height
+  $('btns').style.bottom = (sheetH + 14) + 'px'; $('btns').style.transition = animate ? 'bottom .3s cubic-bezier(.2,.8,.2,1), opacity .2s' : 'none';
+  $('btns').style.opacity = sheetH > 470 ? 0 : 1;
+  document.querySelectorAll('.maplibregl-ctrl-bottom-left').forEach(c => { c.style.setProperty('bottom', (sheetH + 8) + 'px', 'important'); c.style.transition = $('btns').style.transition; });
 }
 function setSheet(up) { placeSheet(up ? DETENTS[2] : DETENTS[0], true); }
 let drag = null;
@@ -1124,7 +1175,6 @@ $('dend').onclick = () => {
 function centerOnMe() { map.easeTo({ center: me.getLngLat(), zoom: Math.max(map.getZoom(), 15), duration: 700 }); }
 $('dstart').onclick = () => {
   log('start: ' + nav.command('start')); follow = true;
-  map.easeTo({ center: me.getLngLat(), zoom: 16, duration: 800 });
 };
 $('faster').onclick = () => log(nav.command('faster'));
 $('slower').onclick = () => log(nav.command('slower'));
@@ -1150,22 +1200,26 @@ $('setupd').onclick = () => { const r = $('setupdres'); r.style.display = ''; r.
   setTimeout(() => { r.firstChild.textContent = 'Updated ✓ (' + new Date().toTimeString().slice(0, 5) + ')'; }, 1200); };
 $('ride').onclick = () => { simulate = !simulate; $('ride').textContent = 'Simulated ride: ' + (simulate ? 'on' : 'off'); };
 $('here').onclick = () => navigator.geolocation.getCurrentPosition(p => { $('pos').value = p.coords.latitude.toFixed(5) + ',' + p.coords.longitude.toFixed(5); feedPos(); map.easeTo({ center: [p.coords.longitude, p.coords.latitude] }); }, e => log('location: ' + e.message));
-// ---- navigation view: follow camera (3D heading-up or 2D north-up), turn banner, trip bar
+// ---- navigation view: follow camera (3-D heading-up / 2-D north-up), turn card, "Then" box, speed, street bubble
 const TURN_ICON = { LEFT: 'turn_left', RIGHT: 'turn_right', SLIGHT_LEFT: 'turn_slight_left', SLIGHT_RIGHT: 'turn_slight_right',
   KEEP_LEFT: 'turn_slight_left', KEEP_RIGHT: 'turn_slight_right', SHARP_LEFT: 'turn_sharp_left', SHARP_RIGHT: 'turn_sharp_right',
   UTURN_LEFT: 'u_turn_left', UTURN_RIGHT: 'u_turn_right', EXIT_LEFT: 'ramp_left', EXIT_RIGHT: 'ramp_right',
   ROUNDABOUT: 'roundabout_right', ROUNDABOUT_EXIT: 'roundabout_right', ARRIVE: 'sports_score', ARRIVE_LEFT: 'sports_score',
   ARRIVE_RIGHT: 'sports_score', FERRY: 'directions_boat', CONTINUE: 'straight', DEPART: 'straight' };
-let navMode = false, nav3d = true, navFollow = true, navArrow = null;
+let navMode = false, nav3d = true, navFollow = true, navArrow = null, navBusy = false, streetBub = null;
 const fmtDist = m => m < 1000 ? (m < 100 ? Math.max(10, Math.round(m / 10) * 10) : Math.round(m / 50) * 50) + ' m' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km';
+// camera of the navigation view at pose p: 3-D = heading-up, tilted, rider low; 2-D = north-up, flat, rider centred
+const navCam = p => nav3d
+  ? { center: [p.lon, p.lat], bearing: p.hd, pitch: 58, zoom: 17.3, padding: { top: 330, bottom: 0, left: 0, right: 0 } }
+  : { center: [p.lon, p.lat], bearing: 0, pitch: 0, zoom: 16.5, padding: { top: 0, bottom: 0, left: 0, right: 0 } };
 function arrowEl() {
   const d = document.createElement('div'); d.className = 'navarrow';
-  d.innerHTML = '<svg width="38" height="38" viewBox="0 0 38 38"><circle cx="19" cy="19" r="17" fill="#fff"/><path d="M19 7 L28 29 L19 24 L10 29 Z" fill="#0f53fe"/></svg>';
+  d.innerHTML = '<svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#fff"/><path d="M20 7 L30 31 L20 25.5 L10 31 Z" fill="#1a73e8"/></svg>';
   return d;
 }
-// Smooth: the script moves the rider ~10x a second; the arrow and camera glide between those points every frame.
+// Smooth: the script moves the rider ~10x a second; arrow and camera glide between those points every frame.
 let navFrom = null, navTo = null;
-const lerpAng = (a, b, k) => a + ((((b - a) % 360) + 540) % 360 - 180) * k;
+const lerpAng = (x, y, k) => x + ((((y - x) % 360) + 540) % 360 - 180) * k;
 function navPose(now) {
   if (!navTo) return null; if (!navFrom) return navTo;
   const k = Math.min(1, (now - navTo.t) / Math.max(60, navTo.t - navFrom.t));
@@ -1177,15 +1231,20 @@ function navFrame() {
   const p = navPose(performance.now()); if (!p) return;
   if (!navArrow) navArrow = new maplibregl.Marker({ element: arrowEl(), rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat([p.lon, p.lat]).addTo(map);
   navArrow.setLngLat([p.lon, p.lat]).setRotation(p.hd);
-  if (navFollow && !map.isMoving()) map.jumpTo({ center: [p.lon, p.lat], bearing: nav3d ? p.hd : 0, pitch: nav3d ? 58 : 0, zoom: nav3d ? 17.3 : 16.3 });
+  if (navFollow && !navBusy && !map.isMoving()) map.jumpTo(navCam(p));
 }
 requestAnimationFrame(navFrame);
+// glide the camera (Start, 2D/3D, Re-centre), then hand over to the per-frame follow
+function navGlide(ms) {
+  const p = navPose(performance.now()); if (!p) return;
+  navBusy = true; map.easeTo({ ...navCam(p), duration: ms, essential: true });
+  clearTimeout(navGlide.t); navGlide.t = setTimeout(() => { navBusy = false; }, ms + 60);   // (moveend can come early or never)
+}
 let doneKey = '';
 function updateDone(ni) {
   const src = map.getSource('wp-done'), sel = map.getSource('wp-sel'); if (!src || !sel) return;
   const r = ((overlay.routes || [])[overlay.sel]) || [];
   if (!ni.nav || r.length < 2 || !(ni.along > 0)) { if (doneKey) { doneKey = ''; src.setData({ type: 'FeatureCollection', features: [] }); } return; }
-  // cut the route line at "along" metres (the script's route length scales the polyline's own length)
   let total = 0; const seg = [];
   for (let i = 1; i < r.length; i++) { const d = haversine(r[i - 1][0], r[i - 1][1], r[i][0], r[i][1]) * 1000; seg.push(d); total += d; }
   let want = ni.along * (ni.routeLen > 0 ? total / ni.routeLen : 1), acc = 0, i = 0;
@@ -1193,53 +1252,103 @@ function updateDone(ni) {
   const f = i < seg.length ? (want - acc) / seg[i] : 1, a = r[i], b = r[Math.min(i + 1, r.length - 1)];
   const cut = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
   const key = i + ':' + f.toFixed(2); if (key === doneKey) return; doneKey = key;
-  const ll = p => [p[1], p[0]];
+  const ll = q => [q[1], q[0]];
   src.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: r.slice(0, i + 1).map(ll).concat([ll(cut)]) } });
   sel.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: [ll(cut)].concat(r.slice(i + 1).map(ll)) } });
 }
 function navTick() {
   if (!nav) return;
   let ni; try { ni = JSON.parse(nav.navInfo()); } catch (e) { return; }
-  if (ni.nav && !navMode) enterNav(); else if (!ni.nav && navMode) leaveNav();
+  if (ni.nav && !navMode && ni.lat != null) enterNav(ni); else if (!ni.nav && navMode) leaveNav();
   if (!navMode || ni.lat == null) return;
   const hd = ni.heading >= 0 ? ni.heading : (navTo ? navTo.hd : map.getBearing());
   const now = performance.now(), cur = navPose(now);
   if (!navTo || Math.abs(ni.lat - navTo.lat) > 1e-7 || Math.abs(ni.lon - navTo.lon) > 1e-7 || Math.abs(hd - navTo.hd) > 0.5) {
-    navFrom = cur ? { ...cur, t: navTo ? navTo.t : now } : null; navTo = { lat: ni.lat, lon: ni.lon, hd, t: now };
-    if (navFrom) navFrom.t = now - 100;
+    navFrom = cur ? { ...cur, t: now - 100 } : null; navTo = { lat: ni.lat, lon: ni.lon, hd, t: now };
   }
   updateDone(ni);
-  const t = ni.turn;
-  if (ni.arrived) { $('nvic').textContent = 'sports_score'; $('nvdist').textContent = 'You have arrived'; $('nvst').textContent = $('dname').textContent; $('nvhint').textContent = ''; }
-  else if (t) {
+  $('nvspd').textContent = ni.speedKmh || 0;
+  const t = ni.turn, th = ni.then;
+  if (ni.arrived) {
+    $('nvic').textContent = 'sports_score'; $('nvdist').textContent = ''; $('nvst').textContent = 'You have arrived';
+    $('nvto').textContent = $('dname').textContent; $('nvhint').textContent = ''; $('navthen').style.display = 'none';
+  } else if (t) {
     $('nvic').textContent = TURN_ICON[t.type] || 'straight';
     $('nvdist').textContent = fmtDist(t.distM);
-    $('nvst').textContent = (t.type === 'CONTINUE' || t.type === 'DEPART' ? 'Continue on ' : t.label + (t.street ? ' onto ' : '')) + (t.street || '');
+    const straight = t.type === 'CONTINUE' || t.type === 'DEPART';
+    $('nvst').textContent = t.street || (straight ? 'Continue' : t.label);
+    // "toward <next street>" (the road after this turn), like Google
+    if (th && th.street && th.street !== t.street) { $('nvto').innerHTML = 'toward <b></b>'; $('nvto').querySelector('b').textContent = th.street; }
+    else $('nvto').textContent = t.street && !straight ? t.label : '';
     $('nvhint').textContent = t.hint || '';
+    // "Then" when the turn after comes within 300 m
+    const showThen = th && th.gapM < 300 && th.type !== 'CONTINUE';
+    $('navthen').style.display = showThen ? 'flex' : 'none';
+    if (showThen) $('nvthenic').textContent = TURN_ICON[th.type] || 'straight';
+    // street bubble at the turn on the map
+    if (t.lat != null && t.street && !straight) {
+      // bottom-left anchor + offset: the pointer's tip (21 px from the left, 7 px below the box) is on the turn
+      if (!streetBub) { const el = document.createElement('div'); el.className = 'streetbub'; streetBub = new maplibregl.Marker({ element: el, anchor: 'bottom-left', offset: [-21, -7] }).setLngLat([t.lon, t.lat]).addTo(map); }
+      streetBub.setLngLat([t.lon, t.lat]);
+      const key = t.type + '|' + t.street;
+      if (streetBub.getElement().dataset.key !== key) {
+        streetBub.getElement().dataset.key = key;
+        streetBub.getElement().innerHTML = '<span class="ic"><span class="ms"></span></span><span></span>';
+        streetBub.getElement().querySelector('.ms').textContent = TURN_ICON[t.type] || 'straight'; streetBub.getElement().children[1].textContent = t.street;
+      }
+    } else if (streetBub) { streetBub.remove(); streetBub = null; }
   }
   if (ni.remainS != null) {
     const min = Math.max(1, Math.round(ni.remainS / 60)), eta = new Date(Date.now() + ni.remainS * 1000);
     $('nvtime').textContent = fmtMin(min);
-    $('nvsub').textContent = fmtDist(ni.remainM) + ' · arrive ' + eta.getHours() + ':' + String(eta.getMinutes()).padStart(2, '0');
+    $('nvsub').textContent = fmtDist(ni.remainM) + ' · ' + eta.getHours() + ':' + String(eta.getMinutes()).padStart(2, '0');
   }
 }
-function enterNav() {
+function enterNav(ni) {
   navMode = true; navFollow = true; document.body.classList.add('navmode'); $('recenter').style.display = 'none';
-  navFrom = navTo = null; map.setPadding({ top: nav3d ? 330 : 170, bottom: 0, left: 0, right: 0 });   // rider low on the screen
   me.getElement().style.display = 'none';
+  navTo = { lat: ni.lat, lon: ni.lon, hd: ni.heading >= 0 ? ni.heading : 0, t: performance.now() }; navFrom = null;
+  navGlide(1400);   // fly from the overview into the navigation view (no jump)
 }
 function leaveNav() {
-  navMode = false; document.body.classList.remove('navmode'); $('recenter').style.display = 'none';
+  navMode = false; navBusy = false; document.body.classList.remove('navmode'); $('recenter').style.display = 'none';
   if (navArrow) { navArrow.remove(); navArrow = null; }
-  navFrom = navTo = null; map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+  if (streetBub) { streetBub.remove(); streetBub = null; }
+  navFrom = navTo = null;
   me.getElement().style.display = '';
-  map.easeTo({ pitch: 0, bearing: 0, zoom: 15, center: me.getLngLat(), duration: 700 });
+  map.easeTo({ pitch: 0, bearing: 0, zoom: 15, center: me.getLngLat(), padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 900 });
 }
-$('nv3d').onclick = () => { nav3d = !nav3d; map.setPadding({ top: nav3d ? 330 : 170, bottom: 0, left: 0, right: 0 }); $('nv3dic').textContent = nav3d ? '3d_rotation' : 'map'; navFollow = true; $('recenter').style.display = 'none'; };
+$('nv3d').onclick = () => { nav3d = !nav3d; $('nv3dic').textContent = nav3d ? 'explore' : 'navigation'; navFollow = true; $('recenter').style.display = 'none'; navGlide(800); };
 $('nvend').onclick = () => { log(nav.command('stop')); pendingTrip = null; };
-$('recenter').onclick = () => { navFollow = true; $('recenter').style.display = 'none'; };
-map.on('dragstart', () => { if (navMode) { navFollow = false; $('recenter').style.display = 'flex'; } });
+$('nvsearch').onclick = () => toast('Search along the route', 'Coming with the app port (gas, food, parking ahead)', null);
+$('recenter').onclick = () => { navFollow = true; $('recenter').style.display = 'none'; navGlide(700); };
+// moving the map yourself (drag, wheel / pinch zoom) stops following until Re-centre
+const navManual = e => { if (navMode && e.originalEvent) { if (navBusy) { navBusy = false; } navFollow = false; $('recenter').style.display = 'flex'; } };
+map.on('dragstart', navManual); map.on('zoomstart', navManual); map.on('rotatestart', navManual); map.on('pitchstart', navManual);
 setInterval(navTick, 100);
+
+// ---- NMAX screen like on the bike: our frame as a JPEG (~Balanced 7.5 KB) at the dash's ~6 fps, plus the dash's
+// own status bar, road bar with the Auto text strip (time · km · arrival), and +/- triangles.
+function nmaxScale() { const w = $('nmaxwrap').clientWidth; $('nmax').style.transform = 'scale(' + (w / 480) + ')'; }
+window.addEventListener('resize', nmaxScale); setTimeout(nmaxScale, 50);
+$('nxraw').onchange = () => $('nmax').classList.toggle('raw', $('nxraw').checked);
+setInterval(() => {
+  const c = $('dash'); if (!c.width) return;
+  $('nximg').src = c.toDataURL('image/jpeg', 0.45);
+  const d = new Date(); $('nxtop').textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+}, 166);
+// Exactly what the app does with strip mode "Auto" (NativeNavSession: once a second setStripRoadName(true) +
+// nativeFrames): the script then leaves the trip pill out of the picture, and the text goes to the dash's bar,
+// left-aligned with the triangle in the corner (the app primes that layout with a too-wide text).
+setInterval(() => {
+  if (!nav) return;
+  try {
+    nav.stripText = null; nav.nativeFramesHex(simT);
+    const t = (nav.dashStripText(simT) || '').trim();
+    $('nxbar').innerHTML = '<span style="position:absolute;left:10px;top:0">▲</span><span style="position:absolute;left:36px;right:8px;top:0;text-align:left;overflow:hidden;text-overflow:ellipsis"></span>';
+    $('nxbar').children[1].textContent = t;
+  } catch (e) {}
+}, 1000);
 
 // ---- greeting + weather (Open-Meteo: free, no key; attribution in Settings › About)
 function greet() { const h = new Date().getHours(); $('hi').textContent = h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; }

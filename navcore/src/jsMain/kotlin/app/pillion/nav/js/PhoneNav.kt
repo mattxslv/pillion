@@ -849,6 +849,8 @@ class PhoneNav {
 
     /** "Check destination on iPhone" on the dash (a toast while a route runs, else the busy card). */
     private fun dashWaitForRider(r: DestRequest) {
+        // Route choice on the phone (the dash keeps the live map): no waiting card on the dash meanwhile.
+        if (preview != null && !routeChoiceOnDash) { busy(null); return }
         if (target != null && preview == null && nav?.route != null) { busy(null); renderer?.showToast("Check destination on iPhone", 6000) }
         else busy("Check destination on iPhone", r.queryName.take(40))
     }
@@ -1745,7 +1747,14 @@ class PhoneNav {
                 val t = js("({})")
                 t.type = m.type.name; t.label = m.type.label; t.street = m.street
                 t.distM = s.distanceToNextM.toInt(); t.hint = m.levelHint ?: ""
+                s.route?.polyline?.pointAt(m.along)?.let { p -> t.lat = p.lat; t.lon = p.lon }   // for the street bubble
                 o.turn = t
+                // the turn after it: "toward <street>" and a "Then" box when it comes soon after
+                s.followingManeuver?.let { f ->
+                    val n = js("({})")
+                    n.type = f.type.name; n.label = f.type.label; n.street = f.street; n.gapM = (f.along - m.along).toInt()
+                    o.then = n
+                }
             }
             o.remainM = s.remainingM.toInt(); o.remainS = s.remainingS.toInt()
             o.along = s.along.toInt()                  // metres ridden along the route (the phone greys that part)
@@ -1803,6 +1812,12 @@ class PhoneNav {
     private var stripCallAt = -1e12
     /** When the host last asked for the Auto bar text (the map then leaves the trip pill out). */
     private var autoBarAt = -1e12
+
+    /** The text the dash's own strip shows right now (what nativeFramesHex sends as svc 3), for previews. */
+    fun dashStripText(nowMs: Double): String {
+        val s = lastState ?: return ""
+        return stripText ?: stripSafe(autoStripText(s, nowMs))
+    }
 
     fun nativeFramesHex(nowMs: Double): Array<String> {
         val s = lastState ?: return emptyArray()
