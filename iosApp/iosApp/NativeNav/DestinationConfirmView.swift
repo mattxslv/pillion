@@ -16,6 +16,9 @@ struct DestinationConfirmView: View {
     @State private var showEntrances = false
     @State private var movePin = false
     @State private var saving: PersonalPlace?
+    /// "Remember this place": nil = the default (on when the rider had to check / choose, see rememberDefault).
+    @State private var remember: Bool?
+    @Environment(\.openURL) private var openURL
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -48,6 +51,7 @@ struct DestinationConfirmView: View {
         .navigationViewStyle(.stack)
         .onAppear { dest.setDark(scheme == .dark); dest.setMapVisible(true) }
         .onDisappear { dest.setMapVisible(false); movePin = false }
+        .onChange(of: info?.reqId) { _ in remember = nil }
         .onChange(of: scheme) { dest.setDark($0 == .dark) }
         .onReceive(tick) { _ in dest.poll() }
         .onChange(of: dest.toast) { t in
@@ -102,8 +106,30 @@ struct DestinationConfirmView: View {
         return ["needs_choice", "needs_confirmation"].contains(i.state) && i.classification != "UNRESOLVED"
     }
     private func start() {
+        // The rider checked this pin: saved as a personal verified place, so the next request for it is exact
+        // (PersonalPlaces wins over every source). Only when the toggle is on; the rider can edit / delete it later.
+        if let i = info, showsRemember(i), remember ?? rememberDefault(i), let p = makePersonal(i) { store.upsert(p) }
         if routeChoiceOnDash, info?.isContract == true { dest.startRoute() } else { dest.confirm() }
         dismiss()
+    }
+
+    /// The toggle is offered for a contract result with a point that is not saved yet and not an area / street
+    /// (an area centre or "≈ street" is approximate: saving it would make an approximate point "verified").
+    private func showsRemember(_ i: DestInfo) -> Bool {
+        guard i.isContract, i.personal == nil, canStart, !routeChoiceOnDash else { return false }
+        guard let c = i.selectedCandidate, c.hasPoint else { return false }
+        let k = (c.kind ?? i.kind ?? "").lowercased()
+        return k != "area" && k != "street" && i.banner != .approximate
+    }
+    /// On when the rider had to check or choose (they did the work once); off for an already verified result.
+    private func rememberDefault(_ i: DestInfo) -> Bool { i.banner == .check || i.banner == .multiple || dest.pendingPin != nil }
+
+    /// A new OpenStreetMap note at the point (anonymous notes need no account): the rider reports a missing or
+    /// misplaced place, and mappers fix it for every OSM user. Opens in Safari; nothing is sent by the app.
+    private func osmNoteURL(_ i: DestInfo) -> URL? {
+        guard let la = dest.pendingPin?.lat ?? i.selectedCandidate?.lat ?? i.candidates.first?.lat,
+              let lo = dest.pendingPin?.lon ?? i.selectedCandidate?.lon ?? i.candidates.first?.lon else { return nil }
+        return URL(string: String(format: "https://www.openstreetmap.org/note/new?lat=%.6f&lon=%.6f#map=19/%.6f/%.6f", la, lo, la, lo))
     }
 
     // MARK: map
@@ -382,6 +408,9 @@ struct DestinationConfirmView: View {
                 actionTile(i.personal != nil ? "Edit saved place" : "Save verified destination", "checkmark.seal") { saving = makePersonal(i) }
             }
             actionTile("Change destination", "magnifyingglass") { dest.cancel(); dismiss(); onChangeDestination() }
+            if i.isContract, i.banner != nil, i.banner != .verified, let u = osmNoteURL(i) {
+                actionTile("Report to OpenStreetMap", "exclamationmark.bubble") { openURL(u) }
+            }
         }
     }
 
@@ -402,6 +431,14 @@ struct DestinationConfirmView: View {
                 Label(i.state == "navigating" ? "Navigation is running"
                         : (i.route != nil ? "Confirmed: the routes are on the dash" : "Confirmed: getting the route…"),
                       systemImage: "checkmark.circle.fill").font(.subheadline).foregroundColor(.green)
+            }
+            if let i = info, showsRemember(i) {
+                Toggle(isOn: Binding(get: { remember ?? rememberDefault(i) }, set: { remember = $0 })) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Remember this place").font(.subheadline)
+                        Text("Next time it's found exactly (Saved places)").font(.caption2).foregroundColor(.secondary)
+                    }
+                }
             }
             Button { start() } label: {
                 Label(routeChoiceOnDash ? "Start route" : "Start navigation", systemImage: "location.north.line.fill")
