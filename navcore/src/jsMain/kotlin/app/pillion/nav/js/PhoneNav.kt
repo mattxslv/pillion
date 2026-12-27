@@ -637,7 +637,7 @@ class PhoneNav {
         busy("Opening shared place…", name.ifEmpty { "Map link" })
         fun handle(final: String?) {
             if (dest !== r) { NavHost.log("nav: shared link opened after a newer request: dropped"); return }
-            NavHost.log("nav: shared link -> ${final ?: "(no redirect)"}")
+            NavHost.log("nav: shared link -> ${ShortLinks.redact(final ?: url)}")   // [lifecycle] no coordinates in logs
             val link = MapLinks.parse(final ?: url)
             val d = link?.directions
             if (d != null) {
@@ -658,7 +658,10 @@ class PhoneNav {
             val queries = (first + listOf(name.substringBefore(" - "), linkText.substringBefore(",")))
                 .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             if (queries.isEmpty()) {
-                if (link == null && final == null) requestError(r, ErrorCode.NETWORK_UNAVAILABLE, "couldn't open that link (no internet?)")
+                // [lifecycle] A bare short link that could not be (or may not be) opened: ask the rider to type it.
+                if (final == null && ShortLinks.isShort(url)) requestError(r, ErrorCode.MISSING_INFO,
+                    if (ShortLinks.enabled()) "Couldn't open the shared link (no internet, or Google didn't answer). Type the place name or address."
+                    else "Shared links are not opened (setting). Type the place name or address.")
                 else requestError(r, ErrorCode.MISSING_INFO, "no place in that link (a map view, not a place)")
                 return
             }
@@ -667,7 +670,9 @@ class PhoneNav {
             val nm = name.substringBefore(" - ").trim().ifEmpty { linkText.substringBefore(",").trim() }
             resolveShare(r, queries, addr, nm, lat, lon)
         }
-        if (url.startsWith("geo:", true)) handle(null) else NavHost.resolve(url) { handle(it) }
+        // [lifecycle] Only Google short links are resolved (redirect target only, see ShortLinks); everything else,
+        // full Google and Apple Maps URLs included, is parsed locally.
+        if (ShortLinks.isShort(url) && ShortLinks.enabled()) NavHost.resolve(url) { handle(it) } else handle(null)
     }
 
     /** The request failed with a contract error code; the dash shows the message. */

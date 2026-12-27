@@ -173,9 +173,10 @@ test('airplane mode: an online-only place -> network_unavailable (never "not fou
     return [r.i.error?.code === 'network_unavailable' && r.i.state !== 'navigating', JSON.stringify({ state: r.i.state, err: r.i.error })]; },
   async () => { resetNet(); net.photon = net.nominatim = 'down'; const r = await share('Kape Online');
     return [!r.dest && /internet|connection|offline/i.test(r.status), `status "${r.status}"`]; });
-test('airplane mode: a short link only -> network_unavailable',
+// [lifecycle 2026-12-27] a bare short link that can't be opened asks the rider to type the place (GOOGLE_SHARE_REVIEW §5.5)
+test('airplane mode: a short link only -> missing_info, asks to type the place',
   async () => { resetNet(); net.resolve = net.photon = net.nominatim = 'down'; const r = await submit('https://maps.app.goo.gl/abc');
-    return [r.i.error?.code === 'network_unavailable', JSON.stringify({ state: r.i.state, err: r.i.error })]; },
+    return [r.i.error?.code === 'missing_info' && /type the place/i.test(r.i.error?.message || ''), JSON.stringify({ state: r.i.state, err: r.i.error })]; },
   async () => { resetNet(); net.resolve = net.photon = net.nominatim = 'down'; const r = await share('https://maps.app.goo.gl/abc'); return [!r.dest && /internet/i.test(r.status), `status "${r.status}"`]; });
 
 // 5. slow internet

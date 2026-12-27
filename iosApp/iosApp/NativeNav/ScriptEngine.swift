@@ -119,16 +119,18 @@ final class ScriptEngine {
             }.resume()
         }
         host.setObject(fetch, forKeyedSubscript: "fetch" as NSString)
-        // Follow redirects (maps.app.goo.gl short links) and return the final URL.
+        // [lifecycle] Google SHORT links only (maps.app.goo.gl, goo.gl/maps, g.co/kgs): read the redirect target,
+        // never the page (ShortLinkResolver, docs/GOOGLE_SHARE_REVIEW.md §5). Any other URL - full Google and Apple
+        // Maps links included - is not fetched: cb(null) and the script parses the link locally.
         let resolve: @convention(block) (String, JSValue) -> Void = { [weak self] urlString, cb in
-            guard let self = self, let url = URL(string: urlString) else { cb.call(withArguments: [NSNull()]); return }
-            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-            req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", forHTTPHeaderField: "User-Agent")
+            guard let self = self, let url = URL(string: urlString), ShareLinks.isShortLink(url), ShortLinkResolver.enabled else {
+                cb.call(withArguments: [NSNull()]); return
+            }
             let id = self.hold(cb)
-            URLSession.shared.dataTask(with: req) { _, r, _ in
-                let final: Any = r?.url?.absoluteString ?? NSNull()
+            ShortLinkResolver.resolve(url) { target in
+                let final: Any = target?.absoluteString ?? NSNull()
                 self.queue.async { self.release(id)?.call(withArguments: [final]) }
-            }.resume()
+            }
         }
         host.setObject(resolve, forKeyedSubscript: "resolve" as NSString)
         installFileHost(host)
@@ -518,6 +520,70 @@ extension ScriptEngine {
 }
 
 /// Plain values copied off a CLLocation on the main thread, safe to hand to the script queue.
+/// One Google short-link lookup (docs/GOOGLE_SHARE_REVIEW.md §5): a single GET in an ephemeral session (no cookies,
+/// no cache, no retries) with the app's own User-Agent. Redirects are followed only between short-link hosts (at
+/// most 3 hops); at the first redirect to anything else the target URL is taken from the redirect (the Location
+/// header) and the request is stopped, so the target page is never loaded. A target that is not a Google Maps page
+/// (e.g. a consent page) counts as "not opened": the share then falls back to its text / "type the place".
+/// Coordinates in the target are never logged (ShareLinks.redactURL) and never used (MapLinks takes text only).
+final class ShortLinkResolver: NSObject, URLSessionTaskDelegate {
+    static let userAgent = "Waypoint/1.0 (personal navigation; github.com/mattxslv/pillion)"
+    /// Shared with navcore (Prefs "resolveShortLinks" = UserDefaults "nativenav.script.resolveShortLinks"); "0" = off.
+    static let prefKey = "nativenav.script.resolveShortLinks"
+    static var enabled: Bool { UserDefaults.standard.string(forKey: prefKey) != "0" }
+
+    private var target: URL?      // delegate queue
+    private var hops = 0          // delegate queue
+
+    /// `done` runs on a URLSession queue.
+    static func resolve(_ url: URL, done: @escaping (URL?) -> Void) {
+        let r = ShortLinkResolver()
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.httpCookieAcceptPolicy = .never
+        cfg.httpShouldSetCookies = false
+        cfg.httpCookieStorage = nil
+        cfg.urlCache = nil
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.timeoutIntervalForRequest = 12
+        cfg.timeoutIntervalForResource = 15
+        cfg.waitsForConnectivity = false
+        let session = URLSession(configuration: cfg, delegate: r, delegateQueue: nil)
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        session.dataTask(with: req) { _, response, error in
+            let http = response as? HTTPURLResponse
+            var final = r.target
+            if final == nil, let h = http, (300..<400).contains(h.statusCode),
+               let loc = h.value(forHTTPHeaderField: "Location") {
+                final = URL(string: loc, relativeTo: url)?.absoluteURL
+            }
+            if let f = final, !ShareLinks.isMapsTarget(f) { final = nil }
+            let outcome: String
+            if let f = final { outcome = ShareLinks.redactURL(f.absoluteString) }
+            else if let e = error { outcome = "not opened (\(e.localizedDescription))" }
+            else { outcome = "not opened (HTTP \(http?.statusCode ?? 0))" }
+            navLog("share: short link \(url.host ?? "") -> \(outcome)")
+            done(final)
+        }.resume()
+        session.finishTasksAndInvalidate()
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        hops += 1
+        guard let next = request.url else { completionHandler(nil); return }
+        if let h = next.host, ShareLinks.isShortLinkHost(h), hops <= 3 {
+            var again = request
+            again.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+            completionHandler(again)        // one more short-link hop
+            return
+        }
+        target = next
+        completionHandler(nil)              // stop here: the target page is not downloaded
+    }
+}
+
 struct CLLocationLike {
     let timeMs: Double, lat: Double, lon: Double, speed: Double, course: Double, accuracy: Double
     /** Compass (true heading when available), degrees, or -1. */

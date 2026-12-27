@@ -35,7 +35,7 @@ const files = {
 };
 
 // ---- fake network ----
-const net = { mode: 'ok', calls: [], delayMs: {}, finals: {} };
+const net = { mode: 'ok', calls: [], delayMs: {}, finals: {}, resolved: [] };
 const ANCHORS = { davao: { name: 'Davao City', type: 'city', lat: 7.07, lon: 125.61 }, cubao: { name: 'Cubao', type: 'suburb', lat: 14.6195, lon: 121.0537 } };
 const STREETS = { 'congressional avenue': { name: 'Congressional Avenue', lat: 14.6672, lon: 121.0391 } };
 // OpenStreetMap (Photon AND Nominatim serve the same objects): Vikings elsewhere than Overture's copy, Wing2x where
@@ -88,7 +88,7 @@ ctx.NavHost = {
     const body = u.includes('photon') ? photonReply(u) : u.includes('nominatim') ? nominatimReply(u) : null;
     setTimeout(() => cb(body, body == null ? 0 : 200), delay);
   },
-  resolve(u, cb) { setTimeout(() => cb(net.mode === 'down' ? null : (net.finals[u] ?? u)), 5); },
+  resolve(u, cb) { net.resolved.push(u); setTimeout(() => cb(net.mode === 'down' ? null : (net.finals[u] ?? u)), 5); },
   fileSize(n) { return files[n] ? files[n].length : -1; }, deleteFile() { return true; },
   readChunk(n, off, len, inflate) { const b = files[n].subarray(off, off + len); return (inflate ? zlib.inflateRawSync(b) : b).toString('latin1'); },
   download(u, n, cb) { cb(true, 0, 'offline test'); }, getPref() { return null; }, setPref() {},
@@ -254,11 +254,23 @@ const codes = r => (r.info.reasons || []).map(x => x.code);
   r = await submit('net-1', 'Kanto Freestyle Breakfast');
   check('retry (same reqId) once the network is back -> found', near(r.found, [14.6380, 121.0300]) && r.info.error == null, brief(r));
 
+  // [lifecycle 2026-12-27] Only Google short links go over the network (GOOGLE_SHARE_REVIEW §5.1); logs carry no coordinates.
+  net.resolved = [];
+  await share('Jollibee\nhttps://www.google.com/maps/place/Jollibee/@14.66,121.04,17z/data=!8m2!3d14.664!4d121.041');
+  await share('Jollibee\nhttps://maps.apple.com/?q=Jollibee&ll=14.664,121.041');
+  check('full Google / Apple Maps URLs are parsed locally, never resolved', net.resolved.length === 0, net.resolved.join(' '));
+  net.resolved = [];
+  await share('https://maps.app.goo.gl/W');
+  check('a short link is resolved once', net.resolved.length === 1 && net.resolved[0] === 'https://maps.app.goo.gl/W', net.resolved.join(' '));
+  check('resolved link logged without coordinates', !logs.some(l => /shared link ->.*(14\.65|121\.03|!3d|!4d)/.test(l)),
+    logs.filter(l => /shared link/.test(l)).join(' | '));
+
   net.mode = 'down';
   r = await share('Wing2x Korean Chicken\nhttps://maps.app.goo.gl/W');
   check('no internet, name in share text -> offline place, needs confirmation (single source)', near(r.found, PLACES.wing) && r.state === 'needs_confirmation' && !r.dest, brief(r));
   r = await share('https://maps.app.goo.gl/W');
-  check('no internet, link only -> clear message, network_unavailable', !r.found && /couldn.t open that link/i.test(r.status) && r.info.error?.code === 'network_unavailable', brief(r));
+  // [lifecycle 2026-12-27] link only + short link not opened -> missing_info "type the place" (GOOGLE_SHARE_REVIEW §5.5)
+  check('no internet, link only -> clear message, missing_info (type the place)', !r.found && /couldn.t open the shared link/i.test(r.status) && /type the place/i.test(r.status) && r.info.error?.code === 'missing_info', brief(r));
 
   net.mode = 'hang';
   r = await share('Wing2x Korean Chicken\nhttps://maps.app.goo.gl/W', 20000);
