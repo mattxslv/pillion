@@ -1562,6 +1562,42 @@ class PhoneNav {
      * fields label / how / verified / km / min / routes the current iPhone app decodes. "navigating" = this
      * request's route is running; a route choice on the dash = state "confirmed" with route != null.
      */
+    private var overlayRoutes: List<Route>? = null
+    private var overlaySel = -1
+    private var overlayJson = "{\"v\":0}"
+    private var overlayVersion = 0
+
+    /**
+     * Route lines for the app's native home map (MapLibre): {"v": version, "sel": i, "routes": [[[lat, lon], …], …]}.
+     * The selected route choice or the route being ridden; "v" only changes when the lines do, so the host can
+     * poll this once a second cheaply (the JSON is rebuilt only then).
+     */
+    fun mapOverlay(): String {
+        val pv = preview
+        val routes = pv ?: listOfNotNull(lastState?.route)
+        val sel = if (pv != null) previewSel else 0
+        val same = routes.size == (overlayRoutes?.size ?: -1) && routes.indices.all { routes[it] === overlayRoutes!![it] }
+        if (same && sel == overlaySel) return overlayJson
+        overlayRoutes = routes; overlaySel = sel; overlayVersion++
+        val sb = StringBuilder("{\"v\":").append(overlayVersion).append(",\"sel\":").append(sel).append(",\"routes\":[")
+        for ((i, r) in routes.withIndex()) {
+            if (i > 0) sb.append(',')
+            sb.append('[')
+            val pts = r.polyline.points
+            val step = maxOf(1, pts.size / 1500)
+            var first = true
+            for (k in pts.indices step step) {
+                if (!first) sb.append(','); first = false
+                val p = pts[k]
+                sb.append('[').append((p.lat * 1e6).toLong() / 1e6).append(',').append((p.lon * 1e6).toLong() / 1e6).append(']')
+            }
+            if ((pts.size - 1) % step != 0 && pts.isNotEmpty()) { val p = pts.last(); sb.append(",[").append(p.lat).append(',').append(p.lon).append(']') }
+            sb.append(']')
+        }
+        overlayJson = sb.append("]}").toString()
+        return overlayJson
+    }
+
     fun destinationInfo(): String {
         val pv = preview
         val st = lastState

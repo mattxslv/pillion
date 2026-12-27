@@ -13,6 +13,10 @@ packages:
   SmartDeviceLink:
     url: https://github.com/smartdevicelink/sdl_ios
     from: "7.6.1"
+  # Home screen map (HomeMap.swift): MapLibre Native, BSD-2, binary xcframework; OpenFreeMap tiles (no key).
+  MapLibre:
+    url: https://github.com/maplibre/maplibre-gl-native-distribution
+    from: "6.0.0"
 targets:
   iosApp:
     type: application
@@ -38,6 +42,8 @@ targets:
         embed: true
       - package: SmartDeviceLink
         product: SmartDeviceLink
+      - package: MapLibre
+        product: MapLibre
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.waypoint

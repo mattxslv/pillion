@@ -27,7 +27,7 @@ struct WaypointHome: View {
     var body: some View {
         NavigationView {
             ZStack(alignment: .top) {
-                ConfirmMapView(controller: dest, allowsPinPlacement: false, onTouch: { typing = false; if sheetUp { withAnimation(.spring()) { sheetUp = false } } })
+                HomeMapContainer(dark: scheme == .dark, onTouch: { typing = false; if sheetUp { withAnimation(.spring()) { sheetUp = false } } })
                     .ignoresSafeArea()
                 if !sheetUp { mapButtons }
                 HomeSheet(up: $sheetUp, peek: sheetPeek) { sheetContent }
@@ -49,7 +49,7 @@ struct WaypointHome: View {
                 session.preloadPlaces()
                 dest.setHomeVisible(true)
                 dest.setDark(scheme == .dark)
-                dest.setMapVisible(true, browsing: true)
+                HomeMap.shared.bottomInset = sheetPeek
                 #if DEBUG
                 if dest.startDemoIfRequested() { showConfirm = true }
                 #endif
@@ -58,13 +58,13 @@ struct WaypointHome: View {
             .onChange(of: scheme) { dest.setDark($0 == .dark) }
             // The check screen shares the map controller and switches it off when it closes: switch it back on.
             .onChange(of: showConfirm) { open in
-                if !open { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { dest.setMapVisible(true, browsing: true) } }
+                if !open && HomeMap.shared.failed { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { dest.setMapVisible(true, browsing: true) } }
             }
             // Once a second: the rider dot / route on the home map move (the render is throttled by its own cost).
-            .onReceive(tick) { _ in session.pollShareChoices(); dest.poll(); if !showConfirm && !sheetUp { dest.requestRender() } }
+            .onReceive(tick) { _ in session.pollShareChoices(); dest.poll(); if !showConfirm && !sheetUp { if HomeMap.shared.failed { dest.requestRender() } else { HomeMap.shared.poll() } } }
             // A destination needs the rider (choice, check, problem) while the app is open: show the check screen.
             .onChange(of: attentionKey) { _ in autoOpenConfirm() }
-            .onChange(of: scenePhase) { ph in if ph == .active { autoOpenConfirm() } }
+            .onChange(of: scenePhase) { ph in if ph == .active { autoOpenConfirm(); HomeMap.shared.retryIfFailed() } }
             .sheet(isPresented: $showSettings) { WaypointSettings(showMirroring: $showMirroring) }
             .fullScreenCover(isPresented: $showMirroring) { MirroringScreen(bridge: bridge) }
         }
@@ -171,9 +171,9 @@ struct WaypointHome: View {
         VStack(spacing: 12) {
             Spacer()
             if dest.info != nil {
-                roundButton("mappin.and.ellipse", "Show the destination") { dest.recenter() }
+                roundButton("mappin.and.ellipse", "Show the destination") { HomeMap.shared.failed ? dest.recenter() : HomeMap.shared.showDestination() }
             }
-            roundButton("location.fill", "Show my position") { dest.centerOnRider() }
+            roundButton("location.fill", "Show my position") { HomeMap.shared.failed ? dest.centerOnRider() : HomeMap.shared.centerOnMe() }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.trailing, 14)

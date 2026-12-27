@@ -346,6 +346,12 @@ final class ScriptEngine {
         return v.toString() ?? ""
     }
 
+    /// Route lines for the native home map (PhoneNav.mapOverlay); "" with an older script.
+    var mapOverlay: String {
+        guard has("mapOverlay"), let v = nav?.invokeMethod("mapOverlay", withArguments: []), !v.isUndefined, !v.isNull else { return "" }
+        return v.toString() ?? ""
+    }
+
     private func draw(_ g: CGContext) {
         let c = cmds
         var i = 0

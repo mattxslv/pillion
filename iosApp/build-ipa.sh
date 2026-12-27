@@ -43,6 +43,10 @@ cp -R "$APP" Payload/
 # user's free Apple ID — without them the extension + app share NO container and the SDL flag / log never
 # cross. SideStore may still rewrite the group id; both sides read the granted id dynamically at runtime.
 PAYAPP="Payload/iosApp.app"
+# Embedded frameworks first (MapLibre.framework from SPM is a dynamic framework, unsigned here).
+find "$PAYAPP/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -print0 2>/dev/null | while IFS= read -r -d '' fw; do
+  codesign --force --sign - --timestamp=none "$fw"
+done
 find "$PAYAPP/PlugIns" -name '*.appex' -print0 2>/dev/null | while IFS= read -r -d '' appex; do
   codesign --force --sign - --timestamp=none --entitlements Extension/PillionBroadcast.entitlements "$appex"
 done
