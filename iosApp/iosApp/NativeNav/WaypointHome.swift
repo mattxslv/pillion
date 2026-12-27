@@ -112,6 +112,7 @@ struct WaypointHome: View {
             }
             // A destination needs the rider (branch choice, check): show the check screen.
             .onChange(of: attentionKey) { _ in autoOpenConfirm() }
+            .onChange(of: dest.info) { _ in pinSharedIfReady() }
             .onChange(of: scenePhase) { ph in if ph == .active { autoOpenConfirm(); HomeMap.shared.retryIfFailed() } }
             .sheet(isPresented: $showSettings, onDismiss: {
                 // Settings asked for the Home / Work picker: open it now that the Settings sheet is gone
@@ -206,6 +207,23 @@ struct WaypointHome: View {
         let how = i.how ?? ""
         if how.range(of: "picked|saved|personal", options: [.regularExpression, .caseInsensitive]) != nil { return "" }
         return "\(i.reqId ?? i.label ?? "")|\(i.state)"
+    }
+
+    /// A shared place (Google Maps share / link) resolved by the script: show it as a pin with its place card
+    /// instead of routing straight away; the rider taps Directions. Places that needed the check screen keep
+    /// the normal flow (the rider already confirmed there).
+    private func pinSharedIfReady() {
+        guard let i = dest.info, let id = i.reqId, session.sharePinIds.contains(id) else { return }
+        if i.needsAttention { session.sharePinIds.remove(id); return }
+        guard i.state == "confirmed" else { return }
+        let c = i.selectedCandidate
+        guard let lat = c?.lat ?? i.arrival?.lat, let lon = c?.lon ?? i.arrival?.lon else { return }
+        session.sharePinIds.remove(id)
+        let name = i.displayName
+        navLog("shared place pinned on the home screen (request \(id.prefix(8))): waiting for Directions")
+        dest.cancel(); model.pendingTrip = nil
+        model.query = name
+        model.openPlace(lat: lat, lon: lon, name: name, category: c?.category ?? "", address: i.query?.address ?? "")
     }
 
     private func autoOpenConfirm() {

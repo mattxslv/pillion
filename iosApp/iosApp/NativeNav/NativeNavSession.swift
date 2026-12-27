@@ -267,6 +267,9 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published private(set) var pendingRequests = 0
     /// reqId of the newest request handed to the script (the `reqId` in destinationInfo()), nil before the first.
     @Published private(set) var activeRequestId: String?
+    /// Shared places (Google Maps share, link, shared recent) still to be shown as a pin on the home screen
+    /// once resolved: the rider taps Directions there (main thread).
+    var sharePinIds = Set<String>()
     /// "idle" (nothing pending) | "waiting" (script / offline index not ready, or waiting to retry) |
     /// "submitted" (the script is resolving it).
     @Published private(set) var requestPhase = "idle"
@@ -482,6 +485,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
                 self.addRecent(Recent(label: firstLine ?? "Google Maps link", text: r.text, shared: true))
             }
             self.activeRequestId = r.id
+            if r.source != .typed { self.sharePinIds.insert(r.id) }
             if self.requestError?.reqId != r.id { self.requestError = nil }
             if blocked { self.publishRequestError("location_denied", reqId: r.id, detail: nil, text: r.text, source: r.source) }
             self.beginBackgroundWork()
