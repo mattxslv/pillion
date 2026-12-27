@@ -5,11 +5,14 @@ import SwiftUI
 /// Settings › Screen mirroring, so nothing of it is lost; it just is not the first thing a rider sees.
 struct WaypointHome: View {
     @ObservedObject private var session = NativeNavSession.shared
+    @ObservedObject private var dest = DestinationController.shared
     @StateObject private var bridge = BroadcastBridge()
     @AppStorage("nativenav.destination") private var destination = ""
     @State private var showSettings = false
     @State private var showMirroring = false
-    @State private var showDestination = false
+    @State private var showConfirm = false
+    /// The request/state the confirmation screen last opened for by itself (it opens once per request and state).
+    @State private var autoOpenedFor = ""
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var typing: Bool
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -19,7 +22,7 @@ struct WaypointHome: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     statusCard
-                    if let d = session.destination { destinationCard(d) }
+                    if let d = dest.info { destinationCard(d) }
                     previewCard
                     destinationCard
                     quickRow
@@ -28,6 +31,8 @@ struct WaypointHome: View {
                         .font(.footnote).foregroundColor(.secondary).padding(.horizontal, 4)
                 }
                 .padding(16)
+                // (On the content, not next to the mirroring cover: one full-screen cover per view.)
+                .fullScreenCover(isPresented: $showConfirm) { DestinationConfirmView(onChangeDestination: changeDestination) }
             }
             .background(Color(.systemGroupedBackground).ignoresSafeArea())
             .navigationTitle("Waypoint")
@@ -36,66 +41,99 @@ struct WaypointHome: View {
                     Button { showSettings = true } label: { Image(systemName: "gearshape") }
                 }
             }
-            .onAppear { session.preloadPlaces() }
-            .onReceive(tick) { _ in session.pollShareChoices(); session.pollDestination() }
-            // A destination was just found while the app is open: ask before anything starts.
-            .onChange(of: session.destination?.state ?? "none") { st in
-                if st == "choosing" && scenePhase == .active { showDestination = true }
-                else if st == "none" { showDestination = false }
+            .onAppear {
+                session.preloadPlaces()
+                dest.setHomeVisible(true)
+                #if DEBUG
+                if dest.startDemoIfRequested() { showConfirm = true }
+                #endif
             }
-            .sheet(isPresented: $showDestination) { DestinationSheet(onNotThis: notThisPlace) }
+            .onDisappear { dest.setHomeVisible(false) }
+            .onReceive(tick) { _ in session.pollShareChoices(); dest.poll() }
+            // A destination needs the rider (choice, check, problem) while the app is open: show the check screen.
+            .onChange(of: attentionKey) { _ in autoOpenConfirm() }
+            .onChange(of: scenePhase) { ph in if ph == .active { autoOpenConfirm() } }
             .sheet(isPresented: $showSettings) { WaypointSettings(showMirroring: $showMirroring) }
             .fullScreenCover(isPresented: $showMirroring) { MirroringScreen(bridge: bridge) }
         }
         .navigationViewStyle(.stack)
     }
 
-    /// Wrong place: end it, put the name back in the field and show the other candidates.
-    private func notThisPlace() {
-        showDestination = false
-        let label = session.destination?.label ?? ""
-        session.notThisPlace()
+    private var attentionKey: String {
+        guard let i = dest.info, i.needsAttention else { return "" }
+        return "\(i.reqId ?? i.label ?? "")|\(i.state)"
+    }
+
+    private func autoOpenConfirm() {
+        let key = attentionKey
+        guard !key.isEmpty, scenePhase == .active, key != autoOpenedFor, !showSettings, !showMirroring else { return }
+        autoOpenedFor = key
+        showConfirm = true
+    }
+
+    /// Wrong place / change destination (the check screen or the card already cancelled it): put the name
+    /// back in the field and show the other suggestions.
+    private func changeDestination() {
+        showConfirm = false
+        let label = dest.info?.query?.name ?? dest.info?.label ?? ""
         if !label.isEmpty { destination = label; session.updateSuggestions(label) }
-        typing = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { typing = true }
     }
 
     // MARK: cards
 
-    /// Where the route goes, with the phone-size overview (the dash's own overview is too small to check).
-    private func destinationCard(_ d: NativeNavSession.DestinationInfo) -> some View {
+    /// Where the route goes: verification state, a small map from our own renderer, and the way to the full check.
+    private func destinationCard(_ d: DestInfo) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: d.state == "choosing" ? "questionmark.circle.fill" : "location.fill")
-                    .foregroundColor(d.state == "choosing" ? .orange : .accentColor)
+                Image(systemName: d.needsAttention ? "questionmark.circle.fill" : "location.fill")
+                    .foregroundColor(d.needsAttention ? .orange : .accentColor)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(d.state == "choosing" ? "Is this the place?" : "On the way to").font(.caption).foregroundColor(.secondary)
-                    Text(d.label.isEmpty ? "Destination" : d.label).font(.headline).lineLimit(2)
+                    Text(cardCaption(d)).font(.caption).foregroundColor(.secondary)
+                    Text(d.displayName).font(.headline).lineLimit(2)
                 }
                 Spacer()
-                if d.km > 0 { Text(String(format: "%.1f km", d.km)).font(.subheadline.monospacedDigit()).foregroundColor(.secondary) }
+                if let km = d.route?.km ?? d.km, km > 0 {
+                    Text(String(format: "%.1f km", km)).font(.subheadline.monospacedDigit()).foregroundColor(.secondary)
+                }
             }
-            if !d.verified {
-                Label("Not fully verified: check the pin", systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption).foregroundColor(.orange)
+            if let b = d.banner {
+                Label(b.title, systemImage: b.symbol).font(.caption.weight(.semibold))
+                    .foregroundColor(DestinationConfirmView.bannerColor(b))
             }
-            if let img = session.destinationPreview {
+            if let e = d.error, !e.message.isEmpty {
+                Text(e.message).font(.caption).foregroundColor(.secondary).lineLimit(3)
+            }
+            if let img = dest.cardImage {
                 Image(uiImage: img).resizable().aspectRatio(contentMode: .fit).cornerRadius(10)
-                    .onTapGesture { showDestination = true }
+                    .onTapGesture { showConfirm = true }
             }
             HStack(spacing: 10) {
-                if d.state == "choosing" {
-                    Button { session.command("start") } label: { Label("Start route", systemImage: "play.fill").frame(maxWidth: .infinity) }
-                        .buttonStyle(.borderedProminent)
+                Button { showConfirm = true } label: {
+                    Label(d.needsAttention ? "Check destination" : "Map", systemImage: "map").frame(maxWidth: .infinity)
                 }
-                Button { showDestination = true } label: { Label("Overview", systemImage: "arrow.up.left.and.arrow.down.right").frame(maxWidth: .infinity) }
-                    .buttonStyle(.bordered)
-                Button(role: .destructive) { notThisPlace() } label: { Label("Not this", systemImage: "mappin.slash").frame(maxWidth: .infinity) }
-                    .buttonStyle(.bordered)
+                .buttonStyle(.borderedProminent)
+                Button(role: .destructive) { dest.cancel(); changeDestination() } label: {
+                    Label("Not this", systemImage: "mappin.slash").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
             }
         }
         .padding(14)
         .background(Color(.secondarySystemGroupedBackground))
         .cornerRadius(14)
+    }
+
+    private func cardCaption(_ d: DestInfo) -> String {
+        switch d.state {
+        case "resolving": return "Looking it up…"
+        case "needs_choice": return "Which one?"
+        case "needs_confirmation", "choosing": return "Is this the place?"
+        case "confirmed": return "Confirmed"
+        case "navigating": return "On the way to"
+        case "unresolved", "error": return "Destination problem"
+        default: return "Destination"
+        }
     }
 
     private var statusCard: some View {
@@ -250,71 +288,6 @@ struct WaypointHome: View {
     }
 }
 
-/// Full-screen check of the destination: the big overview map, how the place was found, and the choice to
-/// start, say it is the wrong place, or cancel. Nothing starts until "Start route" (or the bike's double +).
-struct DestinationSheet: View {
-    @ObservedObject private var session = NativeNavSession.shared
-    @Environment(\.dismiss) private var dismiss
-    let onNotThis: () -> Void
-
-    var body: some View {
-        NavigationView {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if let img = session.destinationPreview {
-                        Image(uiImage: img).resizable().aspectRatio(contentMode: .fit).cornerRadius(12)
-                    } else {
-                        Rectangle().fill(Color(.tertiarySystemGroupedBackground)).aspectRatio(480.0 / 540.0, contentMode: .fit)
-                            .overlay(Text("Drawing the map…").foregroundColor(.secondary)).cornerRadius(12)
-                    }
-                    if let d = session.destination {
-                        Text(d.label.isEmpty ? "Destination" : d.label).font(.title3.bold())
-                        if !howText(d).isEmpty { Text(howText(d)).font(.subheadline).foregroundColor(.secondary) }
-                        if !d.verified {
-                            Label("Not fully verified: check the pin before you ride", systemImage: "exclamationmark.triangle.fill")
-                                .font(.subheadline).foregroundColor(.orange)
-                        }
-                        if d.km > 0 {
-                            Text(String(format: "%.1f km · %.0f min", d.km, d.min) + (d.routes > 1 ? " · \(d.routes) routes (zoom +/− on the bike switches)" : ""))
-                                .font(.subheadline)
-                        }
-                        if d.state == "choosing" {
-                            Button { session.command("start"); dismiss() } label: {
-                                Label("Start route", systemImage: "play.fill").frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(.borderedProminent).controlSize(.large)
-                        }
-                        Button { onNotThis() } label: { Label("Not this place", systemImage: "mappin.slash").frame(maxWidth: .infinity) }
-                            .buttonStyle(.bordered).controlSize(.large)
-                        if d.state == "choosing" {
-                            Button("Cancel", role: .cancel) { session.command("stop"); dismiss() }.frame(maxWidth: .infinity)
-                        }
-                    } else {
-                        Text("No destination.").foregroundColor(.secondary)
-                    }
-                    Text("Map © OpenStreetMap contributors · Places © Overture Maps Foundation").font(.caption2).foregroundColor(.secondary)
-                }
-                .padding(16)
-            }
-            .navigationTitle(session.destination?.state == "choosing" ? "Is this the place?" : "Route overview")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Done") { dismiss() } } }
-        }
-        .navigationViewStyle(.stack)
-    }
-
-    private func howText(_ d: NativeNavSession.DestinationInfo) -> String {
-        switch d.how {
-        case "searched": return "Found by your search"
-        case "picked from the list": return "The place you picked from the list"
-        case "address only": return "Approximate: the shared address, not the business itself"
-        case "nearest of several": return "Several places with this name: this is the nearest one"
-        case "": return ""
-        default: return "Found: \(d.how)"
-        }
-    }
-}
-
 /// Settings: the options a rider changes, grouped; the full test panel stays reachable under Advanced.
 struct WaypointSettings: View {
     @Binding var showMirroring: Bool
@@ -364,6 +337,13 @@ struct WaypointSettings: View {
                     Text("Downloads once over Wi-Fi (the map and the Philippine places list); afterwards everything works with no signal. Keep the app open while it downloads.")
                         .font(.caption2).foregroundColor(.secondary)
                 }
+                Section("Verified destinations") {
+                    NavigationLink(destination: PersonalPlacesView()) {
+                        Label("Your checked places (\(PersonalPlacesStore.shared.places.count))", systemImage: "checkmark.seal")
+                    }
+                    Text("Places you confirmed on the destination check screen. Search uses them first; Waypoint never adds places by itself.")
+                        .font(.caption2).foregroundColor(.secondary)
+                }
                 Section("Home and office") {
                     TextField("Home (place, address or lat,lon)", text: $session.home)
                         .autocapitalization(.none).disableAutocorrection(true)
@@ -400,6 +380,9 @@ struct WaypointSettings: View {
                 Section("Advanced") {
                     NavigationLink("Test panel (all options, dash controls, PC dash)") { NativeNavPanel() }
                     if !session.perfLine.isEmpty { Text(session.perfLine).font(.caption2.monospaced()) }
+                    if !DestinationController.shared.lastStats.isEmpty {
+                        Text("Destination map: " + DestinationController.shared.lastStats).font(.caption2.monospaced())
+                    }
                 }
             }
             .navigationTitle("Settings")

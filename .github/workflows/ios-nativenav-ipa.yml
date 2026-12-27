@@ -99,3 +99,20 @@ jobs:
           name: sim-e2e-report
           path: e2e
           if-no-files-found: warn
+      # Advisory: screenshots of the destination confirmation screen with sample destinations
+      # (`-WaypointDemoConfirm`, DemoDestinations.swift). Never fails the job.
+      - name: Confirmation screen screenshots (advisory)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 15
+        run: bash tools/dashemu/confirm_screens.sh confirm-shots
+        env:
+          WAIT: "30"
+      - name: Upload confirmation screenshots
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: confirm-screen-shots
+          path: confirm-shots
+          if-no-files-found: warn
