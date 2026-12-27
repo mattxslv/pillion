@@ -22,6 +22,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
     /// The rider dragged / zoomed the map (the home screen lowers the sheet).
     var onGesture: () -> Void = {}
     private var placeCoord: CLLocationCoordinate2D?
+    private var lastLongPress = Date.distantPast
     private var model: HomeModel { HomeModel.shared }
     private var dark = false
     private var usingFallback = false
@@ -75,6 +76,9 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         long.minimumPressDuration = 0.55
         long.delegate = self
         m.addGestureRecognizer(long)
+        // lifting the finger after a long press must not also count as a tap (it closed the new pin's card
+        // unless the press lasted ~1.5 s, beyond the tap's own time limit)
+        tap.require(toFail: long)
         map = m; styleReady = false; overlayVersion = -1; destKey = ""; doneKey = ""
         bind()
         startLink()
@@ -462,7 +466,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
     @objc private func onTap(_ g: UITapGestureRecognizer) {
         guard let m = map else { return }
         onTouch()
-        guard !model.navMode, model.mapPick == nil else { return }
+        guard !model.navMode, model.mapPick == nil, Date().timeIntervalSince(lastLongPress) > 0.8 else { return }
         let pt = g.location(in: m)
         let box = CGRect(x: pt.x - 14, y: pt.y - 14, width: 28, height: 28)
         // a search-result pin
@@ -491,6 +495,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
 
     @objc private func onLongPress(_ g: UILongPressGestureRecognizer) {
         guard g.state == .began, let m = map, !model.navMode, model.mapPick == nil else { return }
+        lastLongPress = Date()
         let c = m.convert(g.location(in: m), toCoordinateFrom: m)
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         model.openPlace(lat: c.latitude, lon: c.longitude, name: nil, category: "")
