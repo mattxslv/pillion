@@ -261,8 +261,16 @@ class PhoneNav {
     private fun say(s: String) { status = s; NavHost.log("nav: $s") }
 
     /** Offline map state for the app panel. */
-    val mapStatus: String get() { OfflineMap.peekRemote(); OfflinePlaces.refreshStatus()
-        return OfflineMap.status + "\n" + OfflinePlaces.status + (if (LandmarkPack.status.isEmpty()) "" else "\n" + LandmarkPack.status) }
+    val mapStatus: String get() {
+        // Each part on its own: one failing check (unreadable file, host function missing) must not leave the
+        // Settings row on "Checking…" forever (2026-12-27 phone report); the error is shown instead.
+        val map = try { OfflineMap.peekRemote(); OfflineMap.status.ifEmpty { "Map: checking the map server…" } }
+            catch (e: Throwable) { NavHost.log("nav: map status failed: ${e.message}"); "Map: status error (${e.message})" }
+        val places = try { OfflinePlaces.refreshStatus(); OfflinePlaces.status }
+            catch (e: Throwable) { NavHost.log("nav: places status failed: ${e.message}"); "Places: status error (${e.message})" }
+        val lm = try { LandmarkPack.status } catch (e: Throwable) { "" }
+        return map + "\n" + places + (if (lm.isEmpty()) "" else "\n" + lm)
+    }
     /** Offline map and the offline places pack (search) download together. */
     fun downloadMap() {
         OfflineMap.download { offlineCell = ""; NavHost.log("nav: offline map downloaded") }
@@ -1458,7 +1466,7 @@ class PhoneNav {
                 val sel = pv[previewSel]
                 val eta = Date(nowMs + (sel.durationS ?: 0.0) * 1000)
                 val title = if (pv.size > 1) "${pv.size} routes to ${targetName.substringBefore(",")}" else "Route to ${targetName.substringBefore(",")}"
-                val sub = (if (pv.size > 1) "Zoom +/\u2212 to switch \u00b7 " else "") + "Go / Start to begin"
+                val sub = if (pv.size > 1) "+/\u2212 switch, Go starts" else "Go starts"
                 renderer!!.renderPreview(c, pv, previewSel, labels, lastPos ?: previewFrom, lastHeading ?: 0.0, themeObj, title, sub,
                     listOf(minutesText(sel) to themeObj.accent, " \u00b7 ${(sel.length / 100).toInt() / 10.0} km \u00b7 ${hhmm(eta)}" to themeObj.barSubText),
                     nowMs.toLong())

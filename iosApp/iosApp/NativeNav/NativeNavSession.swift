@@ -166,11 +166,14 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     func goRecent(_ r: Recent) { if r.shared { enqueueRequest(r.text, source: .share) } else { navigate(to: r.text) } }
     func clearRecents() { recents = []; UserDefaults.standard.removeObject(forKey: "nativenav.recents") }
     /// Save the current GPS position as Home / Office ("lat,lon").
-    func setPlaceHere(home isHome: Bool) {
+    /// Returns what happened, for Settings to show (the status card is hidden behind the sheet).
+    @discardableResult
+    func setPlaceHere(home isHome: Bool) -> String {
         lock.lock(); let l = loc; lock.unlock()
-        guard let c = l?.coordinate else { setStatus("no GPS position yet"); return }
+        guard let c = (l ?? Self.savedFix())?.coordinate else { setStatus("no GPS position yet"); return "No GPS position yet: go outside or allow Location" }
         let v = String(format: "%.6f,%.6f", c.latitude, c.longitude)
         if isHome { home = v } else { work = v }
+        return (isHome ? "Home" : "Office") + " set to your position \u{2713}"
     }
 
     private func pushPlaces() { let h = home, w = work; engine.queue.async { self.engine.setPlaces(home: h, work: w) } }
@@ -365,7 +368,13 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
 
     /// Process the queue. Any thread. [force] = retry now even inside a retry backoff (rider action).
     func drainRequests(_ why: String, force: Bool) {
-        requestQueue.async { self.drainOnQueue(why, force: force) }
+        // Shares that came through the pasteboard inbox (no App Group, ShareInbox) join the queue first.
+        guard Thread.isMainThread else { DispatchQueue.main.async { self.drainRequests(why, force: force) }; return }
+        let inbox = ShareInbox.take()
+        requestQueue.async {
+            for r in inbox { self.saveRequest(r); navLog("request \(r.id.prefix(8)): taken from the share inbox") }
+            self.drainOnQueue(why, force: force)
+        }
     }
 
     /// The rider picked a suggestion (direct route): pending requests must not replace it later.
@@ -839,9 +848,26 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     private func setStatus(_ s: String) { DispatchQueue.main.async { self.status = s } }
 
     /// Re-download navcore.js + map data and restart the current mode. No Xcode rebuild needed.
+    /// Settings › Update navigation script: "" | "Downloading…" | the result, shown under the button.
+    @Published private(set) var scriptUpdate = ""
+
+    /// Downloads off the engine queue (the dash keeps drawing; up to ~36 s on a bad network), then loads the
+    /// new copy on it. The rider sees progress and the result (before 2026-12-27 nothing visible changed).
     func reloadScript() {
+        guard scriptUpdate != "Downloading…" else { return }
+        scriptUpdate = "Downloading…"
         let m = mode, n = themeMode
-        engine.queue.async { self.engine.load(fetch: true); self.publishScriptInfo(); self.applyModeOnQueue(m, n); self.engineDidLoad() }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let ok = self.engine.downloadFiles()
+            self.engine.queue.async {
+                self.engine.load(fetch: false); self.publishScriptInfo(); self.applyModeOnQueue(m, n); self.engineDidLoad()
+                let ready = self.engine.isReady
+                let f = DateFormatter(); f.dateFormat = "HH:mm"
+                let msg = !ready ? "Update failed: the script did not start (send the log)"
+                    : ok ? "Updated \u{2713} (\(f.string(from: Date())))" : "No connection: kept the saved copy"
+                DispatchQueue.main.async { self.scriptUpdate = msg }
+            }
+        }
     }
 
     /// engine.queue, right after a script load: requests that waited for the engine go now.

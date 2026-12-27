@@ -322,7 +322,7 @@ struct DestinationConfirmView: View {
             HStack(spacing: 14) {
                 if let km = c.distanceKm { Label(String(format: "%.1f km away", km), systemImage: "location") }
                 if let r = i.route, let km = r.km {
-                    Label(String(format: "%.1f km", km) + (r.min.map { String(format: " · %.0f min", $0) } ?? ""), systemImage: "point.topleft.down.curvedto.point.bottomright.up")
+                    Label(String(format: "%.1f km", km) + (r.min.map { " · " + DestInfo.durationText($0) } ?? ""), systemImage: "point.topleft.down.curvedto.point.bottomright.up")
                 }
             }
             .font(.subheadline)
@@ -376,7 +376,7 @@ struct DestinationConfirmView: View {
             Text(i.displayName).font(.title3.bold())
             if let how = i.how, !how.isEmpty { Text(Self.legacyHow(how)).font(.subheadline).foregroundColor(.secondary) }
             if let km = i.km, km > 0 {
-                Text(String(format: "%.1f km · %.0f min", km, i.min ?? 0) + ((i.routes ?? 0) > 1 ? " · \(i.routes ?? 0) routes (zoom +/− on the bike switches)" : ""))
+                Text(String(format: "%.1f km · ", km) + DestInfo.durationText(i.min ?? 0) + ((i.routes ?? 0) > 1 ? " · \(i.routes ?? 0) routes (zoom +/− on the bike switches)" : ""))
                     .font(.subheadline)
             }
         }

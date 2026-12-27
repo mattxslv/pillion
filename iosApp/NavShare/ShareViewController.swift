@@ -95,11 +95,18 @@ final class ShareViewController: UIViewController {
             close("No place in this share\nShare a place from Google Maps (not a map view), or type it in Waypoint", after: 2.2)
             return
         }
+        let req = PendingRequest(text: text, receivedAt: Date().timeIntervalSince1970, source: .share)
         guard let dir = AppGroup.requestsDir else {
-            close("Couldn't save to Waypoint\nIts shared storage (App Group) is missing: re-install / re-sign the app", after: 3)
+            // No App Group (free-account sideload): the private pasteboard inbox instead (ShareInbox).
+            guard ShareInbox.post(req) else {
+                close("Couldn't save to Waypoint\nOpen Waypoint and type the place instead", after: 3)
+                return
+            }
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                                 CFNotificationName(Self.darwinName as CFString), nil, nil, true)
+            close("Saved to Waypoint \u{2713}\nOpen Waypoint to confirm the destination", after: 1.4)
             return
         }
-        let req = PendingRequest(text: text, receivedAt: Date().timeIntervalSince1970, source: .share)
         do {
             try PendingQueue(dir: dir).save(req)
         } catch {

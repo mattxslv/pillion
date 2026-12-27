@@ -126,7 +126,7 @@ struct DestCandidate: Decodable, Equatable, Identifiable {
         for s in sources {
             let name = DestInfo.sourceName(s.src)
             var label = name
-            if let u = s.upstream {
+            if let u = s.upstream, u.lowercased() != "unknown" {
                 let un = DestInfo.upstreamName(u)
                 if !un.isEmpty && un != name && !name.contains(un) { label += " (\(un))" }
             }
@@ -304,8 +304,16 @@ struct DestInfo: Decodable, Equatable {
         }
     }
 
+    /// "45 min", "1 hr", "2 hr 13 min" (minutes in).
+    static func durationText(_ minutes: Double) -> String {
+        let m = max(1, Int(minutes.rounded()))
+        if m < 60 { return "\(m) min" }
+        return m % 60 == 0 ? "\(m / 60) hr" : "\(m / 60) hr \(m % 60) min"
+    }
+
     static func sourceName(_ s: String) -> String {
         switch s {
+        case "search": return "Online search"
         case "overture": return "Overture"
         case "osm": return "OpenStreetMap"
         case "nominatim": return "Nominatim (OSM)"

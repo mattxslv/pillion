@@ -471,7 +471,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val dest = pts.last()
             val across = (Geo.toDeg(atan2(dest.x, dest.y)) - 90.0 + 360.0) % 360.0
             // (+26 px at the top leaves room for the destination pin, which is drawn above its point.)
-            val bottom = h - dashBarH - 50f
+            val bottom = h - dashBarH - (if (sc.preview) 14f else 50f)   // (route choice has no bottom pill)
             val areas = if (cardRight <= 0f) listOf(floatArrayOf(mapX + 16f, 30f, mapX + mapW - 16f, bottom))
                 else if (cardLeft > 0f) listOf(floatArrayOf(mapX + 16f, cardBottom + 26f, mapX + mapW - 16f, bottom),
                             floatArrayOf(mapX + 16f, 30f, cardLeft - 12f, bottom))
@@ -548,13 +548,20 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         val wasFull = fullScreen; fullScreen = true
         val sc = Scene(pos, headingDeg, false, 0.0, routes, selected, 0.0, null, 1e9, NavStatus.NAVIGATING, "", nowMs, true)
         val w = c.width.toFloat(); val h = c.height.toFloat()
-        val cw = minOf(w - 16f, maxOf(c.textWidth(title, 16f, true), c.textWidth(subtitle, 12f, false)) + 28f)
+        // The trip summary (time · km · arrival) is a line of the card, not a pill at the bottom: the route
+        // then gets the whole height above the dash's road bar and is drawn bigger (2026-12-27 rider report).
+        // Line 2 = time (bold) · km · arrival, then the short hint; same 2-line card as before.
+        val sumSizes = summary.indices.map { if (it == 0) 13f else 12f }
+        val sumW = summary.indices.sumOf { c.textWidth(summary[it].first, sumSizes[it], it == 0).toDouble() }.toFloat()
+        val hint = if (summary.isEmpty()) subtitle else "  · $subtitle"
+        val cw = minOf(w - 16f, maxOf(c.textWidth(title, 16f, true), sumW + c.textWidth(hint, 12f, false)) + 28f)
         cardRight = cw + 16f; cardBottom = 62f
         drawMap(c, t, 0f, sc, labels)
         card(c, 8f, 8f, cw, 50f, 14f, t.panelBg)
         c.text(c.fit(title, 16f, true, cw - 24f), 22f, 29f, 16f, t.panelText, true)
-        c.text(c.fit(subtitle, 12f, false, cw - 24f), 22f, 47f, 12f, t.panelSubText, false)
-        if (summary.isNotEmpty()) pill(c, w, h - dashBarH, t, summary)
+        var sx = 22f
+        for (i in summary.indices) { c.text(summary[i].first, sx, 47f, sumSizes[i], if (i == 0) t.panelText else t.panelSubText, i == 0); sx += c.textWidth(summary[i].first, sumSizes[i], i == 0) }
+        c.text(c.fit(hint, 12f, false, maxOf(20f, cw - 6f - sx)), sx, 47f, 12f, t.panelSubText, false)
         fullScreen = wasFull
         drawToast(c, t)
     }

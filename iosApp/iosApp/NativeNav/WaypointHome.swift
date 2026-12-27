@@ -11,6 +11,8 @@ struct WaypointHome: View {
     @State private var showSettings = false
     @State private var showMirroring = false
     @State private var showConfirm = false
+    /// Full-screen map (tap the dash picture).
+    @State private var showMap = false
     /// The request/state the confirmation screen last opened for by itself (it opens once per request and state).
     @State private var autoOpenedFor = ""
     @Environment(\.scenePhase) private var scenePhase
@@ -67,7 +69,7 @@ struct WaypointHome: View {
 
     private func autoOpenConfirm() {
         let key = attentionKey
-        guard !key.isEmpty, scenePhase == .active, key != autoOpenedFor, !showSettings, !showMirroring else { return }
+        guard !key.isEmpty, scenePhase == .active, key != autoOpenedFor, !showSettings, !showMirroring, !showMap else { return }
         autoOpenedFor = key
         showConfirm = true
     }
@@ -259,6 +261,10 @@ struct WaypointHome: View {
         Group {
             if let img = session.preview {
                 Image(uiImage: img).resizable().interpolation(.none).aspectRatio(contentMode: .fit)
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right").font(.caption.weight(.bold))
+                            .padding(7).background(.ultraThinMaterial, in: Circle()).padding(8)
+                    }
             } else {
                 Rectangle().fill(Color.black).aspectRatio(480.0 / 234.0, contentMode: .fit)
                     .overlay(
@@ -270,6 +276,13 @@ struct WaypointHome: View {
             }
         }
         .cornerRadius(14)
+        .contentShape(Rectangle())
+        .onTapGesture { showMap = true }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Opens the full map")
+        .fullScreenCover(isPresented: $showMap) {
+            MapBrowserView(onCheckDestination: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showConfirm = true } })
+        }
     }
 
     private var destinationCard: some View {
@@ -391,6 +404,10 @@ struct WaypointSettings: View {
     @ObservedObject private var session = NativeNavSession.shared
     @State private var mapStatus = ""
     @State private var bugNote = ""
+    /// Result of "Home = here" / "Office = here", shown under the buttons.
+    @State private var placeNote = ""
+    /// When the pending map-status question was sent to the script engine (nil = none pending).
+    @State private var statusAskedAt: Date?
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -428,8 +445,8 @@ struct WaypointSettings: View {
                 }
                 Section("Offline map and places") {
                     Text(mapStatus.isEmpty ? "Checking…" : mapStatus).font(.caption.monospaced())
-                    Button("Download / update map") { NativeNavPanel.onScript { $0.downloadMap() } }
-                    Button("Delete map", role: .destructive) { NativeNavPanel.onScript { $0.deleteMap() } }
+                    Button("Download / update map") { mapStatus = "Starting the download…"; NativeNavPanel.onScript { $0.downloadMap() } }
+                    Button("Delete map", role: .destructive) { mapStatus = "Deleting…"; NativeNavPanel.onScript { $0.deleteMap() } }
                     Text("Downloads once over Wi-Fi (the map and the Philippine places list); afterwards everything works with no signal. Keep the app open while it downloads.")
                         .font(.caption2).foregroundColor(.secondary)
                 }
@@ -446,11 +463,12 @@ struct WaypointSettings: View {
                     TextField("Office (place, address or lat,lon)", text: $session.work)
                         .autocapitalization(.none).disableAutocorrection(true)
                     HStack {
-                        Button("Home = here") { session.setPlaceHere(home: true) }
+                        Button("Home = here") { placeNote = session.setPlaceHere(home: true) }
                         Spacer()
-                        Button("Office = here") { session.setPlaceHere(home: false) }
+                        Button("Office = here") { placeNote = session.setPlaceHere(home: false) }
                     }
                     .buttonStyle(.bordered)
+                    if !placeNote.isEmpty { Text(placeNote).font(.caption).foregroundColor(.secondary) }
                 }
                 Section("Screen mirroring") {
                     Button { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showMirroring = true } } label: {
@@ -461,10 +479,17 @@ struct WaypointSettings: View {
                 }
                 Section("Updates") {
                     Text(session.scriptInfo).font(.caption.monospaced()).foregroundColor(.secondary)
-                    Button("Update navigation script (GitHub)") {
+                    Button {
                         ScriptEngine.shared.baseURL = ScriptEngine.defaultBase
                         session.reloadScript()
+                    } label: {
+                        HStack {
+                            Text("Update navigation script (GitHub)")
+                            if session.scriptUpdate == "Downloading…" { Spacer(); ProgressView() }
+                        }
                     }
+                    .disabled(session.scriptUpdate == "Downloading…")
+                    if !session.scriptUpdate.isEmpty { Text(session.scriptUpdate).font(.caption).foregroundColor(.secondary) }
                 }
                 Section("About") {
                     NavigationLink(destination: DataLicencesView()) {
@@ -491,9 +516,19 @@ struct WaypointSettings: View {
             .navigationTitle("Settings")
             .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Done") { dismiss() } } }
             .onReceive(tick) { _ in
+                // One question at a time; no answer for 3 s = the engine queue is busy or stuck: say so (with how
+                // long) instead of "Checking…" forever (2026-12-27 report), so a log can tell which.
+                if let t = statusAskedAt {
+                    let waited = Int(Date().timeIntervalSince(t))
+                    if waited >= 3 { mapStatus = "The map engine is busy (no answer for \(waited) s)" }
+                    return
+                }
+                statusAskedAt = Date()
                 NativeNavPanel.onScript { e in
-                    let s = e.mapStatus
-                    DispatchQueue.main.async { if mapStatus != s { mapStatus = s } }
+                    // Empty = the script is not loaded or its status check failed: say so instead of "Checking…".
+                    var s = e.mapStatus
+                    if s.isEmpty { s = e.isReady ? "Map status unavailable (Settings › Share log, and send it)" : "The navigation script is not loaded (tap Update navigation script)" }
+                    DispatchQueue.main.async { statusAskedAt = nil; if mapStatus != s { mapStatus = s } }
                 }
             }
         }

@@ -34,18 +34,23 @@ final class ScriptEngine {
 
     /// Call on `queue`. Downloads the newest files when `fetch` (falls back to cache, then to the copy
     /// bundled in the app), evaluates the script and loads the map/route.
+    /// Downloads the script files into the cache (blocking, up to ~12 s per file). Any thread: callers that
+    /// must not stall the dash run it off `queue`, then `load(fetch: false)` (NativeNavSession.reloadScript).
+    func downloadFiles() -> Bool {
+        var base = baseURL.trimmingCharacters(in: .whitespaces)
+        if !base.hasSuffix("/") { base += "/" }
+        for f in Self.files {
+            guard let url = URL(string: base + f + "?t=\(Int(Date().timeIntervalSince1970))"),
+                  let data = Self.httpGet(url) else { navLog("script: download failed \(base)\(f)"); return false }
+            try? data.write(to: cacheDir.appendingPathComponent(f))
+        }
+        return true
+    }
+
     func load(fetch: Bool) {
         var source = "bundled"
         if fetch {
-            var base = baseURL.trimmingCharacters(in: .whitespaces)
-            if !base.hasSuffix("/") { base += "/" }
-            var ok = true
-            for f in Self.files {
-                guard let url = URL(string: base + f + "?t=\(Int(Date().timeIntervalSince1970))"),
-                      let data = Self.httpGet(url) else { ok = false; navLog("script: download failed \(base)\(f)"); break }
-                try? data.write(to: cacheDir.appendingPathComponent(f))
-            }
-            source = ok ? "downloaded \(base)" : "cache (download failed)"
+            source = downloadFiles() ? "downloaded \(baseURL)" : "cache (download failed)"
         }
         func read(_ f: String) -> String? {
             if let s = try? String(contentsOf: cacheDir.appendingPathComponent(f), encoding: .utf8) { return s }

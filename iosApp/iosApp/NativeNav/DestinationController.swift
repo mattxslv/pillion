@@ -60,9 +60,10 @@ final class DestinationController: ObservableObject {
 
     // MARK: visibility
 
-    func setMapVisible(_ v: Bool) {
+    /// [browsing] = the home screen's full-screen map: without a destination it opens on the rider.
+    func setMapVisible(_ v: Bool, browsing: Bool = false) {
         mapVisible = v
-        if v { userMovedCamera = false; fitCamera(); poll(force: true); requestRender() }
+        if v { userMovedCamera = false; if browsing && info == nil { centerOnRider() } else { fitCamera() }; poll(force: true); requestRender() }
     }
     func setHomeVisible(_ v: Bool) { homeVisible = v; if v { poll(force: true) } }
     func setDark(_ d: Bool) { guard d != dark else { return }; dark = d; requestRender(); cardSignature = "" ; refreshCard() }
@@ -128,6 +129,15 @@ final class DestinationController: ObservableObject {
     }
 
     func recenter() { userMovedCamera = false; fitCamera(); requestRender() }
+
+    /// Camera on the rider's last position (zoom 16); unset (= the script picks the rider) without a fix.
+    func centerOnRider() {
+        let f = riderFix()
+        camera = f.lat.isFinite && f.lon.isFinite ? MapCamera(lat: f.lat, lon: f.lon, zoom: 16) : .unset
+        cameraRevision += 1
+        userMovedCamera = true
+        requestRender()
+    }
 
     func zoom(by steps: Double) {
         guard camera.isSet else { return }

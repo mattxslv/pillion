@@ -138,6 +138,7 @@ targets:
       - path: NavShare
       - path: Shared/AppGroup.swift
       - path: Shared/PendingRequests.swift
+      - path: Shared/ShareInbox.swift
     configFiles:
       Debug: Signing.xcconfig
       Release: Signing.xcconfig
