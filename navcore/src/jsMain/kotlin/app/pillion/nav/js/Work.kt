@@ -42,7 +42,8 @@ object Work {
 
     // Host timer (an app build with NavHost.later(ms, cb), see docs/PERF_CHECKLIST.md): slices also run between dash
     // frames, so the search finishes sooner. Without it (current app, node tools) only frames / callbacks pump.
-    /** Like [later] for a heavy piece of work (~a frame's budget by itself): it starts a slice of its own. */
+    /** Like [later] for a heavy piece of work (~a frame's budget by itself): it starts a slice of its own (unless the
+     *  current slice has used under 15 ms). */
     fun laterAlone(alive: () -> Boolean = ALWAYS, fn: () -> Unit) { queue += Entry(DONE, alive, fn, alone = true); schedule() }
 
     private var scheduled = false
@@ -73,14 +74,14 @@ object Work {
         try {
             val end = Date.now() + budgetMs
             var last = 0.0
-            var ran = 0
+            val start = Date.now()
             while (queue.isNotEmpty()) {
                 val e = queue[0]
                 if (!e.alive()) { queue.removeAt(0); continue }
                 val t0 = Date.now()
                 if (t0 + last >= end) break
-                if (e.alone && ran > 0) break
-                ran++
+                // A heavy item starts its own slice unless this one has hardly begun (JIT: everything is quick).
+                if (e.alone && t0 - start > 15) break
 
                 val done = try { e.job.step() } catch (t: Throwable) { NavHost.log("nav: search work failed: ${t.message}"); true }
                 if (done) {
