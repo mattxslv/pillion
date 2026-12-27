@@ -148,12 +148,16 @@ object ShareResolver {
      * All sources for [query] near [near] (shared-name rules), waiting for every one of them (or its deadline).
      * The merged list is sorted by [Place.RANK]: the same answers in any arrival order give the same list.
      */
-    private fun gather(query: String, near: LatLng?, useNominatim: Boolean = true, name: String = "", cb: (Gathered) -> Unit) {
+    private fun gather(query: String, near: LatLng?, useNominatim: Boolean = true, name: String = "", live: () -> Boolean, cb: (Gathered) -> Unit) {
         // Offline: the query, and the bare name too (cheap): with the town in the query, shops named "X <name> <town>"
         // outscore the place itself, whose town is only in its city field, and the 12-result cut drops it.
-        val local = (OfflinePlaces.search(query, near, 12, exact = true) +
-            (if (name.isNotBlank() && PlaceText.squash(name) != PlaceText.squash(query)) OfflinePlaces.search(name, near, 8, exact = true) else emptyList()))
-            .let { l -> PlaceText.dedupe(l.sortedWith(Place.RANK)) }
+        // [perf] = OfflinePlaces.search, run a slice at a time (Work) so the dash keeps drawing.
+        val jq = OfflinePlaces.SearchJob(query, near, 12, exact = true)
+        val jn = if (name.isNotBlank() && PlaceText.squash(name) != PlaceText.squash(query)) OfflinePlaces.SearchJob(name, near, 8, exact = true) else null
+        Work.submit(Work.seq(listOfNotNull(jq, jn)), live) { gatherOnline(query, near, useNominatim, PlaceText.dedupe((jq.result + (jn?.result ?: emptyList())).sortedWith(Place.RANK)), cb) }
+    }
+
+    private fun gatherOnline(query: String, near: LatLng?, useNominatim: Boolean, local: List<Place>, cb: (Gathered) -> Unit) {
         val plugins = DestinationPlugins.sources.toList()
         val parts = arrayOfNulls<List<Place>>(2 + plugins.size)
         val failed = ArrayList<String>()
@@ -260,6 +264,11 @@ object ShareResolver {
      * [alive]: false once a newer request replaced this one (work stops, nothing is reported). cb exactly once.
      */
     fun resolveRequest(req: Request, near: LatLng?, alive: () -> Boolean = { true }, cbIn: (Outcome) -> Unit) {
+        // [perf] the offline admin / name tables are built a slice at a time first (once; seconds without JIT).
+        Work.submit(OfflinePlaces.warmUp(), alive) { resolveNow(req, near, alive, cbIn) }
+    }
+
+    private fun resolveNow(req: Request, near: LatLng?, alive: () -> Boolean, cbIn: (Outcome) -> Unit) {
         val qs = req.queries.map { it.trim() }.filter { it.isNotEmpty() && !app.pillion.nav.search.MapLinks.isPlaceholderName(it) }.distinct()
         val address = req.address.trim()
         val addr = if (address.isNotEmpty()) AddressText.parse(address) else null
@@ -272,7 +281,10 @@ object ShareResolver {
         val hints = addr?.parts?.let { p -> listOf(p.barangay, p.district, p.city, p.province) }?.filter { it.isNotEmpty() }?.distinct()?.ifEmpty { null }
             ?: listOfNotNull(trailingTown(req.name.ifEmpty { qs.firstOrNull() ?: "" }))
         var finished = false
-        val cb: (Outcome) -> Unit = { o -> if (!finished) { finished = true; if (alive()) cbIn(o) else log("result dropped (a newer request came in)") } }
+        val deliver: (Outcome) -> Unit = { o -> if (alive()) cbIn(o) else log("result dropped (a newer request came in)") }
+        // [perf] the arrival plan (run with the outcome) reads the landmark tiles around the place: loaded first, a slice at a time.
+        val cb: (Outcome) -> Unit = { o -> if (!finished) { finished = true; val sel = o.decision?.selected
+            if (sel != null) Work.submit(LandmarkPack.prepare(listOf(sel.pos))) { deliver(o) } else deliver(o) } }
         fun live() = !finished && alive()
 
         // 0. Personal verified places.
@@ -290,11 +302,16 @@ object ShareResolver {
         var lastProblem = ""
         var problemCode = ErrorCode.NOT_FOUND
         var networkMissed = false
-        Online.after(DEADLINE_MS) {
-            if (live()) { log("gave up after ${DEADLINE_MS / 1000} s"); cb(Outcome(null, ErrorCode.NETWORK_UNAVAILABLE, "search took too long (slow connection), try again", "")) }
+        // [perf] The deadline is for a slow network: while the request's own offline work is still queued (Work, a slice
+        // per dash frame) it waits for that work (at most 40 s more), so a slow phone never turns into "no connection".
+        var extra = 0
+        fun deadline() {
+            if (!live()) return
+            if (Work.busy && extra < 40_000) { extra += 500; Online.after(500) { deadline() }; return }
+            log("gave up after ${DEADLINE_MS / 1000} s"); cb(Outcome(null, ErrorCode.NETWORK_UNAVAILABLE, "search took too long (slow connection), try again", ""))
         }
-        fun finish(cands0: List<DestCandidate>, how: String) {
-            val cands = enrich(cands0, hints, req.name.ifEmpty { qs.firstOrNull()?.substringBefore(",") ?: "" }, near)
+        Online.after(DEADLINE_MS) { deadline() }
+        fun finish(cands0: List<DestCandidate>, how: String) = enrich(cands0, hints, req.name.ifEmpty { qs.firstOrNull()?.substringBefore(",") ?: "" }, near, ::live) { cands ->
             val d = Confidence.decide(cands + weakPersonal, requestText, near, req.name.ifEmpty { qs.firstOrNull()?.substringBefore(",") ?: "" },
                 addr?.let { "${it.number} ${it.street}".trim() } ?: "")
             if (d.state == "needs_choice") log("NOT SURE: ${d.candidates.size} candidates (${d.reasons.firstOrNull()?.code}): " +
@@ -316,9 +333,12 @@ object ShareResolver {
             val ms = hints.map { h -> try { DestinationPlugins.evidence.adminMatch(h, p, hints - h) } catch (e: Throwable) { null } }
             return ms.none { it != null && it > 0 } && ms.any { it == 0 }
         }
+        var fallbackWarm = false
         fun fallback() {
             if (!live()) return
             if (address.isBlank() || addr == null) { failNothing(); return }
+            // [perf] atAddress reads the place tiles around the rider: loaded first, a slice at a time.
+            if (addr.number.isNotEmpty() && !fallbackWarm) { fallbackWarm = true; Work.submit(OfflinePlaces.prepareFor(near), ::live) { fallback() }; return }
             log("not found by name, trying the address: $address")
             // 1. Other places listed at the same house number and street (Overture): the spot, approximately.
             if (addr.number.isNotEmpty()) {
@@ -358,7 +378,7 @@ object ShareResolver {
         /** The name searched around [a] (e.g. Davao); only matches inside it count. */
         fun aroundAnchor(query: String, a: ShareCheck.Anchor, cb2: (List<DestCandidate>, Boolean) -> Unit) {
             log("searching \"$query\" around ${a.word}")
-            gather(query, a.pos, useNominatim = false) { g ->
+            gather(query, a.pos, useNominatim = false, live = ::live) { g ->
                 if (!live()) { log("result dropped (a newer request came in)"); return@gather }
                 val inside = cluster(g.places).filter { cl ->
                     a.contains(cl.first.pos) && cl.missing.all { m -> a.word.split(' ').contains(m) || ShareCheck.anchorQueries(listOf(m)).isEmpty() } &&
@@ -372,6 +392,7 @@ object ShareResolver {
         }
 
         var searchQuery: (Int) -> Unit = {}
+        var areasWarm = false
         fun tryQuery(qi: Int) {
             if (!live()) return
             // A query naming a town was rejected ("not in Davao"): the shorter queries (the bare brand) would
@@ -383,6 +404,13 @@ object ShareResolver {
                 val head = qs[0].substringBefore(",").trim()
                 val headCtx = (qs[0].substringAfter(",", "").split(',').map { it.trim() }.filter { it.isNotEmpty() } + hints).distinct()
                 val areas = if (head.isNotEmpty() && PlaceText.tokens(head).size <= 4) offlineAreas(head, headCtx) else emptyList()
+                // [perf] interiorPoint reads the landmark tiles at a town's centre: loaded first, a slice at a time.
+                val cityAreas = areas.filter { it.level == AdminAreas.CITY && LandmarkPack.available() }
+                if (areas.size == 1 && cityAreas.isNotEmpty() && !areasWarm) {
+                    areasWarm = true
+                    Work.submit(Work.seq(cityAreas.map { LandmarkPack.prepare(listOf(it.center)) }), ::live) { tryQuery(qi) }
+                    return
+                }
                 fun areaCand(a: AdminArea): DestCandidate {
                     val pt = interiorPoint(a)
                     val chainNames = try { OfflinePlaces.adminAreas()!!.chain(a).drop(1).map { it.name } } catch (e: Throwable) { emptyList() }
@@ -399,14 +427,24 @@ object ShareResolver {
                 }
                 if (areas.size > 1) {
                     // Several places of that name (San Isidro, Malanday): the rider chooses; proximity only orders.
-                    val cs = areas.map { areaCand(it) }
-                    for (c in cs) Confidence.assess(c)
-                    val ordered = Confidence.order(cs, near).take(10)
-                    ordered.forEachIndexed { i, c -> c.id = "c${i + 1}" }
-                    log("NOT SURE: ${areas.size} areas named $head: " + ordered.take(4).joinToString(" | ") { it.label() })
-                    val rs = listOf(app.pillion.nav.search.Reason(app.pillion.nav.search.ReasonCode.AREA_RESULT, "Several places are called \"$head\": choose one"))
-                    cb(Outcome(app.pillion.nav.search.Decision("needs_choice", app.pillion.nav.search.Classification.NEEDS_CONFIRMATION, ordered, null, rs,
-                        ordered[0].dims, ErrorCode.AMBIGUOUS, "Several places are called $head"), null, "", "area")); return
+                    fun areasDone(cs: List<DestCandidate>) {
+                        for (c in cs) Confidence.assess(c)
+                        val ordered = Confidence.order(cs, near).take(10)
+                        ordered.forEachIndexed { i, c -> c.id = "c${i + 1}" }
+                        log("NOT SURE: ${areas.size} areas named $head: " + ordered.take(4).joinToString(" | ") { it.label() })
+                        val rs = listOf(app.pillion.nav.search.Reason(app.pillion.nav.search.ReasonCode.AREA_RESULT, "Several places are called \"$head\": choose one"))
+                        cb(Outcome(app.pillion.nav.search.Decision("needs_choice", app.pillion.nav.search.Classification.NEEDS_CONFIRMATION, ordered, null, rs,
+                            ordered[0].dims, ErrorCode.AMBIGUOUS, "Several places are called $head"), null, "", "area"))
+                    }
+                    // [perf] one area per Work slice, its landmark tiles (interiorPoint) loaded first.
+                    val cs = ArrayList<DestCandidate>()
+                    fun next(i: Int) {
+                        if (i >= areas.size) { areasDone(cs); return }
+                        val a = areas[i]
+                        val warm = if (a.level == AdminAreas.CITY && LandmarkPack.available()) LandmarkPack.prepare(listOf(a.center)) else Work.Job { true }
+                        Work.submit(warm, ::live) { cs += areaCand(a); next(i + 1) }
+                    }
+                    next(0); return
                 }
                 // The admin pack knows every town / barangay and the OSM districts: no online area lookup then, except for
                 // informal districts it lacks (Ortigas Center, Divisoria). Without it (old pack): the online lookup,
@@ -434,7 +472,7 @@ object ShareResolver {
             val q = qs[qi]
             val tokens = PlaceText.tokens(q)
             log("searching \"$q\"")
-            gather(q, near, useNominatim = qi == 0, name = req.name) { g ->
+            gather(q, near, useNominatim = qi == 0, name = req.name, live = ::live) { g ->
                 if (!live()) { log("result dropped (a newer request came in)"); return@gather }
                 if (qi == 0 && g.osmFailed && g.places.isEmpty()) networkMissed = true
                 val clusters = cluster(g.places).take(16)
@@ -442,7 +480,10 @@ object ShareResolver {
                 val credible = ArrayList<DestCandidate>()
                 var rejectedBy: ShareCheck.Anchor? = null
                 var partialSeen = 0
-                fun check(ci: Int) {
+                // [perf] one cluster per Work slice (admin polygons, place lookups).
+                var checkNow: (Int) -> Unit = {}
+                fun check(ci: Int) = Work.later(::live) { checkNow(ci) }
+                checkNow = fun(ci: Int) {
                     if (!live()) return
                     if (ci >= clusters.size) {
                         if (credible.isNotEmpty()) { finish(credible, "name"); return }
@@ -596,14 +637,25 @@ object ShareResolver {
      * and a proposed position from a uniquely identified OSM property (a separate candidate, provenance osm).
      * Candidates clearly outside the shared town are dropped when another one is inside it.
      */
-    private fun enrich(cands0: List<DestCandidate>, hints: List<String>, name: String, near: LatLng?): List<DestCandidate> {
+    private fun enrich(cands0: List<DestCandidate>, hints: List<String>, name: String, near: LatLng?, live: () -> Boolean, done: (List<DestCandidate>) -> Unit) {
+        val ev = DestinationPlugins.evidence
+        // [perf] The landmark tiles each step reads are loaded first, a slice at a time (Work), and each position check
+        // runs in its own slice; the steps and their results are the same as when this ran in one go.
+        val chain = Confidence.chainOf(PlaceText.tokens(name)) != null
+        val lmPoints = (cands0.take(6).map { it.pos } + listOfNotNull(near)).distinct()
+        val warm = if (chain || ev !== OfflineEvidence) Work.Job { true } else LandmarkPack.prepare(OfflineEvidence.landmarkPoints(lmPoints, hints))
+        Work.submit(warm, live) { Work.laterAlone(live) { enrichNow(cands0, hints, name, near, chain, lmPoints, live, done) } }
+    }
+
+    private fun enrichNow(cands0: List<DestCandidate>, hints: List<String>, name: String, near: LatLng?, chain: Boolean,
+                          lmPoints: List<LatLng>, live: () -> Boolean, done: (List<DestCandidate>) -> Unit) {
         val ev = DestinationPlugins.evidence
         // OSM landmarks of exactly the requested name near what was found / the stated town: an outline is strong
         // position evidence; a found record lying in / at it gains an independent (osm) source, else it is added.
         val cands = ArrayList(cands0)
         val tl0 = kotlin.js.Date.now()
         // (Not for a chain: a brand names no single landmark.)
-        val lms = if (Confidence.chainOf(PlaceText.tokens(name)) != null) emptyList() else try { ev.landmarksNamed(name, (cands0.take(6).map { it.pos } + listOfNotNull(near)).distinct(), hints) } catch (e: Throwable) { log("landmarks failed: ${e.message}"); emptyList() }
+        val lms = if (chain) emptyList() else try { ev.landmarksNamed(name, lmPoints, hints) } catch (e: Throwable) { log("landmarks failed: ${e.message}"); emptyList() }
         for (lm in lms) {
             val ref = lm.sources.first()
             val host = cands.firstOrNull { c -> c.kind != PlaceKind.AREA && c.kind != PlaceKind.STREET &&
@@ -632,22 +684,16 @@ object ShareResolver {
         val nt = PlaceText.tokens(name)
         val bareChain = Confidence.chainOf(nt)?.let { Confidence.branchWords(nt, it).isEmpty() && hints.isEmpty() } == true
         var checked = if (bareChain) MAX_CHECKS else 0
-        for (c in cands) {
-            if (c.kind == PlaceKind.PERSONAL || c.kind == PlaceKind.AREA || c.kind == PlaceKind.STREET || c.kind == PlaceKind.COORDINATE) continue
-            adminOf(c)
-            if (c.kind == PlaceKind.ADDRESS) continue
-            // The position check costs ~0.1-0.4 s per candidate on a PC (more on the phone): the best few (by rank,
-            // landmark candidates always) are checked; the rest of a long list gets no evidence (null, never high).
-            if (checked++ >= MAX_CHECKS) continue
+        fun position(c: DestCandidate) {
             val tp0 = kotlin.js.Date.now()
             val pi0 = try { ev.position(c, cands, hints) } catch (e: Throwable) { null }
             log("timing: position ${c.name.take(20)} ${(kotlin.js.Date.now() - tp0).toInt()} ms")
-            val pi = try { pi0 } catch (e: Throwable) { log("position check failed: ${e.message}"); null } ?: continue
+            val pi = try { pi0 } catch (e: Throwable) { log("position check failed: ${e.message}"); null } ?: return
             pi.property?.let { c.property = it }
             c.suspect = pi.suspect; c.osmPointAgrees = pi.osmPointAgrees; c.checkReasons += pi.reasons
-            val pr = pi.proposed ?: continue
+            val pr = pi.proposed ?: return
             val tol = Confidence.toleranceM(c.category, c.kind)
-            if (out.any { o -> o !== c && Geo.distance(o.pos, pr.first) <= tol }) continue
+            if (out.any { o -> o !== c && Geo.distance(o.pos, pr.first) <= tol }) return
             log("proposed: ${pr.second} (${pi.proposedRef}) for ${c.label()}, ${Geo.distance(c.pos, pr.first).toInt()} m away")
             val n = DestCandidate(pr.second.ifEmpty { c.name }, pr.first, PlaceKind.LANDMARK, c.nameMatch, listOf(SourceRef("osm", pi.proposedRef, pr.first, "osm")),
                 c.category, c.street, c.city, c.barangay, c.province, c.missing)
@@ -658,11 +704,28 @@ object ShareResolver {
             adminOf(n)
             out += n
         }
-        if (out.any { it.adminInside == true } && out.any { it.adminInside == false }) {
-            log("dropped (outside ${hints.joinToString()}): " + out.filter { it.adminInside == false }.joinToString(" | ") { it.label() })
-            out.removeAll { it.adminInside == false }
+        fun finish() {
+            if (out.any { it.adminInside == true } && out.any { it.adminInside == false }) {
+                log("dropped (outside ${hints.joinToString()}): " + out.filter { it.adminInside == false }.joinToString(" | ") { it.label() })
+                out.removeAll { it.adminInside == false }
+            }
+            done(out)
         }
-        return out
+        // The candidates in order; a position check = its tiles loaded (Work job), then the check, then the next.
+        fun loop(k: Int) {
+            if (k >= cands.size) { finish(); return }
+            val c = cands[k]
+            val next = { Work.later(live) { loop(k + 1) } }
+            if (c.kind == PlaceKind.PERSONAL || c.kind == PlaceKind.AREA || c.kind == PlaceKind.STREET || c.kind == PlaceKind.COORDINATE) { loop(k + 1); return }
+            adminOf(c)
+            if (c.kind == PlaceKind.ADDRESS) { next(); return }
+            // The position check costs ~0.1-0.4 s per candidate on a PC (more on the phone): the best few (by rank,
+            // landmark candidates always) are checked; the rest of a long list gets no evidence (null, never high).
+            if (checked++ >= MAX_CHECKS) { next(); return }
+            val warm = if (ev !== OfflineEvidence) Work.Job { true } else LandmarkPack.prepare(OfflineEvidence.positionPoints(c, hints))
+            Work.submit(warm, live) { Work.laterAlone(live) { position(c); next() } }
+        }
+        Work.later(live) { loop(0) }
     }
 
     /**

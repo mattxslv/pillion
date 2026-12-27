@@ -110,6 +110,7 @@ object Online {
         NavHost.fetch(url) { body, code ->
             if (p.done) return@fetch
             p.done = true; pending.remove(p); cb(body, code)
+            Work.pumpSoon()   // [perf] search work the answer queued starts now (Work.kt)
         }
     }
 
@@ -250,9 +251,12 @@ object Online {
             weak += found
             next()
         }
-        val local = OfflinePlaces.search(query, near, 8)
-        step(local) {
-            nominatimSearch(query, near) { n -> step(n) { photonSearch(query, near) { p -> step(p) { finish() } } } }
+        // [perf] = OfflinePlaces.search(query, near, 8), a slice at a time (Work.kt)
+        val job = OfflinePlaces.SearchJob(query, near, 8, exact = false)
+        Work.submit(job) {
+            step(job.result) {
+                nominatimSearch(query, near) { n -> step(n) { photonSearch(query, near) { p -> step(p) { finish() } } } }
+            }
         }
     }
 

@@ -37,14 +37,14 @@ class NameIndex(private val store: Store, private val tiles: List<Tile>, private
 
     init {
         val d = store.directory() ?: error("places index: no directory")
-        chunkKeys = d.split('\n').filter { it.isNotEmpty() }.map { it.substringBefore('\t') }
+        chunkKeys = d.fsplit('\n').filter { it.isNotEmpty() }.map { it.substringBefore('\t') }
     }
 
     // ------------------------------------------------------------ caches
 
     private class Chunk(val tokens: Array<String>, val lists: Array<String>)
     private val chunkCache = LinkedHashMap<Int, Chunk>()
-    private val blockCache = LinkedHashMap<Long, List<String>>()
+    private val blockCache = LinkedHashMap<Int, List<String>>()   // key tile * 100000 + block (Int: Longs are boxed in JS)
     private val headCache = LinkedHashMap<Int, Pair<List<String>, List<String>>>()
 
     private fun <K, V> LinkedHashMap<K, V>.lru(key: K, max: Int, make: () -> V?): V? {
@@ -57,7 +57,7 @@ class NameIndex(private val store: Store, private val tiles: List<Tile>, private
 
     private fun chunk(i: Int): Chunk? = chunkCache.lru(i, 16) {
         val t = store.chunk(i) ?: return@lru null
-        val lines = t.split('\n').filter { it.isNotEmpty() }
+        val lines = t.fsplit('\n').filter { it.isNotEmpty() }
         Chunk(Array(lines.size) { lines[it].substringBefore('\t') }, Array(lines.size) { lines[it].substringAfter('\t') })
     }
 
@@ -69,14 +69,9 @@ class NameIndex(private val store: Store, private val tiles: List<Tile>, private
     }
 
     private fun decode(list: String, into: MutableList<Int>) {
+        // Comma-separated base-36 deltas; empty items skipped (native split, perf).
         var prev = 0
-        var start = 0
-        for (i in 0..list.length) {
-            if (i == list.length || list[i] == ',') {
-                if (i > start) { prev += list.substring(start, i).toInt(36); into += prev }
-                start = i + 1
-            }
-        }
+        for (x in list.fsplit(',')) if (x.isNotEmpty()) { prev += Fast.toInt36(x); into += prev }
     }
 
     /**
@@ -86,17 +81,24 @@ class NameIndex(private val store: Store, private val tiles: List<Tile>, private
     fun postings(token: String, prefix: Boolean, cap: Int = 200_000): IntArray? {
         if (token.length < 2) return IntArray(0)
         val c = chunk(chunkFor(token.take(3))) ?: return IntArray(0)
-        val out = ArrayList<Int>()
+        // Lists decoded natively when possible (perf: tens of thousands of ids for a common word), else by [decode].
+        val parts = ArrayList<IntArray>()
+        var total = 0
         var lo = 0; var hi = c.tokens.size
         while (lo < hi) { val m = (lo + hi) / 2; if (c.tokens[m] < token) lo = m + 1 else hi = m }
         var i = lo
         var lists = 0
         while (i < c.tokens.size && (c.tokens[i] == token || (prefix && token.length >= 3 && c.tokens[i].startsWith(token)))) {
-            decode(c.lists[i], out); lists++
-            if (out.size > cap) return null
+            val fast = Fast.natives?.decodeDeltas36(c.lists[i])
+            if (fast != null) { parts += fast; total += fast.size }
+            else { val o = ArrayList<Int>(); decode(c.lists[i], o); parts += o.toIntArray(); total += o.size }
+            lists++
+            if (total > cap) return null
             i++
         }
-        val a = out.toIntArray()
+        val a = IntArray(total)
+        var k = 0
+        for (p in parts) { p.copyInto(a, k); k += p.size }
         if (lists > 1) a.sort()
         return a
     }
@@ -121,7 +123,7 @@ class NameIndex(private val store: Store, private val tiles: List<Tile>, private
         fun table(tag: String): List<String> {
             val i = s.indexOf("$tag\t"); if (i < 0) return emptyList()
             val e = s.indexOf('\n', i).let { if (it < 0) s.length else it }
-            return s.substring(i + tag.length + 1, e).split('\t')
+            return s.substring(i + tag.length + 1, e).fsplit('\t')
         }
         table("#cities") to table("#cats")
     } ?: (emptyList<String>() to emptyList())
@@ -132,20 +134,20 @@ class NameIndex(private val store: Store, private val tiles: List<Tile>, private
         val local = id - tiles[t].first
         if (local < 0 || local >= tiles[t].count) return null
         val b = 1 + local / lpb
-        val lines = blockCache.lru(t.toLong() * 100000 + b, 96) { store.tileBlock(t, b)?.split('\n') } ?: return null
+        val lines = blockCache.lru(t * 100000 + b, 96) { store.tileBlock(t, b)?.fsplit('\n') } ?: return null
         return lines.getOrNull(local % lpb)?.let { t to it }
     }
 
     /** The place with id [id] (score 0), e.g. for tests / debugging. */
-    fun place(id: Int): Place? = line(id)?.let { (t, l) -> toPlace(t, l.split('\t'), 0.0, true, emptyList()) }
+    fun place(id: Int): Place? = line(id)?.let { (t, l) -> toPlace(t, l.fsplit('\t'), 0.0, true, emptyList()) }
 
     private fun toPlace(t: Int, f: List<String>, score: Double, nameHit: Boolean, missing: List<String>): Place? {
         if (f.size < 7) return null
         val (cities, cats) = head(t)
-        val pos = LatLng(tiles[t].minLat + (f[5].toDoubleOrNull() ?: return null) / 1e5, tiles[t].minLon + (f[6].toDoubleOrNull() ?: return null) / 1e5)
-        val city = cities.getOrNull(f[2].toIntOrNull() ?: -1) ?: ""
+        val pos = LatLng(tiles[t].minLat + (Fast.toDoubleOrNull(f[5]) ?: return null) / 1e5, tiles[t].minLon + (Fast.toDoubleOrNull(f[6]) ?: return null) / 1e5)
+        val city = cities.getOrNull(Fast.toIntOrNull(f[2]) ?: -1) ?: ""
         val addr = listOf(f[1], city).filter { it.isNotEmpty() }.distinct().joinToString(", ")
-        return Place(f[0], addr, cats.getOrNull(f[3].toIntOrNull() ?: -1) ?: "", pos, source, f[4].toIntOrNull() ?: 5, score, nameHit, missing,
+        return Place(f[0], addr, cats.getOrNull(Fast.toIntOrNull(f[3]) ?: -1) ?: "", pos, source, Fast.toIntOrNull(f[4]) ?: 5, score, nameHit, missing,
             upstream = upstreamOf(f), street = f[1], city = city)
     }
 
@@ -218,12 +220,12 @@ class NameIndex(private val store: Store, private val tiles: List<Tile>, private
         val found = ArrayList<Place>()
         for (id in ids) {
             val (t, l) = line(id) ?: continue
-            val f = l.split('\t')
+            val f = l.fsplit('\t')
             if (f.size < 7) continue
             val (cities, cats) = head(t)
             val name = PlaceText.lowerFold(f[0]); val street = PlaceText.lowerFold(f[1])
-            val city = PlaceText.lowerFold(cities.getOrNull(f[2].toIntOrNull() ?: -1) ?: "")
-            val cat = PlaceText.lowerFold(cats.getOrNull(f[3].toIntOrNull() ?: -1) ?: "")
+            val city = PlaceText.lowerFold(cities.getOrNull(Fast.toIntOrNull(f[2]) ?: -1) ?: "")
+            val cat = PlaceText.lowerFold(cats.getOrNull(Fast.toIntOrNull(f[3]) ?: -1) ?: "")
             var missing = emptyList<String>()
             var sc: Double; var nameHit: Boolean
             if (exact) {
@@ -235,9 +237,9 @@ class NameIndex(private val store: Store, private val tiles: List<Tile>, private
                     ?: PlaceText.score(canonTokens(tokens), canonText(name), street, city, cat) ?: continue
                 sc = m.first; nameHit = m.second
             }
-            val pos = LatLng(tiles[t].minLat + (f[5].toDoubleOrNull() ?: continue) / 1e5, tiles[t].minLon + (f[6].toDoubleOrNull() ?: continue) / 1e5)
+            val pos = LatLng(tiles[t].minLat + (Fast.toDoubleOrNull(f[5]) ?: continue) / 1e5, tiles[t].minLon + (Fast.toDoubleOrNull(f[6]) ?: continue) / 1e5)
             if (within != null && !within(pos)) continue
-            val conf = f[4].toIntOrNull() ?: 5
+            val conf = Fast.toIntOrNull(f[4]) ?: 5
             val km = distanceKm?.invoke(pos) ?: if (anchor == null) 0.0 else Geo.distance(anchor, pos) / 1000.0
             val score = sc + conf * 0.6 - PlaceText.distancePenalty(km)
             toPlace(t, f, score, nameHit, missing)?.let { found += it }

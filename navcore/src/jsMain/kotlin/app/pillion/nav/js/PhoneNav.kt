@@ -595,6 +595,7 @@ class PhoneNav {
             NavHost.log("nav: request $reqId already ${cur.state}: ignored"); return
         }
         startRequest(reqId, text, lat, lon, source, demo != null || simulateOnline)
+        Work.pumpSoon()   // [perf] start the queued search work now (Work.kt)
     }
 
     /**
@@ -1335,6 +1336,7 @@ class PhoneNav {
     /** Render one frame into the host canvas. Returns a short status line for logs. */
     fun frame(nowMs: Double, width: Int, height: Int): String {
         OfflinePlaces.tick(nowMs); LandmarkPack.tick(nowMs); Online.tick(nowMs)
+        Work.frame(nowMs)   // [perf] destination search, a slice per frame (Work.kt)
         if (afterFix != null && Date.now() > afterFixDeadline) {
             afterFix = null; say("no GPS position (30 s)"); fail("No GPS position: go outside and share again")
         }

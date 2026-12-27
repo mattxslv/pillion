@@ -186,7 +186,7 @@ object PositionCheck {
                         // another branch: no proposal ("Robinsons Supermarket" 27 km away is not this one).
                         val sq = PlaceText.squash(lm.name)
                         val chain = (lm.brand.isNotEmpty() && PlaceText.squash(lm.brand) == sq) ||
-                            population.count { it.id != lm.id && PlaceText.squash(it.name) == sq } > 0
+                            population.count { it.id != lm.id && it.squashed == sq } > 0
                         if (chain) ev += Evidence("chain_name", Severity.INFO, null, "\"${lm.name}\" is a chain name: no position proposed")
                         if (lm.source == "osm" && !chain) proposed = ProposedPosition(lm.rep.lat, lm.rep.lon, lm.ref, lm.name,
                             if (lm.hasOutline) "Inside the outline of ${lm.name} (OpenStreetMap)" else "${lm.name} (OpenStreetMap point)")
@@ -266,9 +266,9 @@ object PositionCheck {
         centres: List<LatLng> = emptyList(),
         radiusM: Double = 30_000.0,
     ): PositionReport {
-        val lms = LinkedHashMap<String, Landmark>()
-        for (q in listOf(c.pos) + centres) for (l in index.near(q, radiusM)) lms.getOrPut(l.id) { l }
-        return check(c, lms.values.toList(), index.suspectsNear(c.pos, SUSPECT_M + 1), adminAt, others, index.landmarks)
+        // The first landmark of each id, in order (= a LinkedHashMap by id; perf: no Kotlin hashing of thousands of ids).
+        val lms = Fast.distinctByKey((listOf(c.pos) + centres).flatMap { q -> index.near(q, radiusM) }) { it.id }
+        return check(c, lms, index.suspectsNear(c.pos, SUSPECT_M + 1), adminAt, others, index.landmarksLazy)
     }
 
     /**
