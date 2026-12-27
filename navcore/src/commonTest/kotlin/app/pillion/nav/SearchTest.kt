@@ -131,7 +131,7 @@ class SearchTest {
         val s = MapLinks.parse("https://www.google.com/maps/place/TriNoma/@14.6553,121.0331,17z/data=!3m1!4b1!4m6!3m5!1s0x0!8m2!3d14.6554!4d121.0336")!!
         assertEquals(MapLinks.Provider.GOOGLE, s.provider)
         assertEquals("TriNoma", s.place!!.text)
-        assertNull(s.place!!.point)   // neither !3d!4d (Google's place position) nor @camera
+        assertEquals(LatLng(14.6554, 121.0336), s.place!!.point)   // !3d!4d: Google's place position (not the @camera)
     }
 
     @Test fun googleQueryLinks() {
@@ -156,7 +156,7 @@ class SearchTest {
         assertEquals(1, d.stops.size)
         assertEquals("SM North EDSA", d.stops[0].text)
         assertEquals("Trinoma, Quezon City", d.destination.text)
-        assertNull(d.destination.point)   // !1d!2d (Google's positions) not used
+        assertEquals(LatLng(14.65, 121.03), d.destination.point)   // !1d<lon>!2d<lat>: the destination's position
         assertTrue(d.twoWheeler)
         val old = MapLinks.parse("https://maps.google.com/maps?saddr=My+Location&daddr=14.6,121.0+to:Trinoma&geocode=FQ;FR&dirflg=2")!!.directions!!
         assertEquals(LatLng(14.6, 121.0), old.stops[0].point)
@@ -170,7 +170,7 @@ class SearchTest {
     @Test fun appleLinks() {
         val named = MapLinks.parse("https://maps.apple.com/?q=Thing&address=Quezon+City&ll=14.676,121.0437")!!
         assertEquals("Thing, Quezon City", named.place!!.text)
-        assertNull(named.place!!.point)   // Apple's position of a named place: not used
+        assertEquals(LatLng(14.676, 121.0437), named.place!!.point)   // Apple's position of the named place
         val pin = MapLinks.parse("https://maps.apple.com/?ll=14.676,121.0437")!!
         assertEquals(LatLng(14.676, 121.0437), pin.place!!.point)
     }

@@ -136,9 +136,9 @@ class ConfidenceTest {
         val m = c.withSources(c.sources + SourceRef("osm", "way/1", qc, "osm"))
         assertEquals(1.0, m.addressAgreement); assertEquals("p9", m.personalId); assertEquals("way/1", m.property?.osm)
         assertEquals(4, m.adminLevel); assertEquals(2, Confidence.independentSources(m.sources))
-        // #7 Google business links: coordinates with ftid / cid / a !1s0x place id are no dropped pin.
-        assertNull(app.pillion.nav.search.MapLinks.parse("https://maps.google.com/?q=14.6,121.0&ftid=0x1:0x2")?.place?.point)
-        assertNull(app.pillion.nav.search.MapLinks.parse("https://www.google.com/maps/place/14.6,121.0/data=!4m2!3m1!1s0x1:0x2")?.place?.point)
+        // #7 (changed 2026-12-28, exact positions): Google business links' coordinates are the place's position: used.
+        assertEquals(14.6, app.pillion.nav.search.MapLinks.parse("https://maps.google.com/?q=14.6,121.0&ftid=0x1:0x2")?.place?.point?.lat)
+        assertEquals(14.6, app.pillion.nav.search.MapLinks.parse("https://www.google.com/maps/place/14.6,121.0/data=!4m2!3m1!1s0x1:0x2")?.place?.point?.lat)
         assertEquals(14.6, app.pillion.nav.search.MapLinks.parse("https://www.google.com/maps?q=14.6,121.0")?.place?.point?.lat)
         assertEquals(14.6, app.pillion.nav.search.MapLinks.parse("https://www.google.com/maps/search/14.6,+121.0")?.place?.point?.lat)
     }

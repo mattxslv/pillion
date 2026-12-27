@@ -145,14 +145,24 @@ const codes = r => (r.info.reasons || []).map(x => x.code);
   check('dropped pin (/maps/search/lat,+lon) uses its coordinates, VERIFIED, routed', near(r.dest, [14.6531, 121.049], 5) && r.info.classification === 'VERIFIED' && r.info.kind === 'coordinate', brief(r));
   check('dropped pin: no name search sent', !net.calls.some(u => /photon|nominatim/.test(u)), net.calls.join(' '));
 
-  net.finals['https://maps.app.goo.gl/V'] = 'https://www.google.com/maps/place/Vikings,+The+Alley+U.P.+Town/@14.65,121.07,17z/data=!8m2!3d14.6514177!4d121.075687';
-  net.finals['https://maps.app.goo.gl/W'] = 'https://www.google.com/maps/place/Wing2x+Korean+Chicken/@14.6572,121.0281,17z/data=!3m1!4b1!8m2!3d14.657232!4d121.0307554';
-  net.finals['https://maps.app.goo.gl/J'] = 'https://www.google.com/maps/place/Jollibee/@14.66,121.04,17z/data=!8m2!3d14.664!4d121.041';
+  // (2026-12-28) A Google place link with its position (!3d!4d, as maps.app.goo.gl links resolve): exactly there.
+  net.calls = [];
+  net.finals['https://maps.app.goo.gl/X'] = 'https://www.google.com/maps/place/SEC+Motosupply+Fairview/@14.7286414,121.0566222,17z/data=!4m6!3m5!1s0x3397b10063729d59:0x43f1044a2a182af7!8m2!3d14.7285886!4d121.0565417!16s%2Fg%2F11w2r1j2pg';
+  r = await share('SEC Motosupply Fairview\nhttps://maps.app.goo.gl/X');
+  check('Google place link with !3d!4d -> exactly Google\'s position, kind coordinate, confirmed, no name search',
+    near(r.found, [14.7285886, 121.0565417], 2) && r.info.kind === 'coordinate' && r.state === 'confirmed' && !net.calls.some(u => /photon|nominatim/.test(u)), brief(r));
+  check('... named after the shared place', /SEC Motosupply Fairview/.test(JSON.stringify(r.info)), JSON.stringify(r.info).slice(0, 200));
+
+  // (2026-12-28) Links WITH Google's place position (!3d!4d) go straight to it (exact pin, tested below); these
+  // links have none, so they test the open-data name search that remains for such links.
+  net.finals['https://maps.app.goo.gl/V'] = 'https://www.google.com/maps/place/Vikings,+The+Alley+U.P.+Town/@14.65,121.07,17z';
+  net.finals['https://maps.app.goo.gl/W'] = 'https://www.google.com/maps/place/Wing2x+Korean+Chicken/@14.6572,121.0281,17z';
+  net.finals['https://maps.app.goo.gl/J'] = 'https://www.google.com/maps/place/Jollibee/@14.66,121.04,17z';
   r = await share('https://maps.app.goo.gl/W');
-  check('name-only Google link -> open-data place (not Google coordinates); Overture + OSM agree -> VERIFIED, routed',
+  check('name-only Google link (no place position) -> open-data place; Overture + OSM agree -> VERIFIED, routed',
     near(r.found, PLACES.wing, 50) && near(r.dest, PLACES.wing, 50) && r.info.classification === 'VERIFIED' && r.info.confidence.independentSources === 2, brief(r));
 
-  net.finals['https://maps.app.goo.gl/D'] = 'https://www.google.com/maps/place/SEC+Motosupply+Davao/@7.05,125.6,17z/data=!8m2!3d7.0596!4d125.6054';
+  net.finals['https://maps.app.goo.gl/D'] = 'https://www.google.com/maps/place/SEC+Motosupply+Davao/@7.05,125.6,17z';
   r = await share('https://maps.app.goo.gl/D');
   check('other-town branch (Davao) is NOT replaced by the QC branch (not_found)', !r.dest && !r.found && /davao/i.test(r.status) && r.info.error?.code === 'not_found', brief(r));
   r = await share('SEC Motosupply Davao\nhttps://maps.app.goo.gl/D');
@@ -314,11 +324,11 @@ const codes = r => (r.info.reasons || []).map(x => x.code);
 
   // #7: a Google business link (?q=lat,lon with ftid) is not a dropped pin: its coordinates are ignored.
   r = await share('Wing2x Korean Chicken\nhttps://maps.google.com/?q=14.6001,121.0002&ftid=0x3397b7:0x1234');
-  check('#7 ?q=lat,lon + ftid with a name -> searched by name (Google coordinates ignored)', near(r.found, PLACES.wing, 50) && r.info.kind !== 'coordinate', brief(r));
+  check('#7 (2026-12-28) ?q=lat,lon + ftid with a name -> Google\'s position used', near(r.found, [14.6001, 121.0002], 2) && r.info.kind === 'coordinate', brief(r));
   r = await share('https://maps.google.com/?q=14.6001,121.0002&ftid=0x3397b7:0x1234');
-  check('#7 ?q=lat,lon + ftid without a name -> missing_info', !r.found && r.info.error?.code === 'missing_info', brief(r));
+  check('#7 (2026-12-28) ?q=lat,lon + ftid without a name -> Google\'s position used', near(r.found, [14.6001, 121.0002], 2) && r.info.kind === 'coordinate', brief(r));
   r = await share('https://www.google.com/maps/place/14.6001,121.0002/data=!4m2!3m1!1s0x3397b7:0x1234');
-  check('#7 /maps/place/<lat,lon> with a !1s0x place id -> not a pin (missing_info)', !r.found && r.info.error?.code === 'missing_info', brief(r));
+  check('#7 (2026-12-28) /maps/place/<lat,lon> with a !1s0x place id -> that position', near(r.found, [14.6001, 121.0002], 2) && r.info.kind === 'coordinate', brief(r));
   r = await share('https://www.google.com/maps?q=14.6531,121.049');
   check('#7 a genuine ?q=lat,lon pin (no ftid / cid) still works', near(r.dest, [14.6531, 121.049], 5) && r.info.kind === 'coordinate', brief(r));
 

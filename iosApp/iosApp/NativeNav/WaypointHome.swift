@@ -47,7 +47,7 @@ struct WaypointHome: View {
                     } else {
                         mapButtons
                         HomeSheet(height: $sheetH, contentHeight: $contentH, maxHeight: geo.size.height - 70,
-                                  scrollTo: model.resultSel, scrollTopToken: scrollTop) { sheetContent }
+                                  scrollTo: model.resultSel, scrollTopToken: scrollTop, scrollWhenTaller: model.panel == .results) { sheetContent }
                             .ignoresSafeArea(.keyboard)
                             .sheet(item: $model.editSaved) { p in SavedPlaceEditor(model: model, place: p) }
                         if typing { Color(.systemBackground).ignoresSafeArea() }
@@ -547,19 +547,23 @@ struct HomeSheet<Content: View>: View {
     let maxHeight: CGFloat
     var scrollTo: Int? = nil
     var scrollTopToken: Int = 0
+    /// Results list taller than the card: it scrolls at its own height too (otherwise rows would be unreachable).
+    var scrollWhenTaller = false
     @ViewBuilder var content: () -> Content
     @State private var dragStart: CGFloat?
     @State private var dragAxis: Int = 0          // 0 undecided, 1 vertical, 2 horizontal (a chip row scrolls)
 
     /// Content scrolls only when the card is fully open; lower down, a swipe anywhere moves the card.
-    private var scrolls: Bool { dragStart == nil && height >= maxHeight - 12 }
+    @State private var handleDrag = false      // the handle's drag runs: the card's own drag stays out of it
+    @State private var cardIgnored = false
+    private var scrolls: Bool { dragStart == nil && (height >= maxHeight - 12 || (scrollWhenTaller && contentHeight + 26 > height + 1)) }
 
     var body: some View {
         VStack(spacing: 0) {
             Capsule().fill(Color.secondary.opacity(0.45)).frame(width: 40, height: 5)
                 .frame(maxWidth: .infinity).frame(height: 26)
                 .contentShape(Rectangle())
-                .gesture(drag(minimum: 0))
+                .gesture(drag(minimum: 0, handle: true))
                 .accessibilityLabel(height > WaypointHome.peek + 10 ? "Show the map" : "Show all cards")
                 .accessibilityAddTraits(.isButton)
             Group {
@@ -592,16 +596,20 @@ struct HomeSheet<Content: View>: View {
         .frame(height: height, alignment: .top)
         .contentShape(Rectangle())
         // below full height: the whole card follows a vertical swipe (buttons still take taps, chip rows still scroll sideways)
-        .simultaneousGesture(drag(minimum: 10), including: scrolls ? .subviews : .all)
+        .simultaneousGesture(drag(minimum: 10, handle: false), including: scrolls ? .subviews : .all)
         .background(RoundedCornersTop(radius: 22).fill(Color(.systemGroupedBackground))
             .shadow(color: .black.opacity(0.22), radius: 10, y: -2).ignoresSafeArea(edges: .bottom))
         .frame(maxHeight: .infinity, alignment: .bottom)
         .ignoresSafeArea(edges: .bottom)
     }
 
-    private func drag(minimum: CGFloat) -> some Gesture {
+    private func drag(minimum: CGFloat, handle: Bool) -> some Gesture {
         DragGesture(minimumDistance: minimum, coordinateSpace: .global)
             .onChanged { v in
+                if handle { handleDrag = true } else {
+                    if handleDrag { cardIgnored = true }
+                    if cardIgnored { return }
+                }
                 if dragAxis == 0 && minimum > 0 {
                     dragAxis = abs(v.translation.height) >= abs(v.translation.width) ? 1 : 2
                 }
@@ -610,6 +618,7 @@ struct HomeSheet<Content: View>: View {
                 height = min(maxHeight + 20, max(WaypointHome.peek - 40, (dragStart ?? height) - v.translation.height))
             }
             .onEnded { v in
+                if handle { handleDrag = false } else if cardIgnored { cardIgnored = false; return }
                 let horizontal = dragAxis == 2
                 dragAxis = 0
                 if horizontal { return }

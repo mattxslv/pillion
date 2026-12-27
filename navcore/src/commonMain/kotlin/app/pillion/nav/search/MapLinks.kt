@@ -7,12 +7,12 @@ import kotlin.math.floor
  * Reads places out of shared map links and text: "lat,lon", plus codes, geo: URIs, OpenStreetMap links, and
  * Google Maps / Apple Maps links.
  *
- * Licensing rule (Google Maps Platform Terms §3.2.3(e), Apple Developer Program License Agreement
- * Attachment 6 §2.4): a business's position from Google or Apple may not be shown on, or used with, a
- * non-Google / non-Apple map such as our OpenStreetMap dash map. So from Google and Apple links only the
- * place's *name and address* are taken (searched in open data), plus coordinates the user picked
- * themselves (a dropped pin, typed "lat,lon"). Never the embedded place position (`!3d…!4d…`, `geocode=`,
- * `!1d…!2d…`, Apple `ll=` for a named place) and never the map camera (`@lat,lon`, `center=`, `#map=`).
+ * Exact positions (owner's decision 2026-12-28, personal use): a shared place must land exactly where Google
+ * Maps shows it, so the place position embedded in Google links (`!3d<lat>!4d<lon>`, directions `!1d<lon>!2d<lat>`)
+ * and Apple's `ll=` of a named place ARE used. (Earlier builds took only the name and address and searched them
+ * in open data, because Google Maps Platform Terms §3.2.3(e) / Apple DPLA Att. 6 §2.4 restrict using those
+ * positions with a non-Google / non-Apple map.) Links without a position (Google `?q=name&ftid=…`) still go
+ * through the name/address search. The map camera (`@lat,lon`, `center=`, `#map=`) is never a place position.
  */
 object MapLinks {
     enum class Provider { GOOGLE, APPLE, OSM, GEO, OTHER }
@@ -163,12 +163,26 @@ object MapLinks {
         return q?.substringBefore('(')?.trim()?.takeIf { it.isNotEmpty() }?.let { Shared(Provider.GEO, PlaceRef(it, null), null) }
     }
 
+    /** Google's position of the place in a link's data blob ("…!8m2!3d14.6554!4d121.0336…"), the last one. */
+    fun googlePlacePoint(u: String): LatLng? =
+        Regex("!3d(-?\\d{1,3}\\.\\d+)!4d(-?\\d{1,3}\\.\\d+)").findAll(u).lastOrNull()?.let {
+            LatLng(it.groupValues[1].toDouble(), it.groupValues[2].toDouble())
+        }?.takeIf { it.lat in -90.0..90.0 && it.lon in -180.0..180.0 }
+
+    /** Directions link: the destination's position ("…!2m2!1d<lon>!2d<lat>…", the last waypoint). */
+    private fun googleDirPoint(u: String): LatLng? =
+        Regex("!1d(-?\\d{1,3}\\.\\d+)!2d(-?\\d{1,3}\\.\\d+)").findAll(u).lastOrNull()?.let {
+            LatLng(it.groupValues[2].toDouble(), it.groupValues[1].toDouble())
+        }?.takeIf { it.lat in -90.0..90.0 && it.lon in -180.0..180.0 }
+
     private fun parseGoogle(raw: String): Shared? {
         val u = raw
-        // A Google BUSINESS link (ftid / cid / a "!1s0x…" place id): coordinates in it are Google's position of that
-        // business, never the rider's dropped pin, so they are dropped (search by the name instead).
-        val business = param(u, "ftid") != null || param(u, "cid") != null || u.contains("!1s0x")
-        fun place(text: String): PlaceRef { val r = ref(text); return if (business && r.point != null) PlaceRef("", null) else r }
+        // The place's exact position when the link has one (dropped pins and typed coordinates come first).
+        fun place(text: String): PlaceRef {
+            val r = ref(text)
+            if (r.point != null) return r
+            return googlePlacePoint(u)?.let { PlaceRef(text, it) } ?: r
+        }
         // Older style directions: maps.google.com/?saddr=…&daddr=<place>[+to:<next>] (`geocode=` is not used).
         param(u, "daddr")?.let { d ->
             val places = d.split(" to:", "+to:").map { it.trim() }.filter { it.isNotEmpty() }
@@ -187,7 +201,9 @@ object MapLinks {
                 .map { it.trim() }
             val places = segs.drop(1).filter { it.isNotEmpty() }
             if (places.isEmpty()) return null
-            return Shared(Provider.GOOGLE, null, Directions(places.dropLast(1).map { ref(it) }, ref(places.last()), u.contains("!3e9")))
+            val last = ref(places.last())
+            val dest = if (last.point == null) googleDirPoint(u)?.let { PlaceRef(last.text, it) } ?: last else last
+            return Shared(Provider.GOOGLE, null, Directions(places.dropLast(1).map { ref(it) }, dest, u.contains("!3e9")))
         }
         if (u.contains("api=1")) param(u, "query")?.let { return Shared(Provider.GOOGLE, ref(it), null) }
         // Review pages (/maps/reviews/…) and Street View / map views name no place we can read.
@@ -211,9 +227,8 @@ object MapLinks {
         val daddr = param(u, "daddr")
         if (daddr != null) return Shared(Provider.APPLE, null, Directions(emptyList(), ref(daddr), false))
         val text = listOfNotNull(name, address).distinct().joinToString(", ")
-        // ll/coordinate of a *named* place is Apple map data: used only for a bare dropped pin.
-        val pinned = if (name == null && address == null && param(u, "auid") == null && param(u, "place-id") == null)
-            pin(param(u, "ll") ?: param(u, "coordinate") ?: param(u, "sll")) else pin(name)
+        // ll / coordinate: the place's exact position (a named place too, see the note at the top).
+        val pinned = pin(name) ?: pin(param(u, "ll") ?: param(u, "coordinate") ?: param(u, "sll"))
         if (pinned != null) return Shared(Provider.APPLE, PlaceRef(text, pinned), null)
         return if (text.isNotEmpty()) Shared(Provider.APPLE, PlaceRef(text, null), null) else null
     }

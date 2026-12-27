@@ -732,7 +732,8 @@ class PhoneNav {
             }
             val p = link?.place
             val pt = p?.point
-            if (pt != null) { resolvedPoint(r, pt, name.ifEmpty { p.text }.ifEmpty { "Dropped pin" }, lat, lon); return }
+            // a link holding only coordinates has no name: "Dropped pin" (not the numbers)
+            if (pt != null) { resolvedPoint(r, pt, name.ifEmpty { p.text.takeIf { MapLinks.parseLatLng(it) == null && MapLinks.parseDms(it) == null } ?: "" }.ifEmpty { "Dropped pin" }, lat, lon); return }
             val linkText = (p?.text ?: "").takeIf { !MapLinks.isPlaceholderName(it) } ?: ""
             if (link == null && final != null && final != url) NavHost.log("nav: share: link format not recognised")
             // Most specific first: the shared name + address, the link's "name, address", the name alone.
@@ -1266,7 +1267,7 @@ class PhoneNav {
         }
         busy("Searching…", "“${(if (Online.parseLatLng(query) != null) label.ifEmpty { "Dropped pin" } else query).trim().take(40)}”")
         simulateOnline = simulate
-        say("searching \"$query\"…")
+        say("searching \"${ShortLinks.redactText(query)}\"…")   // no coordinates in logs
         Online.search(query, from) { pos, name ->
             if (gen != requestGen) { NavHost.log("nav: result for \"$query\" dropped (a newer request came in)"); return@search }
             if (pos == null) {
