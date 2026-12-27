@@ -25,7 +25,9 @@ Usage (convert an existing format-2 pack, no Overture download):
     python tools/places/name_index.py --from-pack ../ovt/ph --out ../work-geocode/ph3 [--lpb 128]
 build_places.py --format 3 calls write_format3() directly.
 """
-import argparse, json, os, re, time, zlib
+import argparse, json, os, re, sys, time, zlib
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 # Kotlin PlaceText.GENERIC (PlaceIndex.kt): never indexed (they say little about which place is meant).
 GENERIC = {
@@ -137,15 +139,6 @@ def write_format3(out, tiles_text, lpb=128, chunk_bytes=24000, log=print):
     return entries, idx
 
 
-ADMIN_LICENSE = """
-Administrative boundaries (admin-areas.bin): OCHA Common Operational Dataset - Administrative Boundaries,
-Philippines (cod-ab-phl, https://data.humdata.org/dataset/cod-ab-phl), produced by NAMRIA and the Philippine Statistics
-Authority; licence CC BY-IGO 3.0 (https://creativecommons.org/licenses/by/3.0/igo/legalcode). Changes: polygons
-simplified, names normalised, PSGC codes kept.
-Informal districts (admin-areas.bin): (c) OpenStreetMap contributors, ODbL 1.0 (https://opendatacommons.org/licenses/odbl/).
-"""
-
-
 def add_admin(out, man, admin_dir):
     """Copy the admin pack next to the places pack and list it in the manifest ("admin")."""
     import shutil
@@ -180,11 +173,11 @@ def main():
         add_admin(a.out, man, a.admin)
     with open(os.path.join(a.out, "places-manifest.json"), "w", encoding="utf-8") as f:
         json.dump(man, f, indent=1)
-    lic = os.path.join(a.from_pack, "PLACES-LICENSE.txt")
-    if os.path.exists(lic):
-        with open(lic, encoding="utf-8") as f, open(os.path.join(a.out, "PLACES-LICENSE.txt"), "w", encoding="utf-8") as g:
-            text = f.read().split("\nAdministrative boundaries")[0]
-            g.write(text + (ADMIN_LICENSE if a.admin else ""))
+    from pack_licenses import places_license
+    lic_list = [((x["dataset"], x["license"]), x["count"]) for x in man.get("sources", [])]
+    with open(os.path.join(a.out, "PLACES-LICENSE.txt"), "w", encoding="utf-8") as g:
+        g.write(places_license(man.get("release", "?"), ",".join(str(v) for v in man.get("bbox", [])),
+                               man.get("minConfidence", "?"), lic_list, admin=bool(a.admin)))
     print(f"done in {time.time() - t:.1f} s -> {a.out}")
 
 

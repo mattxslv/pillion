@@ -274,3 +274,51 @@ first block).
 
 Not verified: anything on the iPhone (JavaScriptCore speed and memory, the download of the ~50 MB pack, the Swift
 `readChunk` with offset/length on many small blocks).
+
+## 7. Wave 2 additions (2026-12-27)
+
+**Upstream dataset per place.** Format-3 place lines carry an 8th field, one letter for Overture's
+`sources[0].dataset`: `m` meta, `f` foursquare, `s` microsoft, `a` alltheplaces, `u` uberall, `p` pinmeto, `d` dac,
+`o` opentravel (`build_places.py` `UPSTREAM_CODE` = `NameIndex.UPSTREAM`). `NameIndex` and the tile scan
+(`PlaceIndex`, one-line hook) fill `Place.upstream` ("meta", "foursquare"…), which `Confidence.upstreamOf` already
+understands, so Overture-Foursquare and Overture-Meta count as different upstreams. Format 1 / 2 lines have 7 fields
+→ `upstream = ""` (Confidence then falls back to "overture"). Cost: +0.2 MB (tiles 34.7 MB). Counts in the current
+pack: meta 1 044 259, foursquare 35 902, microsoft 6 259, alltheplaces 5 504, uberall 622, pinmeto 31, dac 17,
+opentravel 1.
+
+**Licence files** (`tools/places/pack_licenses.py`, texts in `tools/places/licenses/`):
+- `PLACES-LICENSE.txt` (17.5 kB): Overture citation, one line per source with counts, the changes made, Foursquare's
+  `NOTICE.txt` in full (Apache-2.0 §4(d)), the full CDLA-Permissive-2.0 text (its §2.1: the recipient must "make
+  available the text of this agreement with the shared Data" — a URL alone is not enough), the full Apache-2.0
+  text (§4(a)), the CC0 URL, and for the admin pack the COD-AB CC BY 3.0 IGO credit + licence URI and the ODbL
+  statement for the OSM district points. Written by `build_places.py` and by `name_index.py --from-pack`.
+- `MAP-LICENSE.txt`: written by `tools/mappack/build_mappack.py` ("Contains information from OpenStreetMap, which is
+  made available here under the Open Database License (ODbL) 1.0: https://opendatacommons.org/licenses/odbl/1-0/",
+  source extract, build date, changes). `publish_packs.sh` writes one for the map pack already on the branch.
+- `LANDMARKS-LICENSE.txt` (POI agent's builder) credits "(c) OpenStreetMap contributors, ODbL 1.0" but did not say
+  the database is made available under ODbL nor give the ODbL URI (ODbL §4.2); `publish_packs.sh` appends that
+  statement (and points the Overture-derived suspect table to PLACES-LICENSE.txt) when it is missing. The POI
+  builder's `LICENSE_TEXT` should get the same sentence.
+
+**Hosting** (`tools/places/publish_packs.sh <places pack> <landmarks dir> [stage dir] [remote]`): fetches
+`fork/mapdata` (github.com/mattxslv/pillion, served as `https://raw.githubusercontent.com/mattxslv/pillion/mapdata/`
+= `OfflineMap.baseUrl`), makes a worktree, adds `places3-*.bin`, `places-index.bin`, `admin-areas.bin`,
+`PLACES-LICENSE.txt`, `landmarks-*`, `LANDMARKS-LICENSE.txt`, keeps the map pack (`manifest.json`, `index.txt`,
+`part0..2.bin`) and the format-2 `places-*.bin`, and writes ONE `places-manifest.json` listing both `"tiles"`
+(format 2, for older app scripts) and `"tiles3"` + `"index"` + `"admin"` (format 3). Commits one orphan commit (as the
+mappack workflow does), **does not push**. Checked on the staged branch: the old `navcore.js` still searches the
+format-2 tiles, the new one uses format 3 (`geocode_check.js`: all pass). The mappack workflow's "keep" step now also
+keeps `admin-areas*`, `landmarks*` and `LANDMARKS-LICENSE.txt` (it kept only `places*` before, so the next map rebuild
+would have dropped them).
+
+Sizes (staged 2026-12-27): branch 844 files, 281.1 MB; largest files `part0.bin` / `part1.bin` 94.4 MB (GitHub warns
+over 50 MB, rejects over 100 MB; raw.githubusercontent.com serves them). A new app script downloads for places
+**282 files, 50.1 MB** (278 tiles 34.7 MB + index 6.4 MB + admin 8.9 MB + manifest 110 kB + licence); landmarks 278
+files, 10.5 MB.
+
+**Cold start, `node --jitless`** (V8 interpreter only, closer to JavaScriptCore without JIT; zlib inflate is native in
+both node and the app; 3 runs, PC — still NOT the iPhone): script load 32 ms; index + admin init 63–65 ms; FIRST
+nationwide query 309–317 ms; then 60 nationwide queries median 37–47 ms, p90 168–170 ms, max ~430–450 ms; first
+`locate` 298–446 ms (reads the district list and the city block), then 100 Metro Manila locates median 5–9 ms, p90
+48–76 ms; first barangay-level `find` 280–457 ms; `parseAddress` 2–3 ms; first `suggest()` including loading the
+tiles around QC 724–980 ms. With JIT: first query 118 ms, median 6 ms / p90 18 ms, locate median 2 ms.

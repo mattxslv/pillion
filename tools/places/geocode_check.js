@@ -59,6 +59,8 @@ if (ready.admin) {
   ok(f('QC', '')[0].name === 'Quezon City', 'find("QC") = Quezon City');
   ok(/Dasmari/.test(f('Dasma', '')[0].name), 'find("Dasma") = City of Dasmariñas');
   ok(f('Cubao', '')[0].levelName === 'district', 'find("Cubao") is an informal district, not an admin unit');
+  const ups = new Set(); for (const q of ['jollibee', 'starbucks', 'mercury drug', 'SM City', '7-eleven', 'petron']) for (const r of JSON.parse(G.searchNationwide(q, NaN, NaN, 40, false))) ups.add(r.upstream);
+  ok(ups.has('meta') && !ups.has(''), `upstream dataset exposed on places: ${[...ups].join(', ')}`);
   const p = JSON.parse(G.parseAddress('Tandang Sora Ave, Pasong Tamo, Quezon City, 1107 Metro Manila'));
   ok(p.barangay === 'Pasong Tamo' && p.city === 'Quezon City' && p.zip === '1107', `parseAddress with the admin pack: barangay=${p.barangay} city=${p.city} zip=${p.zip}`);
 }

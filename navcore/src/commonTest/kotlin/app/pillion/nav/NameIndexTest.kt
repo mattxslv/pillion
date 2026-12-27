@@ -22,7 +22,7 @@ class NameIndexTest {
         Triple(7.0, 125.5, listOf("#cities\tDavao City", "#cats\tmall\trestaurant") to listOf(
             "Abreeza Ayala Mall\tJ.P. Laurel Ave\t0\t0\t9\t7500\t11500",
             "Jollibee\tTimes Square\t0\t1\t8\t6900\t10700",
-            "SM Lanang Premier\tJ.P. Laurel Ave\t0\t0\t9\t9900\t13300")),
+            "SM Lanang Premier\tJ.P. Laurel Ave\t0\t0\t9\t9900\t13300\tf")),
     )
 
     private fun tokensOf(name: String) = PlaceText.words(name).filter { it.length >= 2 && it !in PlaceText.GENERIC }
@@ -93,5 +93,9 @@ class NameIndexTest {
         assertEquals(0, index.postings("nothing", true)!!.size)
         assertEquals("SM Lanang Premier", index.place(7)!!.name)
         assertEquals(7.099, index.place(7)!!.pos.lat, 1e-6)
+        // Format-3 upstream letter (8th field) -> Place.upstream; lines without it (format 1 / 2) -> "".
+        assertEquals("foursquare", index.place(7)!!.upstream)
+        assertEquals("", index.place(0)!!.upstream)
+        assertEquals("foursquare", index.search("SM Lanang", null, 1).first().upstream)
     }
 }

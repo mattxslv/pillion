@@ -22,6 +22,14 @@ class NameIndex(private val store: Store, private val tiles: List<Tile>, private
         fun tileBlock(tile: Int, block: Int): String?
     }
 
+    companion object {
+        /** Upstream letter (8th field of a format-3 place line, build_places.py UPSTREAM_CODE) -> [Place.upstream]. */
+        val UPSTREAM = mapOf("m" to "meta", "f" to "foursquare", "s" to "microsoft", "a" to "alltheplaces",
+            "u" to "uberall", "p" to "pinmeto", "d" to "dac", "o" to "opentravel")
+        /** [Place.upstream] for a pack line's fields ("" when the pack has no upstream field: format 1 / 2). */
+        fun upstreamOf(fields: List<String>): String = UPSTREAM[fields.getOrNull(7) ?: ""] ?: ""
+    }
+
     /** One tile of the pack: its box, first place id and place count. */
     class Tile(val minLat: Double, val minLon: Double, val maxLat: Double, val maxLon: Double, val first: Int, val count: Int)
 
@@ -137,7 +145,8 @@ class NameIndex(private val store: Store, private val tiles: List<Tile>, private
         val pos = LatLng(tiles[t].minLat + (f[5].toDoubleOrNull() ?: return null) / 1e5, tiles[t].minLon + (f[6].toDoubleOrNull() ?: return null) / 1e5)
         val city = cities.getOrNull(f[2].toIntOrNull() ?: -1) ?: ""
         val addr = listOf(f[1], city).filter { it.isNotEmpty() }.distinct().joinToString(", ")
-        return Place(f[0], addr, cats.getOrNull(f[3].toIntOrNull() ?: -1) ?: "", pos, source, f[4].toIntOrNull() ?: 5, score, nameHit, missing)
+        return Place(f[0], addr, cats.getOrNull(f[3].toIntOrNull() ?: -1) ?: "", pos, source, f[4].toIntOrNull() ?: 5, score, nameHit, missing,
+            upstream = upstreamOf(f), street = f[1], city = city)
     }
 
     /** Distance in degrees² from [p] to tile [t]'s box (0 inside), to take the candidates nearest a point first. */
