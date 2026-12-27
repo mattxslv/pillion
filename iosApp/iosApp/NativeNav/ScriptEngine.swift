@@ -185,7 +185,7 @@ final class ScriptEngine {
     }
     /// Offline + online (Photon) suggestions; `done` runs on `queue`. Call on `queue`.
     func suggestOnline(_ q: String, lat: Double, lon: Double, done: @escaping (String) -> Void) {
-        guard let n = nav, n.hasProperty("suggestOnline"), let ctx = n.context else { return }
+        guard let n = nav, n.hasProperty("suggestOnline"), let ctx = n.context else { done("[]"); return }
         let cb: @convention(block) (String) -> Void = { done($0) }
         n.invokeMethod("suggestOnline", withArguments: [q, lat, lon, JSValue(object: cb, in: ctx) as Any])
     }

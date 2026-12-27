@@ -19,6 +19,9 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
     @Published private(set) var failed = false
     private(set) weak var map: MLNMapView?
     var onTouch: () -> Void = {}
+    /// The rider dragged / zoomed the map (the home screen lowers the sheet).
+    var onGesture: () -> Void = {}
+    private var placeCoord: CLLocationCoordinate2D?
     private var model: HomeModel { HomeModel.shared }
     private var dark = false
     private var usingFallback = false
@@ -80,7 +83,10 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
 
     private func bind() {
         bag.removeAll()
-        model.$resultsRevision.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.drawResults(fit: true) } }.store(in: &bag)
+        model.$resultsRevision.receive(on: RunLoop.main).sink { [weak self] _ in
+            DispatchQueue.main.async { self?.drawResults(fit: false) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { self?.fitResults() }   // after the sheet resized
+        }.store(in: &bag)
         model.$resultSel.receive(on: RunLoop.main).sink { [weak self] i in DispatchQueue.main.async { self?.drawResults(fit: false); if let i = i { self?.focusResult(i) } } }.store(in: &bag)
         model.$place.receive(on: RunLoop.main).sink { [weak self] p in DispatchQueue.main.async { self?.showPlace(p) } }.store(in: &bag)
         model.$nav3d.dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.glide(0.8) } }.store(in: &bag)
@@ -137,7 +143,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         let raw = o["routes"] as? [[[Double]]] ?? []
         let rs = raw.map { r in r.compactMap { $0.count >= 2 ? CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) : nil } }
         let active = rs.contains { $0.count >= 2 }
-        model.overlayUpdated(active: active, choice: o["choice"] as? Bool ?? false, sel: o["sel"] as? Int ?? 0, infos: infos)
+        model.overlayUpdated(active: active, choice: o["choice"] as? Bool ?? false, sel: o["sel"] as? Int ?? 0, infos: infos, version: v)
         guard v != overlayVersion else { return }
         overlayVersion = v
         routes = rs; sel = o["sel"] as? Int ?? 0; choice = o["choice"] as? Bool ?? false
@@ -193,7 +199,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         let res = MLNSymbolStyleLayer(identifier: "wp-res", source: src("wp-res"))
         res.iconImageName = NSExpression(forKeyPath: "pin"); res.iconAnchor = NSExpression(forConstantValue: "bottom")
         res.iconAllowsOverlap = NSExpression(forConstantValue: true); res.iconIgnoresPlacement = NSExpression(forConstantValue: true)
-        res.text = NSExpression(forKeyPath: "label")
+        res.text = NSExpression(forKeyPath: "name")
         res.textFontNames = NSExpression(forConstantValue: ["Noto Sans Bold"])
         res.textFontSize = NSExpression(forConstantValue: 13)
         res.textAnchor = NSExpression(forConstantValue: "left")
@@ -205,6 +211,18 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         res.textHaloColor = NSExpression(forConstantValue: dark ? UIColor(red: 20 / 255, green: 40 / 255, blue: 62 / 255, alpha: 0.95) : UIColor(white: 1, alpha: 0.97))
         res.textHaloWidth = NSExpression(forConstantValue: 2.2)
         style.addLayer(res)
+        let resSub = MLNSymbolStyleLayer(identifier: "wp-res-sub", source: style.source(withIdentifier: "wp-res")!)
+        resSub.text = NSExpression(forKeyPath: "sub")
+        resSub.textFontNames = NSExpression(forConstantValue: ["Noto Sans Regular"])
+        resSub.textFontSize = NSExpression(forConstantValue: 11.5)
+        resSub.textAnchor = NSExpression(forConstantValue: "left")
+        resSub.textOffset = NSExpression(forConstantValue: NSValue(cgVector: CGVector(dx: 1.15, dy: 0.05)))
+        resSub.textOptional = NSExpression(forConstantValue: true)
+        resSub.textAllowsOverlap = NSExpression(forConstantValue: true)
+        resSub.textColor = NSExpression(forConstantValue: dark ? UIColor(hex: 0xC9D3E0) : UIColor(hex: 0x5F6368))
+        resSub.textHaloColor = res.textHaloColor
+        resSub.textHaloWidth = NSExpression(forConstantValue: 2.0)
+        style.addLayer(resSub)
         // street bubble at the next turn (pointer tip on the turn)
         let sb = MLNSymbolStyleLayer(identifier: "wp-street", source: src("wp-street"))
         sb.iconImageName = NSExpression(forKeyPath: "img"); sb.iconAnchor = NSExpression(forConstantValue: "bottom-left")
@@ -248,6 +266,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
             || reason.contains(.gestureZoomOut) || reason.contains(.gestureOneFingerZoom)
         guard gesture else { return }
         onTouch()
+        if !model.navMode { onGesture() }
         if model.navMode { navBusyUntil = 0; if model.navFollow { model.navFollow = false } }
     }
 
@@ -293,7 +312,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
     private func updateDone(_ l: HomeModel.Live) {
         guard let src = shapeSource("wp-done"), let selS = shapeSource("wp-sel"), sel < routes.count else { return }
         let r = routes[sel]
-        guard r.count >= 2, l.along > 0 else { return }
+        guard r.count >= 2, l.along > 0 else { if !doneKey.isEmpty { doneKey = ""; src.shape = nil }; return }
         var seg: [Double] = [], total = 0.0
         for i in 1..<r.count { let d = HomeModel.haversine(r[i - 1].latitude, r[i - 1].longitude, r[i].latitude, r[i].longitude) * 1000; seg.append(d); total += d }
         let want = Double(l.along) * (l.routeLen > 0 ? total / Double(l.routeLen) : 1)
@@ -323,7 +342,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         guard let m = map else { return }
         let info = DestinationController.shared.info
         var pts: [(String, Double, Double)] = []
-        let show = model.routeActive || model.pendingTrip != nil
+        let show = HomeTripCard.visible(info, model)
         if show {
             if let c = info?.selectedCandidate, let la = c.lat, let lo = c.lon { pts.append((c.title, la, lo)) }
             else { for c in info?.candidates ?? [] { if let la = c.lat, let lo = c.lon { pts.append((c.title, la, lo)) } } }
@@ -385,12 +404,16 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         for r in rs {
             let s = model.resultSel == r.id
             let f = MLNPointFeature(); f.coordinate = CLLocationCoordinate2D(latitude: r.lat, longitude: r.lon)
-            f.attributes = ["i": r.id, "label": r.sub.isEmpty ? r.name : "\(r.name)\n\(r.sub)", "sel": s ? 1 : 0,
+            f.attributes = ["i": r.id, "name": r.name, "sub": r.sub, "sel": s ? 1 : 0,
                             "pin": pinImage(HomeModel.symbol(for: r.category), selected: s)]
             fs.append(f)
         }
         src.shape = collection(fs)
-        if doFit && !rs.isEmpty { fit(rs.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }, maxZoom: 16) }
+        if doFit { fitResults() }
+    }
+    private func fitResults() {
+        let rs = model.results
+        if !rs.isEmpty { fit(rs.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }, maxZoom: 16) }
     }
     private func focusResult(_ i: Int) {
         guard let r = model.results.first(where: { $0.id == i }) else { return }
@@ -398,11 +421,13 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
     }
     private func showPlace(_ p: HomeModel.Place?) {
         guard let m = map else { return }
+        if let p = p, let c = placeCoord, c.latitude == p.lat, c.longitude == p.lon, placeMarker != nil { return }   // same place
         if let old = placeMarker { m.removeAnnotation(old); placeMarker = nil }
+        placeCoord = nil
         guard let p = p else { return }
         let a = MLNPointAnnotation(); a.coordinate = CLLocationCoordinate2D(latitude: p.lat, longitude: p.lon); a.title = p.name
-        m.addAnnotation(a); placeMarker = a
-        centerAboveSheet(a.coordinate)
+        m.addAnnotation(a); placeMarker = a; placeCoord = a.coordinate
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in self?.centerAboveSheet(a.coordinate) }   // after the sheet resized
     }
     /// A just-saved place: blue pin for a moment, the map moves there.
     func flash(spot: String) {
@@ -476,7 +501,9 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
     private func startLink() {
         link?.invalidate()
         let l = CADisplayLink(target: self, selector: #selector(onFrame))
+        l.preferredFramesPerSecond = 60
         l.add(to: .main, forMode: .common)
+        l.isPaused = true                  // runs only in the navigation view
         link = l
     }
     private func pose(_ now: CFTimeInterval) -> (lat: Double, lon: Double, hd: Double)? {
@@ -519,12 +546,14 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
     }
     private func enterNav() {
         guard let m = map else { return }
+        link?.isPaused = false
         m.showsUserLocation = false
         if let l = model.live { navTo = (l.lat, l.lon, l.heading >= 0 ? l.heading : 0, CACurrentMediaTime()); navFrom = nil }
         m.attributionButtonMargins = CGPoint(x: 10, y: 96)
         glide(1.4)
     }
     private func leaveNav() {
+        link?.isPaused = true
         guard let m = map else { return }
         navFrom = nil; navTo = nil; navBusyUntil = 0
         shapeSource("wp-me")?.shape = nil; shapeSource("wp-street")?.shape = nil; shapeSource("wp-done")?.shape = nil

@@ -163,6 +163,11 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         }
         if Thread.isMainThread { apply() } else { DispatchQueue.main.async(execute: apply) }
     }
+    /// A search the rider ran from the home screen (Enter): kept in Recent like typed destinations.
+    func noteRecent(_ text: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !t.isEmpty { addRecent(Recent(label: t, text: t, shared: false)) }
+    }
     func goRecent(_ r: Recent) { if r.shared { enqueueRequest(r.text, source: .share) } else { navigate(to: r.text) } }
     func clearRecents() { recents = []; UserDefaults.standard.removeObject(forKey: "nativenav.recents") }
     /// Save the current GPS position as Home / Office ("lat,lon").
@@ -896,6 +901,8 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published private(set) var suggestions: [PlaceSuggestion] = []
     /// Heading over the list when it holds "Did you mean?" choices after an unsure share ("" while typing).
     @Published private(set) var suggestionsTitle = ""
+    /// The online part of the current suggestion search has answered (or was not needed): "No suggestions" may show.
+    @Published private(set) var suggestDone = true
     @Published private(set) var placesAttribution = ""
     private var suggestGen = 0
     private var pickedName = ""
@@ -923,8 +930,9 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         let gen = suggestGen
         let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
         suggestionsTitle = ""
-        if q.count < 2 || q == pickedName || q.lowercased().hasPrefix("http") || q.range(of: #"^-?\d+\.\d+\s*,\s*-?\d+\.\d+$"#, options: .regularExpression) != nil {
-            suggestions = []; return
+        suggestDone = false
+        if q.count < 1 || q == pickedName || q.lowercased().hasPrefix("http") || q.range(of: #"^-?\d+\.\d+\s*,\s*-?\d+\.\d+$"#, options: .regularExpression) != nil {
+            suggestions = []; suggestDone = true; return
         }
         lock.lock(); let l = loc; lock.unlock()
         let lat = l?.coordinate.latitude ?? .nan, lon = l?.coordinate.longitude ?? .nan
@@ -935,12 +943,14 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             let attr = self.engine.placesAttribution
             DispatchQueue.main.async { if gen == self.suggestGen { self.suggestions = list; self.placesAttribution = attr } }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+        // Online (Photon, typo tolerant) after a short pause, from 3 letters (like the design copy: 0.45 s).
+        if q.count < 3 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if gen == self.suggestGen { self.suggestDone = true } }; return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
             guard gen == self.suggestGen else { return }
             self.engine.queue.async {
                 self.engine.suggestOnline(q, lat: lat, lon: lon) { json in
                     let list = decode(json)
-                    DispatchQueue.main.async { if gen == self.suggestGen && !list.isEmpty { self.suggestions = list } }
+                    DispatchQueue.main.async { if gen == self.suggestGen { if !list.isEmpty { self.suggestions = list }; self.suggestDone = true } }
                 }
             }
         }

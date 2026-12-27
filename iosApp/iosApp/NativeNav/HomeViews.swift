@@ -9,6 +9,11 @@ let wpRed = Color(red: 0.918, green: 0.263, blue: 0.208)            // #ea4335 (
 let wpBlue = Color(red: 0.059, green: 0.325, blue: 0.996)           // #0f53fe (selected)
 let wpTurnGreen = Color(red: 0.059, green: 0.482, blue: 0.271)      // #0f7b45 (turn card)
 let wpThenGreen = Color(red: 0.039, green: 0.361, blue: 0.200)      // #0a5c33 ("Then")
+let wpLink = Color(red: 0.039, green: 0.518, blue: 1.0)              // #0a84ff (rain line)
+/// --chip of the design copy: #eef3fb light, #1f2a3a dark (selected rows, Add icon).
+let wpChip = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.122, green: 0.165, blue: 0.227, alpha: 1) : UIColor(red: 0.933, green: 0.953, blue: 0.984, alpha: 1) })
+/// --line of the design copy: #e2e2e6 light, #38383a dark (close buttons in cards).
+let wpLine = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.220, green: 0.220, blue: 0.227, alpha: 1) : UIColor(red: 0.886, green: 0.886, blue: 0.902, alpha: 1) })
 
 // MARK: search bar + suggestions
 
@@ -51,32 +56,37 @@ struct HomeSuggestions: View {
 
     var body: some View {
         let q = model.query.trimmingCharacters(in: .whitespaces)
-        VStack(alignment: .leading, spacing: 0) {
-            if q.isEmpty {
-                ForEach(session.recents, id: \.self) { r in
-                    row(icon: "clock.arrow.circlepath", title: r.label, sub: "") {
-                        typing.wrappedValue = false
-                        if r.shared { session.goRecent(r) } else { model.submitSearch(r.label) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if q.isEmpty {
+                    ForEach(Array(session.recents.enumerated()), id: \.offset) { i, r in
+                        row(icon: "clock.arrow.circlepath", title: r.label, sub: "", last: i == session.recents.count - 1) {
+                            typing.wrappedValue = false
+                            if r.shared { session.goRecent(r) } else { model.submitSearch(r.label) }
+                        }
                     }
-                }
-            } else if session.suggestions.isEmpty {
-                Text(q.count >= 3 ? "Searching…" : "No suggestions: press Search for “\(q)”")
-                    .font(.subheadline).foregroundColor(.secondary).padding(.vertical, 10)
-            } else {
-                ForEach(session.suggestions) { s in
-                    row(icon: "mappin.circle.fill", title: s.name,
-                        sub: [s.address, s.km >= 0 ? String(format: "%.1f km", s.km) : "", s.category].filter { !$0.isEmpty }.joined(separator: " · ")) {
-                        typing.wrappedValue = false
-                        model.directions(name: s.name, lat: s.lat, lon: s.lon, address: s.address)
+                } else if session.suggestions.isEmpty {
+                    Text(session.suggestDone || q.count < 3 ? "No suggestions: press Enter to search for “\(q)”" : "Searching…")
+                        .font(.system(size: 14)).foregroundColor(.secondary).padding(.vertical, 10)
+                } else {
+                    ForEach(Array(session.suggestions.enumerated()), id: \.offset) { i, s in
+                        row(icon: "mappin", title: s.name,
+                            sub: [s.address, s.km >= 0 ? String(format: "%.1f km", s.km) : "", s.category].filter { !$0.isEmpty }.joined(separator: " · "),
+                            last: i == session.suggestions.count - 1) {
+                            typing.wrappedValue = false
+                            model.directions(name: s.name, lat: s.lat, lon: s.lon, address: s.address)
+                        }
                     }
                 }
             }
+            .padding(.horizontal, 14).padding(.vertical, 4)
         }
-        .padding(.horizontal, 14).padding(.vertical, 4)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxHeight: 340)
         .background(RoundedRectangle(cornerRadius: 16).fill(Color(.systemBackground)).shadow(color: .black.opacity(0.18), radius: 6, y: 2))
     }
 
-    private func row(icon: String, title: String, sub: String, action: @escaping () -> Void) -> some View {
+    private func row(icon: String, title: String, sub: String, last: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) {
                 Image(systemName: icon).foregroundColor(.secondary).frame(width: 22)
@@ -90,7 +100,7 @@ struct HomeSuggestions: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .overlay(Divider(), alignment: .bottom)
+        .overlay(last ? nil : Divider(), alignment: .bottom)
     }
 }
 
@@ -102,14 +112,14 @@ struct HomeResultsList: View {
     var body: some View {
         VStack(spacing: 0) {
             if model.searching {
-                HStack(spacing: 8) { ProgressView(); Text("Searching…").foregroundColor(.secondary) }.padding(14)
+                Text("Searching…").font(.system(size: 14)).foregroundColor(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(14)
             }
             ForEach(model.results) { r in
                 let sel = model.resultSel == r.id
                 HStack(spacing: 12) {
                     ZStack {
                         Circle().fill(sel ? wpBlue : wpRed).frame(width: 36, height: 36)
-                        Image(systemName: HomeModel.symbol(for: r.category)).font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
+                        Image(systemName: HomeModel.symbol(for: r.category)).font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(r.title).font(.system(size: 16, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
@@ -118,16 +128,17 @@ struct HomeResultsList: View {
                     }
                     Spacer(minLength: 0)
                     Button { model.directions(name: r.name, lat: r.lat, lon: r.lon, address: r.address) } label: {
-                        Image(systemName: "arrow.triangle.turn.up.right.diamond.fill").font(.system(size: 18)).foregroundColor(.white)
+                        Image(systemName: "arrow.triangle.turn.up.right.diamond.fill").font(.system(size: 20)).foregroundColor(.white)
                             .frame(width: 40, height: 40).background(Circle().fill(Color.accentColor))
                     }
                     .accessibilityLabel("Directions")
                 }
-                .padding(.horizontal, 12).padding(.vertical, 11)
-                .background(sel ? Color.accentColor.opacity(0.12) : Color.clear)
+                .padding(.leading, 14).padding(.trailing, 12).padding(.vertical, 11)
+                .background(sel ? wpChip : Color.clear)
                 .contentShape(Rectangle())
                 .onTapGesture { model.selectResult(r.id) }
-                .overlay(Divider(), alignment: .bottom)
+                .overlay(r.id == model.results.last?.id ? nil : Divider(), alignment: .bottom)
+                .id(r.id)
             }
         }
         .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemGroupedBackground)))
@@ -146,11 +157,11 @@ struct HomePlaceCard: View {
             HStack(alignment: .top) {
                 Text(place.name).font(.system(size: 22, weight: .bold)).fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                CloseCircle { model.closePlace() }
+                CloseCircle(size: 36, fill: Color(.secondarySystemGroupedBackground)) { model.closePlace() }
             }
             Text([HomeModel.categoryName(place.category), place.km >= 0 ? String(format: "%.1f km away", place.km) : ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                .font(.subheadline).foregroundColor(.secondary)
-            Text(place.address.isEmpty ? "Finding the address…" : place.address).font(.subheadline).foregroundColor(.secondary)
+                .font(.system(size: 14)).foregroundColor(.secondary)
+            Text(addressLine).font(.system(size: 14)).foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Button { model.directions(name: place.name, lat: place.lat, lon: place.lon, address: place.address) } label: {
                 Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill").font(.system(size: 16, weight: .semibold))
@@ -161,17 +172,27 @@ struct HomePlaceCard: View {
             HStack(spacing: 8) {
                 square("house.fill", "Home") { model.setHomeWork(.home, label: place.label, spot: place.spot) }
                 square("briefcase.fill", "Work") { model.setHomeWork(.work, label: place.label, spot: place.spot) }
-                square("bookmark.fill", "Save") { model.savePlace(name: place.name, label: place.label, spot: place.spot) }
+                square(model.placeSaved ? "bookmark.fill" : "bookmark", model.placeSaved ? "Saved" : "Save") {
+                    if !model.placeSaved { model.savePlace(name: place.name, label: place.label, spot: place.spot) }
+                }
                 square("doc.on.doc.fill", "Copy") { model.copy(place.spot) }
             }
             .padding(.top, 6)
         }
     }
 
+    /// A dropped pin's name is the first part of its address: the line under it shows the rest (or the coordinates).
+    private var addressLine: String {
+        if place.address.isEmpty { return "Finding the address…" }
+        guard place.dropped else { return place.address }
+        let rest = place.address.split(separator: ",").dropFirst().map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: ", ")
+        return rest.isEmpty ? String(format: "%.5f, %.5f", place.lat, place.lon) : rest
+    }
+
     private func square(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 20))
+                Image(systemName: icon).font(.system(size: 22))
                 Text(title).font(.caption.weight(.semibold))
             }
             .frame(maxWidth: .infinity).padding(.vertical, 10)
@@ -183,11 +204,13 @@ struct HomePlaceCard: View {
 }
 
 struct CloseCircle: View {
+    var size: CGFloat = 34
+    var fill: Color = wpLine
     var action: () -> Void
     var body: some View {
         Button(action: action) {
-            Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundColor(.primary)
-                .frame(width: 34, height: 34).background(Circle().fill(Color(.tertiarySystemFill)))
+            Image(systemName: "xmark").font(.system(size: size * 0.45, weight: .semibold)).foregroundColor(.primary)
+                .frame(width: size, height: size).background(Circle().fill(fill))
         }
         .accessibilityLabel("Close")
     }
@@ -241,12 +264,12 @@ struct HomeTripCard: View {
             let min = ri?.min ?? Int((info?.route?.min ?? info?.min ?? 0).rounded())
             let km = ri?.km ?? (info?.route?.km ?? info?.km ?? 0)
             let eta = Date().addingTimeInterval(Double(max(min, 0)) * 60)
-            (Text(HomeModel.fmtMin(max(1, min))).font(.system(size: 28, weight: .bold)).foregroundColor(scheme == .dark ? wpGreenDark : wpGreen)
+            (Text(HomeModel.fmtMin(min)).font(.system(size: 28, weight: .bold)).tracking(-0.4).foregroundColor(scheme == .dark ? wpGreenDark : wpGreen)
              + Text(String(format: " · %.1f km", km)).font(.system(size: 17, weight: .medium)).foregroundColor(.secondary))
                 .padding(.trailing, 44)
             (Text("to ").foregroundColor(.secondary) + Text(name).foregroundColor(.primary).fontWeight(.semibold)
              + Text(" · arrive " + HomeModel.hhmm(eta)).foregroundColor(.secondary))
-                .font(.subheadline).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
+                .font(.system(size: 14)).fixedSize(horizontal: false, vertical: true).padding(.top, 2).padding(.trailing, 44)
             if model.routeChoice && model.routeInfos.count > 1 {
                 HStack(spacing: 8) {
                     ForEach(Array(model.routeInfos.enumerated()), id: \.offset) { k, x in
@@ -259,7 +282,7 @@ struct HomeTripCard: View {
                             }
                             .frame(maxWidth: .infinity).padding(.vertical, 8)
                             .foregroundColor(on ? .white : .primary)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(on ? Color.accentColor : Color(.systemBackground)))
+                            .background(RoundedRectangle(cornerRadius: 12).fill(on ? Color.accentColor : Color(.secondarySystemGroupedBackground)))
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? Color.accentColor : Color(.separator), lineWidth: 1.5))
                         }
                         .buttonStyle(.plain)
@@ -271,7 +294,7 @@ struct HomeTripCard: View {
                 Button { model.startRoute() } label: {
                     Label("Start", systemImage: "location.north.fill").font(.system(size: 17, weight: .semibold))
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
-                        .background(RoundedRectangle(cornerRadius: 14).fill(wpGreen)).foregroundColor(.white)
+                        .background(RoundedRectangle(cornerRadius: 14).fill(scheme == .dark ? Color(red: 0.118, green: 0.557, blue: 0.243) : wpGreen)).foregroundColor(.white)
                 }
                 .padding(.top, 12)
             }
@@ -279,22 +302,28 @@ struct HomeTripCard: View {
     }
 
     @ViewBuilder private func destBody(name: String, info: DestInfo?, failed: Bool) -> some View {
-        Text(failed ? "Not found" : Self.caption(info)).font(.caption).foregroundColor(failed ? .red : .secondary)
-        Text(name).font(.system(size: 17, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+        Text(failed ? "Not found" : Self.caption(info)).font(.caption).foregroundColor(.secondary)
+        HStack(alignment: .firstTextBaseline) {
+            Text(name).font(.system(size: 17, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            let km = info?.route?.km ?? info?.km ?? 0
+            if km > 0 { Text(String(format: "%.1f km", km)).font(.caption).foregroundColor(.secondary) }
+        }
         let ridersChoice = (info?.how ?? "").range(of: "picked|saved|personal|home|work", options: [.regularExpression, .caseInsensitive]) != nil
-        if !failed, !ridersChoice, info?.needsAttention == true || info?.verified == false, info?.state != "resolving" {
-            Label("Check destination", systemImage: "exclamationmark.triangle.fill").font(.caption.weight(.semibold)).foregroundColor(.orange).padding(.top, 6)
+        if !failed, !ridersChoice, info?.verified == false, info?.state != "resolving" {
+            Label("Check destination", systemImage: "exclamationmark.triangle.fill").font(.system(size: 13, weight: .semibold))
+                .foregroundColor(Color(red: 1.0, green: 0.624, blue: 0.039)).padding(.top, 6)
         }
         if failed {
-            Text(info?.error?.message.isEmpty == false ? info!.error!.message : "Couldn't find “\(name)”. Check the spelling or try another name.")
-                .font(.subheadline).foregroundColor(.red).padding(.top, 6).fixedSize(horizontal: false, vertical: true)
+            Text(info?.error?.message.isEmpty == false ? info!.error!.displayMessage : "Couldn't find “\(name)”. Check the spelling or try another name.")
+                .font(.system(size: 14)).foregroundColor(Color(red: 0.851, green: 0.188, blue: 0.145)).padding(.top, 6).fixedSize(horizontal: false, vertical: true)
         }
         HStack(spacing: 10) {
             Button { failed ? onSearchAgain(name) : onCheck() } label: {
                 Label(failed ? "Search again" : "Details", systemImage: failed ? "magnifyingglass" : "map").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            Button(role: .destructive) { onNotThis() } label: { Label("Not this", systemImage: "xmark").frame(maxWidth: .infinity) }
+            Button(role: .destructive) { onNotThis() } label: { Label(model.routeActive ? "End route" : "Not this", systemImage: "xmark").frame(maxWidth: .infinity) }
                 .buttonStyle(.bordered)
         }
         .padding(.top, 12)
@@ -322,32 +351,37 @@ struct HomeHello: View {
         let line = model.helloLine
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center) {
-                Text(model.greeting).font(.system(size: 24, weight: .bold))
+                Text(model.greeting).font(.system(size: 24, weight: .bold)).tracking(-0.3)
                 Spacer()
                 Button { withAnimation { model.showWeatherHours.toggle() } } label: {
                     HStack(spacing: 6) {
                         if let w = model.weather {
-                            Image(systemName: HomeModel.weatherSymbol(w.code, day: w.isDay)).renderingMode(.original).font(.system(size: 20))
+                            let kind = HomeModel.weatherKind(w.code).kind
+                            Image(systemName: HomeModel.weatherSymbol(w.code, day: w.isDay)).renderingMode(.template).font(.system(size: 22))
+                                .foregroundColor(kind == "rain" || kind == "storm" ? wpLink : !w.isDay ? Color(red: 0.557, green: 0.608, blue: 0.710) : Color(red: 0.961, green: 0.651, blue: 0.137))
                             Text("\(w.temp)°").font(.system(size: 17, weight: .semibold))
-                        } else { Image(systemName: "cloud").font(.system(size: 20)); Text("–°").font(.system(size: 17, weight: .semibold)) }
+                        } else {
+                            Image(systemName: "cloud.fill").font(.system(size: 22)).foregroundColor(Color(red: 0.961, green: 0.651, blue: 0.137))
+                            Text("–°").font(.system(size: 17, weight: .semibold))
+                        }
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 9)
+                    .padding(.horizontal, 12).padding(.vertical, 10)
                     .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemGroupedBackground)))
                     .foregroundColor(.primary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Weather")
             }
-            Text(line.text).font(.footnote.weight(line.rain ? .semibold : .regular)).foregroundColor(line.rain ? .accentColor : .secondary)
+            Text(line.text).font(.system(size: 12, weight: line.rain ? .semibold : .regular)).foregroundColor(line.rain ? wpLink : .secondary)
             if model.showWeatherHours, let w = model.weather {
                 VStack(spacing: 0) {
                     ForEach(Array(w.hours.enumerated()), id: \.offset) { _, h in
                         HStack {
                             Text("\(h.time)  \(HomeModel.weatherKind(h.code).text)")
                             Spacer()
-                            Text("\(h.temp)°  ·  rain \(h.rain)%").foregroundColor(.secondary)
+                            Text("\(h.temp)°  ·  rain \(h.rain)%")
                         }
-                        .font(.subheadline).padding(.vertical, 4)
+                        .font(.system(size: 14)).padding(.vertical, 4)
                     }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 8)
@@ -374,7 +408,7 @@ struct HomeChips: View {
                 ForEach(model.saved) { p in chip("star.fill", p.name, p.label) { model.goTo(spot: p.spot, name: p.name) } }
                 Button { model.openPicker(.add) } label: {
                     HStack(spacing: 8) {
-                        ZStack { Circle().fill(Color.accentColor.opacity(0.14)).frame(width: 34, height: 34); Image(systemName: "plus").font(.system(size: 16, weight: .bold)).foregroundColor(.accentColor) }
+                        ZStack { Circle().fill(wpChip).frame(width: 34, height: 34); Image(systemName: "plus").font(.system(size: 18, weight: .bold)).foregroundColor(.accentColor) }
                         Text("Add").font(.system(size: 15, weight: .semibold)).foregroundColor(.primary)
                     }
                     .padding(6).padding(.trailing, 8)
@@ -391,7 +425,7 @@ struct HomeChips: View {
     private func chip(_ icon: String, _ name: String, _ sub: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                ZStack { Circle().fill(Color.accentColor).frame(width: 34, height: 34); Image(systemName: icon).font(.system(size: 15)).foregroundColor(.white) }
+                ZStack { Circle().fill(Color.accentColor).frame(width: 34, height: 34); Image(systemName: icon).font(.system(size: 17)).foregroundColor(.white) }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(name).font(.system(size: 15, weight: .semibold)).foregroundColor(.primary).lineLimit(1)
                     Text(sub).font(.caption).foregroundColor(.secondary).lineLimit(1)
@@ -412,13 +446,13 @@ struct HomeNearby: View {
                                                      ("parkingsign", "Parking", "parking"), ("fork.knife", "Food", "restaurant"), ("banknote.fill", "ATM", "atm")]
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Nearby").font(.headline)
+            Text("Nearby").font(.system(size: 17, weight: .bold))
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(items, id: \.1) { it in
                         Button { onPick(it.2) } label: {
-                            HStack(spacing: 6) { Image(systemName: it.0).foregroundColor(.accentColor); Text(it.1).foregroundColor(.primary) }
-                                .font(.subheadline).padding(.horizontal, 13).padding(.vertical, 8)
+                            HStack(spacing: 6) { Image(systemName: it.0).font(.system(size: 17)).foregroundColor(.accentColor); Text(it.1).font(.system(size: 14)).foregroundColor(.primary) }
+                                .padding(.leading, 10).padding(.trailing, 14).padding(.vertical, 8)
                                 .background(Capsule().fill(Color(.secondarySystemGroupedBackground)))
                         }
                         .buttonStyle(.plain)
@@ -437,9 +471,9 @@ struct HomeRecent: View {
     var body: some View {
         if !session.recents.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Recent").font(.headline)
+                Text("Recent").font(.system(size: 17, weight: .bold))
                 VStack(spacing: 0) {
-                    ForEach(session.recents, id: \.self) { r in
+                    ForEach(Array(session.recents.enumerated()), id: \.offset) { i, r in
                         Button { if r.shared { session.goRecent(r) } else { model.submitSearch(r.label) } } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: "clock.arrow.circlepath").foregroundColor(.secondary)
@@ -449,7 +483,7 @@ struct HomeRecent: View {
                             .padding(.vertical, 11).padding(.horizontal, 14).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .overlay(Divider(), alignment: .bottom)
+                        .overlay(i == session.recents.count - 1 ? nil : Divider(), alignment: .bottom)
                     }
                 }
                 .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemGroupedBackground)))
@@ -486,6 +520,7 @@ struct HomeToast: View {
 
 struct HomeNavOverlay: View {
     @ObservedObject var model: HomeModel
+    @Environment(\.colorScheme) private var scheme
     var onEnd: () -> Void
 
     var body: some View {
@@ -497,11 +532,11 @@ struct HomeNavOverlay: View {
             }
             .padding(.horizontal, 10).padding(.top, 6)
             VStack(spacing: 10) {
-                round("magnifyingglass", "Search along the route") { model.showToast("Search along the route", "Coming soon (gas, food, parking ahead)", nil) }
+                round("magnifyingglass", "Search along the route") { model.showToast("Search along the route", "Coming with the app port (gas, food, parking ahead)", nil) }
                 round(model.nav3d ? "safari" : "location.north.line", "2D / 3D") { model.nav3d.toggle() }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-            .padding(.trailing, 12).padding(.top, 170)
+            .padding(.trailing, 12).padding(.top, 141)
             VStack(spacing: 10) {
                 Spacer()
                 HStack(alignment: .bottom) {
@@ -535,16 +570,18 @@ struct HomeNavOverlay: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .center, spacing: 12) {
                     VStack(spacing: 2) {
-                        Image(systemName: l.arrived ? "flag.fill" : HomeModel.turnSymbol(l.turnType)).font(.system(size: 40, weight: .bold))
+                        Image(systemName: l.arrived ? "flag.fill" : HomeModel.turnSymbol(l.turnType)).font(.system(size: 44, weight: .bold))
                         if !l.arrived { Text(HomeModel.fmtDist(l.distM)).font(.system(size: 15, weight: .bold)).lineLimit(1) }
                     }
-                    .frame(width: 60)
+                    .frame(width: 56)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(l.arrived ? "You have arrived" : (l.street.isEmpty ? (straight ? "Continue" : l.turnLabel) : l.street))
                             .font(.system(size: 25, weight: .bold)).fixedSize(horizontal: false, vertical: true)
-                        if !l.arrived, !l.thenStreet.isEmpty, l.thenStreet != l.street {
+                        if l.arrived {
+                            Text(DestinationController.shared.info?.displayName ?? "").font(.system(size: 15)).opacity(0.92)
+                        } else if !l.thenStreet.isEmpty, l.thenStreet != l.street {
                             (Text("toward ") + Text(l.thenStreet).font(.system(size: 17, weight: .semibold))).font(.system(size: 15)).opacity(0.92)
-                        } else if !l.arrived, !l.street.isEmpty, !straight {
+                        } else if !l.street.isEmpty, !straight {
                             Text(l.turnLabel).font(.system(size: 15)).opacity(0.92)
                         }
                         if !l.hint.isEmpty { Text(l.hint).font(.footnote).opacity(0.85) }
@@ -555,7 +592,7 @@ struct HomeNavOverlay: View {
                 .foregroundColor(.white)
                 .background(RoundedRectangle(cornerRadius: 14).fill(wpTurnGreen).shadow(color: .black.opacity(0.3), radius: 8, y: 3))
                 if !l.arrived, !l.thenType.isEmpty, l.thenGap < 300, l.thenType != "CONTINUE" {
-                    HStack(spacing: 6) { Text("Then"); Image(systemName: HomeModel.turnSymbol(l.thenType)).font(.system(size: 18, weight: .bold)) }
+                    HStack(spacing: 6) { Text("Then"); Image(systemName: HomeModel.turnSymbol(l.thenType)).font(.system(size: 22, weight: .bold)) }
                         .font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
                         .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 7)
                         .background(UnevenBottomRect(radius: 12).fill(wpThenGreen))
@@ -574,7 +611,7 @@ struct HomeNavOverlay: View {
             .accessibilityLabel("End route")
             VStack(alignment: .leading, spacing: 1) {
                 if let s = l?.remainS {
-                    Text(HomeModel.fmtMin(max(1, Int((Double(s) / 60).rounded())))).font(.system(size: 26, weight: .bold)).foregroundColor(wpGreen)
+                    Text(HomeModel.fmtMin(max(1, Int((Double(s) / 60).rounded())))).font(.system(size: 26, weight: .bold)).foregroundColor(scheme == .dark ? wpGreenDark : wpGreen)
                     Text(HomeModel.fmtDist(l?.remainM ?? 0) + " · " + HomeModel.hhmm(Date().addingTimeInterval(Double(s)))).font(.subheadline).foregroundColor(.secondary)
                 }
             }
@@ -619,16 +656,18 @@ struct HomeMapPickOverlay: View {
         let title = kind == .home ? "Set as Home" : kind == .work ? "Set as Work" : "Save this place"
         ZStack {
             GeometryReader { g in
-                Image(systemName: "mappin").font(.system(size: 44, weight: .bold)).foregroundColor(wpRed)
-                    .shadow(color: .black.opacity(0.3), radius: 2, y: 2)
-                    .position(x: g.size.width / 2, y: g.size.height / 2 - 60 - 22)
+                // marker image 30 x 40 with its tip at the bottom: centred 20 pt above the tip
+                Image(uiImage: HomeMap.markerImage(UIColor(red: 0.918, green: 0.263, blue: 0.208, alpha: 1)))
+                    .resizable().frame(width: 36, height: 48)
+                    .position(x: g.size.width / 2, y: g.size.height / 2 - 60 - 24)
             }
+            .ignoresSafeArea()
             .allowsHitTesting(false)
             VStack {
                 Spacer()
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.headline)
-                    Text("Move the map so the pin is on the place").font(.footnote).foregroundColor(.secondary)
+                    Text(title).font(.system(size: 15, weight: .semibold))
+                    Text("Move the map so the pin is on the place").font(.system(size: 12)).foregroundColor(.secondary)
                     HStack(spacing: 10) {
                         Button("Cancel") { model.mapPick = nil }.buttonStyle(.bordered).frame(maxWidth: .infinity)
                         Button(saving ? "Saving…" : title) {
@@ -657,6 +696,7 @@ struct HomePlacePicker: View {
     @State private var q = ""
     @State private var name = ""
     @State private var finding = false
+    @FocusState private var focus: Int?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -664,12 +704,12 @@ struct HomePlacePicker: View {
         NavigationView {
             List {
                 if kind == .add {
-                    Section { HStack { Image(systemName: "pencil").foregroundColor(.secondary); TextField("Name (e.g. Gym, Mom's house)", text: $name) } }
+                    Section { HStack { Image(systemName: "pencil").foregroundColor(.secondary); TextField("Name (e.g. Gym, Mom's house)", text: $name).focused($focus, equals: 1) } }
                 }
                 Section {
                     HStack {
                         Image(systemName: "magnifyingglass").foregroundColor(.secondary)
-                        TextField("Search for a place or address", text: $q).autocapitalization(.none).disableAutocorrection(true)
+                        TextField("Search for a place or address", text: $q).autocapitalization(.none).disableAutocorrection(true).focused($focus, equals: 2)
                             .onChange(of: q) { session.updateSuggestions($0) }
                     }
                 }
@@ -683,7 +723,7 @@ struct HomePlacePicker: View {
                 }
                 if !q.trimmingCharacters(in: .whitespaces).isEmpty {
                     Section {
-                        if session.suggestions.isEmpty { Text("Searching…").foregroundColor(.secondary) }
+                        if session.suggestions.isEmpty { Text(session.suggestDone ? "No matches" : "Searching…").foregroundColor(.secondary) }
                         ForEach(session.suggestions) { s in
                             Button {
                                 model.pickName = name
@@ -700,6 +740,7 @@ struct HomePlacePicker: View {
             .toolbar { ToolbarItem(placement: .navigationBarLeading) { Button("Cancel") { dismiss() } } }
         }
         .navigationViewStyle(.stack)
+        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { focus = kind == .add ? 1 : 2 } }
         .onDisappear { session.updateSuggestions("") }
     }
 

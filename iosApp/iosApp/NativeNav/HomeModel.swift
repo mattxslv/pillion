@@ -1,6 +1,7 @@
 import SwiftUI
 import CoreLocation
 import UIKit
+import Combine
 
 /// A place the rider saved (Add / Save): name on the chip, label = address line, spot = "lat,lon" or search text.
 struct SavedPlace: Codable, Equatable, Identifiable, Hashable {
@@ -80,6 +81,8 @@ final class HomeModel: ObservableObject {
     // trip
     @Published var pendingTrip: String?         // name while the route is being computed (after Directions)
     private var pendingAt = Date.distantPast
+    private var pendingFromVersion = -2
+    private var overlayVersion = -1
     @Published var routeActive = false
     @Published var routeChoice = false
     @Published var routeSel = 0
@@ -94,6 +97,12 @@ final class HomeModel: ObservableObject {
     @Published var homeLabel = UserDefaults.standard.string(forKey: "waypoint.homeLabel") ?? ""
     @Published var workLabel = UserDefaults.standard.string(forKey: "waypoint.workLabel") ?? ""
     @Published var picker: PickKind?
+    /// Settings asked for the picker: opened once the Settings sheet is gone (two sheets can't overlap).
+    var pickAfterSettings: PickKind?
+    /// The place card's Save button turned into "Saved".
+    @Published var placeSaved = false
+    private var bag = Set<AnyCancellable>()
+    private var expectHome = "", expectWork = ""
     @Published var mapPick: PickKind?           // "Choose on the map" overlay
     var pickName = ""
     // toast, weather
@@ -106,6 +115,16 @@ final class HomeModel: ObservableObject {
         if let d = UserDefaults.standard.data(forKey: "waypoint.saved"), let s = try? JSONDecoder().decode([SavedPlace].self, from: d) { saved = s }
         if homeLabel.isEmpty { homeLabel = session.home }
         if workLabel.isEmpty { workLabel = session.work }
+        expectHome = session.home; expectWork = session.work
+        // Home / Work changed elsewhere (test panel, bike command): the chip shows the new text, not an old name.
+        session.$home.dropFirst().sink { [weak self] v in
+            guard let self = self, v != self.expectHome else { return }
+            self.expectHome = v; self.homeLabel = v; UserDefaults.standard.set(v, forKey: "waypoint.homeLabel")
+        }.store(in: &bag)
+        session.$work.dropFirst().sink { [weak self] v in
+            guard let self = self, v != self.expectWork else { return }
+            self.expectWork = v; self.workLabel = v; UserDefaults.standard.set(v, forKey: "waypoint.workLabel")
+        }.store(in: &bag)
     }
 
     // MARK: helpers
@@ -170,17 +189,18 @@ final class HomeModel: ObservableObject {
         guard !q.isEmpty else { return }
         query = q; searchFocused = false
         closePlace()
+        session.noteRecent(q)
         if q.range(of: #"^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$"#, options: .regularExpression) != nil {
-            closeResults(); startPending(q); session.navigate(to: q); return
+            closeResults(); session.navigate(to: q); return
         }
         panel = .results; searching = true; results = []; resultSel = nil
         session.searchPlaces(q) { [weak self] list in
             guard let self = self, self.query == q, self.panel == .results else { return }
             self.searching = false
-            if list.isEmpty { self.closeResults(); self.startPending(q); self.session.navigate(to: q); return }
+            if list.isEmpty { self.closeResults(); self.session.navigate(to: q); return }
             if list.count == 1 {
                 let r = list[0]; self.closeResults()
-                self.openPlace(lat: r.lat, lon: r.lon, name: r.name, category: r.category, address: r.address)
+                self.openPlace(lat: r.lat, lon: r.lon, name: r.name, category: r.category)   // address from reverse geocoding
                 return
             }
             // same name several times ("Starbucks" x 8): add the street so they can be told apart
@@ -208,7 +228,7 @@ final class HomeModel: ObservableObject {
         closeResultsKeepingQuery()
         let p = Place(name: name ?? "Dropped pin", category: category, km: kmFrom(lat, lon), address: address.isEmpty ? "" : address,
                       lat: lat, lon: lon, dropped: name == nil)
-        place = p; panel = .place
+        place = p; panel = .place; placeSaved = false
         if address.isEmpty || name == nil {
             Self.reverseGeocode(lat: lat, lon: lon) { [weak self] addr in
                 guard let self = self, var cur = self.place, cur.lat == lat, cur.lon == lon else { return }
@@ -227,29 +247,37 @@ final class HomeModel: ObservableObject {
         startPending(name)
         session.goToPlace(name: name, lat: lat, lon: lon, address: address)
     }
-    private func startPending(_ name: String) { pendingTrip = name; pendingAt = Date() }
+    private func startPending(_ name: String) {
+        pendingTrip = name; pendingAt = Date(); pendingFromVersion = overlayVersion
+        let at = pendingAt
+        DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in
+            if let self = self, self.pendingAt == at { self.pendingTrip = nil }
+        }
+    }
 
-    func setHomeWork(_ kind: PickKind, label: String, spot: String) {
+    func setHomeWork(_ kind: PickKind, label: String, spot: String, flash: Bool = false) {
         let before = (session.home, homeLabel, session.work, workLabel)
-        if kind == .home { session.home = spot; homeLabel = label; UserDefaults.standard.set(label, forKey: "waypoint.homeLabel") }
-        else { session.work = spot; workLabel = label; UserDefaults.standard.set(label, forKey: "waypoint.workLabel") }
+        if kind == .home { expectHome = spot; session.home = spot; homeLabel = label; UserDefaults.standard.set(label, forKey: "waypoint.homeLabel") }
+        else { expectWork = spot; session.work = spot; workLabel = label; UserDefaults.standard.set(label, forKey: "waypoint.workLabel") }
         showToast(kind == .home ? "Home saved" : "Work saved", label) { [weak self] in
             guard let self = self else { return }
+            self.expectHome = before.0; self.expectWork = before.2
             self.session.home = before.0; self.homeLabel = before.1; self.session.work = before.2; self.workLabel = before.3
             UserDefaults.standard.set(before.1, forKey: "waypoint.homeLabel"); UserDefaults.standard.set(before.3, forKey: "waypoint.workLabel")
             self.showToast("Undone", "", nil)
         }
-        HomeMap.shared.flash(spot: spot)
+        if flash { HomeMap.shared.flash(spot: spot) }
     }
     func removeHomeWork(_ kind: PickKind) {
-        if kind == .home { session.home = ""; homeLabel = ""; UserDefaults.standard.removeObject(forKey: "waypoint.homeLabel") }
-        else { session.work = ""; workLabel = ""; UserDefaults.standard.removeObject(forKey: "waypoint.workLabel") }
+        if kind == .home { expectHome = ""; session.home = ""; homeLabel = ""; UserDefaults.standard.removeObject(forKey: "waypoint.homeLabel") }
+        else { expectWork = ""; session.work = ""; workLabel = ""; UserDefaults.standard.removeObject(forKey: "waypoint.workLabel") }
     }
     func savePlace(name: String, label: String, spot: String) {
         saved.append(SavedPlace(name: name, label: label, spot: spot)); storeSaved()
+        placeSaved = true
         showToast("\(name) saved", "In your places on the home screen") { [weak self] in
             guard let self = self, !self.saved.isEmpty else { return }
-            self.saved.removeLast(); self.storeSaved()
+            self.saved.removeLast(); self.storeSaved(); self.placeSaved = false
         }
     }
     func deleteSaved(_ p: SavedPlace) { saved.removeAll { $0 == p }; storeSaved() }
@@ -261,7 +289,6 @@ final class HomeModel: ObservableObject {
         closeResults(); closePlace()
         query = name
         let parts = spot.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
-        startPending(name)
         if parts.count == 2 { session.goToPlace(name: name, lat: parts[0], lon: parts[1]) } else { session.navigate(to: spot) }
     }
 
@@ -271,10 +298,15 @@ final class HomeModel: ObservableObject {
     func savePicked(_ kind: PickKind, label: String, spot: String) {
         picker = nil; mapPick = nil
         switch kind {
-        case .home, .work: setHomeWork(kind, label: label, spot: spot)
+        case .home, .work: setHomeWork(kind, label: label, spot: spot, flash: true)
         case .add:
             let n = pickName.trimmingCharacters(in: .whitespaces)
-            savePlace(name: n.isEmpty ? (label.split(separator: ",").first.map(String.init) ?? label) : n, label: label, spot: spot)
+            let name = n.isEmpty ? (label.split(separator: ",").first.map(String.init) ?? label) : n
+            saved.append(SavedPlace(name: name, label: label, spot: spot)); storeSaved()
+            showToast("\(name) saved", label) { [weak self] in
+                guard let self = self, !self.saved.isEmpty else { return }
+                self.saved.removeLast(); self.storeSaved(); self.showToast("Undone", "", nil)
+            }
             HomeMap.shared.flash(spot: spot)
         }
     }
@@ -298,9 +330,14 @@ final class HomeModel: ObservableObject {
     func endRoute() { session.command("stop"); pendingTrip = nil }
     func chooseRoute(_ i: Int) { routeSel = i; session.chooseRoute(i); DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { HomeMap.shared.poll() } }
     /// Called with every overlay poll: the pending trip ends when the route is there (or after 25 s / a failure).
-    func overlayUpdated(active: Bool, choice: Bool, sel: Int, infos: [RouteInfo]) {
-        routeActive = active; routeChoice = choice; routeSel = sel; routeInfos = infos
-        if pendingTrip != nil && (active || Date().timeIntervalSince(pendingAt) > 25) { pendingTrip = nil }
+    func overlayUpdated(active: Bool, choice: Bool, sel: Int, infos: [RouteInfo], version: Int) {
+        // only real changes (each assignment redraws the home screen)
+        if routeActive != active { routeActive = active }
+        if routeChoice != choice { routeChoice = choice }
+        if routeSel != sel { routeSel = sel }
+        if routeInfos != infos { routeInfos = infos }
+        overlayVersion = version
+        if pendingTrip != nil && ((active && version != pendingFromVersion) || Date().timeIntervalSince(pendingAt) > 25) { pendingTrip = nil }
         let st = DestinationController.shared.info?.state ?? ""
         if pendingTrip != nil && (st == "unresolved" || st == "error") { pendingTrip = nil }
     }
@@ -323,7 +360,7 @@ final class HomeModel: ObservableObject {
         l.remainM = o["remainM"] as? Int; l.remainS = o["remainS"] as? Int
         l.along = o["along"] as? Int ?? 0; l.routeLen = o["routeLen"] as? Int ?? 0; l.arrived = o["arrived"] as? Bool ?? false
         if !navMode { navMode = true; navFollow = true }
-        live = l
+        if live != l { live = l }
     }
 
     // MARK: toast
@@ -351,8 +388,9 @@ final class HomeModel: ObservableObject {
             guard let data = data, let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   let cur = o["current"] as? [String: Any] else { return }
             let h = o["hourly"] as? [String: Any] ?? [:]
-            let times = h["time"] as? [String] ?? [], temps = h["temperature_2m"] as? [Double] ?? []
-            let rain = h["precipitation_probability"] as? [Int] ?? [], codes = h["weather_code"] as? [Int] ?? []
+            func nums(_ k: String) -> [Double] { (h[k] as? [Any] ?? []).map { ($0 as? NSNumber)?.doubleValue ?? 0 } }
+            let times = h["time"] as? [String] ?? [], temps = nums("temperature_2m")
+            let rain = nums("precipitation_probability").map { Int($0) }, codes = nums("weather_code").map { Int($0) }
             var hours: [(time: String, temp: Int, rain: Int, code: Int)] = []
             for i in 0..<min(6, times.count) {
                 let hh = times[i].split(separator: "T").last.map { String($0.prefix(2)) } ?? ""
@@ -371,8 +409,9 @@ final class HomeModel: ObservableObject {
         case 3: return ("cloud", "Cloudy")
         case 4...48: return ("fog", "Fog")
         case 49...67, 80...82: return ("rain", "Rain")
-        case 68...77: return ("rain", "Showers")
-        default: return ("storm", "Thunderstorm")
+        case 68...77, 85...86: return ("rain", "Showers")
+        case 95...99: return ("storm", "Thunderstorm")
+        default: return ("cloud", "Cloudy")
         }
     }
     static func weatherSymbol(_ code: Int, day: Bool) -> String {
@@ -398,7 +437,7 @@ final class HomeModel: ObservableObject {
             if p >= 50 { return ("Rain likely within 2 hours (\(p)%) — bring a raincoat", true) }
         }
         let s = session.status.lowercased()
-        let connected = session.running && (s.contains("stream") || s.contains("frames") || s.contains("connected") || s.contains("auth"))
+        let connected = s.contains("stream") || s.contains("frames") || s.contains("connected")
         return (connected ? "Dash connected" : "Dash not connected", false)
     }
 
