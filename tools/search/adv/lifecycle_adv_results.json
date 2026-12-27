@@ -1,0 +1,112 @@
+{
+ "date": "2026-12-27T05:44:47.348Z",
+ "passed": 19,
+ "failed": 2,
+ "results": [
+  {
+   "name": "request before packs are downloaded (airplane): error is initializing/network_unavailable, never not_found; same reqId retried after the packs arrive resolves",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "contract: a request made before the offline index is ready reports \"initializing\" and resumes by itself when it is ready",
+   "result": "FAIL",
+   "detail": "{\"first\":{\"reqId\":\"q2\",\"state\":\"error\",\"cls\":null,\"err\":\"network_unavailable\",\"sel\":null,\"n\":0},\"later\":{\"reqId\":\"q2\",\"state\":\"error\",\"cls\":null,\"err\":\"network_unavailable\",\"sel\":null,\"n\":0}}"
+  },
+  {
+   "name": "pack download in progress (data files half written): no crash, no not_found for a pack place, no wrong VERIFIED",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "three rapid different shares + cancel the newest: state idle for that reqId, nothing routes afterwards, older ones never revive",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "confirmDestination with a stale reqId: ignored (no route to the old place; newer request untouched)",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "chooseCandidate for an old reqId: ignored",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "chooseCandidate with an unknown candidate id / confirm while needs_choice with nothing chosen: no route",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "confirmDestination while still resolving: does not route to a half-built candidate",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "setManualPin then GPS fix improves (100 m -> 5 m, rider moves): the pin stays the destination; confirm routes to the pin",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "a better GPS fix after a destination was selected and confirmed never changes the destination",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "network returns mid-request (no connection for the first 300 ms, then OK): the online-only place is found or network_unavailable (never not_found)",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "network down for the whole first request, then back: a retry (same reqId) finds the place",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "same text from QC / Cebu / Davao / no GPS -> same place and classification: \"SM Megamall\"",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "same text from QC / Cebu / Davao / no GPS -> same place and classification: \"Quezon Memorial Circle\"",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "same text from QC / Cebu / Davao / no GPS -> same place and classification: \"Magellan's Cross\"",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "same text from QC / Cebu / Davao / no GPS -> same place and classification: \"SM Lanang Premier\"",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "same text from QC / Cebu / Davao / no GPS -> same place and classification: \"Abreeza\"",
+   "result": "FAIL",
+   "detail": "[{\"at\":\"14.676,121.0437\",\"reqId\":\"q28\",\"state\":\"needs_choice\",\"cls\":\"NEEDS_CONFIRMATION\",\"err\":\"ambiguous\",\"sel\":null,\"n\":4,\"set\":\"Abreeza , Davao@14.526,121.054;Abreeza Mall, Davao City@10.695,122.545;Abreeza Place Tower 2@7.092,125.614;Abreeza@6.123,125.182\"},{\"at\":\"10.2935,123.9019\",\"reqId\":\"q29\",\"state\":\"needs_choice\",\"cls\":\"NEEDS_CONFIRMATION\",\"err\":\"ambiguous\",\"sel\":null,\"n\":2,\"set\":\"Abreeza Mall, Davao City@10.695,122.545;Abreeza Place Tower 2@7.092,125.614\"},{\"at\":\"7.0644,125.6079\",\"reqId\":\"q30\",\"state\":\"needs_choice\",\"cls\":\"NEEDS_CONFIRMATION\",\"err\":\"ambiguous\",\"sel\":null,\"n\":2,\"set\":\"Abreeza Ayala Malls,Davao@7.075,125.615;Abreeza Place Tower 2@7.092,125.614\"},{\"at\":\"none\",\"reqId\":\"q31\",\"state\":\"needs_choice\",\"cls\":\"NEEDS_CONFIRMATION\",\"err\":\"ambiguous\",\"sel\":null,\"n\":4,\"set\":\"Abreeza Ayala Malls,Davao@7.075,125.615;Abreeza Place Tower 2@7.092,125.614;Abreeza@6.116,125.182;Abreeza@6.123,125.182\"}]"
+  },
+  {
+   "name": "same text from QC / Cebu / Davao / no GPS -> same place and classification: \"University of Santo Tomas\"",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "same text from QC / Cebu / Davao / no GPS -> same place and classification: \"Ayala Center Cebu\"",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "cancel while resolving; the late answer arrives -> stays idle, no route",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "setManualPin for an old reqId: ignored",
+   "result": "PASS",
+   "detail": ""
+  }
+ ]
+}
