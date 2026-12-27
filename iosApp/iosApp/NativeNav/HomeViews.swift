@@ -155,6 +155,54 @@ struct HomeResultsList: View {
     }
 }
 
+// MARK: saved place editor (rename, note)
+
+/// Rename a saved place and give it a note. Used in a sheet (home screen) and pushed from Settings.
+struct SavedPlaceForm: View {
+    @ObservedObject var model: HomeModel
+    let place: SavedPlace
+    var onDone: () -> Void
+    @State private var name = ""
+    @State private var note = ""
+    @State private var loaded = false
+
+    var body: some View {
+        Form {
+            Section { TextField("Name", text: $name) } header: { Text("Name") }
+            Section {
+                ZStack(alignment: .topLeading) {
+                    if note.isEmpty { Text("Gate code, parking, who to ask for…").foregroundColor(Color(.placeholderText)).padding(.top, 8).padding(.leading, 4) }
+                    TextEditor(text: $note).frame(minHeight: 96)
+                }
+            } header: { Text("Note") } footer: { Text("Shown on the place card and on its chip.") }
+            if !place.label.isEmpty { Section { Text(place.label).foregroundColor(.secondary) } header: { Text("Address") } }
+            Section {
+                Button(role: .destructive) { model.deleteSaved(place); onDone() } label: { Label("Delete this place", systemImage: "trash") }
+            }
+        }
+        .navigationTitle("Saved place")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) { Button("Save") { model.updateSaved(place, name: name, note: note); onDone() }.font(.body.weight(.semibold)) }
+        }
+        .onAppear { if !loaded { loaded = true; name = place.name; note = place.note } }
+    }
+}
+
+struct SavedPlaceEditor: View {
+    @ObservedObject var model: HomeModel
+    let place: SavedPlace
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationView {
+            SavedPlaceForm(model: model, place: place, onDone: { dismiss() })
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+        }
+        .navigationViewStyle(.stack)
+    }
+}
+
 // MARK: place card
 
 struct HomePlaceCard: View {
@@ -162,9 +210,10 @@ struct HomePlaceCard: View {
     let place: HomeModel.Place
 
     var body: some View {
+        let entry = model.savedEntry(lat: place.lat, lon: place.lon)
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .top) {
-                Text(place.name).font(.system(size: 22, weight: .bold)).fixedSize(horizontal: false, vertical: true)
+                Text(entry?.name ?? place.name).font(.system(size: 22, weight: .bold)).fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 CloseCircle(size: 36, fill: Color(.secondarySystemGroupedBackground)) { model.closePlace() }
             }
@@ -172,6 +221,16 @@ struct HomePlaceCard: View {
                 .font(.system(size: 14)).foregroundColor(.secondary)
             Text(addressLine).font(.system(size: 14)).foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if let e = entry, !e.note.isEmpty {
+                Button { model.editSaved = e } label: {
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "note.text").font(.system(size: 13))
+                        Text(e.note).font(.system(size: 14)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .foregroundColor(.primary).padding(.top, 4)
+                }
+                .buttonStyle(.plain)
+            }
             Button { model.directions(name: place.name, lat: place.lat, lon: place.lon, address: place.address) } label: {
                 Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill").font(.system(size: 16, weight: .semibold))
                     .frame(maxWidth: .infinity).padding(.vertical, 12)
@@ -181,8 +240,9 @@ struct HomePlaceCard: View {
             HStack(spacing: 8) {
                 square("house.fill", "Home") { model.setHomeWork(.home, label: place.label, spot: place.spot) }
                 square("briefcase.fill", "Work") { model.setHomeWork(.work, label: place.label, spot: place.spot) }
-                square(model.placeSaved ? "bookmark.fill" : "bookmark", model.placeSaved ? "Saved" : "Save") {
-                    if !model.placeSaved { model.savePlace(name: place.name, label: place.label, spot: place.spot) }
+                // once saved: rename / add a note
+                square(entry != nil ? "square.and.pencil" : "heart", entry != nil ? "Edit" : "Save") {
+                    if let e = entry { model.editSaved = e } else { model.savePlace(name: place.name, label: place.label, spot: place.spot) }
                 }
                 square("doc.on.doc.fill", "Copy") { model.copy(place.spot) }
             }
@@ -414,7 +474,13 @@ struct HomeChips: View {
                 chip("briefcase.fill", "Work", session.work.isEmpty ? "Tap to set" : model.workLabel) {
                     session.work.isEmpty ? model.openPicker(.work) : model.goTo(spot: session.work, name: "Work")
                 }
-                ForEach(model.saved) { p in chip("star.fill", p.name, p.label) { model.goTo(spot: p.spot, name: p.name) } }
+                ForEach(model.saved) { p in
+                    chip("heart.fill", p.name, p.note.isEmpty ? p.label : p.note) { model.goTo(spot: p.spot, name: p.name) }
+                        .contextMenu {
+                            Button { model.editSaved = p } label: { Label("Rename or add a note", systemImage: "square.and.pencil") }
+                            Button(role: .destructive) { model.deleteSaved(p) } label: { Label("Delete", systemImage: "trash") }
+                        }
+                }
                 Button { model.openPicker(.add) } label: {
                     HStack(spacing: 8) {
                         ZStack { Circle().fill(wpChip).frame(width: 34, height: 34); Image(systemName: "plus").font(.system(size: 18, weight: .bold)).foregroundColor(.accentColor) }
@@ -431,18 +497,24 @@ struct HomeChips: View {
         .padding(.horizontal, -16)
     }
 
+    /// Chip line: the first part of an address ("Studio 7, Scout Borromeo St, …" -> "Studio 7").
+    static func short(_ s: String) -> String {
+        let first = s.split(separator: ",").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? s
+        return first
+    }
     private func chip(_ icon: String, _ name: String, _ sub: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 ZStack { Circle().fill(Color.accentColor).frame(width: 34, height: 34); Image(systemName: icon).font(.system(size: 17)).foregroundColor(.white) }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(name).font(.system(size: 15, weight: .semibold)).foregroundColor(.primary).lineLimit(1)
-                    Text(sub).font(.caption).foregroundColor(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(Self.short(sub)).font(.caption).foregroundColor(.secondary).lineLimit(1).minimumScaleFactor(0.75)
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: 200, alignment: .leading)
+                .fixedSize(horizontal: true, vertical: false)
             }
-            .padding(6).padding(.trailing, 8)
-            .frame(width: 150, height: 46)
+            .padding(6).padding(.trailing, 10)
+            .frame(minWidth: 140, minHeight: 46, maxHeight: 46, alignment: .leading)
             .background(Capsule().fill(Color(.secondarySystemGroupedBackground)))
         }
         .buttonStyle(.plain)

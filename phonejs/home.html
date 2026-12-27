@@ -961,7 +961,8 @@ function openResults(q, list) {
   const sheetTarget = Math.min(DETENTS[1], Math.max(DETENTS[0], $('rlist').offsetHeight + 24 + 50));
   placeSheet(sheetTarget, true);
   map.stop(); map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-  const pts = list.map(r => [r.lon, r.lat]);
+  // zoom to the top match and the results around it (3 km), not to far-away branches (they stay in the list)
+  const pts = list.filter(r => haversine(list[0].lat, list[0].lon, r.lat, r.lon) <= 3).map(r => [r.lon, r.lat]);
   if (pts.length === 1) map.easeTo({ center: pts[0], zoom: 16, duration: 700 });
   else map.fitBounds(pts.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(pts[0], pts[0])), { padding: { top: 140, left: 50, right: 50, bottom: sheetTarget + 40 }, duration: 800, maxZoom: 16 });
 }

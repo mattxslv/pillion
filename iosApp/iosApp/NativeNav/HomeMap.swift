@@ -93,6 +93,10 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         }.store(in: &bag)
         model.$resultSel.receive(on: RunLoop.main).sink { [weak self] i in DispatchQueue.main.async { self?.drawResults(fit: false); if let i = i { self?.focusResult(i) } } }.store(in: &bag)
         model.$place.receive(on: RunLoop.main).sink { [weak self] p in DispatchQueue.main.async { self?.showPlace(p) } }.store(in: &bag)
+        // saved places, Home and Work on the map
+        model.$saved.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.drawSaved() } }.store(in: &bag)
+        NativeNavSession.shared.$home.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.drawSaved() } }.store(in: &bag)
+        NativeNavSession.shared.$work.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.drawSaved() } }.store(in: &bag)
         model.$nav3d.dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.glide(0.8) } }.store(in: &bag)
     }
 
@@ -199,6 +203,25 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         bub.iconImageName = NSExpression(forKeyPath: "img"); bub.iconAnchor = NSExpression(forConstantValue: "bottom")
         bub.iconAllowsOverlap = NSExpression(forConstantValue: true)
         style.addLayer(bub)
+        // saved places (heart), Home, Work: round badges with the name under them (below the search pins)
+        for (n, sym, col) in [("wp-mk-saved", "heart.fill", UIColor(hex: 0xE91E63)), ("wp-mk-home", "house.fill", UIColor(hex: 0x1A73E8)),
+                              ("wp-mk-work", "briefcase.fill", UIColor(hex: 0x1A73E8))] {
+            style.setImage(Self.badge(sym, col), forName: n)
+        }
+        let mk = MLNSymbolStyleLayer(identifier: "wp-saved", source: src("wp-saved"))
+        mk.iconImageName = NSExpression(forKeyPath: "img")
+        mk.iconAllowsOverlap = NSExpression(forConstantValue: true); mk.iconIgnoresPlacement = NSExpression(forConstantValue: true)
+        mk.text = NSExpression(forKeyPath: "name")
+        mk.textFontNames = NSExpression(forConstantValue: ["Noto Sans Bold"])
+        mk.textFontSize = NSExpression(forConstantValue: 12)
+        mk.textAnchor = NSExpression(forConstantValue: "top")
+        mk.textOffset = NSExpression(forConstantValue: NSValue(cgVector: CGVector(dx: 0, dy: 1.25)))
+        mk.textOptional = NSExpression(forConstantValue: true)
+        mk.maximumTextWidth = NSExpression(forConstantValue: 8)
+        mk.textColor = NSExpression(forConstantValue: dark ? UIColor.white : UIColor(hex: 0x202124))
+        mk.textHaloColor = NSExpression(forConstantValue: dark ? UIColor(red: 20 / 255, green: 40 / 255, blue: 62 / 255, alpha: 0.95) : UIColor(white: 1, alpha: 0.97))
+        mk.textHaloWidth = NSExpression(forConstantValue: 2.0)
+        style.addLayer(mk)
         // search-result pins + names
         let res = MLNSymbolStyleLayer(identifier: "wp-res", source: src("wp-res"))
         res.iconImageName = NSExpression(forKeyPath: "pin"); res.iconAnchor = NSExpression(forConstantValue: "bottom")
@@ -245,6 +268,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         styleReady = true
         overlayVersion = -1; destKey = ""; doneKey = ""
         drawResults(fit: false)
+        drawSaved()
         poll()
     }
 
@@ -370,7 +394,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
 
     private func fit(_ cs: [CLLocationCoordinate2D], maxZoom: Double) {
         guard let m = map, let f = cs.first else { return }
-        if cs.count == 1 { m.setCenter(f, zoomLevel: maxZoom, animated: true); return }
+        if cs.count == 1 { centerAboveSheet(f, zoom: maxZoom); return }
         var sw = f, ne = f
         for c in cs { sw.latitude = min(sw.latitude, c.latitude); sw.longitude = min(sw.longitude, c.longitude); ne.latitude = max(ne.latitude, c.latitude); ne.longitude = max(ne.longitude, c.longitude) }
         let pad = UIEdgeInsets(top: 140, left: 50, bottom: min(sheetHeight, 480) + 40, right: 50)
@@ -415,9 +439,30 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         src.shape = collection(fs)
         if doFit { fitResults() }
     }
+    /// Saved places (heart), Home and Work, when their spot is a position.
+    private func drawSaved() {
+        guard let src = shapeSource("wp-saved") else { return }
+        var fs: [MLNShape & MLNFeature] = []
+        func add(_ c: CLLocationCoordinate2D?, _ img: String, _ name: String, _ kind: String) {
+            guard let c = c else { return }
+            let f = MLNPointFeature(); f.coordinate = c
+            f.attributes = ["img": img, "name": name, "kind": kind]
+            fs.append(f)
+        }
+        let s = NativeNavSession.shared
+        for p in model.saved { add(p.coordinate, "wp-mk-saved", p.name, "saved") }
+        add(HomeModel.coordinate(s.home), "wp-mk-home", "Home", "home")
+        add(HomeModel.coordinate(s.work), "wp-mk-work", "Work", "work")
+        src.shape = collection(fs)
+    }
+    /// Results: zoom to the top match and the ones around it (within 3 km), not to far-away branches,
+    /// which stay in the list (Google Maps does the same).
     private func fitResults() {
-        let rs = model.results
-        if !rs.isEmpty { fit(rs.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }, maxZoom: 16) }
+        guard let first = model.results.first else { return }
+        let near = model.results.filter { HomeModel.haversine(first.lat, first.lon, $0.lat, $0.lon) <= 3.0 }   // km
+        let cs = near.map { CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon) }
+        if cs.count == 1 { centerAboveSheet(cs[0], zoom: 16); return }
+        fit(cs, maxZoom: 16.5)
     }
     private func focusResult(_ i: Int) {
         guard let r = model.results.first(where: { $0.id == i }) else { return }
@@ -472,6 +517,14 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         // a search-result pin
         if let f = m.visibleFeatures(in: box, styleLayerIdentifiers: ["wp-res"]).first, let i = f.attribute(forKey: "i") as? Int {
             model.selectResult(i); return
+        }
+        // a saved place, Home or Work marker
+        if let f = m.visibleFeatures(in: box, styleLayerIdentifiers: ["wp-saved"]).first as? MLNPointFeature {
+            let name = f.attribute(forKey: "name") as? String ?? ""
+            let kind = f.attribute(forKey: "kind") as? String ?? ""
+            let label = kind == "home" ? model.homeLabel : kind == "work" ? model.workLabel : ""
+            model.openPlace(lat: f.coordinate.latitude, lon: f.coordinate.longitude, name: name, category: kind, address: label)
+            return
         }
         // a route-choice bubble or the other route
         if choice, let f = m.visibleFeatures(in: box, styleLayerIdentifiers: ["wp-bub", "wp-alt"]).first, let i = f.attribute(forKey: "i") as? Int {
@@ -592,6 +645,21 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         return name
     }
 
+    /// Round badge (saved place / Home / Work): coloured disc, white outline, white symbol.
+    static func badge(_ symbol: String, _ color: UIColor) -> UIImage {
+        let d: CGFloat = 26, pad: CGFloat = 3
+        return UIGraphicsImageRenderer(size: CGSize(width: d + pad * 2, height: d + pad * 2)).image { ctx in
+            let r = CGRect(x: pad, y: pad, width: d, height: d)
+            ctx.cgContext.setShadow(offset: CGSize(width: 0, height: 1), blur: 2.5, color: UIColor.black.withAlphaComponent(0.35).cgColor)
+            color.setFill(); UIBezierPath(ovalIn: r).fill()
+            ctx.cgContext.setShadow(offset: .zero, blur: 0, color: nil)
+            let o = UIBezierPath(ovalIn: r.insetBy(dx: 0.9, dy: 0.9)); o.lineWidth = 1.8; UIColor.white.setStroke(); o.stroke()
+            if let s = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .bold))?
+                .withTintColor(.white, renderingMode: .alwaysOriginal) {
+                s.draw(in: CGRect(x: r.midX - s.size.width / 2, y: r.midY - s.size.height / 2, width: s.size.width, height: s.size.height))
+            }
+        }
+    }
     /// Teardrop pin (red, or blue when selected) with a white outline and a white category symbol.
     static func pin(_ symbol: String, selected: Bool) -> UIImage {
         let w: CGFloat = selected ? 28 : 22, h: CGFloat = selected ? 37 : 29

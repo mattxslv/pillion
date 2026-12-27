@@ -8,7 +8,22 @@ struct SavedPlace: Codable, Equatable, Identifiable, Hashable {
     var name: String
     var label: String
     var spot: String
+    var note: String = ""
     var id: String { name + "|" + spot }
+
+    init(name: String, label: String, spot: String, note: String = "") {
+        self.name = name; self.label = label; self.spot = spot; self.note = note
+    }
+    // places saved by older builds have no note
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        label = try c.decode(String.self, forKey: .label)
+        spot = try c.decode(String.self, forKey: .spot)
+        note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+    }
+    /// The position, when the spot is "lat,lon" (older entries may be search text).
+    var coordinate: CLLocationCoordinate2D? { HomeModel.coordinate(spot) }
 }
 
 /// State and behaviour of the home screen: search, results, place card, Home/Work/Add picker, saved places,
@@ -101,6 +116,8 @@ final class HomeModel: ObservableObject {
     var pickAfterSettings: PickKind?
     /// The place card's Save button turned into "Saved".
     @Published var placeSaved = false
+    /// Saved place being renamed / given a note (sheet on the home screen).
+    @Published var editSaved: SavedPlace?
     private var bag = Set<AnyCancellable>()
     private var expectHome = "", expectWork = ""
     @Published var mapPick: PickKind?           // "Choose on the map" overlay
@@ -229,7 +246,7 @@ final class HomeModel: ObservableObject {
         closeResultsKeepingQuery()
         let p = Place(name: name ?? "Dropped pin", category: category, km: kmFrom(lat, lon), address: address.isEmpty ? "" : address,
                       lat: lat, lon: lon, dropped: name == nil)
-        place = p; panel = .place; placeSaved = false
+        place = p; panel = .place; placeSaved = savedEntry(lat: lat, lon: lon) != nil
         if address.isEmpty || name == nil {
             Self.reverseGeocode(lat: lat, lon: lon) { [weak self] addr in
                 guard let self = self, var cur = self.place, cur.lat == lat, cur.lon == lon else { return }
@@ -282,7 +299,31 @@ final class HomeModel: ObservableObject {
             self.saved.removeLast(); self.storeSaved(); self.placeSaved = false
         }
     }
-    func deleteSaved(_ p: SavedPlace) { saved.removeAll { $0 == p }; storeSaved() }
+    func deleteSaved(_ p: SavedPlace) {
+        saved.removeAll { $0 == p }; storeSaved()
+        if let pl = place, savedEntry(lat: pl.lat, lon: pl.lon) == nil { placeSaved = false }
+    }
+    /// Rename / note: keeps the position in the list.
+    func updateSaved(_ old: SavedPlace, name: String, note: String) {
+        guard let i = saved.firstIndex(of: old) else { return }
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        saved[i].name = n.isEmpty ? old.name : n
+        saved[i].note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        storeSaved()
+        showToast("\(saved[i].name) updated", saved[i].note.isEmpty ? saved[i].label : saved[i].note, nil)
+    }
+    /// The saved place at this position (within ~2 m), if any.
+    func savedEntry(lat: Double, lon: Double) -> SavedPlace? {
+        saved.first { p in
+            guard let c = p.coordinate else { return false }
+            return abs(c.latitude - lat) < 0.00002 && abs(c.longitude - lon) < 0.00002
+        }
+    }
+    static func coordinate(_ spot: String) -> CLLocationCoordinate2D? {
+        let parts = spot.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        guard parts.count == 2, abs(parts[0]) <= 90, abs(parts[1]) <= 180 else { return nil }
+        return CLLocationCoordinate2D(latitude: parts[0], longitude: parts[1])
+    }
     private func storeSaved() { if let d = try? JSONEncoder().encode(saved) { UserDefaults.standard.set(d, forKey: "waypoint.saved") } }
     func copy(_ spot: String) { UIPasteboard.general.string = spot; showToast("Copied", spot, nil) }
 

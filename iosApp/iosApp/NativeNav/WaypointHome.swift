@@ -27,6 +27,8 @@ struct WaypointHome: View {
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     static let peek: CGFloat = 250
+    /// Minimised: only the handle and the greeting line (swipe the card down from the low height).
+    static let mini: CGFloat = 104
     static let mid: CGFloat = 470
 
     private var tripVisible: Bool { HomeTripCard.visible(dest.info, model) }
@@ -49,6 +51,7 @@ struct WaypointHome: View {
                         HomeSheet(height: $sheetH, contentHeight: $contentH, maxHeight: geo.size.height - 70,
                                   scrollTo: model.resultSel, scrollTopToken: scrollTop) { sheetContent }
                             .ignoresSafeArea(.keyboard)
+                            .sheet(item: $model.editSaved) { p in SavedPlaceEditor(model: model, place: p) }
                         VStack(spacing: 8) {
                             HomeSearchBar(model: model, session: session, typing: $typing, onSettings: { showSettings = true })
                             // empty field with no recents: nothing (no empty card)
@@ -384,14 +387,18 @@ struct WaypointSettings: View {
                 Section {
                     if model.saved.isEmpty { Text("No saved places yet: tap Add on the home screen.").font(.caption).foregroundColor(.secondary) }
                     ForEach(model.saved) { p in
-                        HStack(spacing: 12) {
-                            Image(systemName: "star.fill").foregroundColor(.accentColor)
-                            VStack(alignment: .leading, spacing: 1) { Text(p.name); Text(p.label).font(.caption).foregroundColor(.secondary) }
-                            Spacer()
-                            Button("Delete", role: .destructive) { model.deleteSaved(p) }.buttonStyle(.borderless)
+                        NavigationLink(destination: SavedPlaceRowForm(model: model, place: p)) {
+                            HStack(spacing: 12) {
+                                Image(systemName: "heart.fill").foregroundColor(Color(red: 0.91, green: 0.12, blue: 0.39))
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(p.name)
+                                    Text(p.note.isEmpty ? p.label : p.note).font(.caption).foregroundColor(.secondary)
+                                }
+                            }
                         }
                     }
-                } header: { Text("Saved places") } footer: { Text("Places you added from the home screen or a search result.") }
+                    .onDelete { idx in idx.map { model.saved[$0] }.forEach { model.deleteSaved($0) } }
+                } header: { Text("Saved places") } footer: { Text("Tap a place to rename it or add a note; swipe left to delete.") }
                 Section {
                     NavigationLink(destination: PersonalPlacesView()) {
                         Label("Your checked places (\(PersonalPlacesStore.shared.places.count))", systemImage: "checkmark.seal")
@@ -527,54 +534,80 @@ struct HomeSheet<Content: View>: View {
     var scrollTopToken: Int = 0
     @ViewBuilder var content: () -> Content
     @State private var dragStart: CGFloat?
+    @State private var dragAxis: Int = 0          // 0 undecided, 1 vertical, 2 horizontal (a chip row scrolls)
+
+    /// Content scrolls only when the card is fully open; lower down, a swipe anywhere moves the card.
+    private var scrolls: Bool { dragStart == nil && height >= maxHeight - 12 }
 
     var body: some View {
         VStack(spacing: 0) {
             Capsule().fill(Color.secondary.opacity(0.45)).frame(width: 40, height: 5)
                 .frame(maxWidth: .infinity).frame(height: 26)
                 .contentShape(Rectangle())
-                .gesture(drag)
+                .gesture(drag(minimum: 0))
                 .accessibilityLabel(height > WaypointHome.peek + 10 ? "Show the map" : "Show all cards")
                 .accessibilityAddTraits(.isButton)
-            ScrollViewReader { proxy in
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 0) {
-                        Color.clear.frame(height: 0).id("sheet-top")
-                        content()
+            Group {
+                if scrolls {
+                    ScrollViewReader { proxy in
+                        ScrollView(showsIndicators: false) {
+                            VStack(spacing: 0) {
+                                Color.clear.frame(height: 0).id("sheet-top")
+                                content()
+                            }
+                            .padding(.horizontal, 16).padding(.bottom, 30)
+                            .background(GeometryReader { g in Color.clear.preference(key: SheetContentHeight.self, value: g.size.height) })
+                        }
+                        .onChange(of: scrollTo) { t in if let t = t { withAnimation { proxy.scrollTo(t, anchor: .center) } } }
+                        .onChange(of: scrollTopToken) { _ in withAnimation { proxy.scrollTo("sheet-top", anchor: .top) } }
                     }
-                    .padding(.horizontal, 16).padding(.bottom, 30)
-                    .background(GeometryReader { g in Color.clear.preference(key: SheetContentHeight.self, value: g.size.height) })
+                } else {
+                    // fixed: top of the content, clipped by the card (no inner scrolling)
+                    VStack(spacing: 0) { content() }
+                        .padding(.horizontal, 16).padding(.bottom, 30)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .background(GeometryReader { g in Color.clear.preference(key: SheetContentHeight.self, value: g.size.height) })
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .clipped()
                 }
-                .onPreferenceChange(SheetContentHeight.self) { contentHeight = $0 }
-                .onChange(of: scrollTo) { t in if let t = t { withAnimation { proxy.scrollTo(t, anchor: .center) } } }
-                .onChange(of: scrollTopToken) { _ in withAnimation { proxy.scrollTo("sheet-top", anchor: .top) } }
             }
+            .onPreferenceChange(SheetContentHeight.self) { contentHeight = $0 }
         }
         .frame(maxWidth: .infinity)
         .frame(height: height, alignment: .top)
+        .contentShape(Rectangle())
+        // below full height: the whole card follows a vertical swipe (buttons still take taps, chip rows still scroll sideways)
+        .simultaneousGesture(drag(minimum: 10), including: scrolls ? .subviews : .all)
         .background(RoundedCornersTop(radius: 22).fill(Color(.systemGroupedBackground))
             .shadow(color: .black.opacity(0.22), radius: 10, y: -2).ignoresSafeArea(edges: .bottom))
         .frame(maxHeight: .infinity, alignment: .bottom)
         .ignoresSafeArea(edges: .bottom)
     }
 
-    private var drag: some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+    private func drag(minimum: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: minimum, coordinateSpace: .global)
             .onChanged { v in
+                if dragAxis == 0 && minimum > 0 {
+                    dragAxis = abs(v.translation.height) >= abs(v.translation.width) ? 1 : 2
+                }
+                if dragAxis == 2 { return }
                 if dragStart == nil { dragStart = height }
-                height = min(maxHeight + 20, max(110, (dragStart ?? height) - v.translation.height))
+                height = min(maxHeight + 20, max(WaypointHome.mini - 10, (dragStart ?? height) - v.translation.height))
             }
             .onEnded { v in
+                let horizontal = dragAxis == 2
+                dragAxis = 0
+                if horizontal { return }
                 let start = dragStart ?? height
                 dragStart = nil
-                let detents = [WaypointHome.peek, WaypointHome.mid, maxHeight]
+                let detents = [WaypointHome.mini, WaypointHome.peek, WaypointHome.mid, maxHeight]
                 let target: CGFloat
                 let fling = v.predictedEndTranslation.height - v.translation.height     // how far it would still travel
                 if abs(v.translation.height) < 5 {
                     target = height < WaypointHome.mid - 10 ? WaypointHome.mid : WaypointHome.peek          // tap: open half / close
                 } else if abs(fling) > 60 {
                     // a flick: the next height in its direction
-                    target = fling < 0 ? (detents.first { $0 > height + 10 } ?? maxHeight) : (detents.last { $0 < height - 10 } ?? WaypointHome.peek)
+                    target = fling < 0 ? (detents.first { $0 > height + 10 } ?? maxHeight) : (detents.last { $0 < height - 10 } ?? WaypointHome.mini)
                 } else {
                     target = detents.min { abs($0 - height) < abs($1 - height) } ?? WaypointHome.peek
                 }
@@ -587,4 +620,12 @@ struct HomeSheet<Content: View>: View {
 private struct SheetContentHeight: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// Settings > Saved places > a place: the editor form, closing back to the list.
+private struct SavedPlaceRowForm: View {
+    @ObservedObject var model: HomeModel
+    let place: SavedPlace
+    @Environment(\.dismiss) private var dismiss
+    var body: some View { SavedPlaceForm(model: model, place: place, onDone: { dismiss() }) }
 }
