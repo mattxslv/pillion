@@ -1,18 +1,31 @@
+@file:OptIn(ExperimentalJsExport::class)
+
 package app.pillion.nav.js
 
+import app.pillion.nav.geo.Geo
 import app.pillion.nav.geo.LatLng
+import app.pillion.nav.search.AddressText
+import app.pillion.nav.search.AdminArea
+import app.pillion.nav.search.AdminAreas
+import app.pillion.nav.search.AdminLocation
+import app.pillion.nav.search.NameIndex
+import app.pillion.nav.search.PhAddress
+import app.pillion.nav.search.PhPlaces
 import app.pillion.nav.search.Place
 import app.pillion.nav.search.PlaceIndex
 import app.pillion.nav.search.PlaceText
 import kotlin.js.Date
 
 /**
- * Offline places pack (Overture Maps Places, built by tools/places/build_places.py, stored on the `mapdata`
- * branch next to the offline map): shops and places for instant, signal-free destination search.
+ * Offline places pack (Overture Maps Places, built by tools/places/build_places.py + name_index.py, stored on the
+ * `mapdata` branch next to the offline map): shops and places for instant, signal-free destination search, plus the
+ * offline admin-area pack (build_admin.py). File formats: docs/GEOCODING.md.
  *
- * Format 2 (nationwide, ~1.1 million places, 29 MB): 0.5° tiles. Only the tiles around the rider (or around
- * the town a shared place names) are loaded, at most [MAX_TILES] at a time, released after 10 minutes without
- * a search (the central Manila tile is ~15 MB of text while loaded). Format 1 (one file) is still read.
+ * Format 3 (current): the 0.5° tiles cut into deflated blocks + `places-index.bin`, a nationwide name-word index, so
+ * a place is found ANYWHERE by name whatever the rider's position ([NameIndex]); the tiles around the rider are still
+ * loaded whole for street / category matches nearby (at most [MAX_TILES], released after 10 idle minutes).
+ * Optional `admin-areas.bin` ([AdminAreas]): point-in-polygon region / province / city / barangay and admin names.
+ * Format 2 (tiles only, search near the rider only) and format 1 (one file) are still read.
  *
  * Needs an app build with NavHost.readChunk/download (older builds search online only).
  */
@@ -24,9 +37,19 @@ object OfflinePlaces {
     private fun local(remote: String) = "map-$remote"
 
     private class Tile(val key: String, val file: String, val size: Double, val minLon: Double, val minLat: Double,
-                       val maxLon: Double, val maxLat: Double) {
+                       val maxLon: Double, val maxLat: Double, val first: Int = 0, val count: Int = 0,
+                       /** Format 3: compressed length of each block (block 0 = tables). Null = one DEFLATE stream. */
+                       val blocks: IntArray? = null) {
         var index: PlaceIndex? = null
         var lastUse = 0.0
+        val offsets: DoubleArray? = blocks?.let { b -> DoubleArray(b.size + 1).also { o -> for (i in b.indices) o[i + 1] = o[i] + b[i] } }
+    }
+
+    /** A blocked file (index / admin pack): name, size and block offsets. */
+    private class Blocked(val file: String, val size: Double, lens: IntArray) {
+        val offsets = DoubleArray(lens.size + 1).also { o -> for (i in lens.indices) o[i + 1] = o[i] + lens[i] }
+        fun read(i: Int): String? = if (i < 0 || i + 1 >= offsets.size) null else NavHost.readChunk(local(file), offsets[i], offsets[i + 1] - offsets[i], true)
+        fun present() = NavHost.fileSize(local(file)) == size
     }
 
     private var tiles: List<Tile> = emptyList()
@@ -42,19 +65,35 @@ object OfflinePlaces {
         return NavHost.readChunk(file, 0.0, size, false)
     }
 
-    private fun manifest(): dynamic = try { JSON.parse<dynamic>(readText(local(MANIFEST))!!) } catch (e: Throwable) { null }
+    private var manifestCache: dynamic = null
+    private var manifestSize = -2.0
+    /** The parsed manifest; re-read only when its file size changes (format 3 manifests are ~100 kB of JSON, and this
+     *  runs on every search / locate). */
+    private fun manifest(): dynamic {
+        val size = NavHost.fileSize(local(MANIFEST))
+        if (size == manifestSize) return manifestCache
+        manifestCache = try { JSON.parse<dynamic>(readText(local(MANIFEST))!!) } catch (e: Throwable) { null }
+        manifestSize = size
+        return manifestCache
+    }
 
-    /** Tile list from the manifest (format 2), or the single file as one tile (format 1). */
+    private fun lens36(s: String?): IntArray? = s?.split(',')?.map { it.toInt(36) }?.toIntArray()
+
+    /** Tile list from the manifest (format 2 / 3), or the single file as one tile (format 1). */
     private fun tileList(m: dynamic): List<Tile> {
         val built = (m.built as String?) ?: ""
         if (tiles.isNotEmpty() && tilesFrom == built) return tiles
         val out = ArrayList<Tile>()
-        if (m.tiles != null) {
-            val arr = m.tiles
+        // Format 3 lists its tiles under "tiles3", so an older navcore.js (which would inflate only the first block of
+        // each blocked tile) sees "no pack on the server" and keeps its format-2 files instead.
+        val tl = m.tiles3 ?: m.tiles
+        if (tl != null) {
+            val arr = tl
             for (i in 0 until (arr.length as Int)) {
                 val t = arr[i]; val b = t.bbox
                 out += Tile(t.key as String, t.file as String, (t.size as Number).toDouble(), (b[0] as Number).toDouble(),
-                    (b[1] as Number).toDouble(), (b[2] as Number).toDouble(), (b[3] as Number).toDouble())
+                    (b[1] as Number).toDouble(), (b[2] as Number).toDouble(), (b[3] as Number).toDouble(),
+                    ((t.first as Number?) ?: 0).toInt(), ((t.count as Number?) ?: 0).toInt(), lens36(t.blocks as String?))
             }
         } else if (m.file != null) {
             val b = m.bbox
@@ -62,24 +101,42 @@ object OfflinePlaces {
                 (b[1] as Number).toDouble(), (b[2] as Number).toDouble(), (b[3] as Number).toDouble())
         }
         tiles = out; tilesFrom = built
+        names = null; namesFrom = ""
+        admin = null; adminFrom = ""
         return out
     }
 
     private fun present(t: Tile) = NavHost.fileSize(local(t.file)) == t.size
 
+    private fun indexFile(m: dynamic): Blocked? {
+        val ix = m.index ?: return null
+        val dir = (ix.dir as Number).toInt()
+        // Chunk lengths are in the directory itself; for the download / presence check only name + size matter.
+        return Blocked(ix.file as String, (ix.size as Number).toDouble(), intArrayOf(dir))
+    }
+
+    private fun adminFile(m: dynamic): Blocked? {
+        val a = m.admin ?: return null
+        return Blocked(a.file as String, (a.size as Number).toDouble(), lens36(a.blocks as String?) ?: return null)
+    }
+
+    /** Every file the manifest lists (tiles, index, admin pack): (name, size). */
+    private fun allFiles(m: dynamic): List<Pair<String, Double>> =
+        tileList(m).map { it.file to it.size } + listOfNotNull(indexFile(m), adminFile(m)).map { it.file to it.size }
+
     /** On the phone and complete? (Doesn't load anything.) */
     fun available(): Boolean {
         if (!OfflineMap.supported()) return false
         val m = manifest() ?: return false
-        val ts = tileList(m)
-        return ts.isNotEmpty() && ts.all { present(it) }
+        val fs = allFiles(m)
+        return tileList(m).isNotEmpty() && fs.all { NavHost.fileSize(local(it.first)) == it.second }
     }
 
-    /** How many tiles are on the phone, of how many. */
+    /** How many files are on the phone, of how many. */
     private fun presentCount(): Pair<Int, Int> {
         val m = manifest() ?: return 0 to 0
-        val ts = tileList(m)
-        return ts.count { present(it) } to ts.size
+        val fs = allFiles(m)
+        return fs.count { NavHost.fileSize(local(it.first)) == it.second } to fs.size
     }
 
     fun refreshStatus() {
@@ -90,8 +147,10 @@ object OfflinePlaces {
             !available() -> { val (have, all) = presentCount(); "Places: download incomplete ($have of $all parts; tap Download / update map)" }
             else -> {
                 attribution = (m.attribution as String?) ?: "Places © Overture Maps Foundation"
+                if (m.admin != null) attribution += " · " + ((m.admin.attribution as String?) ?: "Boundaries: NAMRIA, PSA via OCHA COD-AB")
                 meta = "${(m.count as Number).toInt()} places, Overture ${m.release}"
-                "Places: $meta — search works with no signal"
+                val scope = if (m.index != null) "nationwide search" else "search near you only (update the map for nationwide search)"
+                "Places: $meta, $scope — works with no signal"
             }
         }
     }
@@ -102,6 +161,14 @@ object OfflinePlaces {
         return tileList(m).any { p.lon >= it.minLon && p.lon < it.maxLon && p.lat >= it.minLat && p.lat < it.maxLat && present(it) }
     }
 
+    private fun readTile(t: Tile): String? {
+        val file = local(t.file)
+        val o = t.offsets ?: return NavHost.readChunk(file, 0.0, NavHost.fileSize(file), true)
+        val sb = StringBuilder()
+        for (i in 0 until o.size - 1) sb.append(NavHost.readChunk(file, o[i], o[i + 1] - o[i], true) ?: return null)
+        return sb.toString()
+    }
+
     private fun load(t: Tile): Boolean {
         if (t.index != null) return true
         if (!present(t)) return false
@@ -110,8 +177,7 @@ object OfflinePlaces {
             // Room for it: drop the least recently used tiles first.
             val loaded = tiles.filter { it.index != null }.sortedBy { it.lastUse }
             for (old in loaded.take(maxOf(0, loaded.size - (MAX_TILES - 1)))) { old.index = null; NavHost.log("nav: places tile ${old.key} unloaded") }
-            val file = local(t.file)
-            val text = NavHost.readChunk(file, 0.0, NavHost.fileSize(file), true) ?: return false
+            val text = readTile(t) ?: return false
             t.index = PlaceIndex(text, t.minLat, t.minLon, "Overture Maps")
             NavHost.log("nav: places tile ${t.key} loaded: ${t.index!!.count} in ${(Date.now() - t0).toInt()} ms")
             true
@@ -135,16 +201,149 @@ object OfflinePlaces {
         return want.filter { load(it) }
     }
 
-    /** Offline matches near [near] (empty when the pack isn't on the phone). */
+    // ------------------------------------------------------------ nationwide name index (format 3)
+
+    private var names: NameIndex? = null
+    private var namesFrom = ""
+    /** Last use of the name index / admin pack: their caches (~20 MB each when full) are dropped after 10 idle minutes. */
+    private var geoLastUse = 0.0
+
+    /** The nationwide name index, or null (format 1 / 2 pack, not on the phone, damaged). */
+    fun nameIndex(): NameIndex? {
+        if (!OfflineMap.supported()) return null
+        val m = manifest() ?: return null
+        val ts = tileList(m)
+        val built = (m.built as String?) ?: ""
+        geoLastUse = Date.now()
+        names?.let { if (namesFrom == built) return it }
+        val ix = indexFile(m) ?: return null
+        if (!ix.present() || ts.any { it.blocks == null || !present(it) }) return null
+        return try {
+            val t0 = Date.now()
+            val file = local(ix.file)
+            val dirLen = ix.offsets[1]
+            val dirText = NavHost.readChunk(file, 0.0, dirLen, true) ?: return null
+            val lens = dirText.split('\n').filter { it.isNotEmpty() }.map { it.substringAfter('\t').toInt(36) }
+            val off = DoubleArray(lens.size + 1).also { o -> o[0] = dirLen; for (i in lens.indices) o[i + 1] = o[i] + lens[i] }
+            val store = object : NameIndex.Store {
+                override fun directory() = dirText
+                override fun chunk(i: Int) = if (i < 0 || i >= lens.size) null else NavHost.readChunk(file, off[i], off[i + 1] - off[i], true)
+                override fun tileBlock(tile: Int, block: Int): String? {
+                    val t = ts[tile]; val o = t.offsets ?: return null
+                    if (block < 0 || block + 1 >= o.size) return null
+                    return NavHost.readChunk(local(t.file), o[block], o[block + 1] - o[block], true)
+                }
+            }
+            val n = NameIndex(store, ts.map { NameIndex.Tile(it.minLat, it.minLon, it.maxLat, it.maxLon, it.first, it.count) },
+                ((m.lpb as Number?) ?: 128).toInt(), "Overture Maps")
+            names = n; namesFrom = built
+            NavHost.log("nav: places name index ready: ${lens.size} chunks in ${(Date.now() - t0).toInt()} ms")
+            n
+        } catch (e: Throwable) { NavHost.log("nav: places index: ${e.message}"); null }
+    }
+
+    // ------------------------------------------------------------ admin areas
+
+    private var admin: AdminAreas? = null
+    private var adminFrom = ""
+
+    /** The offline admin-area pack (COD-AB boundaries + OSM districts), or null when not on the phone. */
+    fun adminAreas(): AdminAreas? {
+        if (!OfflineMap.supported()) return null
+        val m = manifest() ?: return null
+        tileList(m)
+        val built = (m.built as String?) ?: ""
+        geoLastUse = Date.now()
+        admin?.let { if (adminFrom == built) return it }
+        val f = adminFile(m) ?: return null
+        if (!f.present()) return null
+        return try {
+            val t0 = Date.now()
+            val a = AdminAreas { i -> f.read(i) }
+            admin = a; adminFrom = built
+            AddressText.adminLookup = a
+            NavHost.log("nav: admin areas ready: ${a.count} areas in ${(Date.now() - t0).toInt()} ms")
+            a
+        } catch (e: Throwable) { NavHost.log("nav: admin areas: ${e.message}"); null }
+    }
+
+    /** Region / province / city / barangay at a point (offline), or null without the admin pack. */
+    fun locate(lat: Double, lon: Double): AdminLocation? = adminAreas()?.locate(lat, lon)
+
+    /** Admin areas / districts named [name] (offline; see [AdminAreas.find]); empty without the admin pack. */
+    fun findAdmin(name: String, context: List<String> = emptyList(), levels: Set<Int>? = null): List<AdminArea> =
+        adminAreas()?.find(name, context, levels) ?: emptyList()
+
+    /**
+     * The town / province / district a query names ("jollibee davao" -> Davao City), when exactly one such area (or
+     * several within 30 km of each other) fits; its centre anchors the ranking instead of the rider.
+     */
+    fun namedArea(query: String): AdminArea? {
+        val a = adminAreas() ?: return null
+        val ws = PlaceText.words(query)
+        for (n in minOf(4, ws.size) downTo 1) for (i in 0..ws.size - n) {
+            val phrase = ws.subList(i, i + n).joinToString(" ")
+            if (n == 1 && (phrase.length < 3 || phrase in PlaceText.GENERIC)) continue
+            val isDistrict = PhAddress.isInformalDistrict(phrase)
+            val levels = if (isDistrict) setOf(AdminAreas.CITY, AdminAreas.PROVINCE, AdminAreas.DISTRICT) else setOf(AdminAreas.CITY, AdminAreas.PROVINCE)
+            val ctx = ws.filterIndexed { j, _ -> j < i || j >= i + n }
+            var found = a.find(phrase, ctx, levels, 12)
+            if (found.isEmpty()) continue
+            // A city and a province of the same name (Iloilo, Cebu): the city. Several towns of that name, one of
+            // them a city (Bacolod City vs Bacolod, Lanao del Norte): the city.
+            val cities = found.filter { it.level == AdminAreas.CITY }
+            if (cities.isNotEmpty()) {
+                found = cities
+                val real = cities.filter { PhAddress.normalize(it.name).let { n -> n.startsWith("city of ") || n.endsWith(" city") } }
+                if (real.size == 1) found = real
+            }
+            val c0 = found[0].center
+            if (found.all { Geo.distance(it.center, c0) < 30_000 }) return found[0]
+        }
+        return null
+    }
+
+    /** Town / province word test for [NameIndex.search] (built-in list, or a city / province of the admin pack). */
+    private fun placeWord(w: String): Boolean {
+        if (PhPlaces.isPlace(w)) return true
+        val a = adminAreas() ?: return false
+        return w.length >= 4 && w !in PlaceText.GENERIC && a.find(w, levels = setOf(AdminAreas.CITY, AdminAreas.PROVINCE), limit = 1).isNotEmpty()
+    }
+
+    /** Nationwide name-index matches only ([NameIndex.search]), ranked from the town the query names, else from [near]. */
+    fun searchNationwide(query: String, near: LatLng?, limit: Int, exact: Boolean = false): List<Place> {
+        val n = nameIndex() ?: return emptyList()
+        val area = namedArea(query)
+        val a = adminAreas()
+        // Named town: distance to its polygon (0 inside), not to its box centre (Cebu City's box centre is in the hills).
+        val dist: ((LatLng) -> Double)? = if (area != null && a != null) { p -> a.distanceM(area, p.lat, p.lon).coerceAtMost(2e6) / 1000.0 } else null
+        return n.search(query, area?.center ?: near, limit, exact, placeWord = ::placeWord, distanceKm = dist)
+    }
+
+    // ------------------------------------------------------------ search
+
+    /**
+     * Offline matches for [query]: the nationwide name index (format 3; ranked from the town the query names, else
+     * from [near]) merged with the whole-tile scan around [near] (street / category matches). Empty when the pack
+     * isn't on the phone. [near] may be null (no GPS fix): the name index still searches the whole country.
+     */
     fun search(query: String, near: LatLng?, limit: Int, exact: Boolean = false): List<Place> {
         if (query.isBlank() || !OfflineMap.supported()) return emptyList()
-        val ts = tilesFor(near)
-        if (ts.isEmpty()) return emptyList()
-        return try {
-            val all = ArrayList<Place>()
+        val n = nameIndex()
+        // No GPS fix: format 2 searched "whatever tiles are loaded" (arbitrary, unranked by distance); with the
+        // nationwide index that is skipped, so the result doesn't depend on which tiles happen to be in memory.
+        val ts = if (near == null && n != null) emptyList() else tilesFor(near)
+        val all = ArrayList<Place>()
+        try {
             for (t in ts) all += t.index!!.search(query, near, limit, exact = exact)
-            if (ts.size == 1) all else PlaceText.dedupe(all.sortedByDescending { it.score }).take(limit)
-        } catch (e: Throwable) { NavHost.log("nav: places search: ${e.message}"); emptyList() }
+        } catch (e: Throwable) { NavHost.log("nav: places search: ${e.message}") }
+        if (n != null) try { all += searchNationwide(query, near, limit, exact) }
+        catch (e: Throwable) { NavHost.log("nav: places name search: ${e.message}") }
+        if (all.isEmpty()) return emptyList()
+        if (ts.size == 1 && n == null) return all
+        // A place whose own NAME has a query word beats one that matched only by street / city / category (docs/SEARCH.md:
+        // "a shop beats the street it is on"), whatever the distance; then by score.
+        return PlaceText.dedupe(all.sortedWith(compareByDescending<Place> { it.nameMatch }.thenByDescending { it.score })).take(limit)
     }
 
     /** Places listed at a street address (see PlaceIndex.atAddress), nearest to [near] first. */
@@ -156,14 +355,18 @@ object OfflinePlaces {
     }
 
     /** Load the tiles around [near] ahead of typing (the panel opened), so the first letter is instant. */
-    fun preload(near: LatLng? = null) { if (OfflineMap.supported()) tilesFor(near ?: LatLng(14.65, 121.03)) }
+    fun preload(near: LatLng? = null) { if (OfflineMap.supported()) { tilesFor(near ?: LatLng(14.65, 121.03)); nameIndex() } }
 
     /** Free the memory after 10 minutes without a search (called from the frame loop). */
     fun tick(nowMs: Double) {
         for (t in tiles) if (t.index != null && nowMs - t.lastUse > 600_000) { t.index = null; NavHost.log("nav: places tile ${t.key} unloaded (idle)") }
+        if ((names != null || admin != null) && nowMs - geoLastUse > 600_000) {
+            names = null; admin = null; AddressText.adminLookup = null
+            NavHost.log("nav: places name index / admin areas released (idle)")
+        }
     }
 
-    /** Download (or update) the pack: the manifest, then every tile not yet on the phone. */
+    /** Download (or update) the pack: the manifest, then every file (tiles, name index, admin pack) not yet on the phone. */
     fun download(done: () -> Unit = {}) {
         if (!OfflineMap.supported() || downloading) return
         downloading = true
@@ -172,31 +375,32 @@ object OfflinePlaces {
         NavHost.download(base + MANIFEST, local(MANIFEST) + ".new") { fin, _, err ->
             if (!fin) return@download
             val m = try { JSON.parse<dynamic>(readText(local(MANIFEST) + ".new")!!) } catch (e: Throwable) { null }
-            if (err != null || m == null || (m.file == null && m.tiles == null)) {
+            if (err != null || m == null || (m.file == null && m.tiles == null && m.tiles3 == null)) {
                 downloading = false; NavHost.deleteFile(local(MANIFEST) + ".new")
                 status = "Places: not available yet on the map server"; return@download
             }
             val old = manifest()
-            val oldFiles = if (old == null) emptySet() else tileList(old).map { it.file }.toSet()
+            val oldFiles = if (old == null) emptySet() else allFiles(old).map { it.first }.toSet()
             tiles = emptyList(); tilesFrom = ""
-            val ts = tileList(m)
-            val todo = ts.filter { !present(it) }
+            val fs = allFiles(m)
+            val todo = fs.filter { NavHost.fileSize(local(it.first)) != it.second }
             var i = 0
             fun commit() {
                 // Files of the previous pack that the new one doesn't use.
-                for (f in oldFiles - ts.map { it.file }.toSet()) NavHost.deleteFile(local(f))
+                for (f in oldFiles - fs.map { it.first }.toSet()) NavHost.deleteFile(local(f))
                 NavHost.download(base + MANIFEST, local(MANIFEST)) { d2, _, _ ->
                     if (!d2) return@download
                     NavHost.deleteFile(local(MANIFEST) + ".new")
                     downloading = false
+                    tiles = emptyList(); tilesFrom = ""; manifestSize = -2.0
                     refreshStatus(); done()
                 }
             }
             fun next() {
                 if (i >= todo.size) { commit(); return }
-                val t = todo[i]
-                NavHost.download(base + t.file, local(t.file)) { d, bytes, e ->
-                    if (!d) { status = "Places: downloading part ${i + 1} of ${todo.size} (${(bytes / 1e6).toInt()} / ${(t.size / 1e6).toInt()} MB)…"; return@download }
+                val (file, size) = todo[i]
+                NavHost.download(base + file, local(file)) { d, bytes, e ->
+                    if (!d) { status = "Places: downloading part ${i + 1} of ${todo.size} (${(bytes / 1e6).toInt()} / ${(size / 1e6).toInt()} MB)…"; return@download }
                     if (e != null) { downloading = false; status = "Places: download failed ($e), tap again to continue"; return@download }
                     i++; next()
                 }
@@ -207,9 +411,80 @@ object OfflinePlaces {
 
     fun delete() {
         val m = manifest()
-        if (m != null) for (t in tileList(m)) NavHost.deleteFile(local(t.file))
+        if (m != null) for (f in allFiles(m)) NavHost.deleteFile(local(f.first))
         NavHost.deleteFile(local(MANIFEST)); NavHost.deleteFile(local(MANIFEST) + ".new")
-        tiles = emptyList(); tilesFrom = ""
+        tiles = emptyList(); tilesFrom = ""; manifestSize = -2.0
+        names = null; admin = null; AddressText.adminLookup = null
         refreshStatus()
     }
+}
+
+/**
+ * JSON view of the offline geocoding API for JavaScript callers (node benchmarks / tests, and the app if it wants
+ * it): `navcore.app.pillion.nav.js.OfflineGeo`. Kotlin code should call [OfflinePlaces] / [AdminAreas] directly.
+ */
+@JsExport
+object OfflineGeo {
+    private fun areaJson(a: AdminArea?): dynamic {
+        if (a == null) return null
+        val o: dynamic = js("({})")
+        o.id = a.id; o.level = a.level; o.levelName = AdminAreas.levelName(a.level); o.psgc = a.psgc; o.name = a.name
+        o.alt = a.altNames.toTypedArray(); o.bbox = arrayOf(a.minLat, a.minLon, a.maxLat, a.maxLon); o.kind = a.kind
+        return o
+    }
+
+    /** {barangay, city, province, region, exact, districts[]} at a point, or "null" without the admin pack. */
+    fun locate(lat: Double, lon: Double): String {
+        val l = OfflinePlaces.locate(lat, lon) ?: return "null"
+        val o: dynamic = js("({})")
+        o.barangay = areaJson(l.barangay); o.city = areaJson(l.city); o.province = areaJson(l.province); o.region = areaJson(l.region)
+        o.exact = l.exact; o.districts = l.districts.map { areaJson(it) }.toTypedArray()
+        return JSON.stringify(o)
+    }
+
+    /** Admin areas named [name]; [contextCsv] = other names, comma separated. JSON array (with "chain" = parents). */
+    fun findAdmin(name: String, contextCsv: String): String {
+        val a = OfflinePlaces.adminAreas() ?: return "[]"
+        val ctx = contextCsv.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        return JSON.stringify(a.find(name, ctx).map { x ->
+            val o = areaJson(x)
+            o.chain = a.chain(x).drop(1).map { p -> p.name }.toTypedArray()
+            o
+        }.toTypedArray())
+    }
+
+    /** Distance in metres from a point to an admin area's border (0 inside), -1 when unknown. */
+    fun distanceToArea(id: Int, lat: Double, lon: Double): Double {
+        val a = OfflinePlaces.adminAreas() ?: return -1.0
+        val x = a.area(id) ?: return -1.0
+        return a.distanceM(x, lat, lon)
+    }
+
+    /** Structured parse of a Philippine address (PhAddress.parse, with the admin pack when present). */
+    fun parseAddress(address: String): String {
+        val p = PhAddress.parse(address, OfflinePlaces.adminAreas())
+        val o: dynamic = js("({})")
+        o.houseNo = p.houseNo; o.unit = p.unit; o.building = p.building; o.block = p.block; o.lot = p.lot; o.phase = p.phase
+        o.street = p.street; o.crossStreet = p.crossStreet; o.purok = p.purok; o.sitio = p.sitio; o.subdivision = p.subdivision
+        o.barangay = p.barangay; o.district = p.district; o.city = p.city; o.province = p.province; o.region = p.region
+        o.zip = p.zip; o.extra = p.extra.toTypedArray()
+        return JSON.stringify(o)
+    }
+
+    /** Nationwide name-index matches only (no nearby tile scan): JSON [{name,address,category,lat,lon,score}]. */
+    fun searchNationwide(query: String, lat: Double, lon: Double, limit: Int, exact: Boolean): String {
+        val near = if (lat.isNaN() || lon.isNaN()) null else LatLng(lat, lon)
+        return JSON.stringify(OfflinePlaces.searchNationwide(query, near, limit, exact).map { p ->
+            val o: dynamic = js("({})")
+            o.name = p.name; o.address = p.address; o.category = p.category; o.lat = p.pos.lat; o.lon = p.pos.lon; o.score = p.score
+            o
+        }.toTypedArray())
+    }
+
+    /** PhAddress.adminKey / normalize (parity check against tools/places/ph_names.py). */
+    fun adminKey(s: String): String = PhAddress.adminKey(s)
+    fun normalize(s: String): String = PhAddress.normalize(s)
+
+    /** Is the nationwide index / admin pack ready? Loads them (first call reads the directories). */
+    fun ready(): String = """{"nameIndex":${OfflinePlaces.nameIndex() != null},"admin":${OfflinePlaces.adminAreas() != null}}"""
 }

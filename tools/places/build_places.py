@@ -18,6 +18,8 @@ Writes:
                                  name <TAB> street <TAB> cityIndex <TAB> catIndex <TAB> confidence 0-9 <TAB> latE5 <TAB> lonE5
                                latE5 = round((lat - minLat) * 1e5), lonE5 = round((lon - minLon) * 1e5).
   <out>/PLACES-LICENSE.txt     attribution and licences
+With --tiles and --format 3 (default): places3-<lat>_<lon>.bin (the same text in deflated blocks of --lpb lines) +
+places-index.bin (nationwide name index) instead of places-*.bin; see name_index.py and docs/GEOCODING.md.
 
 Usage:  pip install duckdb
         python tools/places/build_places.py --out <dir> [--release 2026-12-16.0]
@@ -26,7 +28,9 @@ Usage:  pip install duckdb
 The default box is Metro Manila with nearby Rizal, Bulacan, Cavite and Laguna. Only the rows inside the box
 are read, straight from Overture's public S3 bucket (no account needed, about a minute).
 """
-import argparse, json, math, os, re, time, unicodedata, zlib
+import argparse, json, math, os, re, sys, time, unicodedata, zlib
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 LICENSE_TEXT = """Places data: (c) Overture Maps Foundation, https://overturemaps.org
 Overture Maps Places, release {release}. Each record keeps its source's licence:
@@ -60,6 +64,10 @@ def main():
     ap.add_argument("--bbox", default="120.85,14.30,121.30,14.95", help="minLon,minLat,maxLon,maxLat")
     ap.add_argument("--min-conf", type=float, default=0.3)
     ap.add_argument("--tiles", type=float, default=0, help="tile size in degrees (0 = one file)")
+    ap.add_argument("--format", type=int, default=3, choices=(2, 3),
+                    help="with --tiles: 3 = block-deflated tiles + nationwide name index (name_index.py), 2 = old tiles")
+    ap.add_argument("--lpb", type=int, default=128, help="format 3: place lines per block")
+    ap.add_argument("--admin", help="format 3: folder with admin-areas.bin + admin-manifest.json (build_admin.py) to include")
     ap.add_argument("--parquet", help="local extract with columns name,cat,tax,confidence,street,city,lat,lon,src,lic,operating_status")
     a = ap.parse_args()
     x0, y0, x1, y1 = (float(v) for v in a.bbox.split(","))
@@ -99,8 +107,8 @@ def main():
     lic_count = {}
     os.makedirs(a.out, exist_ok=True)
 
-    def write_pack(items, oy, ox, fname):
-        """One pack file: positions relative to (oy, ox). Returns (count, rawBytes, size)."""
+    def pack_text(items, oy, ox):
+        """Tile text (two table lines, then one place per line): positions relative to (oy, ox)."""
         cities, cats, lines = {}, {}, []
 
         def idx(table, v):
@@ -113,12 +121,16 @@ def main():
             lines.append("\t".join([nm, street, idx(cities, city), idx(cats, cat), str(min(9, int(conf * 10))),
                                     str(round((lat - oy) * 1e5)), str(round((lon - ox) * 1e5))]))
         head = ["#cities\t" + "\t".join(cities), "#cats\t" + "\t".join(cats)]
-        text = ("\n".join(head + lines) + "\n").encode("utf-8")
+        return "\n".join(head + lines) + "\n"
+
+    def write_pack(items, oy, ox, fname):
+        """One pack file (one DEFLATE stream): positions relative to (oy, ox). Returns (count, rawBytes, size)."""
+        text = pack_text(items, oy, ox).encode("utf-8")
         co = zlib.compressobj(9, zlib.DEFLATED, -15)
         blob = co.compress(text) + co.flush()
         with open(os.path.join(a.out, fname), "wb") as f:
             f.write(blob)
-        return len(lines), len(text), len(blob)
+        return text.count(b"\n") - 2, len(text), len(blob)
 
     man = {"name": "Places (Overture Maps)", "release": a.release, "bbox": [x0, y0, x1, y1], "built": time.strftime("%Y-%m-%d"),
            "minConfidence": a.min_conf,
@@ -131,12 +143,21 @@ def main():
             ty, tx = math.floor(lat / d) * d, math.floor(lon / d) * d
             by_tile.setdefault((round(ty, 4), round(tx, 4)), []).append(v)
         tiles = []
-        for (ty, tx), items in sorted(by_tile.items()):
+        if a.format == 3:
+            from name_index import write_format3, add_admin
+            texts = [(f"{ty:g}_{tx:g}", [tx, ty, round(tx + d, 4), round(ty + d, 4)], pack_text(items, ty, tx))
+                     for (ty, tx), items in sorted(by_tile.items())]
+            tiles, idx = write_format3(a.out, texts, a.lpb)
+            man.update({"lpb": a.lpb, "index": idx})
+            if a.admin:
+                add_admin(a.out, man, a.admin)
+        for (ty, tx), items in (sorted(by_tile.items()) if a.format == 2 else []):
             fname = f"places-{ty:g}_{tx:g}.bin"
             n, raw, size = write_pack(items, ty, tx, fname)
             tiles.append({"key": f"{ty:g}_{tx:g}", "bbox": [tx, ty, round(tx + d, 4), round(ty + d, 4)], "file": fname,
                           "size": size, "rawBytes": raw, "count": n})
-        man.update({"format": 2, "tileDeg": d, "tiles": tiles, "count": sum(t["count"] for t in tiles),
+        # Format 3 lists its tiles under "tiles3" (an older navcore.js must not read blocked tiles as one stream).
+        man.update({"format": a.format, "tileDeg": d, ("tiles3" if a.format == 3 else "tiles"): tiles, "count": sum(t["count"] for t in tiles),
                     "size": sum(t["size"] for t in tiles), "rawBytes": sum(t["rawBytes"] for t in tiles)})
         text = b"x" * man["rawBytes"]; blob = b"x" * man["size"]; lines = range(man["count"])
         print(f"{len(tiles)} tiles, largest {max(t['rawBytes'] for t in tiles) / 1e6:.1f} MB text")
@@ -152,6 +173,9 @@ def main():
     with open(os.path.join(a.out, "PLACES-LICENSE.txt"), "w", encoding="utf-8") as f:
         f.write(LICENSE_TEXT.format(release=a.release, bbox=a.bbox, min_conf=a.min_conf,
                                     licences="\n".join(f"  {s}: {l} ({n} places)" for (s, l), n in lic_list)))
+        if a.format == 3 and a.tiles > 0 and a.admin:
+            from name_index import ADMIN_LICENSE
+            f.write(ADMIN_LICENSE)
     print(f"{len(lines)} places, {len(text) / 1e6:.1f} MB text, {len(blob) / 1e6:.1f} MB compressed -> {a.out}")
 
 
