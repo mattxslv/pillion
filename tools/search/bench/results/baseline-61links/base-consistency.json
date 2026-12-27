@@ -1,0 +1,38 @@
+[
+ {
+  "pair": "url-1 vs url-2",
+  "same": 56,
+  "total": 61,
+  "diff": [
+   "beEtVgVtSWnSbs8j6 Don Henrico's: WRONG-flagged/206963 -> WRONG-flagged/203438",
+   "kAtwHugHK8b7uckX7 SEC MOTOSUPPLY: WRONG-flagged/4372 -> WRONG-flagged/3733",
+   "mxHCydZNBfqDuNMi8 (dir link): NO-TRUTH/null -> NONE/null",
+   "pXuaFa7HLLRyff1Z8 Vertis North: OK-flagged/67 -> WRONG-flagged/2913",
+   "x6rq8csZGagwbKdy8 Italianni's: WRONG-flagged/12941 -> WRONG-flagged/10072"
+  ]
+ },
+ {
+  "pair": "text-1 vs text-2",
+  "same": 61,
+  "total": 61,
+  "diff": []
+ },
+ {
+  "pair": "url-2 vs text-1",
+  "same": 61,
+  "total": 61,
+  "diff": []
+ },
+ {
+  "pair": "url-1 vs text-1",
+  "same": 56,
+  "total": 61,
+  "diff": [
+   "beEtVgVtSWnSbs8j6 Don Henrico's: WRONG-flagged/206963 -> WRONG-flagged/203438",
+   "kAtwHugHK8b7uckX7 SEC MOTOSUPPLY: WRONG-flagged/4372 -> WRONG-flagged/3733",
+   "mxHCydZNBfqDuNMi8 (dir link): NO-TRUTH/null -> NONE/null",
+   "pXuaFa7HLLRyff1Z8 Vertis North: OK-flagged/67 -> WRONG-flagged/2913",
+   "x6rq8csZGagwbKdy8 Italianni's: WRONG-flagged/12941 -> WRONG-flagged/10072"
+  ]
+ }
+]

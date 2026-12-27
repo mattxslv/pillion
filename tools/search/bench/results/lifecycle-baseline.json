@@ -1,0 +1,111 @@
+{
+ "api": "old",
+ "date": "2026-12-27T00:06:56.010Z",
+ "passed": 10,
+ "failed": 6,
+ "na": 1,
+ "results": [
+  {
+   "name": "cold start without GPS: destination resolved, routing waits for a fix (gps_unavailable), then routes",
+   "api": "old",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "approximate location (5 km accuracy) + chain without branch -> needs_choice, not the \"nearest\" branch",
+   "api": "old",
+   "result": "FAIL",
+   "detail": "old API routed to one branch [14.669,121.041] (flagged=true, choices=2)"
+  },
+  {
+   "name": "approximate location: a uniquely named place gives the same result as a precise fix",
+   "api": "old",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "location permission denied (NaN, never a fix): destination kept, error location_denied/gps_unavailable, not generic",
+   "api": "old",
+   "result": "FAIL",
+   "detail": "after 31 s without a fix: status \"no GPS position (30 s)\", destinationInfo {\"state\":\"none\",\"label\":\"\",\"how\":\"name\",\"verified\":true,\"routes\":0,\"km\":0,\"min\":0} (destination dropped)"
+  },
+  {
+   "name": "airplane mode: a place in the offline pack still resolves",
+   "api": "old",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "airplane mode: an online-only place -> network_unavailable (never \"not found\")",
+   "api": "old",
+   "result": "FAIL",
+   "detail": "status \"no place found for \"Kape Online\"\""
+  },
+  {
+   "name": "airplane mode: a short link only -> network_unavailable",
+   "api": "old",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "slow internet (3 s per answer): same destination as on a fast connection, within 13 s",
+   "api": "old",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "Nominatim down (HTTP 500): Photon still finds the online-only place",
+   "api": "old",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "Photon down (no connection): Nominatim still finds the online-only place",
+   "api": "old",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "search servers never answer: offline place within 6 s",
+   "api": "old",
+   "result": "FAIL",
+   "detail": "{\"dest\":null,\"status\":\"finding \\\"Marugame Udon\\\"…\",\"ms\":15030,\"flagged\":false,\"choices\":0}"
+  },
+  {
+   "name": "timeout on an online-only place -> network error (not not_found); retry after the network is back -> found",
+   "api": "old",
+   "result": "FAIL",
+   "detail": "{\"first\":\"no place found for \\\"Kape Online\\\"\",\"second\":[14.6604,121.0445]}"
+  },
+  {
+   "name": "same request twice, sources answering in opposite order -> same destination and classification",
+   "api": "old",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "the same reqId submitted twice is idempotent",
+   "api": "old",
+   "result": "N/A",
+   "detail": ""
+  },
+  {
+   "name": "three different requests 30 ms apart -> the last one wins, earlier ones never route afterwards",
+   "api": "old",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "older slow request completes after the newer one -> newer stays",
+   "api": "old",
+   "result": "PASS",
+   "detail": ""
+  },
+  {
+   "name": "share while a route is active: new request shown; the active route is not silently replaced by an unconfirmed destination",
+   "api": "old",
+   "result": "FAIL",
+   "detail": "active route state \"navigating\"; ambiguous share then routed to {\"lat\":14.669,\"lon\":121.041} (replaces the running route without a choice)"
+  }
+ ]
+}
