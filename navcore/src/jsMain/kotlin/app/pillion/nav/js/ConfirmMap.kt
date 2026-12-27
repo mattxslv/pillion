@@ -153,11 +153,19 @@ class ConfirmMap {
         hits.clear()
         visibleCount = 0
 
-        val loading = ensureData(centre, zoom, fallbackNet)
+        // Zoomed out (our offline cells only cover ~4 km around the centre) or where there is no offline map:
+        // a plain background map from tiles (the same Esri canvas basemap the dash uses for its overview), our
+        // own roads on top from zoom 14 (2026-12-27 rider report: "zoomed out it doesn't show the map").
+        val offlineHere = OfflineMap.ready && OfflineMap.covers(centre)
+        val useTiles = zoom < OWN_DATA_ZOOM || !offlineHere
+        val drawOwn = zoom >= OWN_DATA_ZOOM
+        val loadingData = if (drawOwn) ensureData(centre, zoom, fallbackNet) else false
 
         c.resetClip()
         c.fillRect(0f, 0f, vw, vh, t.mapBg)
-        val cc = cache
+        val tilesLoading = if (useTiles) drawBaseTiles(c, zoom, nowMs, if (dark) BASE_NIGHT else BASE_DAY) else false
+        val loading = loadingData || tilesLoading
+        val cc = cache?.takeIf { drawOwn }
         if (cc != null) {
             drawAreas(c, t, cc, zoom)
             drawLines(c, t, cc, zoom)
@@ -165,6 +173,7 @@ class ConfirmMap {
         sel?.let { drawProperty(c, t, it, cc) }
         if (cc != null) drawRoads(c, t, cc, zoom)
         (route ?: demoRoute(info))?.let { drawRoute(c, t, it, info) }
+        if (useTiles && zoom < 15.0) drawBaseTiles(c, zoom, nowMs, if (dark) REF_NIGHT else REF_DAY)   // place names
         if (cc != null && zoom >= 14.5) drawLabels(c, t, cc, zoom)
         sel?.let { drawAlternatives(c, t, it) }
         drawArrival(c, t, info?.arrival, sel)
@@ -172,8 +181,8 @@ class ConfirmMap {
         for ((i, cd) in cands.withIndex()) if (cd !== sel) drawNumbered(c, t, cd, i + 1, cands.size > 1)
         sel?.let { drawDestinationPin(c, t, it, cands.indexOf(it) + 1, cands.size > 1) }
         rider?.let { drawRider(c, t, it) }
-        if ((cc == null || visibleCount == 0) && !loading) noMapCard(c, t)
-        c.text("© OpenStreetMap contributors", vw - 6f, vh - 5f, 9f, if (dark) 0xCCFFFFFF.toInt() else 0xAA000000.toInt(), false, TextAlign.RIGHT)
+        if (!useTiles && (cc == null || visibleCount == 0) && !loading) noMapCard(c, t)
+        c.text("© OpenStreetMap contributors" + (if (useTiles) " · © Esri" else ""), vw - insetX - 6f, vh - insetY - 5f, 9f, if (dark) 0xCCFFFFFF.toInt() else 0xAA000000.toInt(), false, TextAlign.RIGHT)
         c.flush()
 
         val ms = kotlin.js.Date.now() - t0
@@ -411,7 +420,8 @@ class ConfirmMap {
             for (j in 0 until n - 1) {
                 val a = w.nodes[j]; val b = w.nodes[j + 1]
                 val x0 = sx(cc.nx[a]); val y0 = sy(cc.ny[a]); val x1 = sx(cc.nx[b]); val y1 = sy(cc.ny[b])
-                val onScreen = x0 in 16f..vw - 16f && y0 in 16f..vh - 16f && x1 in 16f..vw - 16f && y1 in 16f..vh - 16f
+                val lx = insetX + 16f; val ly = insetY + 16f; val hx = vw - insetX - 16f; val hy = vh - insetY - 16f
+                val onScreen = x0 in lx..hx && y0 in ly..hy && x1 in lx..hx && y1 in ly..hy
                 val len = hypot(x1 - x0, y1 - y0)
                 if (len < 0.5f) continue
                 val sa = atan2(y1 - y0, x1 - x0)
@@ -647,11 +657,45 @@ class ConfirmMap {
         return out.takeIf { it.size >= 2 }
     }
 
+    /**
+     * Hidden margin of the picture on each side (logical px): the host renders larger than its view so a pinch
+     * or drag shows map instead of blank edges until the next picture. Attribution and cards stay inside it.
+     */
+    var insetX = 0f
+    var insetY = 0f
+
+    private var tileKey = ""
+    private var tileUntil = 0.0
+
+    /**
+     * Web-Mercator tiles under / over the map ([url] with {z}/{y}/{x}). Returns true for ~2 s after the visible
+     * tile set changed, so the host draws again while they arrive (the host loads tiles asynchronously).
+     */
+    private fun drawBaseTiles(c: JsCanvas, zoom: Double, nowMs: Double, url: String): Boolean {
+        val zt = floor(zoom + 0.35).toInt().coerceIn(3, 16)           // the canvas basemap stops at 16
+        val n = 1 shl zt
+        val k = (scale / (256.0 * n)).toFloat()                       // screen px per tile px
+        val tx0 = floor(ox * n).toInt().coerceAtLeast(0)
+        val tx1 = floor((ox + vw / scale) * n).toInt().coerceAtMost(n - 1)
+        val ty0 = floor(oy * n).toInt().coerceAtLeast(0)
+        val ty1 = floor((oy + vh / scale) * n).toInt().coerceAtMost(n - 1)
+        if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 120) return false
+        for (ty in ty0..ty1) for (tx in tx0..tx1) {
+            val e = ((tx.toDouble() / n - ox) * scale).toFloat()
+            val f = ((ty.toDouble() / n - oy) * scale).toFloat()
+            val u = url.replace("{z}", zt.toString()).replace("{y}", ty.toString()).replace("{x}", tx.toString())
+            c.tile(u, -0.6f, -0.6f, 256.6f, -0.6f, -0.6f, 256.6f, k, 0f, 0f, k, e, f, quad = true)
+        }
+        val key = "$url|$zt|$tx0|$ty0|$tx1|$ty1"
+        if (key != tileKey) { tileKey = key; tileUntil = nowMs + 2000.0 }
+        return nowMs < tileUntil
+    }
+
     private fun noMapCard(c: JsCanvas, t: DashTheme) {
         val msg = "No map here yet"
         val sub = if (OfflineMap.ready) "This area is outside the offline map" else "Download the offline map in Settings"
         val w = max(c.textWidth(msg, 15f, true), c.textWidth(sub, 12f, false)) + 28f
-        val x = (vw - w) / 2; val y = 56f   // below the app's verification pill
+        val x = (vw - w) / 2; val y = 56f + insetY   // below the app's verification pill
         c.fillRoundRect(x, y, w, 46f, 12f, if (dark) 0xE6202124.toInt() else 0xF2FFFFFF.toInt())
         c.text(msg, vw / 2, y + 20f, 15f, if (dark) 0xFFFFFFFF.toInt() else 0xFF202124.toInt(), true, TextAlign.CENTER)
         c.text(sub, vw / 2, y + 37f, 12f, if (dark) 0xFFBDC1C6.toInt() else 0xFF5F6368.toInt(), false, TextAlign.CENTER)
@@ -699,6 +743,13 @@ class ConfirmMap {
 
     companion object {
         private val SITE_KINDS = setOf(MapArea.BUILDING, MapArea.COMMERCIAL, MapArea.CAMPUS, MapArea.PARKING, MapArea.PLAZA)
+        /** From this zoom our own (offline / downloaded) roads are drawn; below it only the tile basemap. */
+        private const val OWN_DATA_ZOOM = 14.0
+        // Same Esri canvas basemap as DashRenderer.baseUrlDay / baseUrlNight / refUrl* (dash overview).
+        private const val BASE_DAY = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+        private const val BASE_NIGHT = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+        private const val REF_DAY = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+        private const val REF_NIGHT = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
         /** Web Mercator x in world units (0..1). */
         fun wx(lon: Double) = (lon + 180.0) / 360.0
         /** Web Mercator y in world units (0..1, north at 0). */

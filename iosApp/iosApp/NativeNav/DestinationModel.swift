@@ -128,7 +128,8 @@ struct DestCandidate: Decodable, Equatable, Identifiable {
             var label = name
             if let u = s.upstream, u.lowercased() != "unknown" {
                 let un = DestInfo.upstreamName(u)
-                if !un.isEmpty && un != name && !name.contains(un) { label += " (\(un))" }
+                let osmBoth = un == "OpenStreetMap" && name.contains("OSM")   // "Nominatim (OSM)" already says it
+                if !un.isEmpty && un != name && !name.contains(un) && !osmBoth { label += " (\(un))" }
             }
             if seen.insert(label).inserted { out.append(label) }
         }

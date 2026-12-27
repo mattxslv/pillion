@@ -11,48 +11,57 @@ struct WaypointHome: View {
     @State private var showSettings = false
     @State private var showMirroring = false
     @State private var showConfirm = false
-    /// Full-screen map (tap the dash picture).
-    @State private var showMap = false
     /// The request/state the confirmation screen last opened for by itself (it opens once per request and state).
     @State private var autoOpenedFor = ""
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var typing: Bool
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
+    /// Bottom sheet pulled up (all cards) or down (status + quick places; the map fills the rest).
+    @State private var sheetUp = false
+    @Environment(\.colorScheme) private var scheme
+    private let sheetPeek: CGFloat = 250
+
+    // Layout (2026-12-27 rider request): the map fills the screen like a map app, a floating search bar on top,
+    // round map buttons on the right, and Waypoint's own cards in a bottom sheet.
     var body: some View {
         NavigationView {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    statusCard
-                    requestStatus
-                    if let d = dest.info { destinationCard(d) }
-                    previewCard
-                    destinationCard
-                    quickRow
-                    if !session.recents.isEmpty { recentsCard }
-                    Text("Share any place from Google Maps or Apple Maps to Waypoint and the route starts on the dash, even with the app closed.")
-                        .font(.footnote).foregroundColor(.secondary).padding(.horizontal, 4)
+            ZStack(alignment: .top) {
+                ConfirmMapView(controller: dest, allowsPinPlacement: false, onTouch: { typing = false; if sheetUp { withAnimation(.spring()) { sheetUp = false } } })
+                    .ignoresSafeArea()
+                if !sheetUp { mapButtons }
+                HomeSheet(up: $sheetUp, peek: sheetPeek) { sheetContent }
+                    .ignoresSafeArea(.keyboard)
+                VStack(spacing: 8) {
+                    searchBar
+                    if typing || !session.suggestions.isEmpty { suggestionsPanel }
                 }
-                .padding(16)
-                // (On the content, not next to the mirroring cover: one full-screen cover per view.)
-                .fullScreenCover(isPresented: $showConfirm) { DestinationConfirmView(onChangeDestination: changeDestination) }
+                .padding(.horizontal, 12).padding(.top, 6)
             }
-            .background(Color(.systemGroupedBackground).ignoresSafeArea())
-            .navigationTitle("Waypoint")
+            .navigationBarHidden(true)
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { typing = false }
                 }
             }
             .onAppear {
                 session.preloadPlaces()
                 dest.setHomeVisible(true)
+                dest.setDark(scheme == .dark)
+                dest.setMapVisible(true, browsing: true)
                 #if DEBUG
                 if dest.startDemoIfRequested() { showConfirm = true }
                 #endif
             }
-            .onDisappear { dest.setHomeVisible(false) }
-            .onReceive(tick) { _ in session.pollShareChoices(); dest.poll() }
+            .onDisappear { dest.setHomeVisible(false); dest.setMapVisible(false) }
+            .onChange(of: scheme) { dest.setDark($0 == .dark) }
+            // The check screen shares the map controller and switches it off when it closes: switch it back on.
+            .onChange(of: showConfirm) { open in
+                if !open { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { dest.setMapVisible(true, browsing: true) } }
+            }
+            // Once a second: the rider dot / route on the home map move (the render is throttled by its own cost).
+            .onReceive(tick) { _ in session.pollShareChoices(); dest.poll(); if !showConfirm && !sheetUp { dest.requestRender() } }
             // A destination needs the rider (choice, check, problem) while the app is open: show the check screen.
             .onChange(of: attentionKey) { _ in autoOpenConfirm() }
             .onChange(of: scenePhase) { ph in if ph == .active { autoOpenConfirm() } }
@@ -62,6 +71,125 @@ struct WaypointHome: View {
         .navigationViewStyle(.stack)
     }
 
+    // MARK: map screen parts
+
+    /// The cards, in the bottom sheet. The check screen's cover hangs here (one full-screen cover per view).
+    private var sheetContent: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            statusCard
+            requestStatus
+            if let d = dest.info { destinationCard(d) }
+            quickRow
+            if !session.navStatus.isEmpty {
+                Text(session.navStatus).font(.caption.monospaced()).foregroundColor(.secondary).lineLimit(2)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("On the dash").font(.headline)
+                previewCard
+            }
+            if !session.recents.isEmpty { recentsCard }
+            Text("Share any place from Google Maps or Apple Maps to Waypoint and the route starts on the dash, even with the app closed.")
+                .font(.footnote).foregroundColor(.secondary).padding(.horizontal, 4)
+        }
+        .simultaneousGesture(TapGesture().onEnded { typing = false })
+        .fullScreenCover(isPresented: $showConfirm) { DestinationConfirmView(onChangeDestination: changeDestination) }
+    }
+
+    /// Floating search bar: the field, clear / go, and Settings.
+    private var searchBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundColor(.secondary)
+            TextField("Where to?", text: $destination)
+                .autocapitalization(.none).disableAutocorrection(true)
+                .focused($typing)
+                .submitLabel(.go)
+                .onSubmit { go() }
+                .onChange(of: destination) { session.updateSuggestions($0) }
+            if !destination.isEmpty {
+                Button { destination = ""; session.updateSuggestions("") } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+                }
+                .accessibilityLabel("Clear")
+                Button { go() } label: {
+                    Image(systemName: "arrow.triangle.turn.up.right.diamond.fill").font(.title3).foregroundColor(.accentColor)
+                }
+                .accessibilityLabel("Go")
+            }
+            Divider().frame(height: 22)
+            Button { typing = false; showSettings = true } label: {
+                Image(systemName: "gearshape.fill").font(.title3).foregroundColor(.secondary)
+            }
+            .accessibilityLabel("Settings")
+        }
+        .padding(.horizontal, 16).padding(.vertical, 13)
+        .background(Capsule().fill(Color(.systemBackground)).shadow(color: .black.opacity(0.18), radius: 6, y: 2))
+    }
+
+    /// Suggestions under the search bar while typing.
+    private var suggestionsPanel: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !session.suggestionsTitle.isEmpty {
+                Text(session.suggestionsTitle).font(.caption.bold()).foregroundColor(.orange).padding(.vertical, 6)
+            }
+            if session.suggestions.isEmpty {
+                Text(destination.isEmpty ? "Type a shop, place, address or lat,lon" : "Press Go to search for \u{201C}\(destination)\u{201D}")
+                    .font(.subheadline).foregroundColor(.secondary).padding(.vertical, 10)
+            }
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(session.suggestions) { s in
+                        Button { destination = s.name; typing = false; session.pick(s) } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "mappin.circle.fill").font(.title3).foregroundColor(.accentColor)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(s.name).font(.subheadline.bold()).foregroundColor(.primary).lineLimit(1)
+                                    Text([s.address, s.km >= 0 ? String(format: "%.1f km", s.km) : "", s.category]
+                                            .filter { !$0.isEmpty }.joined(separator: " · "))
+                                        .font(.caption).foregroundColor(.secondary).lineLimit(1)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 9)
+                        }
+                        Divider()
+                    }
+                }
+            }
+            .frame(maxHeight: 320)
+            if !session.suggestions.isEmpty {
+                Text(session.placesAttribution.isEmpty
+                     ? "Places © Overture Maps Foundation · Search © OpenStreetMap contributors (Nominatim, Photon)"
+                     : session.placesAttribution)
+                    .font(.caption2).foregroundColor(.secondary).padding(.top, 4)
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Color(.systemBackground)).shadow(color: .black.opacity(0.15), radius: 6, y: 2))
+    }
+
+    /// Round map buttons on the right, above the sheet.
+    private var mapButtons: some View {
+        VStack(spacing: 12) {
+            Spacer()
+            if dest.info != nil {
+                roundButton("mappin.and.ellipse", "Show the destination") { dest.recenter() }
+            }
+            roundButton("location.fill", "Show my position") { dest.centerOnRider() }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.trailing, 14)
+        .padding(.bottom, sheetPeek + 14)
+        .ignoresSafeArea(edges: .bottom)
+    }
+
+    private func roundButton(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 19, weight: .semibold))
+                .frame(width: 52, height: 52)
+                .background(Circle().fill(Color(.systemBackground)).shadow(color: .black.opacity(0.2), radius: 5, y: 2))
+        }
+        .accessibilityLabel(label)
+    }
+
     private var attentionKey: String {
         guard let i = dest.info, i.needsAttention else { return "" }
         return "\(i.reqId ?? i.label ?? "")|\(i.state)"
@@ -69,7 +197,7 @@ struct WaypointHome: View {
 
     private func autoOpenConfirm() {
         let key = attentionKey
-        guard !key.isEmpty, scenePhase == .active, key != autoOpenedFor, !showSettings, !showMirroring, !showMap else { return }
+        guard !key.isEmpty, scenePhase == .active, key != autoOpenedFor, !showSettings, !showMirroring else { return }
         autoOpenedFor = key
         showConfirm = true
     }
@@ -261,10 +389,6 @@ struct WaypointHome: View {
         Group {
             if let img = session.preview {
                 Image(uiImage: img).resizable().interpolation(.none).aspectRatio(contentMode: .fit)
-                    .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "arrow.up.left.and.arrow.down.right").font(.caption.weight(.bold))
-                            .padding(7).background(.ultraThinMaterial, in: Circle()).padding(8)
-                    }
             } else {
                 Rectangle().fill(Color.black).aspectRatio(480.0 / 234.0, contentMode: .fit)
                     .overlay(
@@ -275,77 +399,6 @@ struct WaypointHome: View {
                         })
             }
         }
-        .cornerRadius(14)
-        .contentShape(Rectangle())
-        .onTapGesture { showMap = true }
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Opens the full map")
-        .fullScreenCover(isPresented: $showMap) {
-            MapBrowserView(onCheckDestination: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showConfirm = true } })
-        }
-    }
-
-    private var destinationCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Image(systemName: "magnifyingglass").foregroundColor(.secondary)
-                TextField("Where to? Shop, place, address or lat,lon", text: $destination)
-                    .autocapitalization(.none).disableAutocorrection(true)
-                    .focused($typing)
-                    .submitLabel(.go)
-                    .onSubmit { go() }
-                    .onChange(of: destination) { session.updateSuggestions($0) }
-                if !destination.isEmpty {
-                    Button { destination = ""; session.updateSuggestions("") } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
-                    }
-                }
-            }
-            .padding(12)
-            .background(Color(.tertiarySystemGroupedBackground))
-            .cornerRadius(10)
-
-            if !session.suggestions.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    if !session.suggestionsTitle.isEmpty {
-                        Text(session.suggestionsTitle).font(.caption.bold()).foregroundColor(.orange).padding(.vertical, 6)
-                    }
-                    ForEach(session.suggestions) { s in
-                        Button { destination = s.name; typing = false; session.pick(s) } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: "mappin.circle").foregroundColor(.accentColor)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(s.name).font(.subheadline.bold()).foregroundColor(.primary).lineLimit(1)
-                                    Text([s.address, s.km >= 0 ? String(format: "%.1f km", s.km) : "", s.category]
-                                            .filter { !$0.isEmpty }.joined(separator: " · "))
-                                        .font(.caption).foregroundColor(.secondary).lineLimit(1)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
-                        }
-                        Divider()
-                    }
-                    Text(session.placesAttribution.isEmpty
-                         ? "Places © Overture Maps Foundation · Search © OpenStreetMap contributors (Nominatim, Photon)"
-                         : session.placesAttribution)
-                        .font(.caption2).foregroundColor(.secondary).padding(.top, 4)
-                }
-            }
-
-            HStack {
-                Button { go() } label: { Label("Go", systemImage: "arrow.triangle.turn.up.right.diamond.fill").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(destination.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            if !session.navStatus.isEmpty {
-                Text(session.navStatus).font(.caption.monospaced()).foregroundColor(.secondary)
-            }
-            if !session.running {
-                Text("Start navigation (or connect the bike) and the route goes to the dash.").font(.caption2).foregroundColor(.secondary)
-            }
-        }
-        .padding(14)
-        .background(Color(.secondarySystemGroupedBackground))
         .cornerRadius(14)
     }
 
@@ -557,5 +610,61 @@ struct MirroringScreen: View {
             }
             .padding(.top, 52).padding(.leading, 12)
         }
+    }
+}
+
+/// Dragging the home screen closes the keyboard (iOS 16+; on iOS 15 the tap-outside and Done key do it).
+struct DismissKeyboardOnScroll: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) { content.scrollDismissesKeyboard(.immediately) } else { content }
+    }
+}
+
+/// Map-app bottom sheet: drag the handle (or the header strip) up for all cards, down to show the map.
+/// Two positions: [peek] points high, or most of the screen. iOS 15 compatible (no presentation detents).
+struct HomeSheet<Content: View>: View {
+    @Binding var up: Bool
+    let peek: CGFloat
+    @ViewBuilder var content: () -> Content
+    @GestureState private var drag: CGFloat = 0
+
+    var body: some View {
+        GeometryReader { geo in
+            let full = max(peek, geo.size.height - 90)
+            let base = up ? full : peek
+            let h = min(full + 20, max(110, base - drag))
+            VStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    Capsule().fill(Color.secondary.opacity(0.45)).frame(width: 40, height: 5)
+                }
+                .frame(maxWidth: .infinity).frame(height: 24)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture()
+                        .updating($drag) { v, s, _ in s = v.translation.height }
+                        .onEnded { v in
+                            let dy = v.predictedEndTranslation.height
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                                if dy < -60 { up = true } else if dy > 60 { up = false }
+                            }
+                        }
+                )
+                .onTapGesture { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { up.toggle() } }
+                .accessibilityLabel(up ? "Show the map" : "Show all cards")
+                .accessibilityAddTraits(.isButton)
+                ScrollView(showsIndicators: false) {
+                    content().padding(.horizontal, 16).padding(.bottom, 30)
+                }
+            }
+            .frame(width: geo.size.width, height: h, alignment: .top)
+            .background(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(Color(.systemGroupedBackground))
+                    .shadow(color: .black.opacity(0.22), radius: 10, y: -2)
+                    .ignoresSafeArea(edges: .bottom)
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        }
+        .ignoresSafeArea(edges: .bottom)
     }
 }

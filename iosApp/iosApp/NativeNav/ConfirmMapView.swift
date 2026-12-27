@@ -8,7 +8,7 @@ struct MapCamera: Equatable {
     var lon: Double
     var zoom: Double
 
-    static let minZoom = 12.0
+    static let minZoom = 7.0      // the tile basemap covers the whole country (own roads from zoom 14)
     static let maxZoom = 19.5
 
     var isSet: Bool { lat.isFinite && lon.isFinite && zoom.isFinite }
@@ -94,6 +94,8 @@ struct ConfirmMapView: UIViewRepresentable {
     @ObservedObject var controller: DestinationController
     /// Long press places a pin (false while "Move pin" mode uses the centre crosshair instead).
     var allowsPinPlacement: Bool
+    /// Any touch on the map (tap or drag start): the home screen closes the keyboard with it.
+    var onTouch: () -> Void = {}
 
     func makeUIView(context: Context) -> ConfirmMapUIView {
         let v = ConfirmMapUIView()
@@ -107,9 +109,13 @@ struct ConfirmMapView: UIViewRepresentable {
 
     func updateUIView(_ v: ConfirmMapUIView, context: Context) {
         v.allowsPinPlacement = allowsPinPlacement
+        v.onTouch = onTouch
         if v.cameraRevision != controller.cameraRevision {
+            let first = v.cameraRevision < 0
             v.cameraRevision = controller.cameraRevision
-            v.setCamera(controller.camera)
+            // +/- buttons, recentre: glide to the new camera (the old picture scales), then the new one replaces it.
+            if first { v.setCamera(controller.camera) }
+            else { UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState]) { v.setCamera(controller.camera) } }
         }
         v.show(controller.frame)
         v.pendingPin = controller.pendingPin
@@ -122,6 +128,7 @@ final class ConfirmMapUIView: UIView, UIGestureRecognizerDelegate {
     var onHit: ((ConfirmFrame.Hit) -> Void)?
     var onPinDropped: ((Double, Double) -> Void)?
     var allowsPinPlacement = true
+    var onTouch: (() -> Void)?
     var cameraRevision = -1
     /// A pin the rider just dropped, shown until the script's own picture includes it.
     var pendingPin: PlacePoint? { didSet { if pendingPin != oldValue { layoutPin() } } }
@@ -165,6 +172,13 @@ final class ConfirmMapUIView: UIView, UIGestureRecognizerDelegate {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// Back on screen (e.g. the home map after the check screen closed): the shared controller renders for the
+    /// view size it heard last, so tell it ours again.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil && bounds.width > 0 && bounds.height > 0 { lastSize = bounds.size; onSizeChange?(bounds.size) }
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -249,6 +263,7 @@ final class ConfirmMapUIView: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func handlePan(_ g: UIPanGestureRecognizer) {
+        if g.state == .began { onTouch?() }
         let t = g.translation(in: self)
         g.setTranslation(.zero, in: self)
         camera = camera.panned(by: t)
@@ -284,6 +299,7 @@ final class ConfirmMapUIView: UIView, UIGestureRecognizerDelegate {
     }
 
     @objc private func handleTap(_ g: UITapGestureRecognizer) {
+        onTouch?()
         guard let f = frameShown else { return }
         let p = g.location(in: self)
         var best: ConfirmFrame.Hit?

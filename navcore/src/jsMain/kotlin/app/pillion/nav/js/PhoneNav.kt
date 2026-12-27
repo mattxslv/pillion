@@ -1620,6 +1620,9 @@ class PhoneNav {
     private val confirmMap = ConfirmMap()
     /** Dark colours for the confirmation map (the phone's appearance, set by the app). */
     var confirmDark: Boolean get() = confirmMap.dark; set(v) { confirmMap.dark = v }
+    /** Hidden overscan margin of the confirmation picture (logical px each side), set by newer hosts. */
+    var confirmInsetX: Double get() = confirmMap.insetX.toDouble(); set(v) { confirmMap.insetX = v.toFloat() }
+    var confirmInsetY: Double get() = confirmMap.insetY.toDouble(); set(v) { confirmMap.insetY = v.toFloat() }
     /** Interactive confirmation map at phone size (see ConfirmMap.frame); returns a JSON status. */
     fun confirmFrame(nowMs: Double, width: Int, height: Int, centerLat: Double, centerLon: Double, zoom: Double): String =
         confirmMap.frame(nowMs, width, height, centerLat, centerLon, zoom, destinationInfo(),

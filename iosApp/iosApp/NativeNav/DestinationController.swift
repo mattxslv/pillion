@@ -187,8 +187,14 @@ final class DestinationController: ObservableObject {
             return
         }
         renderBusy = true; renderAgain = false; lastRenderStart = Date()
-        let cam = camera, size = viewSize, scale = renderScale(viewSize), dk = dark
-        let w = Int(size.width.rounded()), h = Int(size.height.rounded())
+        // Rendered 25 % larger on each side than the view (hidden margin): a pinch out or a drag shows map,
+        // not blank edges, until the next picture arrives (ConfirmMap insetX / insetY keep labels inside).
+        let size = viewSize
+        let mx = (size.width * 0.25).rounded(), my = (size.height * 0.25).rounded()
+        let big = CGSize(width: size.width + 2 * mx, height: size.height + 2 * my)
+        let cam = camera, scale = renderScale(big), dk = dark
+        let w = Int(big.width.rounded()), h = Int(big.height.rounded())
+        let w0 = Int(size.width.rounded()), h0 = Int(size.height.rounded())
         engine.queue.async {
             let t0 = CFAbsoluteTimeGetCurrent()
             var out: ConfirmFrame?
@@ -196,7 +202,8 @@ final class DestinationController: ObservableObject {
             if self.engine.isReady {
                 let now = Date().timeIntervalSince1970 * 1000
                 if let r = self.engine.renderConfirm(width: w, height: h, scale: scale, lat: cam.isSet ? cam.lat : .nan,
-                                                     lon: cam.isSet ? cam.lon : .nan, zoom: cam.zoom, dark: dk, nowMs: now) {
+                                                     lon: cam.isSet ? cam.lon : .nan, zoom: cam.zoom, dark: dk, nowMs: now,
+                                                     inset: CGSize(width: mx, height: my)) {
                     let st = Self.decodeStatus(r.status)
                     loading = (st?.loading ?? 0) != 0
                     data = st?.data ?? "none"
@@ -206,10 +213,10 @@ final class DestinationController: ObservableObject {
                                            size: CGSize(width: w, height: h), hits: st?.hits ?? [], interactive: true)
                     }
                     stats = "js \(Int(r.jsMs)) ms · draw \(Int(r.drawMs)) ms · \(data)"
-                } else if let cg = self.engine.renderOverview(width: w, height: h, scale: Int(scale.rounded()), nowMs: now) {
+                } else if let cg = self.engine.renderOverview(width: w0, height: h0, scale: Int(scale.rounded()), nowMs: now) {
                     // Older script: the static overview (route choice / route), no gestures.
                     out = ConfirmFrame(image: UIImage(cgImage: cg, scale: CGFloat(Int(scale.rounded())), orientation: .up),
-                                       camera: .unset, size: CGSize(width: w, height: h), hits: [], interactive: false)
+                                       camera: .unset, size: CGSize(width: w0, height: h0), hits: [], interactive: false)
                     data = "overview"
                 }
             }

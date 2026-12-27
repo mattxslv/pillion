@@ -649,9 +649,12 @@ extension ScriptEngine {
     /// The interactive confirmation map at `width` x `height` points, rasterised at `scale`. nil when the
     /// script has no confirmFrame (older script: use renderOverview). NaN centre = "on the destination".
     func renderConfirm(width: Int, height: Int, scale: CGFloat, lat: Double, lon: Double, zoom: Double,
-                       dark: Bool, nowMs: Double) -> ConfirmRender? {
+                       dark: Bool, nowMs: Double, inset: CGSize = .zero) -> ConfirmRender? {
         guard let n = nav, has("confirmFrame") else { return nil }
         n.setValue(dark, forProperty: "confirmDark")
+        // Older scripts ignore these (they then draw attribution in the hidden margin; harmless).
+        n.setValue(Double(inset.width), forProperty: "confirmInsetX")
+        n.setValue(Double(inset.height), forProperty: "confirmInsetY")
         let t0 = CFAbsoluteTimeGetCurrent()
         let st = n.invokeMethod("confirmFrame", withArguments: [nowMs, width, height, lat, lon, zoom])?.toString() ?? ""
         let t1 = CFAbsoluteTimeGetCurrent()
