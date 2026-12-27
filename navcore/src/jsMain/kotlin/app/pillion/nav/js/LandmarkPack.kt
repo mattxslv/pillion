@@ -1,0 +1,157 @@
+package app.pillion.nav.js
+
+import app.pillion.nav.geo.LatLng
+import app.pillion.nav.search.AdminHit
+import app.pillion.nav.search.LandmarkIndex
+import app.pillion.nav.search.LandmarkTile
+import app.pillion.nav.search.PoiCandidate
+import app.pillion.nav.search.PositionCheck
+import app.pillion.nav.search.PositionReport
+import kotlin.js.Date
+
+/**
+ * Landmark pack (OpenStreetMap outlines + arrival features, Wikidata points, Overture suspect coordinates;
+ * built by tools/places/osm_landmarks.py, format in docs/POI_ACCURACY.md), stored next to the offline map /
+ * places pack on the map server as landmarks-manifest.json + landmarks-<lat>_<lon>.bin (0.5° tiles, raw DEFLATE).
+ *
+ * Tiles are loaded on demand around the points asked for (at most [MAX_TILES]), released after 10 idle minutes.
+ * Not wired into the download button / share flow yet: the confidence / arrival layers call [index] or [check].
+ */
+object LandmarkPack {
+    private const val MANIFEST = "landmarks-manifest.json"
+    private const val MAX_TILES = 6
+    private const val REACH_DEG = 0.25
+    private fun local(remote: String) = "map-$remote"
+
+    private class Tile(val key: String, val file: String, val size: Double, val minLon: Double, val minLat: Double,
+                       val maxLon: Double, val maxLat: Double) {
+        var data: LandmarkTile? = null
+        var lastUse = 0.0
+    }
+
+    private var tiles: List<Tile> = emptyList()
+    private var tilesFrom = ""
+    private var downloading = false
+    var status = ""; private set
+
+    private fun readText(file: String): String? {
+        val size = NavHost.fileSize(file)
+        if (size <= 0) return null
+        return NavHost.readChunk(file, 0.0, size, false)
+    }
+
+    private fun manifest(): dynamic = try { JSON.parse<dynamic>(readText(local(MANIFEST))!!) } catch (e: Throwable) { null }
+
+    private fun tileList(m: dynamic): List<Tile> {
+        val built = (m.built as String?) ?: ""
+        if (tiles.isNotEmpty() && tilesFrom == built) return tiles
+        val out = ArrayList<Tile>()
+        val arr = m.tiles
+        if (arr != null) for (i in 0 until (arr.length as Int)) {
+            val t = arr[i]; val b = t.bbox
+            out += Tile(t.key as String, t.file as String, (t.size as Number).toDouble(), (b[0] as Number).toDouble(),
+                (b[1] as Number).toDouble(), (b[2] as Number).toDouble(), (b[3] as Number).toDouble())
+        }
+        tiles = out; tilesFrom = built
+        return out
+    }
+
+    private fun present(t: Tile) = NavHost.fileSize(local(t.file)) == t.size
+
+    fun available(): Boolean {
+        if (!OfflineMap.supported()) return false
+        val m = manifest() ?: return false
+        val ts = tileList(m)
+        return ts.isNotEmpty() && ts.all { present(it) }
+    }
+
+    private fun load(t: Tile): Boolean {
+        if (t.data != null) return true
+        if (!present(t)) return false
+        return try {
+            val t0 = Date.now()
+            val loaded = tiles.filter { it.data != null }.sortedBy { it.lastUse }
+            for (old in loaded.take(maxOf(0, loaded.size - (MAX_TILES - 1)))) old.data = null
+            val file = local(t.file)
+            val text = NavHost.readChunk(file, 0.0, NavHost.fileSize(file), true) ?: return false
+            t.data = LandmarkTile(text)
+            NavHost.log("nav: landmarks tile ${t.key}: ${t.data!!.landmarks.size} in ${(Date.now() - t0).toInt()} ms")
+            true
+        } catch (e: Throwable) {
+            NavHost.log("nav: landmarks tile ${t.key}: ${e.message}"); false
+        }
+    }
+
+    /** Index of the tiles within ~28 km of any of [points] (loaded now; empty when the pack isn't on the phone). */
+    fun index(points: List<LatLng>): LandmarkIndex {
+        val idx = LandmarkIndex()
+        if (!OfflineMap.supported() || points.isEmpty()) return idx
+        val m = manifest() ?: return idx
+        val now = Date.now()
+        val want = tileList(m).filter { t ->
+            points.any { p -> p.lon >= t.minLon - REACH_DEG && p.lon < t.maxLon + REACH_DEG && p.lat >= t.minLat - REACH_DEG && p.lat < t.maxLat + REACH_DEG }
+        }.sortedBy { t -> points.minOf { p -> val cx = (t.minLon + t.maxLon) / 2; val cy = (t.minLat + t.maxLat) / 2; (p.lon - cx) * (p.lon - cx) + (p.lat - cy) * (p.lat - cy) } }
+            .take(MAX_TILES)
+        for (t in want) { t.lastUse = now; if (load(t)) idx.add(t.data!!) }
+        return idx
+    }
+
+    /** [PositionCheck.check] with the tiles around the candidate and the stated town's [centres]; null without the pack. */
+    fun check(c: PoiCandidate, adminAt: ((Double, Double) -> AdminHit?)? = null, others: List<PoiCandidate> = emptyList(),
+              centres: List<LatLng> = emptyList()): PositionReport? {
+        val idx = index(listOf(c.pos) + centres)
+        if (idx.landmarks.isEmpty()) return null
+        return try { PositionCheck.check(c, idx, adminAt, others, centres) } catch (e: Throwable) { NavHost.log("nav: position check: ${e.message}"); null }
+    }
+
+    fun tick(nowMs: Double) {
+        for (t in tiles) if (t.data != null && nowMs - t.lastUse > 600_000) t.data = null
+    }
+
+    /** Download (or update) the pack from the map server (same folder as the places pack). */
+    fun download(done: () -> Unit = {}) {
+        if (!OfflineMap.supported() || downloading) return
+        downloading = true
+        status = "Landmarks: checking…"
+        val base = OfflineMap.baseUrl
+        NavHost.download(base + MANIFEST, local(MANIFEST) + ".new") { fin, _, err ->
+            if (!fin) return@download
+            val m = try { JSON.parse<dynamic>(readText(local(MANIFEST) + ".new")!!) } catch (e: Throwable) { null }
+            if (err != null || m == null || m.tiles == null) {
+                downloading = false; NavHost.deleteFile(local(MANIFEST) + ".new")
+                status = "Landmarks: not available on the map server"; done(); return@download
+            }
+            val old = manifest()
+            val oldFiles = if (old == null) emptySet() else tileList(old).map { it.file }.toSet()
+            tiles = emptyList(); tilesFrom = ""
+            val ts = tileList(m)
+            val todo = ts.filter { !present(it) }
+            var i = 0
+            fun next() {
+                if (i >= todo.size) {
+                    for (f in oldFiles - ts.map { it.file }.toSet()) NavHost.deleteFile(local(f))
+                    NavHost.download(base + MANIFEST, local(MANIFEST)) { d2, _, _ ->
+                        if (!d2) return@download
+                        NavHost.deleteFile(local(MANIFEST) + ".new")
+                        downloading = false; status = "Landmarks: ${ts.size} parts on the phone"; done()
+                    }
+                    return
+                }
+                val t = todo[i]
+                NavHost.download(base + t.file, local(t.file)) { d, _, e ->
+                    if (!d) return@download
+                    if (e != null) { downloading = false; status = "Landmarks: download failed ($e)"; done(); return@download }
+                    i++; next()
+                }
+            }
+            next()
+        }
+    }
+
+    fun delete() {
+        val m = manifest()
+        if (m != null) for (t in tileList(m)) NavHost.deleteFile(local(t.file))
+        NavHost.deleteFile(local(MANIFEST)); NavHost.deleteFile(local(MANIFEST) + ".new")
+        tiles = emptyList(); tilesFrom = ""
+    }
+}
