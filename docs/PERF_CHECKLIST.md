@@ -111,3 +111,21 @@ per frame, i.e. ~50 KB/s; 12 KB frames = 3–4 fps). Nothing below is verified o
 4. Latency compensation on vs off while riding slowly: the arrow should sit on the junction when the frame
    shows, not 1–2 m behind.
 5. Send a bug report (NAV TEST › Report bug) so the perf lines and frames can be read on the PC.
+
+## Destination search on the dash thread (2026-12-27)
+
+Search runs in the same JavaScriptCore context / serial queue as the dash renderer (no JIT in an app's JSContext).
+Measure with `node --jitless tools/search/perf_slices.js` (every script entry is timed; target: no slice > 100 ms).
+- Heavy search work goes through `navcore/.../js/Work.kt`: jobs run a step at a time from `PhoneNav.frame` (40 ms
+  per dash frame, 600 ms when no frame came for 0.7 s) and right after `submitRequest` / network callbacks. Steps:
+  places tiles read block by block (`OfflinePlaces.SearchJob`), tile searches in 700-line steps (`PlaceIndex.Search`),
+  landmark tiles parsed 400 lines per step (`LandmarkTile.Parser`, `LandmarkPack.prepare`), admin tables built in
+  pieces (`AdminAreas.warmStep`), one cluster / candidate / position check per slice (`ShareResolver`). Jobs only
+  warm caches or compute the same thing later: results never depend on the slicing (replay bench identical).
+- Never use Kotlin `Long`, `toDoubleOrNull`, `split(Regex)` or hash sets in per-line loops on the JS side: they are
+  10–100x slower without JIT. `search/Fast.kt` + `js/JsFast.kt` give engine-native equivalents with identical results.
+- Proposed app change (not built): `NavHost.later(ms, cb)` (ScriptEngine: `queue.asyncAfter(deadline: .now() +
+  .milliseconds(ms)) { cb.call(withArguments: []) }`, holding cb like `fetch` does). `Work.kt` already uses it when
+  present, so slices also run between dash frames (search finishes ~2-3x sooner with the dash on). The bigger
+  alternative is a second JSContext on its own queue for search only (needs the packs loaded twice, ~40 MB, and the
+  resolver's result handed across queues).

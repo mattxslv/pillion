@@ -625,6 +625,7 @@ class PhoneNav {
             NavHost.log("nav: request $reqId already ${cur.state}: ignored"); return
         }
         startRequest(reqId, text, lat, lon, source, demo != null || simulateOnline)
+        Work.pumpSoon()   // [perf] start the queued search work now (Work.kt)
     }
 
     /**
@@ -1443,6 +1444,7 @@ class PhoneNav {
             packsCheckedAt = nowMs
             if (OfflinePlaces.available()) { NavHost.log("nav: offline packs ready: resuming ${r.reqId}"); startRequest(r.reqId, r.text, r.lat, r.lon, r.source, r.simulate) }
         } }
+        Work.frame(nowMs)   // [perf] destination search, a slice per frame (Work.kt)
         if (afterFix != null && Date.now() > afterFixDeadline) {
             afterFix = null; say("no GPS position (30 s)"); fail("No GPS position: go outside and share again")
             afterFixTimeout?.let { t -> afterFixTimeout = null; t() }

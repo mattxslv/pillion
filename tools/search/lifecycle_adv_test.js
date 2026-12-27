@@ -121,7 +121,9 @@ test('pack download in progress (data files half written): no crash, no not_foun
     return [e !== 'not_found' && !(a.i.classification === 'VERIFIED' && a.sel && dist(a.sel, [14.58445, 121.05677]) > 400), JSON.stringify(brief(a.i))]; });
 // 3. three rapid different shares, then cancel the last
 test('three rapid different shares + cancel the newest: state idle for that reqId, nothing routes afterwards, older ones never revive',
-  async () => { nav = freshNav(); resetNet(); net.delay = { photon: 400, nominatim: 400, valhalla: 5 }; valhallaCalls = [];
+  // [perf agent] wait for the previous test's route (a second Valhalla call ~5 ms after its first) before counting:
+  // that tail of the old PhoneNav instance was counted here when the previous decision landed just before a poll.
+  async () => { await sleep(300); nav = freshNav(); resetNet(); net.delay = { photon: 400, nominatim: 400, valhalla: 5 }; valhallaCalls = [];
     nav.onLocation(FakeDate.now(), QC[0], QC[1], 0, 0, 10);
     nav.submitRequest('x1', 'SM Megamall', QC[0], QC[1], 10, 'share'); await sleep(20);
     nav.submitRequest('x2', 'Quezon Memorial Circle', QC[0], QC[1], 10, 'share'); await sleep(20);

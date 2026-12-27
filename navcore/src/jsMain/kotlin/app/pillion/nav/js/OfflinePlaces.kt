@@ -30,6 +30,7 @@ import kotlin.js.Date
  * Needs an app build with NavHost.readChunk/download (older builds search online only).
  */
 object OfflinePlaces {
+    init { JsFast.install() }   // perf: engine-native split / number parsing for the pack readers
     private const val MANIFEST = "places-manifest.json"
     private const val MAX_TILES = 4
     /** Tiles whose box comes within this of the search point are loaded (~28 km). */
@@ -174,16 +175,30 @@ object OfflinePlaces {
         if (!present(t)) return false
         return try {
             val t0 = Date.now()
-            // Room for it: drop the least recently used tiles first.
-            val loaded = tiles.filter { it.index != null }.sortedBy { it.lastUse }
-            for (old in loaded.take(maxOf(0, loaded.size - (MAX_TILES - 1)))) { old.index = null; NavHost.log("nav: places tile ${old.key} unloaded") }
             val text = readTile(t) ?: return false
-            t.index = PlaceIndex(text, t.minLat, t.minLon, "Overture Maps")
-            NavHost.log("nav: places tile ${t.key} loaded: ${t.index!!.count} in ${(Date.now() - t0).toInt()} ms")
+            install(t, text, t0)
             true
         } catch (e: Throwable) {
             NavHost.log("nav: places tile ${t.key}: ${e.message}"); status = "Places: damaged, download again"; false
         }
+    }
+
+    /** Index [text] as tile [t], making room first (the least recently used tiles are dropped). */
+    private fun install(t: Tile, text: String, t0: Double, folded: String? = null, newlines: Int = -1) {
+        val loaded = tiles.filter { it.index != null }.sortedBy { it.lastUse }
+        for (old in loaded.take(maxOf(0, loaded.size - (MAX_TILES - 1)))) { old.index = null; NavHost.log("nav: places tile ${old.key} unloaded") }
+        t.index = PlaceIndex(text, t.minLat, t.minLon, "Overture Maps", folded, newlines)
+        NavHost.log("nav: places tile ${t.key} loaded: ${t.index!!.count} in ${(Date.now() - t0).toInt()} ms")
+    }
+
+    /** The tiles [tilesFor] searches around [near] (null: [tilesFor] takes whatever is loaded). */
+    private fun wanted(ts: List<Tile>, near: LatLng?): List<Tile>? {
+        if (ts.size == 1) return ts
+        val p = near ?: return null
+        return ts.filter { p.lon >= it.minLon - REACH_DEG && p.lon < it.maxLon + REACH_DEG && p.lat >= it.minLat - REACH_DEG && p.lat < it.maxLat + REACH_DEG }
+            // The tile holding the point first, then by distance to its centre; at most MAX_TILES.
+            .sortedBy { val cx = (it.minLon + it.maxLon) / 2; val cy = (it.minLat + it.maxLat) / 2; (p.lon - cx) * (p.lon - cx) + (p.lat - cy) * (p.lat - cy) }
+            .take(MAX_TILES)
     }
 
     /** Tiles to search for a point: those whose box comes within [REACH_DEG] of it (loaded now). */
@@ -191,14 +206,103 @@ object OfflinePlaces {
         val m = manifest() ?: return emptyList()
         val ts = tileList(m)
         if (ts.size == 1) return if (load(ts[0])) ts else emptyList()
-        val p = near ?: return ts.filter { it.index != null }     // no position: whatever is loaded
-        val want = ts.filter { p.lon >= it.minLon - REACH_DEG && p.lon < it.maxLon + REACH_DEG && p.lat >= it.minLat - REACH_DEG && p.lat < it.maxLat + REACH_DEG }
-            // The tile holding the point first, then by distance to its centre; at most MAX_TILES.
-            .sortedBy { val cx = (it.minLon + it.maxLon) / 2; val cy = (it.minLat + it.maxLat) / 2; (p.lon - cx) * (p.lon - cx) + (p.lat - cy) * (p.lat - cy) }
-            .take(MAX_TILES)
+        val want = wanted(ts, near) ?: return ts.filter { it.index != null }     // no position: whatever is loaded
         val now = Date.now()
         for (t in want) t.lastUse = now
         return want.filter { load(it) }
+    }
+
+    /**
+     * [Work] job reading, a block at a time, the tiles a later [tilesFor] call for [near] loads (perf: a Metro Manila
+     * tile is ~100 000 places in ~40 blocks). Only warms the cache: [tilesFor] gives the same tiles with or without it.
+     */
+    /** [prepareTiles] for callers outside (e.g. before [atAddress]). */
+    fun prepareFor(near: LatLng?): Work.Job = if (OfflineMap.supported()) prepareTiles(near) else Work.Job { true }
+
+    private fun prepareTiles(near: LatLng?): Work.Job {
+        val m = manifest() ?: return Work.Job { true }
+        val want = wanted(tileList(m), near) ?: return Work.Job { true }
+        var i = 0; var b = 0
+        var sb: StringBuilder? = null
+        // The folded copy and the line count are built block by block too. lowerFold works char by char (JS
+        // lowercase is context-free except a final sigma, decided by the next char): folding whole lines gives the
+        // same text as folding the whole tile. A block not ending a line: the whole text is folded at the end.
+        var fb = StringBuilder(); var nl = 0; var foldOk = true
+        var t0 = 0.0
+        return Work.Job {
+            while (i < want.size && (want[i].index != null || !present(want[i]) || want[i].offsets == null)) { want[i].lastUse = Date.now(); i++ }
+            if (i >= want.size) return@Job true
+            val t = want[i]; val o = t.offsets!!
+            try {
+                if (sb == null) { sb = StringBuilder(); fb = StringBuilder(); nl = 0; foldOk = true; b = 0; t0 = Date.now() }
+                if (b < o.size - 1) {
+                    val chunk = NavHost.readChunk(local(t.file), o[b], o[b + 1] - o[b], true)
+                    if (chunk == null) { sb = null; i++; return@Job i >= want.size }   // (tilesFor will try, and fail, again)
+                    sb!!.append(chunk); b++
+                    if (foldOk) {
+                        if (b < o.size - 1 && !chunk.endsWith("\n")) foldOk = false
+                        else { fb.append(PlaceText.lowerFold(chunk)); var k = chunk.indexOf("\n"); while (k >= 0) { nl++; k = chunk.indexOf("\n", k + 1) } }
+                    }
+                } else {
+                    t.lastUse = Date.now()
+                    install(t, sb.toString(), t0, if (foldOk) fb.toString() else null, if (foldOk) nl else -1)
+                    sb = null; fb = StringBuilder(); i++
+                }
+            } catch (e: Throwable) { sb = null; i++ }   // (tilesFor will try, and log, again)
+            i >= want.size
+        }
+    }
+
+    /**
+     * [search] as a [Work] job, a slice at a time: tiles read block by block, each tile searched a few thousand lines
+     * per step, then the nationwide index. [result] = exactly what [search] returns.
+     */
+    class SearchJob(private val query: String, private val near: LatLng?, private val limit: Int, private val exact: Boolean) : Work.Job {
+        var result: List<Place> = emptyList(); private set
+        private val prep: Work.Job? = if (query.isBlank() || !OfflineMap.supported()) null else prepareTiles(near)
+        private var phase = if (prep == null) 9 else 0
+        private var n: NameIndex? = null
+        private var ts: List<Tile> = emptyList()
+        private var ti = 0
+        private var cur: PlaceIndex.Search? = null
+        private val all = ArrayList<Place>()
+        private var failed = false
+        private var area: AdminArea? = null
+        private var areaFailed: Throwable? = null
+
+        override fun step(): Boolean {
+            when (phase) {
+                0 -> if (prep!!.step()) phase = 1
+                1 -> {
+                    n = nameIndex()
+                    ts = if (near == null && n != null) emptyList() else tilesFor(near)
+                    phase = 2
+                }
+                2 -> {
+                    if (ti >= ts.size || failed) { phase = 3; return false }
+                    try {
+                        val s = cur ?: ts[ti].index!!.Search(query, near, limit, 40000, exact).also { cur = it }
+                        if (s.step(700)) { all += s.result; cur = null; ti++ }
+                    } catch (e: Throwable) { NavHost.log("nav: places search: ${e.message}"); failed = true; cur = null }
+                }
+                3 -> {
+                    // (searchNationwide in two steps: the named town, then the index search.)
+                    if (n != null) try { area = namedArea(query) } catch (e: Throwable) { areaFailed = e }
+                    phase = 4
+                }
+                4 -> {
+                    if (n != null) try { areaFailed?.let { throw it }; all += searchNationwide(query, near, limit, exact, area) }
+                    catch (e: Throwable) { NavHost.log("nav: places name search: ${e.message}") }
+                    result = when {
+                        all.isEmpty() -> emptyList()
+                        ts.size == 1 && n == null -> ArrayList(all)
+                        else -> PlaceText.dedupe(all.sortedWith(compareByDescending<Place> { it.nameMatch }.thenByDescending { it.score })).take(limit)
+                    }
+                    phase = 9
+                }
+            }
+            return phase == 9
+        }
     }
 
     // ------------------------------------------------------------ nationwide name index (format 3)
@@ -267,6 +371,19 @@ object OfflinePlaces {
         } catch (e: Throwable) { NavHost.log("nav: admin areas: ${e.message}"); null }
     }
 
+    /** [Work] job building the admin pack's and the name index's tables a piece per step (perf: once per app run). */
+    fun warmUp(): Work.Job {
+        var stage = 0
+        return Work.Job {
+            when (stage) {
+                0 -> { adminAreas(); stage = 1 }
+                1 -> if (adminAreas()?.warmStep() != false) stage = 2
+                2 -> { nameIndex(); stage = 3 }
+            }
+            stage >= 3
+        }
+    }
+
     /** Region / province / city / barangay at a point (offline), or null without the admin pack. */
     fun locate(lat: Double, lon: Double): AdminLocation? = adminAreas()?.locate(lat, lon)
 
@@ -311,9 +428,12 @@ object OfflinePlaces {
     }
 
     /** Nationwide name-index matches only ([NameIndex.search]), ranked from the town the query names, else from [near]. */
-    fun searchNationwide(query: String, near: LatLng?, limit: Int, exact: Boolean = false): List<Place> {
+    fun searchNationwide(query: String, near: LatLng?, limit: Int, exact: Boolean = false): List<Place> =
+        searchNationwide(query, near, limit, exact, if (nameIndex() == null) null else namedArea(query))
+
+    /** [searchNationwide] with [namedArea] of the query already found. */
+    private fun searchNationwide(query: String, near: LatLng?, limit: Int, exact: Boolean, area: AdminArea?): List<Place> {
         val n = nameIndex() ?: return emptyList()
-        val area = namedArea(query)
         val a = adminAreas()
         // Named town: distance to its polygon (0 inside), not to its box centre (Cebu City's box centre is in the hills).
         val dist: ((LatLng) -> Double)? = if (area != null && a != null) { p -> a.distanceM(area, p.lat, p.lon).coerceAtMost(2e6) / 1000.0 } else null

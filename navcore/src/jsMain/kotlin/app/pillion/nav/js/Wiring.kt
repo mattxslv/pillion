@@ -16,6 +16,8 @@ import app.pillion.nav.search.DestCandidate
 import app.pillion.nav.search.DestinationPlugins
 import app.pillion.nav.search.Entrance
 import app.pillion.nav.search.EvidenceProvider
+import app.pillion.nav.search.Fast
+import app.pillion.nav.search.distinctByKey
 import app.pillion.nav.search.Landmark
 import app.pillion.nav.search.LandmarkMatch
 import app.pillion.nav.search.PlaceKind
@@ -75,6 +77,14 @@ object OfflineEvidence : EvidenceProvider {
         return 0
     }
 
+    private fun centres(statedTowns: List<String>) = statedTowns.mapNotNull { t -> try { OfflinePlaces.findAdmin(t).firstOrNull()?.center } catch (e: Throwable) { null } }
+
+    /** [perf] The points [landmarksNamed] reads landmark tiles around (for LandmarkPack.prepare). */
+    fun landmarkPoints(points: List<LatLng>, statedTowns: List<String>): List<LatLng> = (points + centres(statedTowns)).distinct()
+
+    /** [perf] The points [position] reads landmark tiles around (for LandmarkPack.prepare). */
+    fun positionPoints(c: DestCandidate, statedTowns: List<String>): List<LatLng> = listOf(c.pos) + centres(statedTowns)
+
     override fun landmarksNamed(name: String, points: List<LatLng>, statedTowns: List<String>): List<DestCandidate> {
         if (!LandmarkPack.available() || name.isBlank()) return emptyList()
         val centres = statedTowns.mapNotNull { t -> try { OfflinePlaces.findAdmin(t).firstOrNull()?.center } catch (e: Throwable) { null } }
@@ -82,7 +92,7 @@ object OfflineEvidence : EvidenceProvider {
         if (pts.isEmpty()) return emptyList()
         val idx = LandmarkPack.index(pts)
         // Around what was found (5 km) and inside / near the stated towns (their centres, 15 km).
-        val near = (points.flatMap { idx.near(it, 5_000.0) } + centres.flatMap { idx.near(it, 15_000.0) }).distinctBy { it.id }
+        val near = Fast.distinctByKey(points.flatMap { idx.near(it, 5_000.0) } + centres.flatMap { idx.near(it, 15_000.0) }) { it.id }   // [perf] = distinctBy { it.id }
         val admin = LandmarkMatch.adminWords(*statedTowns.toTypedArray())
         val hits = LandmarkMatch.identify(name, null, null, near, admin).filter { it.relation == LandmarkMatch.Relation.SAME && it.landmark.source == "osm" }
         return hits.map { h ->
@@ -165,6 +175,13 @@ object LandmarkArrival : ArrivalPlanner {
     }
 
     override fun plan(c: DestCandidate, personalArrival: LatLng?, cb: (ArrivalPlan) -> Unit) {
+        // [perf] the landmark tiles around the place are loaded first, a slice at a time (already done for a resolver
+        // outcome, so then this runs at once, as before).
+        val warm = LandmarkPack.prepare(listOf(c.pos))
+        if (warm.step()) planNow(c, personalArrival, cb) else Work.submit(warm) { planNow(c, personalArrival, cb) }
+    }
+
+    private fun planNow(c: DestCandidate, personalArrival: LatLng?, cb: (ArrivalPlan) -> Unit) {
         val lm = landmarkOf(c)
         val rings = lm?.rings?.filter { it.outer }?.map { r -> r.lat.indices.map { LatLng(r.lat[it], r.lon[it]) } } ?: emptyList()
         val plan = try {

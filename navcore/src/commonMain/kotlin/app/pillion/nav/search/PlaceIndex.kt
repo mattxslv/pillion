@@ -53,21 +53,23 @@ object PlaceText {
         "city", "brgy", "barangay", "metro", "manila", "philippines", "ph", "village", "subd", "subdivision",
     )
 
-    private val ACCENTS = listOf("[àáâãäå]" to "a", "[ç]" to "c", "[èéêë]" to "e", "[ìíîï]" to "i", "[ñ]" to "n",
-        "[òóôõöø]" to "o", "[ùúûü]" to "u", "[ýÿ]" to "y").map { Regex(it.first) to it.second }
+    /** Accented letters and their plain letter (the classes are disjoint; the replacements are plain ASCII). */
+    val ACCENT_CLASSES = listOf("àáâãäå" to "a", "ç" to "c", "èéêë" to "e", "ìíîï" to "i", "ñ" to "n",
+        "òóôõöø" to "o", "ùúûü" to "u", "ýÿ" to "y")
+    private val ACCENTS = ACCENT_CLASSES.map { Regex("[${it.first}]") to it.second }
 
     /** Lowercase with Latin accents removed; the same length as the input (so positions line up). */
     fun lowerFold(s: String): String {
         var t = s.lowercase()
-        if (t.any { it.code >= 0xC0 }) for ((r, v) in ACCENTS) t = r.replace(t, v)
+        if (Fast.hasC0(t)) { val n = Fast.natives; if (n != null) t = n.foldAccents(t) else for ((r, v) in ACCENTS) t = r.replace(t, v) }
         return t
     }
 
     /** Folded words (letters and digits), e.g. "One-Stop Motoparts, Inc." -> [one, stop, motoparts, inc]. */
-    fun words(s: String): List<String> = lowerFold(s).split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+    fun words(s: String): List<String> = Fast.alnumWords(lowerFold(s))
 
     /** Letters and digits only: "One-Stop Motoparts" -> "onestopmotoparts" (so "onestop" finds it). */
-    fun squash(s: String): String = words(s).joinToString("")
+    fun squash(s: String): String = Fast.alnumOnly(lowerFold(s))
 
     fun isWordChar(c: Char) = c in 'a'..'z' || c in '0'..'9' || c.code >= 0xC0
 
@@ -154,30 +156,43 @@ object PlaceText {
      * words must be found. Missing words are returned so the caller can check them: a missing town or
      * district ("SEC Motosupply Davao") must not be ignored (see [ShareCheck]).
      */
-    fun scoreShared(tokens: List<String>, name: String, street: String, city: String, category: String): Shared? {
-        val distinct = tokens.filter { it !in GENERIC }
-        if (distinct.isEmpty()) return null
-        val sq = squash(name)
-        fun inName(t: String) = wordEq(name, t) || joinedWordsHit(name, t)
-        if (!inName(distinct.first())) return null
-        var s = 0.0
-        val missing = ArrayList<String>()
-        for (t in tokens) {
-            val generic = t in GENERIC
-            when {
-                inName(t) -> s += if (generic) 2.0 else 10.0
-                wordEq(street, t) || joinedWordsHit(street, t) -> s += if (generic) 1.0 else 4.0
-                wordEq(city, t) -> s += if (generic) 1.0 else 3.0
-                wordEq(category, t) -> s += if (generic) 1.0 else 3.0
-                generic -> {}
-                else -> { missing += t; s -= 3.0 }
+    fun scoreShared(tokens: List<String>, name: String, street: String, city: String, category: String): Shared? =
+        SharedQuery(tokens).score(name, street, city, category)
+
+    /** [scoreShared] for one query over many places: the token tests done once (perf: thousands of lines per search). */
+    class SharedQuery(private val tokens: List<String>) {
+        private val generic = BooleanArray(tokens.size) { tokens[it] in GENERIC }
+        private val distinct = generic.count { !it }
+        private val first: String? = tokens.indices.firstOrNull { !generic[it] }?.let { tokens[it] }
+        private val q = tokens.joinToString("")
+
+        private fun inName(name: String, t: String) = wordEq(name, t) || joinedWordsHit(name, t)
+
+        /** The first test of [score] alone (the brand in the place's own name): false = [score] is null. */
+        fun nameOk(name: String): Boolean = first != null && inName(name, first)
+
+        fun score(name: String, street: String, city: String, category: String): Shared? {
+            if (!nameOk(name)) return null
+            val sq = squash(name)
+            var s = 0.0
+            val missing = ArrayList<String>()
+            for (i in tokens.indices) {
+                val t = tokens[i]
+                val generic = generic[i]
+                when {
+                    inName(name, t) -> s += if (generic) 2.0 else 10.0
+                    wordEq(street, t) || joinedWordsHit(street, t) -> s += if (generic) 1.0 else 4.0
+                    wordEq(city, t) -> s += if (generic) 1.0 else 3.0
+                    wordEq(category, t) -> s += if (generic) 1.0 else 3.0
+                    generic -> {}
+                    else -> { missing += t; s -= 3.0 }
+                }
             }
+            // Short names ("Maming Hiwalay", "SEC Valenzuela") need every word; longer ones at least half.
+            if (if (distinct <= 2) missing.isNotEmpty() else (distinct - missing.size) * 2 < distinct) return null
+            if (sq == q) s += 5.0 else if (sq.startsWith(q)) s += 3.0
+            return Shared(s, missing)
         }
-        // Short names ("Maming Hiwalay", "SEC Valenzuela") need every word; longer ones at least half.
-        if (if (distinct.size <= 2) missing.isNotEmpty() else (distinct.size - missing.size) * 2 < distinct.size) return null
-        val q = tokens.joinToString("")
-        if (sq == q) s += 5.0 else if (sq.startsWith(q)) s += 3.0
-        return Shared(s, missing)
     }
 
     /** Ranking penalty for distance: 0 at the rider, about -6 at 2 km, -13 at 8 km, -23 at 40 km. */
@@ -211,8 +226,12 @@ object PlaceText {
  * with indexOf over a lowercased copy, then scores only those lines. No per-place objects are kept, so
  * ~400 000 places cost about twice the text size in memory.
  */
-class PlaceIndex(private val text: String, private val minLat: Double, private val minLon: Double, val source: String = "Overture") {
-    private val lower = PlaceText.lowerFold(text)
+class PlaceIndex(private val text: String, private val minLat: Double, private val minLon: Double, val source: String = "Overture",
+                 /** [PlaceText.lowerFold] of [text] when the caller already has it (folded block by block, perf), else null. */
+                 folded: String? = null,
+                 /** Number of '\n' in [text] when the caller already counted them, else -1. */
+                 newlines: Int = -1) {
+    private val lower = folded ?: PlaceText.lowerFold(text)
     private val cities: List<String>
     private val cats: List<String>
     val count: Int
@@ -222,11 +241,11 @@ class PlaceIndex(private val text: String, private val minLat: Double, private v
             val i = text.indexOf("$tag\t")
             if (i < 0) return emptyList()
             val end = text.indexOf('\n', i).let { if (it < 0) text.length else it }
-            return text.substring(i + tag.length + 1, end).split('\t')
+            return text.substring(i + tag.length + 1, end).fsplit('\t')
         }
         cities = table("#cities"); cats = table("#cats")
-        var n = 0; var i = text.indexOf('\n')
-        while (i >= 0) { n++; i = text.indexOf('\n', i + 1) }
+        var n = newlines
+        if (n < 0) { n = 0; var i = text.indexOf('\n'); while (i >= 0) { n++; i = text.indexOf('\n', i + 1) } }
         count = maxOf(0, n - 2)
         require(lower.length == text.length) { "places text changes length when lowercased" }
     }
@@ -249,70 +268,153 @@ class PlaceIndex(private val text: String, private val minLat: Double, private v
             val e = lower.indexOf('\n', p).let { if (it < 0) lower.length else it }
             p = lower.indexOf(number, e)
             if (s < text.length && text[s] == '#') continue
-            val f = text.substring(s, e).split('\t')
+            val f = text.substring(s, e).fsplit('\t')
             if (f.size < 7) continue
             val street = PlaceText.lowerFold(f[1])
             // The number as a whole word in the STREET field, and every street word there too.
             if (!PlaceText.wordEq(street, number) || !words.all { PlaceText.wordHit(street, it) }) continue
-            val pos = LatLng(minLat + (f[5].toDoubleOrNull() ?: continue) / 1e5, minLon + (f[6].toDoubleOrNull() ?: continue) / 1e5)
-            val city = cities.getOrNull(f[2].toIntOrNull() ?: -1) ?: ""
+            val pos = LatLng(minLat + (Fast.toDoubleOrNull(f[5]) ?: continue) / 1e5, minLon + (Fast.toDoubleOrNull(f[6]) ?: continue) / 1e5)
+            val city = cities.getOrNull(Fast.toIntOrNull(f[2]) ?: -1) ?: ""
             val km = if (near == null) 0.0 else Geo.distance(near, pos) / 1000.0
             val addr = listOf(f[1], city).filter { it.isNotEmpty() }.distinct().joinToString(", ")
-            found += Place(f[0], addr, cats.getOrNull(f[3].toIntOrNull() ?: -1) ?: "", pos, source, f[4].toIntOrNull() ?: 5, -km, false,
+            found += Place(f[0], addr, cats.getOrNull(Fast.toIntOrNull(f[3]) ?: -1) ?: "", pos, source, Fast.toIntOrNull(f[4]) ?: 5, -km, false,
                 street = f[1], city = city, upstream = NameIndex.upstreamOf(f))   // geocode hook: format-3 upstream letter
         }
         return found.sortedWith(Place.RANK).take(limit)
     }
 
+    /** Insertion-ordered set of line starts; each run (one scan word) adds ascending values. */
+    private class Starts {
+        val order = ArrayList<Int>()
+        private val runs = ArrayList<ArrayList<Int>>()
+        val size: Int get() = order.size
+        fun newRun() { runs += ArrayList<Int>() }
+        private fun has(x: Int): Boolean {
+            for (r in runs) {
+                var lo = 0; var hi = r.size - 1
+                while (lo <= hi) { val m = (lo + hi) ushr 1; val v = r[m]; if (v < x) lo = m + 1 else if (v > x) hi = m - 1 else return true }
+            }
+            return false
+        }
+        fun add(x: Int) {
+            val run = runs.last()
+            // Within a run values never decrease; a value equal to the run's last one is a duplicate.
+            if (run.isNotEmpty() && run[run.size - 1] == x) return
+            if (has(x)) return
+            run += x; order += x
+        }
+    }
+
+    /** Folded city / category names (perf: once per name, not per scored line). */
+    private val cityFold = HashMap<String, String>()
+    private val catFold = HashMap<String, String>()
+    private fun foldedCity(s: String) = cityFold.getOrPut(s) { PlaceText.lowerFold(s) }
+    private fun foldedCat(s: String) = catFold.getOrPut(s) { PlaceText.lowerFold(s) }
+
     /** Best matches for [query] near [near] (or anywhere), at most [limit], duplicates merged. */
-    fun search(query: String, near: LatLng?, limit: Int = 8, maxCandidates: Int = 40000, exact: Boolean = false): List<Place> {
-        val tokens = PlaceText.tokens(query)
-        if (tokens.isEmpty()) return emptyList()
+    fun search(query: String, near: LatLng?, limit: Int = 8, maxCandidates: Int = 40000, exact: Boolean = false): List<Place> =
+        Search(query, near, limit, maxCandidates, exact).run()
+
+    /**
+     * [search] done a slice at a time (perf: a chain name scans tens of thousands of lines of a Metro Manila tile,
+     * too long for one go on the phone's JavaScriptCore without JIT): [step] does up to `units` lines of work and
+     * returns true when [result] is ready. The same result however the work is cut.
+     */
+    inner class Search(query: String, private val near: LatLng?, private val limit: Int, maxCandidates: Int, private val exact: Boolean) {
+        private val tokens = PlaceText.tokens(query)
         // Scan for the two longest words (distinctive ones first); a line holding neither cannot match well.
-        val scan = tokens.sortedWith(compareBy<String>({ it in PlaceText.GENERIC }, { it.all { c -> c.isDigit() } }, { -it.length })).take(2)
-        val starts = LinkedHashSet<Int>()
+        private val scan = tokens.sortedWith(compareBy<String>({ it in PlaceText.GENERIC }, { it.all { c -> c.isDigit() } }, { -it.length })).take(2)
+        // Line starts in first-seen order, no duplicates (an ordered set kept as ascending runs, one per scan: perf,
+        // Kotlin's hash sets are slow without JIT and a common word gives tens of thousands of lines).
+        private val starts = Starts()
         // Two letters match a huge share of the pack: score fewer lines then (typing goes on anyway).
-        val cap = if (scan.first().length <= 2) minOf(maxCandidates, 4000) else maxCandidates
-        for (t in scan) {
-            var p = lower.indexOf(t)
-            while (p >= 0 && starts.size < cap) {
-                val s = lower.lastIndexOf('\n', p) + 1
-                starts += s
-                val e = lower.indexOf('\n', p)
-                p = if (e < 0) -1 else lower.indexOf(t, e)
+        private val cap = if (scan.isEmpty()) 0 else if (scan.first().length <= 2) minOf(maxCandidates, 4000) else maxCandidates
+        private val shared = if (exact) PlaceText.SharedQuery(tokens) else null
+        private val found = ArrayList<Place>()
+        private var phase = if (tokens.isEmpty()) 3 else 0
+        private var scanI = 0
+        private var p = -2
+        private var lineI = 0
+        var result: List<Place> = emptyList(); private set
+
+        fun run(): List<Place> { while (!step(Int.MAX_VALUE)) {}; return result }
+
+        fun step(units: Int): Boolean {
+            var n = 0
+            if (phase == 0) {
+                while (scanI < scan.size) {
+                    val t = scan[scanI]
+                    if (p == -2) { starts.newRun(); p = lower.indexOf(t) }
+                    while (p >= 0 && starts.size < cap) {
+                        if (n++ >= units) return false
+                        val s = lower.lastIndexOf("\n", p) + 1
+                        starts.add(s)
+                        val e = lower.indexOf("\n", p)
+                        p = if (e < 0) -1 else lower.indexOf(t, e)
+                    }
+                    scanI++; p = -2
+                }
+                phase = 1
             }
-        }
-        // "onestop" written "One-Stop": also look for the word with a space or hyphen inside it.
-        if (starts.size < limit) for (t in scan.filter { it.length >= 5 && it !in PlaceText.GENERIC }) {
-            val r = Regex(t.toCharArray().joinToString("[ .'&-]?") { Regex.escape(it.toString()) })
-            for (m in r.findAll(lower)) {
-                if (starts.size >= cap) break
-                starts += lower.lastIndexOf('\n', m.range.first) + 1
+            if (phase == 1) {
+                // "onestop" written "One-Stop": also look for the word with a space or hyphen inside it.
+                if (starts.size < limit) for (t in scan.filter { it.length >= 5 && it !in PlaceText.GENERIC }) {
+                    starts.newRun()
+                    val r = Regex(t.toCharArray().joinToString("[ .'&-]?") { Regex.escape(it.toString()) })
+                    for (m in r.findAll(lower)) {
+                        if (starts.size >= cap) break
+                        starts.add(lower.lastIndexOf("\n", m.range.first) + 1)
+                    }
+                }
+                phase = 2
+                if (n >= units) return false
             }
+            if (phase == 2) {
+                val order = starts.order
+                while (lineI < order.size) {
+                    if (n++ >= units) return false
+                    line(order[lineI++])
+                }
+                phase = 3
+            }
+            if (phase == 3) {
+                found.sortWith(Place.RANK)
+                result = PlaceText.dedupe(found.take(limit * 4)).take(limit)
+                phase = 4
+            }
+            return true
         }
-        val found = ArrayList<Place>()
-        for (s in starts) {
-            if (s < text.length && text[s] == '#') continue
-            val e = text.indexOf('\n', s).let { if (it < 0) text.length else it }
-            val f = text.substring(s, e).split('\t')
-            if (f.size < 7) continue
-            val lf = lower.substring(s, e).split('\t')
-            val city = cities.getOrNull(f[2].toIntOrNull() ?: -1) ?: ""
-            val cat = cats.getOrNull(f[3].toIntOrNull() ?: -1) ?: ""
+
+        private fun line(s: Int) {
+            if (s < text.length && text[s] == '#') return
+            val e = text.indexOf("\n", s).let { if (it < 0) text.length else it }
+            // Exact (shared-name) search: the brand must be in the place's own name; test that on the name field
+            // alone before splitting the line (most lines found by a short / digit scan word fail it).
+            if (shared != null) {
+                val t1 = lower.indexOf("\t", s)
+                if (!shared.nameOk(lower.substring(s, if (t1 < 0 || t1 > e) e else t1))) return
+            }
+            val f = text.substring(s, e).fsplit('\t')
+            if (f.size < 7) return
+            val lf = lower.substring(s, e).fsplit('\t')
+            val city = cities.getOrNull(Fast.toIntOrNull(f[2]) ?: -1) ?: ""
+            val cat = cats.getOrNull(Fast.toIntOrNull(f[3]) ?: -1) ?: ""
             var missing = emptyList<String>()
-            val (sc, nameHit) = if (exact) {
-                val m = PlaceText.scoreShared(tokens, lf[0], lf[1], PlaceText.lowerFold(city), PlaceText.lowerFold(cat)) ?: continue
-                missing = m.missing; m.score to true
-            } else PlaceText.score(tokens, lf[0], lf[1], PlaceText.lowerFold(city), PlaceText.lowerFold(cat)) ?: continue
-            val pos = LatLng(minLat + (f[5].toDoubleOrNull() ?: continue) / 1e5, minLon + (f[6].toDoubleOrNull() ?: continue) / 1e5)
-            val conf = f[4].toIntOrNull() ?: 5
+            val sc: Double; val nameHit: Boolean
+            if (shared != null) {
+                val m = shared.score(lf[0], lf[1], foldedCity(city), foldedCat(cat)) ?: return
+                missing = m.missing; sc = m.score; nameHit = true
+            } else {
+                val m = PlaceText.score(tokens, lf[0], lf[1], foldedCity(city), foldedCat(cat)) ?: return
+                sc = m.first; nameHit = m.second
+            }
+            val pos = LatLng(minLat + (Fast.toDoubleOrNull(f[5]) ?: return) / 1e5, minLon + (Fast.toDoubleOrNull(f[6]) ?: return) / 1e5)
+            val conf = Fast.toIntOrNull(f[4]) ?: 5
             val km = if (near == null) 0.0 else Geo.distance(near, pos) / 1000.0
             val score = sc + conf * 0.6 - PlaceText.distancePenalty(km)
             val addr = listOf(f[1], city).filter { it.isNotEmpty() }.distinct().joinToString(", ")
             found += Place(f[0], addr, cat, pos, source, conf, score, nameHit, missing, street = f[1], city = city,
                 upstream = NameIndex.upstreamOf(f))   // geocode hook: format-3 upstream letter (meta / foursquare...)
         }
-        found.sortWith(Place.RANK)
-        return PlaceText.dedupe(found.take(limit * 4)).take(limit)
     }
 }
