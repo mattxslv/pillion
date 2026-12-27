@@ -127,7 +127,7 @@ async function runOld(c) {
 async function runNew(c, rep) {
   valhallaDest = null; route = null; logs = []; attemptNo++;
   const reqId = `${c.id}-${rep}-${Date.now()}`;
-  const [rl, ro] = c.rider; const t0 = Date.now();
+  const [rl, ro] = c.rider || [NaN, NaN]; const t0 = Date.now();   // rider null = no GPS fix (QA adversarial cases)
   try { nav.cancelDestination && nav.cancelDestination('') } catch (e) {}
   nav.submitRequest(reqId, c.input, rl, ro, 10, c.api === 'typed' ? 'typed' : 'share');
   let info = {};
@@ -144,7 +144,7 @@ async function runNew(c, rep) {
   // the rider confirms (benchmark): route from the rider position
   if (dest && info.state === 'needs_confirmation' && nav.confirmDestination) nav.confirmDestination(reqId, rl, ro);
   if (dest && !route && !valhallaDest && info.state !== 'navigating') { /* VERIFIED may route by itself */ }
-  if (dest) { const t1 = Date.now(); while (Date.now() - t1 < 25000 && !route) await sleep(50); }
+  if (dest && c.rider) { const t1 = Date.now(); while (Date.now() - t1 < 25000 && !route) await sleep(50); }   // no fix: no route to wait for
   let after = info; try { after = JSON.parse(nav.destinationInfo()); } catch (e) {}
   const flagged = info.classification !== 'VERIFIED';
   return { state: info.state || 'none', classification: info.classification, reasons: (info.reasons || []).map(r => r.code), confidence: info.confidence,

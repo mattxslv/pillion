@@ -1,0 +1,782 @@
+{
+ "SM City North EDSA": [
+  {
+   "id": "Q7391478",
+   "label": "SM City North EDSA",
+   "desc": "shopping mall in the Philippines",
+   "lat": 14.657027,
+   "lon": 121.030481,
+   "ph": true
+  }
+ ],
+ "SM Megamall": [
+  {
+   "id": "Q465454",
+   "label": "SM Megamall",
+   "desc": "Shopping center in the Philippines",
+   "lat": 14.584448,
+   "lon": 121.056771,
+   "ph": true
+  }
+ ],
+ "SM City Fairview": [
+  {
+   "id": "Q7391465",
+   "label": "SM City Fairview",
+   "desc": "shopping mall in the Philippines",
+   "lat": 14.733691,
+   "lon": 121.058492,
+   "ph": true
+  }
+ ],
+ "SM Center Las Piñas": [],
+ "SM City Dasmariñas": [
+  {
+   "id": "Q7391462",
+   "label": "SM City Dasmariñas",
+   "desc": "shopping mall in the Philippines",
+   "lat": 14.301505555555556,
+   "lon": 120.95667777777778,
+   "ph": true
+  }
+ ],
+ "Robinsons Place Manila": [
+  {
+   "id": "Q7353133",
+   "label": "Robinsons Place Manila",
+   "desc": "shopping mall in Manila, Philippines",
+   "lat": 14.57638889,
+   "lon": 120.98388889,
+   "ph": true
+  }
+ ],
+ "Robinsons Galleria Cebu": [
+  {
+   "id": "Q28859359",
+   "label": "Robinsons Galleria Cebu",
+   "desc": "Shopping mall in Cebu, Philippines",
+   "lat": 10.304514244051024,
+   "lon": 123.91121322068642,
+   "ph": true
+  }
+ ],
+ "St. Luke's Medical Center Global City": [],
+ "University of Santo Tomas": [
+  {
+   "id": "Q1401524",
+   "label": "University of Santo Tomas",
+   "desc": "private pontifical university in Manila",
+   "lat": 14.609722222222222,
+   "lon": 120.98972222222223,
+   "ph": true
+  },
+  {
+   "id": "Q7896267",
+   "label": "University of Santo Tomas Hospital",
+   "desc": "hospital in Metro Manila, Philippines",
+   "lat": 14.610833,
+   "lon": 120.990278,
+   "ph": true
+  },
+  {
+   "id": "Q3550141",
+   "label": "University of Santo Tomas–Legazpi",
+   "desc": "Catholic university/school in Legazpi, Albay, Philippines",
+   "lat": 13.164275,
+   "lon": 123.749878,
+   "ph": true
+  }
+ ],
+ "University of Santo Tomas Hospital": [
+  {
+   "id": "Q7896267",
+   "label": "University of Santo Tomas Hospital",
+   "desc": "hospital in Metro Manila, Philippines",
+   "lat": 14.610833,
+   "lon": 120.990278,
+   "ph": true
+  }
+ ],
+ "Ateneo de Davao University": [
+  {
+   "id": "Q268749",
+   "label": "Ateneo de Davao University",
+   "desc": "Jesuit-operated institution of basic and higher education in Davao, Philippines",
+   "lat": 7.07222222,
+   "lon": 125.61305556,
+   "ph": true
+  }
+ ],
+ "Ateneo de Manila University": [
+  {
+   "id": "Q533235",
+   "label": "Ateneo de Manila University",
+   "desc": "Jesuit university in Quezon City, Philippines",
+   "lat": 14.638888888889,
+   "lon": 121.07777777778,
+   "ph": true
+  },
+  {
+   "id": "Q113274656",
+   "label": "Ateneo de Manila University shooting",
+   "desc": "Shooting incident at the Ateneo de Manila University",
+   "lat": 14.641388888888889,
+   "lon": 121.07555555555555,
+   "ph": true
+  }
+ ],
+ "San Fernando, La Union": [
+  {
+   "id": "Q40584",
+   "label": "San Fernando",
+   "desc": "city of the Philippines and capital of the province of La Union",
+   "lat": 16.616666666667,
+   "lon": 120.31666666667,
+   "ph": true
+  }
+ ],
+ "San Fernando, Pampanga": [
+  {
+   "id": "Q55740",
+   "label": "San Fernando",
+   "desc": "city of the Philippines and capital of the province of Pampanga",
+   "lat": 15.033333333333,
+   "lon": 120.68333333333,
+   "ph": true
+  }
+ ],
+ "Santa Rosa, Laguna": [
+  {
+   "id": "Q76010",
+   "label": "Santa Rosa",
+   "desc": "city of the Philippines in the province of Laguna",
+   "lat": 14.316666666667,
+   "lon": 121.11666666667,
+   "ph": true
+  }
+ ],
+ "Santa Rosa, Nueva Ecija": [
+  {
+   "id": "Q55590",
+   "label": "Santa Rosa",
+   "desc": "municipality of the Philippines in the province of Nueva Ecija",
+   "lat": 15.423888888889,
+   "lon": 120.93888888889,
+   "ph": true
+  }
+ ],
+ "San Jose del Monte": [
+  {
+   "id": "Q2193",
+   "desc": "city of the Philippines in the province of Bulacan",
+   "lat": 14.8101,
+   "lon": 121.0475,
+   "ph": true
+  },
+  {
+   "id": "Q7414507",
+   "label": "San Jose del Monte National Trade School",
+   "desc": "school in San Jose del Monte City, Philippines, Bulacan, Philippines",
+   "lat": 14.84805556,
+   "lon": 121.05027778,
+   "ph": true
+  },
+  {
+   "id": "Q133812407",
+   "label": "San Jose del Monte Church",
+   "desc": "Roman Catholic parish church in San Jose del Monte, Bulacan, Philippines",
+   "lat": 14.81,
+   "lon": 121.0481,
+   "ph": true
+  }
+ ],
+ "Dasmariñas": [
+  {
+   "id": "Q63139",
+   "label": "Dasmariñas",
+   "desc": "city of the Philippines in the province of Cavite",
+   "lat": 14.329444444444,
+   "lon": 120.93666666667,
+   "ph": true
+  },
+  {
+   "id": "Q5226803",
+   "desc": "barangay of the Philippines in the city of Makati",
+   "lat": 14.537,
+   "lon": 121.03,
+   "ph": true
+  },
+  {
+   "id": "Q139927448",
+   "label": "Dasmariñas Village",
+   "desc": "gated residential community in Makati, Philippines",
+   "lat": 14.539,
+   "lon": 121.027,
+   "ph": true
+  },
+  {
+   "id": "Q15228535",
+   "label": "Dasmariñas Church",
+   "desc": "Roman Catholic parish church in Cavite, Philippines",
+   "lat": 14.32701,
+   "lon": 120.936077,
+   "ph": true
+  },
+  {
+   "id": "Q5226802",
+   "label": "Dasmariñas Resettlement Area",
+   "desc": "informal district in the city of Dasmariñas, Philippines",
+   "lat": 14.31722222,
+   "lon": 120.96444444,
+   "ph": true
+  },
+  {
+   "id": "Q25080050",
+   "label": "Church of Dasmariñas historical marker",
+   "desc": "NHI historical marker for Dasmariñas Church",
+   "lat": 14.326926,
+   "lon": 120.935829,
+   "ph": true
+  },
+  {
+   "id": "Q32723392",
+   "label": "Dasmariñas River",
+   "desc": "river in the Philippines",
+   "lat": 14.332222222222,
+   "lon": 120.92388888889,
+   "ph": true
+  }
+ ],
+ "Parañaque": [
+  {
+   "id": "Q17182",
+   "desc": "city of the Philippines in Metro Manila",
+   "lat": 14.5008,
+   "lon": 120.9915,
+   "ph": true
+  },
+  {
+   "id": "Q2385428",
+   "label": "Parañaque Cathedral",
+   "desc": "Roman catholic cathedral in Parañaque",
+   "lat": 14.5002,
+   "lon": 120.992,
+   "ph": true
+  },
+  {
+   "id": "Q58811494",
+   "label": "Parañaque Integrated Terminal Exchange",
+   "desc": "public transport terminal in Manila, Philippines",
+   "lat": 14.51006111,
+   "lon": 120.99123056,
+   "ph": true
+  },
+  {
+   "id": "Q7136333",
+   "label": "Parañaque River",
+   "desc": "river in the Philippines",
+   "lat": 14.502333333333,
+   "lon": 120.98925,
+   "ph": true
+  }
+ ],
+ "Las Piñas": [
+  {
+   "id": "Q8854",
+   "label": "Las Piñas",
+   "desc": "highly urbanized city in Metro Manila, Philippines",
+   "lat": 14.45,
+   "lon": 120.98333333333,
+   "ph": true
+  },
+  {
+   "id": "Q118868607",
+   "label": "Las Piñas General Hospital and Satellite Trauma Center",
+   "desc": "hospital in National Capital Region, Philippines",
+   "lat": 14.47157,
+   "lon": 120.97373,
+   "ph": true
+  }
+ ],
+ "Cubao": [
+  {
+   "id": "Q5192143",
+   "label": "Immaculate Conception Cathedral of Cubao",
+   "desc": "seat of the Roman Catholic Diocese of Cubao in the Philippines",
+   "lat": 14.6219,
+   "lon": 121.0431,
+   "ph": true
+  },
+  {
+   "id": "Q4784084",
+   "label": "Araneta Center–Cubao station",
+   "desc": "station on the Manila MRT Line 3",
+   "lat": 14.619430555556,
+   "lon": 121.05103611111,
+   "ph": true
+  },
+  {
+   "id": "Q4784087",
+   "label": "Araneta Center–Cubao station",
+   "desc": "station on the Manila Light Rail Transit (LRT) system",
+   "lat": 14.622677777778,
+   "lon": 121.05263611111,
+   "ph": true
+  },
+  {
+   "id": "Q140813820",
+   "label": "Cubao, Quezon City",
+   "desc": "area and informal district of Quezon City, Metro Manila, Philippines",
+   "lat": 14.61667,
+   "lon": 121.05,
+   "ph": true
+  }
+ ],
+ "Divisoria": [
+  {
+   "id": "Q28197080",
+   "label": "Divisoria",
+   "desc": "commercial center in National Capital Region, Philippines",
+   "lat": 14.606,
+   "lon": 120.972,
+   "ph": true
+  },
+  {
+   "id": "Q7857053",
+   "label": "Tutuban station",
+   "desc": "a station of the Philippine National Railways (PNR)",
+   "lat": 14.6114,
+   "lon": 120.9732,
+   "ph": true
+  },
+  {
+   "id": "Q5284647",
+   "label": "Divisoria Station",
+   "desc": "proposed station on the Manila Line 2 (MRT-2)",
+   "lat": 14.602933333333333,
+   "lon": 120.96777777777778,
+   "ph": true
+  },
+  {
+   "id": "Q32735822",
+   "label": "Divisoria Creek",
+   "desc": "river in Isabela, Philippines",
+   "lat": 17.516666666667,
+   "lon": 121.8,
+   "ph": true
+  },
+  {
+   "id": "Q32735818",
+   "label": "Divisoria Creek",
+   "desc": "river in the Philippines",
+   "lat": 13.584444444444,
+   "lon": 123.22777777778,
+   "ph": true
+  }
+ ],
+ "Ortigas Center": [
+  {
+   "id": "Q7105027",
+   "label": "Ortigas Center",
+   "desc": "central business district in National Capital Region, Philippines",
+   "lat": 14.583333333333,
+   "lon": 121.06111111111,
+   "ph": true
+  }
+ ],
+ "Bonifacio Global City": [
+  {
+   "id": "Q23048055",
+   "label": "Bonifacio Global City",
+   "desc": "Central Business District in National Capital Region, Philippines",
+   "lat": 14.55080556,
+   "lon": 121.05097222,
+   "ph": true
+  },
+  {
+   "id": "Q140436315",
+   "label": "Bonifacio Global City station",
+   "desc": "subway station in Taguig, Philippines",
+   "lat": 14.549355,
+   "lon": 121.05483,
+   "ph": true
+  }
+ ],
+ "Binondo": [
+  {
+   "id": "Q1903520",
+   "label": "Binondo",
+   "desc": "district of Manila, Philippines",
+   "lat": 14.6,
+   "lon": 120.974,
+   "ph": true
+  },
+  {
+   "id": "Q864029",
+   "label": "Binondo Church",
+   "desc": "Roman Catholic parish church in Binondo, Manila, Philippines",
+   "lat": 14.599967,
+   "lon": 120.974439,
+   "ph": true
+  },
+  {
+   "id": "Q39055142",
+   "label": "Binondo–Intramuros Bridge",
+   "desc": "road bridge in Manila, Philippines",
+   "lat": 14.59527,
+   "lon": 120.97481,
+   "ph": true
+  },
+  {
+   "id": "Q126361116",
+   "label": "Binondo Lighthouse historical marker",
+   "desc": "NHI historical marker for the Binondo Lighthouse",
+   "lat": 14.5964394,
+   "lon": 120.9606728,
+   "ph": true
+  }
+ ],
+ "Quiapo, Manila": [
+  {
+   "id": "Q1075125",
+   "desc": "district of Manila, Philippines",
+   "lat": 14.6,
+   "lon": 120.983,
+   "ph": true
+  }
+ ],
+ "Magellan's Cross": [
+  {
+   "id": "Q772656",
+   "label": "Magellan’s Cross",
+   "desc": "Christian cross in Cebu City",
+   "lat": 10.29355,
+   "lon": 123.90193,
+   "ph": true
+  },
+  {
+   "id": "Q107462441",
+   "label": "Magellan’s Cross Pavilion",
+   "desc": "stone kiosk in Cebu City",
+   "lat": 10.29355,
+   "lon": 123.90193,
+   "ph": true
+  }
+ ],
+ "Basilica Minore del Santo Niño": [
+  {
+   "id": "Q666552",
+   "label": "Minor Basilica of the Holy Child",
+   "desc": "Roman Catholic minor basilica in Cebu City, Philippines",
+   "lat": 10.294019,
+   "lon": 123.901472,
+   "ph": true
+  }
+ ],
+ "SM City Cebu": [
+  {
+   "id": "Q3198873",
+   "label": "SM City Cebu",
+   "desc": "shopping mall in Cebu City, Philippines",
+   "lat": 10.31111111,
+   "lon": 123.91805556,
+   "ph": true
+  }
+ ],
+ "Ayala Center Cebu": [
+  {
+   "id": "Q4830868",
+   "label": "Ayala Center Cebu",
+   "desc": "shopping mall in the Philippines",
+   "lat": 10.31777778,
+   "lon": 123.905,
+   "ph": true
+  }
+ ],
+ "Abreeza": [
+  {
+   "id": "Q4669514",
+   "label": "Abreeza",
+   "desc": "shopping mall in the Philippines",
+   "lat": 7.09144444,
+   "lon": 125.61094167,
+   "ph": true
+  }
+ ],
+ "Fort San Pedro": [
+  {
+   "id": "Q1472845",
+   "label": "Fort San Pedro",
+   "desc": "Spanish-era military fortification in Cebu City, Philippines",
+   "lat": 10.29253,
+   "lon": 123.90586,
+   "ph": true
+  },
+  {
+   "id": "Q113561567",
+   "label": "Fort San Pedro",
+   "desc": "Fort in Iloilo City, Philippines",
+   "lat": 10.688055555555556,
+   "lon": 122.58,
+   "ph": true
+  }
+ ],
+ "Mactan–Cebu International Airport": [
+  {
+   "id": "Q1048704",
+   "label": "Mactan–Cebu International Airport",
+   "desc": "airport located on Mactan Island, Philippines",
+   "lat": 10.316666666667,
+   "lon": 123.98333333333,
+   "ph": true
+  },
+  {
+   "id": "Q47485979",
+   "label": "Mactan–Cebu International Airport",
+   "desc": "lighthouse - aviation light at Mactan–Cebu International Airport, Philippines",
+   "lat": 10.315,
+   "lon": 123.97833333333,
+   "ph": true
+  }
+ ],
+ "Manila Cathedral": [
+  {
+   "id": "Q773443",
+   "label": "Manila Cathedral",
+   "desc": "Roman Catholic basilica located in Manila, Philippines",
+   "lat": 14.59147,
+   "lon": 120.97356,
+   "ph": true
+  },
+  {
+   "id": "Q85846536",
+   "label": "Manila Cathedral School",
+   "desc": "private, diocesan school in Tondo, Manila, Metro Manila, Philippines",
+   "lat": 14.6177,
+   "lon": 120.97511,
+   "ph": true
+  }
+ ],
+ "Fort Santiago": [
+  {
+   "id": "Q478181",
+   "label": "Fort Santiago",
+   "desc": "citadel built by Spanish conquistador for the city of Manila, Philippines",
+   "lat": 14.595,
+   "lon": 120.96944444444,
+   "ph": true
+  },
+  {
+   "id": "Q40314993",
+   "label": "Fort Santiago historical marker",
+   "desc": "HRMC historical marker for Fort Santiago",
+   "lat": 14.59269,
+   "lon": 120.97176,
+   "ph": true
+  }
+ ],
+ "Quezon Memorial Circle": [
+  {
+   "id": "Q3543369",
+   "label": "Quezon Memorial Circle",
+   "desc": "national park in Quezon City, Philippines containing the Quezon Memorial Shrine",
+   "lat": 14.651388888889,
+   "lon": 121.04916666667,
+   "ph": true
+  }
+ ],
+ "Batasan Hills": [
+  {
+   "id": "Q4868632",
+   "label": "Batasan Hills",
+   "desc": "barangay of the Philippines in Quezon City",
+   "lat": 14.68444444,
+   "lon": 121.0975,
+   "ph": true
+  },
+  {
+   "id": "Q55605001",
+   "label": "Batasan Hills National High School",
+   "desc": "public, national school in Quezon City, Philippines",
+   "lat": 14.689172,
+   "lon": 121.095272,
+   "ph": true
+  }
+ ],
+ "Philippine Heart Center": [],
+ "Makati Medical Center": [
+  {
+   "id": "Q3265086",
+   "label": "Makati Medical Center",
+   "desc": "private hospital in Makati",
+   "lat": 14.55916667,
+   "lon": 121.01472222,
+   "ph": true
+  }
+ ],
+ "Philippine General Hospital": [
+  {
+   "id": "Q775409",
+   "label": "Philippine General Hospital",
+   "desc": "hospital in Manila, Philippines",
+   "lat": 14.57777778,
+   "lon": 120.98583333,
+   "ph": true
+  },
+  {
+   "id": "Q65952869",
+   "label": "Philippine General Hospital historical marker",
+   "desc": "NHI historical marker for Philippine General Hospital",
+   "lat": 14.577983,
+   "lon": 120.986275,
+   "ph": true
+  }
+ ],
+ "Cebu Doctors' University Hospital": [
+  {
+   "id": "Q5055804",
+   "label": "Cebu Doctors' University Hospital",
+   "desc": "hospital in the Philippines",
+   "lat": 10.31449,
+   "lon": 123.89196,
+   "ph": true
+  }
+ ],
+ "Southern Philippines Medical Center": [
+  {
+   "id": "Q17088713",
+   "label": "Southern Philippines Medical Center",
+   "desc": "Government hospital in Davao City, Philippines",
+   "lat": 7.09912,
+   "lon": 125.6196,
+   "ph": true
+  }
+ ],
+ "SM Lanang Premier": [
+  {
+   "id": "Q7391499",
+   "label": "SM Lanang Premier",
+   "desc": "shopping mall in Davao City, Philippines",
+   "lat": 7.09879722,
+   "lon": 125.63114167,
+   "ph": true
+  }
+ ],
+ "Eastwood City": [
+  {
+   "id": "Q5331012",
+   "label": "Eastwood City",
+   "desc": "commercial and residential development located in the Libis area of Quezon City, Philippines",
+   "lat": 14.609691666667,
+   "lon": 121.08008611111,
+   "ph": true
+  },
+  {
+   "id": "Q5331014",
+   "label": "Eastwood City Walk of Fame",
+   "desc": "hall of fame in Quezon City, Philippines",
+   "lat": 14.60925,
+   "lon": 121.08082,
+   "ph": true
+  }
+ ],
+ "Trinoma": [
+  {
+   "id": "Q11279444",
+   "label": "TriNoma",
+   "desc": "shopping mall in Quezon City, Philippines",
+   "lat": 14.653083333333333,
+   "lon": 121.03341666666667,
+   "ph": true
+  }
+ ],
+ "SM Seaside City Cebu": [
+  {
+   "id": "Q7391504",
+   "label": "SM Seaside City",
+   "desc": "shopping mall in Cebu City, Philippines",
+   "lat": 10.28038889,
+   "lon": 123.88183333,
+   "ph": true
+  }
+ ],
+ "Uptown Bonifacio": [],
+ "SM Mall of Asia": [
+  {
+   "id": "Q1435577",
+   "label": "SM Mall of Asia",
+   "desc": "shopping mall in the Philippines",
+   "lat": 14.53527778,
+   "lon": 120.98222222,
+   "ph": true
+  },
+  {
+   "id": "Q6743990",
+   "label": "SM Mall of Asia Arena",
+   "desc": "indoor arena in Bay City, Philippines",
+   "lat": 14.531944,
+   "lon": 120.983611,
+   "ph": true
+  }
+ ],
+ "St. Luke's Medical Center": [
+  {
+   "id": "Q28449124",
+   "label": "St. Luke's Medical Center - Global City",
+   "desc": "hospital in Metro Manila, Philippines",
+   "lat": 14.555072,
+   "lon": 121.0482323,
+   "ph": true
+  },
+  {
+   "id": "Q28449135",
+   "label": "St. Luke's Medical Center - Quezon City",
+   "desc": "hospital in Metro Manila, Philippines",
+   "lat": 14.6227038,
+   "lon": 121.0232502,
+   "ph": true
+  }
+ ],
+ "San Jose, Batangas": [
+  {
+   "id": "Q59764",
+   "label": "San Jose",
+   "desc": "municipality of the Philippines in the province of Batangas",
+   "lat": 13.877222222222,
+   "lon": 121.105,
+   "ph": true
+  }
+ ],
+ "San Jose, Nueva Ecija": [
+  {
+   "id": "Q55599",
+   "label": "San Jose",
+   "desc": "city of the Philippines in the province of Nueva Ecija",
+   "lat": 15.791944444444445,
+   "lon": 120.99,
+   "ph": true
+  }
+ ],
+ "SM City Santa Rosa": [],
+ "Lourdes Church Quezon City": [],
+ "Quiapo Church": [
+  {
+   "id": "Q1899439",
+   "label": "Quiapo Church",
+   "desc": "Roman Catholic parish church in Manila",
+   "lat": 14.59878,
+   "lon": 120.98377,
+   "ph": true
+  }
+ ],
+ "Baclaran Church": [
+  {
+   "id": "Q6978434",
+   "label": "Baclaran Church",
+   "desc": "Roman Catholic church in Parañaque, Philippines",
+   "lat": 14.53111111,
+   "lon": 120.995,
+   "ph": true
+  }
+ ]
+}
