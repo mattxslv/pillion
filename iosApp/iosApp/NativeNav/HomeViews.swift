@@ -53,6 +53,7 @@ struct HomeSuggestions: View {
     @ObservedObject var model: HomeModel
     @ObservedObject var session: NativeNavSession
     var typing: FocusState<Bool>.Binding
+    @State private var listH: CGFloat = 0
 
     var body: some View {
         let q = model.query.trimmingCharacters(in: .whitespaces)
@@ -80,9 +81,10 @@ struct HomeSuggestions: View {
                 }
             }
             .padding(.horizontal, 14).padding(.vertical, 4)
+            .background(GeometryReader { g in Color.clear.preference(key: SuggestListHeight.self, value: g.size.height) })
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxHeight: 340)
+        .onPreferenceChange(SuggestListHeight.self) { listH = $0 }
+        .frame(height: min(340, max(listH, 44)))
         .background(RoundedRectangle(cornerRadius: 16).fill(Color(.systemBackground)).shadow(color: .black.opacity(0.18), radius: 6, y: 2))
     }
 
@@ -102,6 +104,11 @@ struct HomeSuggestions: View {
         .buttonStyle(.plain)
         .overlay(last ? nil : Divider(), alignment: .bottom)
     }
+}
+
+private struct SuggestListHeight: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 // MARK: results list
@@ -399,10 +406,10 @@ struct HomeChips: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
-                chip("house.fill", "Home", session.home.isEmpty ? "Set your home" : model.homeLabel) {
+                chip("house.fill", "Home", session.home.isEmpty ? "Tap to set" : model.homeLabel) {
                     session.home.isEmpty ? model.openPicker(.home) : model.goTo(spot: session.home, name: "Home")
                 }
-                chip("briefcase.fill", "Work", session.work.isEmpty ? "Set your work" : model.workLabel) {
+                chip("briefcase.fill", "Work", session.work.isEmpty ? "Tap to set" : model.workLabel) {
                     session.work.isEmpty ? model.openPicker(.work) : model.goTo(spot: session.work, name: "Work")
                 }
                 ForEach(model.saved) { p in chip("star.fill", p.name, p.label) { model.goTo(spot: p.spot, name: p.name) } }
@@ -428,7 +435,7 @@ struct HomeChips: View {
                 ZStack { Circle().fill(Color.accentColor).frame(width: 34, height: 34); Image(systemName: icon).font(.system(size: 17)).foregroundColor(.white) }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(name).font(.system(size: 15, weight: .semibold)).foregroundColor(.primary).lineLimit(1)
-                    Text(sub).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                    Text(sub).font(.caption).foregroundColor(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 0)
             }

@@ -90,6 +90,9 @@ struct WaypointHome: View {
             .onDisappear { dest.setHomeVisible(false); dest.setMapVisible(false) }
             .onChange(of: scheme) { dest.setDark($0 == .dark) }
             .onChange(of: typing) { model.searchFocused = $0; if $0 { session.updateSuggestions(model.query) } }
+            // search / place card / directions / picker / navigation started from code: close the keyboard and suggestions
+            .onChange(of: model.searchFocused) { if !$0 && typing { typing = false } }
+            .onChange(of: model.navMode) { if $0 { typing = false } }
             .onChange(of: showConfirm) { open in
                 if !open && HomeMap.shared.failed { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { dest.setMapVisible(true, browsing: true) } }
             }

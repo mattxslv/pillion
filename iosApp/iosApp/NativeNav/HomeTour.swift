@@ -49,7 +49,7 @@ enum HomeTour {
         step(6, 14, "end-route") { m.endRoute() }
         step(10, 15, "dropped-pin") { m.openPlace(lat: 14.6430, lon: 121.0450, name: nil, category: "") }
         step(10, 16, "place-saved-home") { if let p = m.place { m.setHomeWork(.home, label: p.label, spot: p.spot) } }
-        step(8, 17, "home-chips") { m.closePlace() }
+        step(8, 17, "home-chips") { m.closePlace(); m.clearSearch() }
         step(6, 18, "picker") { m.openPicker(.work) }
         step(8, 19, "settings") { m.picker = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 1) { NotificationCenter.default.post(name: settingsNote, object: nil) } }
         step(8, 20, "dark-home") { NotificationCenter.default.post(name: closeSettingsNote, object: nil); UserDefaults.standard.set("dark", forKey: "waypoint.appearance") }

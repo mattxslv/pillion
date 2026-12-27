@@ -225,6 +225,7 @@ final class HomeModel: ObservableObject {
     // MARK: place card
 
     func openPlace(lat: Double, lon: Double, name: String?, category: String, address: String = "") {
+        searchFocused = false
         closeResultsKeepingQuery()
         let p = Place(name: name ?? "Dropped pin", category: category, km: kmFrom(lat, lon), address: address.isEmpty ? "" : address,
                       lat: lat, lon: lon, dropped: name == nil)
@@ -242,6 +243,7 @@ final class HomeModel: ObservableObject {
     func closePlace() { place = nil; if panel == .place { panel = .home } }
 
     func directions(name: String, lat: Double, lon: Double, address: String = "") {
+        searchFocused = false
         closePlace(); closeResultsKeepingQuery(); panel = .home
         query = name
         startPending(name)
@@ -286,6 +288,7 @@ final class HomeModel: ObservableObject {
 
     /// Home / Work / saved place / shared recent: straight to the destination (no list).
     func goTo(spot: String, name: String) {
+        searchFocused = false
         closeResults(); closePlace()
         query = name
         let parts = spot.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
@@ -294,7 +297,7 @@ final class HomeModel: ObservableObject {
 
     // MARK: picker (Set home / Set work / Add a place)
 
-    func openPicker(_ kind: PickKind) { pickName = ""; picker = kind }
+    func openPicker(_ kind: PickKind) { searchFocused = false; pickName = ""; picker = kind }
     func savePicked(_ kind: PickKind, label: String, spot: String) {
         picker = nil; mapPick = nil
         switch kind {

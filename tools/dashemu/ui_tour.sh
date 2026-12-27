@@ -44,6 +44,8 @@ xcrun simctl install "$UDID" "$APP"
 xcrun simctl privacy "$UDID" grant location-always "$BUNDLE" || xcrun simctl privacy "$UDID" grant location "$BUNDLE" || true
 xcrun simctl location "$UDID" set 14.6518,121.0493 || true
 xcrun simctl ui "$UDID" appearance light 2>/dev/null || true
+xcrun simctl spawn "$UDID" defaults write com.apple.Preferences DidShowContinuousPathIntroduction -bool true 2>/dev/null || true
+xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true 2>/dev/null || true
 DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
 rm -f "$DATA/Documents/tour_step.txt"
 
