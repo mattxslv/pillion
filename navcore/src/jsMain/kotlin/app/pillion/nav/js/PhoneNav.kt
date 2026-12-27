@@ -227,6 +227,8 @@ class PhoneNav {
 
     // Route choice shown before starting (alternatives on an overview map).
     private var preview: List<Route>? = null
+    /** Draw the route choice (all routes, times) on the dash; off = the dash shows the live map meanwhile. */
+    var routeChoiceOnDash = false
     private var previewSel = 0
     private var previewDeadline = 0.0
     private var previewFrom: LatLng? = null
@@ -481,6 +483,12 @@ class PhoneNav {
         val pv = preview ?: return
         previewSel = (previewSel + d + pv.size) % pv.size
         previewDeadline = Date.now() + 10_000
+    }
+
+    /** The phone picked route [index] of the route choice (the bike uses zoom +/-). */
+    fun chooseRoute(index: Int) {
+        val pv = preview ?: return
+        if (index in pv.indices) { previewSel = index; previewDeadline = Date.now() + 10_000 }
     }
 
     private fun startPreview() {
@@ -1149,9 +1157,51 @@ class PhoneNav {
         val local = OfflinePlaces.search(query, near, 8)
         if (query.trim().length < 3) { cb(placesJson(local, near)); return }
         Online.photonSearch(query, near) { online ->
+            if (local.isEmpty() && online.isEmpty()) { typoRetry(query, near, cb); return@photonSearch }
             val merged = app.pillion.nav.search.PlaceText.dedupe((local + online).sortedByDescending { it.score }).take(10)
             cb(placesJson(merged, near))
         }
+    }
+
+    /**
+     * Nothing found: probably a typo ("starbuks"). Photon matches word beginnings, so search again with shorter
+     * beginnings of the longest word (down to 4 letters, at most 3 tries) and keep only places whose name has a
+     * word within a small edit distance of what was typed (1 for words up to 5 letters, else 2). General spelling
+     * tolerance, no list of corrections. cb gets [] when that finds nothing either.
+     */
+    private fun typoRetry(query: String, near: LatLng?, cb: (String) -> Unit) {
+        val words = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val word = words.maxByOrNull { it.length } ?: run { cb("[]"); return }
+        if (word.length < 5) { cb("[]"); return }
+        val typed = word.lowercase()
+        val maxDist = if (typed.length <= 5) 1 else 2
+        fun close(name: String) = name.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).any { w ->
+            w.isNotEmpty() && kotlin.math.abs(w.length - typed.length) <= maxDist && editDistance(w, typed) <= maxDist
+        }
+        fun attempt(cut: Int, tries: Int) {
+            val len = typed.length - cut
+            if (len < 4 || tries == 0) { cb("[]"); return }
+            val q = words.joinToString(" ") { if (it === word) it.substring(0, len) else it }
+            Online.photonSearch(q, near) { online ->
+                val good = online.filter { close(it.name) }
+                if (good.isNotEmpty()) {
+                    NavHost.log("nav: \"$query\" looked like a typo: results for \"$q\" (${good.size})")
+                    cb(placesJson(app.pillion.nav.search.PlaceText.dedupe(good.sortedByDescending { it.score }).take(10), near))
+                } else attempt(cut + 1, tries - 1)
+            }
+        }
+        attempt(1, 3)
+    }
+
+    /** Levenshtein distance (small words only). */
+    private fun editDistance(a: String, b: String): Int {
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1); cur[0] = i
+            for (j in 1..b.length) cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+            prev = cur
+        }
+        return prev[b.length]
     }
 
     /** Load the places pack ahead of typing (the search panel opened). */
@@ -1460,7 +1510,10 @@ class PhoneNav {
         val c = canvas?.takeIf { it.width == width && it.height == height } ?: JsCanvas(width, height).also { canvas = it }
         val themeObj = if (isNight(nowMs)) DashTheme.NIGHT else DashTheme.DAY
         val pv = preview
-        if (pv != null) {
+        // Route choice: made on the phone (2026-12-27 rider request), so the dash keeps the live map at the rider's
+        // position; [routeChoiceOnDash] = the old overview of all routes on the dash (bike +/- picks, double + starts).
+        if (pv != null && !routeChoiceOnDash && nav == null) freeRide()
+        if (pv != null && routeChoiceOnDash) {
             run {
                 val labels = pv.map { minutesText(it) }
                 val sel = pv[previewSel]
@@ -1579,7 +1632,16 @@ class PhoneNav {
         val same = routes.size == (overlayRoutes?.size ?: -1) && routes.indices.all { routes[it] === overlayRoutes!![it] }
         if (same && sel == overlaySel) return overlayJson
         overlayRoutes = routes; overlaySel = sel; overlayVersion++
-        val sb = StringBuilder("{\"v\":").append(overlayVersion).append(",\"sel\":").append(sel).append(",\"routes\":[")
+        val sb = StringBuilder("{\"v\":").append(overlayVersion).append(",\"sel\":").append(sel)
+            .append(",\"choice\":").append(pv != null)
+        // Minutes and km of each route (the phone shows them as choices to tap).
+        sb.append(",\"info\":[")
+        for ((i, r) in routes.withIndex()) {
+            if (i > 0) sb.append(',')
+            val min = ((r.durationS ?: (r.length / 8.3)) / 60).toInt().coerceAtLeast(1)
+            sb.append("{\"min\":").append(min).append(",\"km\":").append((r.length / 100).toInt() / 10.0).append('}')
+        }
+        sb.append("],\"routes\":[")
         for ((i, r) in routes.withIndex()) {
             if (i > 0) sb.append(',')
             sb.append('[')
@@ -1663,6 +1725,35 @@ class PhoneNav {
     fun confirmFrame(nowMs: Double, width: Int, height: Int, centerLat: Double, centerLon: Double, zoom: Double): String =
         confirmMap.frame(nowMs, width, height, centerLat, centerLon, zoom, destinationInfo(),
             (preview?.getOrNull(previewSel) ?: lastState?.route)?.polyline?.points, lastPos, roads, target, targetName)
+
+    /**
+     * Live guidance for the phone's navigation view (MapLibre follow camera, turn banner, trip bar):
+     * {"nav":bool, "lat","lon","heading","speedKmh", "turn":{type,label,street,distM,hint}, "remainM","remainS","arrived"}.
+     * "nav" false = no route being ridden (map only / route choice).
+     */
+    fun navInfo(): String {
+        val s = lastState
+        val o = js("({})")
+        val riding = s?.route != null && preview == null && target != null
+        o.nav = riding
+        val p = s?.displayPosition ?: s?.position ?: lastPos
+        if (p != null) { o.lat = p.lat; o.lon = p.lon }
+        o.heading = s?.headingDeg ?: lastHeading ?: -1.0
+        o.speedKmh = s?.let { (it.speedMps * 3.6).toInt() } ?: 0
+        if (riding && s != null) {
+            s.nextManeuver?.let { m ->
+                val t = js("({})")
+                t.type = m.type.name; t.label = m.type.label; t.street = m.street
+                t.distM = s.distanceToNextM.toInt(); t.hint = m.levelHint ?: ""
+                o.turn = t
+            }
+            o.remainM = s.remainingM.toInt(); o.remainS = s.remainingS.toInt()
+            o.along = s.along.toInt()                  // metres ridden along the route (the phone greys that part)
+            o.routeLen = s.route?.length?.toInt() ?: 0
+            o.arrived = s.status == NavStatus.ARRIVED
+        }
+        return JSON.stringify(o)
+    }
 
     /** Navigation state as JSON for bug reports. */
     fun debugState(): String {

@@ -1,127 +1,447 @@
 <!doctype html>
 <!-- Browser preview of the app's home screen (iosApp WaypointHome.swift + HomeMap.swift), for trying the design
      without installing an IPA. Same parts as the phone: MapLibre (here MapLibre GL JS, on the phone MapLibre
-     Native) with the same OpenFreeMap styles, the SAME navcore.js (search, routes, the dash picture), a floating
-     search bar, round map buttons and a draggable bottom sheet. Layout is a copy, not the Swift code itself.
+     Native) with the same map styles (phonejs/map-style-*.json), the SAME navcore.js (search, routes, the dash
+     picture), a floating search bar, round map buttons, a draggable bottom sheet and a Settings sheet.
+     Layout is a copy, not the Swift code itself. Icons: Material Symbols (Apache-2.0); the app uses SF Symbols.
      Open via serve-phone-js.cmd (or python -I tools/phonejs/serve.py 8765): http://localhost:8765/home.html -->
 <html><head><meta charset="utf-8"><title>Waypoint – home preview</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400..600,0..1,0">
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <style>
- :root { --bg:#fff; --card:#fff; --sheet:#f2f2f7; --text:#111; --sub:#6b6b70; --line:#e2e2e6; --accent:#0a84ff; }
- body.dark { --bg:#000; --card:#1c1c1e; --sheet:#000; --text:#f2f2f7; --sub:#98989f; --line:#38383a; --accent:#0a84ff; }
+ :root { --bg:#fff; --card:#fff; --sheet:#f2f2f7; --text:#111; --sub:#6b6b70; --line:#e2e2e6; --accent:#0a84ff; --chip:#eef3fb; }
+ body.dark { --bg:#000; --card:#1c1c1e; --sheet:#000; --text:#f2f2f7; --sub:#98989f; --line:#38383a; --accent:#0a84ff; --chip:#1f2a3a; }
  html,body { margin:0; height:100%; background:#2b2f36; font:15px -apple-system, "Segoe UI", system-ui, sans-serif; }
+ .ms { font-family:'Material Symbols Rounded'; font-weight:500; font-style:normal; font-size:22px; line-height:1; display:inline-block;
+       -webkit-font-feature-settings:'liga'; font-feature-settings:'liga'; font-variation-settings:'FILL' 1; user-select:none; }
  #wrap { display:flex; gap:24px; justify-content:center; align-items:flex-start; padding:18px; }
- #phone { position:relative; width:390px; height:844px; border-radius:46px; overflow:hidden; border:10px solid #0b0b0c;
+ #phone { position:relative; flex:none; width:390px; height:844px; border-radius:46px; overflow:hidden; border:10px solid #0b0b0c;
           box-shadow:0 20px 60px rgba(0,0,0,.5); background:var(--bg); color:var(--text); }
  #map { position:absolute; inset:0; }
  #statusbar { position:absolute; top:0; left:0; right:0; height:44px; z-index:5; pointer-events:none;
               display:flex; justify-content:space-between; align-items:center; padding:0 28px; font-weight:600; font-size:15px; color:#111; }
  body.dark #statusbar { color:#fff; }
+ #statusbar .ms { font-size:17px; }
  #top { position:absolute; top:50px; left:12px; right:12px; z-index:6; }
- #search { display:flex; align-items:center; gap:10px; background:var(--card); border-radius:999px; padding:12px 16px;
+ #search { display:flex; align-items:center; gap:10px; background:var(--card); border-radius:999px; padding:11px 14px 11px 16px;
            box-shadow:0 2px 8px rgba(0,0,0,.2); }
- #search input { flex:1; border:0; outline:0; background:transparent; color:var(--text); font-size:17px; }
- #search .ic { color:var(--sub); cursor:pointer; font-size:18px; user-select:none; }
- #search .sep { width:1px; height:22px; background:var(--line); }
+ #search input { flex:1; min-width:0; border:0; outline:0; background:transparent; color:var(--text); font-size:17px; }
+ #search .ms { flex:none; color:var(--sub); cursor:pointer; }
+ #search .sep { flex:none; width:1px; height:22px; background:var(--line); }
  #sugg { display:none; margin-top:8px; background:var(--card); border-radius:16px; box-shadow:0 2px 8px rgba(0,0,0,.18);
          max-height:340px; overflow:auto; padding:4px 14px; }
- .srow { display:flex; gap:10px; align-items:center; padding:9px 0; border-bottom:1px solid var(--line); cursor:pointer; }
+ .srow { display:flex; gap:12px; align-items:center; padding:9px 0; border-bottom:1px solid var(--line); cursor:pointer; }
  .srow:last-child { border-bottom:0; }
- .srow .pin { color:var(--accent); font-size:20px; }
- .srow b { display:block; font-size:15px; }
+ .srow .ms { color:var(--sub); }
+ .srow b { display:block; font-size:15px; font-weight:600; }
  .srow small { color:var(--sub); font-size:12px; }
  .hint { color:var(--sub); padding:10px 0; font-size:14px; }
  #btns { position:absolute; right:14px; bottom:264px; z-index:4; display:flex; flex-direction:column; gap:12px; transition:opacity .2s; }
  .round { width:52px; height:52px; border-radius:50%; background:var(--card); box-shadow:0 2px 6px rgba(0,0,0,.25);
-          display:flex; align-items:center; justify-content:center; font-size:20px; cursor:pointer; color:var(--accent); border:0; }
+          display:flex; align-items:center; justify-content:center; cursor:pointer; color:var(--accent); border:0; padding:0; }
  #sheet { position:absolute; left:0; right:0; bottom:0; z-index:5; background:var(--sheet); border-radius:22px 22px 0 0;
           box-shadow:0 -2px 12px rgba(0,0,0,.25); height:250px; transition:height .3s cubic-bezier(.2,.8,.2,1); display:flex; flex-direction:column; }
- #sheet.up { height:754px; }
+ #sheet.dragging { transition:none; }
  #handle { height:24px; display:flex; justify-content:center; align-items:center; cursor:grab; flex:none; touch-action:none; }
  #handle i { width:40px; height:5px; border-radius:3px; background:#a0a0a8; }
- #sheetbody { overflow:auto; padding:0 16px 30px; flex:1; }
+ #sheetbody { overflow:auto; padding:2px 16px 30px; flex:1; scrollbar-width:none; }
+ #sheetbody::-webkit-scrollbar, #setbody::-webkit-scrollbar, #sugg::-webkit-scrollbar { display:none; }
+ #setbody, #sugg { scrollbar-width:none; }
  .card { background:var(--card); border-radius:14px; padding:14px; margin-bottom:14px; }
  .row { display:flex; align-items:center; gap:12px; }
- .dot { width:14px; height:14px; border-radius:50%; flex:none; }
  .title { font-weight:600; font-size:17px; }
- .mono { font:12px ui-monospace, Menlo, Consolas, monospace; color:var(--sub); }
- .btn { border:0; border-radius:10px; padding:8px 14px; font-size:15px; cursor:pointer; color:#fff; background:var(--accent); }
- .btn.red { background:#ff453a; } .btn.green { background:#30d158; } .btn.grey { background:var(--line); color:var(--text); }
- .quick { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:14px; }
- .quick button { background:var(--card); border:0; border-radius:14px; padding:12px 0 10px; color:var(--accent); cursor:pointer; font-size:12px; }
- .quick button span { display:block; font-size:22px; margin-bottom:4px; }
+ .cap { font-size:12px; color:var(--sub); }
+ .btn { border:0; border-radius:10px; padding:9px 14px; font-size:15px; cursor:pointer; color:#fff; background:var(--accent);
+        display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+ .btn .ms { font-size:19px; }
+ .btn.grey { background:var(--line); color:var(--text); } .btn.redtext { background:var(--line); color:#ff453a; }
+ .btn.red { background:#ff453a; } .btn.green { background:#30d158; }
+ #chips { display:flex; gap:10px; overflow-x:auto; padding-bottom:4px; margin:0 -16px 14px; padding-left:16px; padding-right:16px; scrollbar-width:none; }
+ /* all chips one size: 46 px high, 150 px wide (Add: same height, its own width) */
+ .chip { flex:none; box-sizing:border-box; height:46px; width:150px; display:flex; align-items:center; gap:8px; background:var(--card);
+         border-radius:999px; padding:6px 14px 6px 6px; cursor:pointer; border:0; color:var(--text); text-align:left; font:inherit; }
+ .chip > span:last-child { min-width:0; }
+ .chip.add { width:auto; }
+ #chips, .near { cursor:grab; user-select:none; }
+ .chip .ic { width:34px; height:34px; border-radius:50%; background:var(--accent); color:#fff; display:flex; align-items:center; justify-content:center; flex:none; }
+ .chip .ic .ms { font-size:20px; }
+ .chip b { display:block; font-size:15px; font-weight:600; }
+ .chip b { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+ .chip small { display:block; color:var(--sub); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+ .hello { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:2px 0 0; }
+ .hisub { margin:-2px 0 14px; }
+ .hello .hi { font-size:24px; font-weight:700; letter-spacing:-.3px; }
+ .hello .cap { font-size:13px; margin-top:2px; }
+ .hisub.rain { color:#0a84ff; font-weight:600; }
+ .wx { flex:none; display:flex; align-items:center; gap:6px; border:0; background:var(--card); color:var(--text); border-radius:14px;
+       padding:10px 12px; font:inherit; font-size:17px; font-weight:600; cursor:pointer; }
+ .wx .ms { font-size:22px; color:#f5a623; }
+ .wx.night .ms { color:#8e9bb5; } .wx.rainy .ms { color:#0a84ff; }
+ #wxpop { display:none; background:var(--card); border-radius:14px; padding:10px 14px; margin:-6px 0 14px; font-size:14px; }
+ #wxpop .h { display:flex; justify-content:space-between; padding:4px 0; }
+ #results { display:none; }
+ #placeview { display:none; }
+ .pv-title { font-size:22px; font-weight:700; line-height:1.2; }
+ .pv-meta { color:var(--sub); font-size:14px; margin-top:4px; }
+ .pv-go { width:100%; margin-top:14px; padding:12px 0; font-weight:600; font-size:16px; border-radius:12px; }
+ .pv-acts { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin:10px 0 6px; }
+ .pv-acts button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; border:0; border-radius:12px;
+                   padding:10px 0 8px; font:inherit; font-size:12px; font-weight:600; cursor:pointer; background:var(--card); color:var(--accent); }
+ .pv-acts .ms { font-size:22px; }
+ #sheet.trip #homebody > :not(#destcard) { display:none; }
+ #sheet.trip #destcard { margin-bottom:6px; }
+ .tripline { font-size:15px; margin-top:2px; } .tripline b { color:#188038; font-size:17px; }
+ /* trip card (route ready / riding): big time first, then where and when, equal route buttons, big Start */
+ #sheet.trip #dname { display:none; }
+ #sheet.trip .tripline { margin-top:0; padding-right:44px; }
+ .tt { font-size:28px; font-weight:700; color:#188038; letter-spacing:-.4px; } body.dark .tt { color:#7be0d6; }
+ .tk { font-size:17px; color:var(--sub); font-weight:500; }
+ .tsub { font-size:14px; color:var(--sub); margin-top:2px; line-height:1.35; }   /* long names wrap, no "…" */
+ .tsub b { color:var(--text); font-weight:600; }
+ #sheet.trip .rchoices { display:grid !important; grid-template-columns:repeat(auto-fit, minmax(0, 1fr)); gap:8px; margin-top:12px; overflow:visible; }
+ #sheet.trip .rchoices button { text-align:center; padding:8px 4px; border-radius:12px; }
+ #sheet.trip .rchoices button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+ #sheet.trip .rchoices button.on small { color:rgba(255,255,255,.85); }
+ #sheet.trip .btn.start { padding:13px 0; font-size:17px; font-weight:600; border-radius:14px; }
+ body.dark .tripline b { color:#7be0d6; }
+ .rchoices { display:flex; gap:8px; margin-top:10px; overflow-x:auto; scrollbar-width:none; }
+ .rchoices button { flex:none; border:1.5px solid var(--line); background:var(--card); color:var(--text); border-radius:12px; padding:7px 12px; font:inherit; font-size:14px; cursor:pointer; text-align:left; }
+ .rchoices button.on { border-color:var(--accent); background:var(--chip); }
+ .rchoices button b { display:block; font-size:15px; } .rchoices button small { color:var(--sub); font-size:12px; }
+ .iconbtn { width:44px; flex:none !important; padding:9px 0 !important; }
+ /* trip card: round close at the top right, actions row only for Start */
+ #destcard { position:relative; }
+ #sheet.trip #dend { position:absolute; top:12px; right:12px; width:34px; height:34px; padding:0 !important; border-radius:50%; flex:none; background:var(--line); color:var(--text); }
+ #sheet.trip #dend .ms { font-size:20px; }
+ #sheet.trip #dname { padding-right:40px; }
+ #sheet.trip #dactions.empty { display:none; }
+ .spin { display:inline-block; width:14px; height:14px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:sp .8s linear infinite; vertical-align:-2px; margin-right:6px; }
+ @keyframes sp { to { transform:rotate(360deg); } }
+ .btn.start { background:#188038; } body.dark .btn.start { background:#1e8e3e; }
+ .rhead { display:flex; align-items:center; gap:10px; margin:2px 0 10px; }
+ .rhead .t { flex:1; font-size:14px; color:var(--sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+ .rhead button { width:36px; height:36px; border-radius:50%; border:0; background:var(--card); color:var(--text); cursor:pointer; display:flex; align-items:center; justify-content:center; }
+ /* results: one card, rows with a category icon, text, and a round Directions button */
+ #rlist { background:var(--card); border-radius:14px; overflow:hidden; }
+ #rlist:empty { display:none; }
+ .rrow { display:flex; align-items:center; gap:12px; padding:11px 12px 11px 14px; border-bottom:1px solid var(--line); cursor:pointer; }
+ .rrow:last-child { border-bottom:0; }
+ .rrow.sel { background:var(--chip); }
+ .rrow .ric { width:36px; height:36px; border-radius:50%; background:#ea4335; color:#fff; display:flex; align-items:center; justify-content:center; flex:none; }
+ .rrow.sel .ric { background:#0f53fe; }
+ .rrow .ric .ms { font-size:19px; }
+ .rrow .rtx { flex:1; min-width:0; }
+ .rrow .rtx b { display:block; font-size:16px; font-weight:600; line-height:1.3; }
+ .rrow .rtx div { color:var(--sub); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+ .rrow .rgo { width:40px; height:40px; border-radius:50%; border:0; background:var(--accent); color:#fff; display:flex; align-items:center; justify-content:center; cursor:pointer; flex:none; }
+ .rrow .rgo .ms { font-size:20px; }
+ .res { background:var(--card); border-radius:14px; padding:14px; margin-bottom:10px; cursor:pointer; border:2px solid transparent; }
+ .res.sel { border-color:var(--accent); }
+ .res b { font-size:17px; font-weight:600; display:block; }
+ .res .meta { color:var(--sub); font-size:14px; margin-top:3px; }
+ .res .acts { display:flex; gap:8px; margin-top:10px; overflow-x:auto; scrollbar-width:none; }
+ .res .acts button { flex:none; display:flex; align-items:center; gap:6px; border:0; border-radius:999px; padding:8px 14px; font:inherit; font-size:14px; font-weight:600;
+                     cursor:pointer; background:var(--chip); color:var(--accent); }
+ .res .acts button.pri { background:var(--accent); color:#fff; }
+ .res .acts .ms { font-size:18px; }
+ .pinnum { width:28px; height:28px; border-radius:50% 50% 50% 0; transform:rotate(-45deg); background:#ea4335; border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.35);
+           display:flex; align-items:center; justify-content:center; cursor:pointer; }
+ .pinnum span { transform:rotate(45deg); color:#fff; font-weight:700; font-size:13px; }
+ .pinnum.sel { background:#0f53fe; width:34px; height:34px; }
+ .near { display:flex; gap:8px; overflow-x:auto; margin:0 -16px 16px; padding:0 16px 2px; scrollbar-width:none; }
+ .near button { flex:none; display:flex; align-items:center; gap:6px; border:0; border-radius:999px; background:var(--card); color:var(--text);
+                padding:8px 14px 8px 10px; font:inherit; font-size:14px; cursor:pointer; }
+ .near button .ms { font-size:19px; color:var(--accent); }
+ .recent { background:var(--card); border-radius:14px; padding:0 14px; margin-bottom:14px; }
+ .recent .r { display:flex; gap:12px; align-items:center; padding:11px 0; border-bottom:1px solid var(--line); cursor:pointer; }
+ .recent .r:last-child { border-bottom:0; }
+ .recent .r .ms { color:var(--sub); }
+ .recent .r div { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+ .chip.add .ic { background:var(--chip); color:var(--accent); }
  h4 { margin:4px 0 8px; font-size:17px; }
  #dash { width:100%; border-radius:14px; display:block; background:#000; }
- .banner { font-size:13px; font-weight:600; color:#ff9f0a; margin-top:6px; }
+ .banner { font-size:13px; font-weight:600; color:#ff9f0a; margin-top:6px; display:flex; align-items:center; gap:4px; }
+ .banner .ms { font-size:16px; }
  .foot { color:var(--sub); font-size:13px; padding:0 4px; }
- #side { width:360px; color:#ddd; font-size:13px; }
+ /* settings sheet */
+ #settings { position:absolute; inset:0; z-index:20; background:var(--sheet); transform:translateY(100%); transition:transform .3s cubic-bezier(.2,.8,.2,1);
+             display:flex; flex-direction:column; border-radius:0; }
+ #settings.open { transform:none; }
+ #settings header { display:flex; align-items:center; justify-content:center; position:relative; padding:54px 16px 10px; font-weight:600; font-size:17px; }
+ #settings header button { position:absolute; right:16px; bottom:8px; background:none; border:0; color:var(--accent); font-size:17px; font-weight:600; cursor:pointer; }
+ #setbody { overflow:auto; padding:0 16px 30px; }
+ .sec { color:var(--sub); font-size:13px; text-transform:uppercase; margin:18px 4px 6px; }
+ .group { background:var(--card); border-radius:12px; overflow:hidden; }
+ .item { display:flex; align-items:center; gap:12px; padding:12px 14px; border-bottom:1px solid var(--line); min-height:24px; }
+ .item:last-child { border-bottom:0; }
+ .item .grow { flex:1; min-width:0; }
+ .item input[type=text] { width:100%; border:0; outline:0; background:transparent; color:var(--text); font-size:16px; }
+ .item .link { color:var(--accent); cursor:pointer; }
+ .item .danger { color:#ff453a; cursor:pointer; }
+ .note { color:var(--sub); font-size:12px; margin:6px 4px 0; }
+ .switch { width:51px; height:31px; border-radius:16px; background:#e9e9eb; position:relative; cursor:pointer; flex:none; }
+ .switch.on { background:#34c759; }
+ .switch::after { content:''; position:absolute; top:2px; left:2px; width:27px; height:27px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.3); transition:left .2s; }
+ .switch.on::after { left:22px; }
+ select.pick { border:0; background:transparent; color:var(--sub); font:inherit; font-size:15px; text-align:right; max-width:190px; cursor:pointer; outline:0; }
+ .seg { display:flex; width:100%; background:var(--line); border-radius:9px; padding:2px; }
+ .seg button { flex:1; border:0; background:transparent; color:var(--text); font:inherit; font-size:14px; padding:6px 0; border-radius:7px; cursor:pointer; }
+ .seg button.on { background:var(--card); box-shadow:0 1px 3px rgba(0,0,0,.2); font-weight:600; }
+ .dot { width:12px; height:12px; border-radius:50%; flex:none; }
+ .mono { font:12px ui-monospace, Menlo, Consolas, monospace; color:var(--sub); }
+ /* add-place dialog */
+ /* place picker (Set home / Set work / Add a place) */
+ #picker { position:absolute; inset:0; z-index:25; background:var(--sheet); transform:translateY(100%); transition:transform .3s cubic-bezier(.2,.8,.2,1); display:flex; flex-direction:column; }
+ #picker.open { transform:none; }
+ #picker header { display:flex; align-items:center; padding:54px 16px 10px; gap:10px; }
+ #picker header .t { flex:1; text-align:center; font-weight:600; font-size:17px; }
+ #picker header button { background:none; border:0; color:var(--accent); font-size:17px; cursor:pointer; min-width:60px; text-align:left; }
+ #pkbody { overflow:auto; padding:0 16px 30px; scrollbar-width:none; }
+ .pkfield { display:flex; align-items:center; gap:10px; background:var(--card); border-radius:12px; padding:11px 14px; margin-bottom:10px; }
+ .pkfield input { flex:1; min-width:0; border:0; outline:0; background:transparent; color:var(--text); font-size:16px; }
+ .pkfield .ms { color:var(--sub); }
+ .pkopt { display:flex; align-items:center; gap:12px; padding:12px 14px; background:var(--card); cursor:pointer; border-bottom:1px solid var(--line); }
+ .pkopt:last-child { border-bottom:0; }
+ .pkopt .ic { width:36px; height:36px; border-radius:50%; background:var(--chip); color:var(--accent); display:flex; align-items:center; justify-content:center; flex:none; }
+ .pkopt b { display:block; font-weight:600; } .pkopt small { color:var(--sub); font-size:12px; }
+ .pkgroup { border-radius:12px; overflow:hidden; margin-bottom:14px; }
+ #mappick { position:absolute; inset:0; z-index:15; pointer-events:none; display:none; }
+ #mappick.on { display:block; }
+ #mappick .pin { position:absolute; left:50%; top:calc(50% - 60px); transform:translate(-50%,-100%); color:#ea4335; }
+ #mappick .pin .ms { font-size:46px; text-shadow:0 2px 4px rgba(0,0,0,.3); }
+ #mappick .bar { position:absolute; left:12px; right:12px; bottom:28px; background:var(--card); border-radius:16px; padding:14px; box-shadow:0 4px 16px rgba(0,0,0,.25); pointer-events:auto; }
+ #mappick .bar .t { font-weight:600; margin-bottom:4px; } #mappick .bar .cap { margin-bottom:10px; }
+ /* navigation view (after Start): turn banner on top, trip bar at the bottom, follow camera */
+ #navbanner { position:absolute; top:48px; left:10px; right:10px; z-index:7; background:#0b6e4f; color:#fff; border-radius:18px; padding:12px 14px;
+              display:none; align-items:center; gap:12px; box-shadow:0 4px 14px rgba(0,0,0,.3); }
+ #navbanner .ms { font-size:44px; flex:none; }
+ #navbanner .nd { font-size:26px; font-weight:700; line-height:1.1; }
+ #navbanner .ns { font-size:17px; font-weight:500; opacity:.95; line-height:1.25; }
+ #navbanner .nh { font-size:13px; opacity:.85; margin-top:2px; }
+ #navbar { position:absolute; left:0; right:0; bottom:0; z-index:7; background:var(--sheet); border-radius:22px 22px 0 0; padding:14px 16px 26px;
+           display:none; align-items:center; gap:12px; box-shadow:0 -2px 12px rgba(0,0,0,.25); }
+ #navbar .nt { font-size:24px; font-weight:700; color:#188038; } body.dark #navbar .nt { color:#7be0d6; }
+ #navbar .nk { color:var(--sub); font-size:15px; }
+ #navbar .end { margin-left:auto; background:#d93025; color:#fff; border:0; border-radius:999px; padding:11px 20px; font:inherit; font-weight:600; font-size:16px; cursor:pointer; }
+ #navbtns { position:absolute; right:14px; bottom:110px; z-index:7; display:none; flex-direction:column; gap:12px; }
+ #recenter { position:absolute; left:50%; transform:translateX(-50%); bottom:110px; z-index:7; display:none; border:0; border-radius:999px; padding:10px 18px;
+             background:var(--card); color:var(--accent); font:inherit; font-weight:600; box-shadow:0 2px 8px rgba(0,0,0,.3); cursor:pointer; align-items:center; gap:6px; }
+ body.navmode #top, body.navmode #sheet, body.navmode #btns { display:none !important; }
+ body.navmode #navbanner, body.navmode #navbar, body.navmode #navbtns { display:flex; }
+ .navarrow { width:0; height:0; }
+ .navarrow svg { transform:translate(-50%,-50%); filter:drop-shadow(0 2px 3px rgba(0,0,0,.4)); }
+ #toast { position:absolute; left:12px; right:12px; bottom:270px; z-index:40; background:#202124; color:#fff; border-radius:14px; padding:13px 14px;
+          display:flex; align-items:center; gap:10px; box-shadow:0 6px 20px rgba(0,0,0,.35); transform:translateY(20px); opacity:0; pointer-events:none;
+          transition:opacity .2s, transform .2s; font-size:15px; }
+ #toast.on { opacity:1; transform:none; pointer-events:auto; }
+ #toast .ms { color:#34c759; }
+ #toast .msg { flex:1; min-width:0; } #toast .msg small { display:block; color:#bdc1c6; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+ #toast button { background:none; border:0; color:#8ab4f8; font-weight:600; font-size:15px; cursor:pointer; }
+ #addbox { position:absolute; inset:0; z-index:30; background:rgba(0,0,0,.35); display:none; align-items:flex-end; }
+ #addbox.open { display:flex; }
+ #addbox .panel { background:var(--sheet); width:100%; border-radius:22px 22px 0 0; padding:18px 16px 30px; }
+ #addbox input { width:100%; box-sizing:border-box; border:0; outline:0; background:var(--card); color:var(--text); font-size:16px; padding:12px; border-radius:10px; margin-top:8px; }
+ #side { width:380px; color:#ddd; font-size:13px; }
  #side h3 { margin:6px 0; color:#fff; }
  #side input { width:100%; box-sizing:border-box; background:#1e2228; color:#fff; border:1px solid #444; padding:6px; border-radius:6px; }
  #side button { margin:4px 4px 0 0; background:#3a3f47; color:#fff; border:0; padding:6px 10px; border-radius:6px; cursor:pointer; }
  #log { height:330px; overflow:auto; background:#111; font:11px ui-monospace, Consolas, monospace; padding:6px; white-space:pre-wrap; margin-top:8px; border-radius:6px; }
  .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { bottom:258px !important; }
- .maplibregl-ctrl-top-right { top:118px !important; }
+ body.navmode .maplibregl-ctrl-bottom-left { bottom:96px !important; }
+ .maplibregl-ctrl-attrib.maplibregl-compact { min-height:22px; }
+ .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) .maplibregl-ctrl-attrib-inner { display:none; }
 </style></head><body>
 <div id="wrap">
  <div id="phone">
   <div id="map"></div>
-  <div id="statusbar"><span id="clock">20:42</span><span>●●● ▲ ▮</span></div>
+  <div id="statusbar"><span id="clock">20:42</span><span><span class="ms">signal_cellular_alt</span> <span class="ms">wifi</span> <span class="ms">battery_full</span></span></div>
   <div id="top">
    <div id="search">
-    <span class="ic">🔍</span>
+    <span class="ms">search</span>
     <input id="q" placeholder="Where to?" autocomplete="off">
-    <span class="ic" id="clear" style="display:none">✕</span>
-    <span class="ic" id="gobtn" style="display:none;color:var(--accent)">➤</span>
+    <span class="ms" id="clear" style="display:none" title="Clear">close</span>
+    <span id="gobtn" style="display:none"></span>
     <span class="sep"></span>
-    <span class="ic" id="gear" title="Settings (not in this preview)">⚙</span>
+    <span class="ms" id="gear" title="Settings">settings</span>
    </div>
    <div id="sugg"></div>
   </div>
   <div id="btns">
-   <button class="round" id="bdest" title="Show the destination" style="display:none">📍</button>
-   <button class="round" id="bme" title="Show my position">➤</button>
+   <button class="round" id="bdest" title="Show the route" style="display:none"><span class="ms">route</span></button>
+   <button class="round" id="bme" title="Show my position"><span class="ms">my_location</span></button>
   </div>
   <div id="sheet">
    <div id="handle"><i></i></div>
    <div id="sheetbody">
-    <div class="card row">
-     <div class="dot" id="sdot" style="background:#ff9f0a"></div>
-     <div style="flex:1;min-width:0"><div class="title" id="stitle">Navigation on</div>
-      <div class="mono" id="sline" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">waiting for bike</div></div>
-     <button class="btn red" id="sbtn">Stop</button>
+    <div id="results">
+     <span id="rtitle" style="display:none"></span><button id="rclose" style="display:none"></button>
+     <div id="rlist" style="margin-top:4px"></div>
     </div>
-    <div class="card" id="destcard" style="display:none">
-     <div class="mono" id="dcap">Destination</div>
-     <div class="row"><div class="title" id="dname" style="flex:1"></div><div class="mono" id="dkm"></div></div>
-     <div class="banner" id="dbanner"></div>
-     <div class="row" style="margin-top:10px;gap:10px">
-      <button class="btn" style="flex:1" id="dcheck">Map</button>
-      <button class="btn grey" style="flex:1;color:#ff453a" id="dnot">Not this</button>
+    <div id="placeview">
+     <div class="rhead" style="align-items:flex-start;margin-top:4px"><div class="pv-title" id="pvname" style="flex:1"></div><button id="pvclose" title="Close"><span class="ms">close</span></button></div>
+     <span id="pvcap" style="display:none"></span>
+     <div class="pv-meta" id="pvmeta"></div>
+     <div class="pv-meta" id="pvaddr"></div>
+     <button class="btn pv-go" id="pvgo"><span class="ms">directions</span>Directions</button>
+     <div class="pv-acts">
+      <button id="pvhome" title="Set as Home"><span class="ms">home</span>Home</button>
+      <button id="pvwork" title="Set as Work"><span class="ms">work</span>Work</button>
+      <button id="pvsave"><span class="ms">bookmark</span>Save</button>
+      <button id="pvcopy"><span class="ms">content_copy</span>Copy</button>
      </div>
     </div>
-    <div class="quick">
-     <button data-cmd="home"><span>🏠</span>Home</button>
-     <button data-cmd="work"><span>🏢</span>Office</button>
-     <button data-cmd="map"><span>🗺</span>Map only</button>
-     <button data-cmd="stop"><span>✖</span>End route</button>
+    <div id="homebody">
+    <div class="card" id="destcard" style="display:none">
+     <div class="cap" id="dcap">Destination</div>
+     <div class="row"><div class="title" id="dname" style="flex:1"></div><div class="cap" id="dkm"></div></div>
+     <div class="banner" id="dbanner" style="display:none"><span class="ms">warning</span> Check destination</div>
+     <div class="cap" id="derr" style="display:none;margin-top:6px;color:#d93025;font-size:14px"></div>
+     <div class="tripline" id="dtrip" style="display:none"></div>
+     <div class="rchoices" id="dchoices" style="display:none"></div>
+     <div class="row" id="dactions" style="margin-top:12px;gap:10px">
+      <button class="btn start" style="flex:2;display:none" id="dstart"><span class="ms">navigation</span>Start</button>
+      <button class="btn" style="flex:1" id="dcheck"><span class="ms">map</span>Details</button>
+      <button class="btn redtext" style="flex:1" id="dend"><span class="ms">close</span><span id="dendt">Not this</span></button>
+     </div>
     </div>
-    <div class="mono" id="navst" style="margin:-4px 4px 12px"></div>
-    <h4>On the dash</h4>
-    <canvas id="dash" width="480" height="234"></canvas>
+    <div class="hello">
+     <div class="hi" id="hi" style="min-width:0">Good evening</div>
+     <button class="wx" id="wx" title="Weather"><span class="ms" id="wxic">cloud</span><span id="wxt">–°</span></button>
+    </div>
+    <div class="cap hisub" id="hisub">Dash not connected</div>
+    <div id="wxpop"></div>
+    <div id="chips"></div>
+    <h4>Nearby</h4>
+    <div class="near">
+     <button data-q="gas station"><span class="ms">local_gas_station</span>Gas</button>
+     <button data-q="motorcycle shop"><span class="ms">two_wheeler</span>Moto shops</button>
+     <button data-q="parking"><span class="ms">local_parking</span>Parking</button>
+     <button data-q="restaurant"><span class="ms">restaurant</span>Food</button>
+     <button data-q="atm"><span class="ms">atm</span>ATM</button>
+    </div>
+    <div id="recentwrap" style="display:none"><h4>Recent</h4><div class="recent" id="recent"></div></div>
     <p class="foot">Share any place from Google Maps or Apple Maps to Waypoint and the route starts on the dash, even with the app closed.</p>
+    </div>
    </div>
   </div>
+  <div id="settings">
+   <header>Settings<button id="setdone">Done</button></header>
+   <div id="setbody">
+    <!-- Same sections as the app (WaypointSettings in WaypointHome.swift); "Appearance" is new. -->
+    <div class="sec">Navigation</div>
+    <div class="group">
+     <div class="item"><div class="dot" id="ndot" style="background:#ff9f0a"></div>
+      <div class="grow"><div style="font-weight:600" id="ntitle">Navigation on</div><div class="mono" id="nline">waiting for bike</div></div>
+      <button class="btn red" id="nbtn">Stop</button></div>
+     <div class="item"><div class="grow">Start by itself when the bike connects</div><div class="switch on"></div></div>
+     <div class="item"><div class="grow">Location pill in the Dynamic Island</div><div class="switch on"></div></div>
+     <div class="item"><div class="grow">Mode</div><select class="pick"><option>Live GPS</option><option>Demo ride</option></select></div>
+    </div>
+    <div class="note">Live GPS guides you for real. Demo ride simulates a trip from where you are (parked test).</div>
+
+    <div class="sec">Appearance</div>
+    <div class="group">
+     <div class="item"><div class="seg" id="theme"><button data-v="auto" class="on">Automatic</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
+    </div>
+    <div class="note">The app and the phone map. Automatic follows the iPhone setting.</div>
+
+    <div class="sec">Dash picture</div>
+    <div class="group">
+     <div class="item"><div class="grow">Colours</div><select class="pick" id="dashtheme"><option value="auto">Auto (sunset)</option><option value="day">Day</option><option value="night">Night</option></select></div>
+     <div class="item"><div class="grow">Full-screen map (no left panel)</div><div class="switch on"></div></div>
+     <div class="item"><div class="grow">Text strip</div><select class="pick"><option>Blank</option><option selected>Auto (time · km · arrival)</option><option>Original</option></select></div>
+     <div class="item"><div class="grow">+/− buttons</div><select class="pick"><option>Show</option><option>Hide while moving</option><option>Always hide</option></select></div>
+     <div class="item"><div class="grow">Frame size</div><select class="pick"><option>Fast 4.5 KB</option><option selected>Balanced 7.5 KB</option><option>Sharp 9 KB</option></select></div>
+     <div class="item"><div class="grow">Pacing</div><select class="pick"><option>6 fps (default)</option><option>5 fps</option><option>8 fps (flickered)</option><option>10 fps (flickered)</option><option>No limit (flickered)</option></select></div>
+    </div>
+    <div class="note">The NMAX dash flashes black when pictures arrive faster than it can show them; 6 fps is the safe setting.</div>
+
+    <div class="sec">Home and work</div>
+    <div class="group"><div id="sethw"></div></div>
+
+    <div class="sec">Saved places</div>
+    <div class="group" id="savedlist"></div>
+    <div class="note">Places you added from the home screen or a search result.</div>
+
+    <div class="sec">Verified destinations</div>
+    <div class="group"><div class="item"><span class="ms" style="color:var(--accent)">verified</span><div class="grow">Your checked places (0)</div><span class="ms" style="color:var(--sub)">chevron_right</span></div></div>
+    <div class="note">Places you confirmed on the destination check screen. Search uses them first; Waypoint never adds places by itself.</div>
+
+    <div class="sec">Offline map and places</div>
+    <div class="group">
+     <div class="item"><div class="grow mono" id="setmapst">Checking…</div></div>
+     <div class="item"><span class="link" id="setdl">Download / update map</span></div>
+     <div class="item"><span class="danger">Delete map</span></div>
+    </div>
+    <div class="note">Downloads once over Wi-Fi (the map and the Philippine places list); afterwards everything works with no signal. Keep the app open while it downloads.</div>
+
+    <div class="sec">Screen mirroring</div>
+    <div class="group"><div class="item"><span class="ms" style="color:var(--accent)">cast</span><span class="link grow">Open screen mirroring (original Pillion)</span></div></div>
+    <div class="note">Mirrors the phone screen to the dash instead of drawing the map. Stop navigation first; only one can use the dash.</div>
+
+    <div class="sec">Updates</div>
+    <div class="group"><div class="item"><span class="link" id="setupd">Update navigation script (GitHub)</span></div><div class="item" id="setupdres" style="display:none"><span class="cap"></span></div></div>
+
+    <div class="sec">Help</div>
+    <div class="group">
+     <div class="item"><div class="grow"><input type="text" placeholder="What went wrong? (optional)"></div></div>
+     <div class="item"><span class="link">Report a bug (last 5 min of the dash + log)</span></div>
+     <div class="item"><span class="link">Share log</span></div>
+    </div>
+    <div class="note">The report is saved in the app's folder in Files (BugReports) and opens the share sheet.</div>
+
+    <div class="sec">About</div>
+    <div class="group"><div class="item"><div class="grow">Data licences and credits</div><span class="ms" style="color:var(--sub)">chevron_right</span></div></div>
+    <div class="note">Map data © OpenStreetMap contributors (ODbL) · map tiles OpenFreeMap / OpenMapTiles · Places © Overture Maps Foundation · Weather data by Open-Meteo.com (CC BY 4.0)</div>
+
+    <div class="sec">Advanced</div>
+    <div class="group"><div class="item"><div class="grow">Test panel (all options, dash controls, PC dash)</div><span class="ms" style="color:var(--sub)">chevron_right</span></div></div>
+   </div>
+  </div>
+  <div id="picker">
+   <header><button id="pkcancel">Cancel</button><div class="t" id="pktitle">Set home</div><span style="min-width:60px"></span></header>
+   <div id="pkbody">
+    <div class="pkfield" id="pknamebox"><span class="ms">edit</span><input id="pkname" placeholder="Name (e.g. Gym, Mom's house)"></div>
+    <div class="pkfield"><span class="ms">search</span><input id="pkq" placeholder="Search for a place or address" autocomplete="off"></div>
+    <div class="pkgroup">
+     <div class="pkopt" id="pkhere"><span class="ic"><span class="ms">my_location</span></span><div><b>Use my current location</b><small>Your position now</small></div></div>
+     <div class="pkopt" id="pkmap"><span class="ic"><span class="ms">pin_drop</span></span><div><b>Choose on the map</b><small>Move the map under the pin</small></div></div>
+    </div>
+    <div class="pkgroup" id="pklist"></div>
+   </div>
+  </div>
+  <div id="mappick"><div class="pin"><span class="ms">location_on</span></div>
+   <div class="bar"><div class="t" id="mptitle">Set as Home</div><div class="cap">Move the map so the pin is on the place</div>
+    <div class="row" style="gap:10px"><button class="btn grey" style="flex:1" id="mpcancel">Cancel</button><button class="btn" style="flex:1" id="mpok">Set as Home</button></div></div>
+  </div>
+  <div id="navbanner"><span class="ms" id="nvic">straight</span><div style="min-width:0"><div class="nd" id="nvdist"></div><div class="ns" id="nvst"></div><div class="nh" id="nvhint"></div></div></div>
+  <div id="navbtns"><button class="round" id="nv3d" title="2D / 3D"><span class="ms" id="nv3dic">3d_rotation</span></button></div>
+  <button id="recenter"><span class="ms">navigation</span>Re-centre</button>
+  <div id="navbar"><div><div class="nt" id="nvtime"></div><div class="nk" id="nvsub"></div></div><button class="end" id="nvend">End</button></div>
+  <div id="toast"><span class="ms">check_circle</span><div class="msg"><div id="toastmsg"></div><small id="toastsub"></small></div><button id="toastundo">Undo</button></div>
+  <div id="addbox"><div class="panel">
+   <div class="title">Add a place</div>
+   <input id="addname" placeholder="Name (e.g. Gym, Mom's house)">
+   <input id="addwhere" placeholder="Place, address or lat,lon">
+   <div class="row" style="margin-top:14px;gap:10px">
+    <button class="btn grey" style="flex:1" id="addcancel">Cancel</button>
+    <button class="btn" style="flex:1" id="addsave">Save</button>
+   </div>
+  </div></div>
  </div>
  <div id="side">
   <h3>Preview controls</h3>
   Your position (lat,lon) <input id="pos" value="14.6518,121.0493">
   <button id="here">Use my location</button><button id="dark">Dark / light</button><button id="ride">Simulated ride: on</button>
-  <p>Type in the search bar (offline places need the map download below; Enter searches online). Drag the sheet handle,
-   drag / pinch the map. The dash picture is the real 480×234 frame.</p>
-  <button id="mapdl">Download offline map + places (191 MB, this tab only)</button>
-  <div id="mapst" class="mono" style="color:#aaa"></div>
+  <p>Type in the search bar (Enter searches online; offline suggestions need the map download in Settings). Drag the sheet
+   handle, drag / pinch the map, tap the gear for Settings. Press Start with "Simulated ride: on" to watch the ride.</p>
+  <h3 style="margin-top:14px">NMAX dash (live)</h3>
+  <canvas id="dash" width="480" height="234" style="width:100%;border-radius:8px;background:#000;display:block"></canvas>
+  <h3 style="margin-top:14px">Live location</h3>
+  <div id="live" class="mono" style="color:#ddd;font-size:13px;line-height:1.7;background:#1e2228;border-radius:8px;padding:8px 10px">–</div>
+  <div style="margin-top:6px"><button id="slower">Ride slower</button><button id="faster">Ride faster</button> <span id="ridest" class="mono" style="color:#aaa"></span></div>
   <div id="log"></div>
  </div>
 </div>
@@ -132,13 +452,25 @@ const log = s => { const l = $('log'); l.textContent += s + '\n'; l.scrollTop = 
 </script>
 <script src="host.js"></script>
 <script>
-const DAY = 'https://tiles.openfreemap.org/styles/liberty', NIGHT = 'https://tiles.openfreemap.org/styles/dark';
-let fitPending = false, nav, simT = Date.now(), last = performance.now(), dark = false, simulate = true, overlayV = -1, destKey = '';
+// Our styles (tools/mapstyle/make_style.py): OpenFreeMap liberty recoloured with the dash palette.
+const DAY = 'map-style-day.json?t=' + Date.now(), NIGHT = 'map-style-night.json?t=' + Date.now();
+let lastRouteKey = '', fitPending = false, nav, simT = Date.now(), last = performance.now(), dark = false, simulate = true, overlayV = -1, destKey = '';
 const pos = () => $('pos').value.split(',').map(Number);
+const ls = localStorage;
+// Places: home / work = {label, where} (where = "lat,lon" or text the search understands); saved = [{name, label, where}].
+const readPlace = k => { const v = ls[k]; if (!v) return null; try { const o = JSON.parse(v); if (o && o.where) return o; } catch (e) {} return { label: v, where: v }; };
+let home = readPlace('wpHome'), work = readPlace('wpWork');
+let saved = JSON.parse(ls.wpSaved || '[]').map(p => ({ name: p.name, label: p.label || p.where, where: p.where }));
+function storePlaces() { ls.wpHome = home ? JSON.stringify(home) : ''; ls.wpWork = work ? JSON.stringify(work) : ''; ls.wpSaved = JSON.stringify(saved); pushPlaces(); renderChips(); }
 
-// ---- map (MapLibre GL JS; the phone uses MapLibre Native with the same styles)
-const map = new maplibregl.Map({ container: 'map', style: DAY, center: [pos()[1], pos()[0]], zoom: 15, attributionControl: { compact: true } });
-map.addControl(new maplibregl.NavigationControl({ showZoom: false }), 'top-right');
+// ---- map (MapLibre GL JS; the phone uses MapLibre Native with the same styles). No rotation, so no compass.
+const map = new maplibregl.Map({ container: 'map', style: DAY, center: [pos()[1], pos()[0]], zoom: 15,
+  attributionControl: false, dragRotate: false, pitchWithRotate: false, touchPitch: false });
+map.touchZoomRotate.disableRotation();
+// map credit (required by the OSM / OpenFreeMap licences): a small (i) bottom-left, clear of the round buttons
+map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
+// start collapsed: MapLibre opens the compact attribution once on load
+map.on('load', () => document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(a => a.classList.remove('maplibregl-compact-show')));
 const me = new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { style: 'width:18px;height:18px;border-radius:50%;background:#0a84ff;border:3px solid #fff;box-shadow:0 0 0 6px rgba(10,132,255,.2)' }) })
   .setLngLat([pos()[1], pos()[0]]).addTo(map);
 let destMarkers = [];
@@ -146,12 +478,46 @@ function addOverlayLayers() {
   if (map.getSource('wp-alt')) return;
   map.addSource('wp-alt', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addSource('wp-sel', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  const L = (id, src, color, w) => map.addLayer({ id, type: 'line', source: src, layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': color, 'line-width': w } });
-  L('wp-alt', 'wp-alt', 'rgba(142,142,147,.85)', 6); L('wp-casing', 'wp-sel', '#0f52c7', 9); L('wp-sel', 'wp-sel', '#0a84ff', 6);
+  // Route lines go under the map's labels (street / place names stay readable), like map apps.
+  const firstLabel = (map.getStyle().layers.find(l => l.type === 'symbol') || {}).id;
+  const L = (id, src, color, w) => map.addLayer({ id, type: 'line', source: src, layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': color, 'line-width': w } }, firstLabel);
+  // dash route colours (DashTheme route / routeCasing / routeTraveled)
+  L('wp-alt-casing', 'wp-alt', dark ? '#0E2238' : '#5F7896', 9); L('wp-alt', 'wp-alt', dark ? '#9DB2CE' : '#B5C4D8', 6); L('wp-casing', 'wp-sel', dark ? '#0A8FA6' : '#0321D1', 9); L('wp-sel', 'wp-sel', dark ? '#00E8FF' : '#0F53FE', 6);
+  // the part already ridden: grey, under the rest
+  map.addSource('wp-done', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: 'wp-done', type: 'line', source: 'wp-done', layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': dark ? '#5D7591' : '#A9B8D0', 'line-width': 7 } }, firstLabel);
+  // Route-choice time bubbles ("8 min") halfway along each route; the chosen one blue.
+  map.addSource('wp-bub', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: 'wp-bub', type: 'symbol', source: 'wp-bub', layout: { 'icon-image': ['get', 'img'], 'icon-anchor': 'bottom',
+    'icon-allow-overlap': true, 'symbol-sort-key': ['case', ['get', 'sel'], 1, 0] } });
+  // Search results: dots + names drawn by the map (names that would overlap are hidden automatically).
+  map.addSource('wp-res', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  // Pins (teardrop + white category icon, made in makePin) with the name beside them; pins always show,
+  // names that would overlap are hidden. The selected one: bigger and blue, drawn on top.
+  map.addLayer({ id: 'wp-res-label', type: 'symbol', source: 'wp-res', layout: {
+    'icon-image': ['get', 'pin'], 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'icon-ignore-placement': true,
+    'text-field': ['format', ['get', 'name'], {}, ['case', ['==', ['get', 'sub'], ''], '', '\n'], {}, ['get', 'sub'],
+      { 'font-scale': 0.88, 'text-font': ['literal', ['Noto Sans Regular']], 'text-color': dark ? '#c9d3e0' : '#5f6368' }],
+    'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-justify': 'left', 'text-anchor': 'left',
+    'text-offset': ['case', ['get', 'sel'], ['literal', [1.2, -1.45]], ['literal', [0.95, -1.15]]],
+    'text-max-width': 9, 'text-optional': true, 'symbol-sort-key': ['case', ['get', 'sel'], 0, 1] },
+    paint: { 'text-color': ['case', ['get', 'sel'], dark ? '#7fb2ff' : '#0f53fe', dark ? '#ffffff' : '#202124'],
+             'text-halo-color': dark ? 'rgba(20,40,62,0.95)' : 'rgba(255,255,255,0.97)', 'text-halo-width': 2.2, 'text-halo-blur': 0.3 } });
   overlayV = -1;
+  if (typeof drawResults === 'function') drawResults();
 }
 map.on('style.load', addOverlayLayers);
-map.on('dragstart', () => { $('q').blur(); setSheet(false); });
+for (const id of ['wp-bub', 'wp-alt']) {
+  map.on('click', id, e => { const i = e.features[0].properties.i; if (overlay.choice && i != null) pickRoute(+i); });
+  map.on('mouseenter', id, () => map.getCanvas().style.cursor = 'pointer');
+  map.on('mouseleave', id, () => map.getCanvas().style.cursor = '');
+}
+map.on('styledata', () => { if (!map.getSource('wp-alt')) { try { addOverlayLayers(); } catch (e) {} } });
+map.on('click', 'wp-res-label', e => { const i = e.features[0].properties.i; selectResult(i, false); });
+map.on('mouseenter', 'wp-res-label', () => map.getCanvas().style.cursor = 'pointer');
+map.on('mouseleave', 'wp-res-label', () => map.getCanvas().style.cursor = '');
+map.on('dragstart', () => { $('q').blur(); setSheet(false); follow = false; });
 map.on('zoomstart', e => { if (e.originalEvent) { $('q').blur(); setSheet(false); } });
 
 // ---- script
@@ -162,52 +528,144 @@ async function boot() {
   nav = new navcore.app.pillion.nav.js.PhoneNav();
   log(nav.load(roads, route));
   nav.command('stop');
+  // dash colours like the app's default ("Auto (sunset)"): night a little after sunset at the rider's position
+  nav.theme = ls.wpDashTheme || 'auto'; $('dashtheme').value = nav.theme;
+  $('dashtheme').onchange = () => { nav.theme = ls.wpDashTheme = $('dashtheme').value; };
+  pushPlaces();
   feedPos();
+  renderChips();
   setInterval(tick, 100);
   setInterval(slow, 1000);
 }
 function feedPos() { const [la, lo] = pos(); nav.onLocation(simT, la, lo, 0, -1, 30); }
+function pushPlaces() { try { nav && nav.setPlaces(home ? home.where : '', work ? work.where : ''); } catch (e) {} }
 function tick() {
-  const now = performance.now(); simT += (now - last) * (simulate ? 4 : 1); last = now;
+  // Real time, like the phone (a faster clock made the script's network timeouts expire early).
+  const now = performance.now(); simT += now - last; last = now;
   nav.frame(simT, 480, 234); draw();
 }
+let routeActive = false, overlay = {}, wasTrip = false, pendingTrip = null, lastCardH = -1, follow = false;
+const fmtMin = m => m < 60 ? m + ' min' : Math.floor(m / 60) + ' hr' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
+// Trip mode: the sheet just tall enough for the trip card (the map shows the route above it).
+function pickRoute(i) { nav.chooseRoute(i); slow(); }
+function fitTripSheet() { placeSheet(Math.min(DETENTS[1], $('destcard').offsetHeight + 24 + 30), true); $('sheetbody').scrollTop = 0; }
 function slow() {
-  // rider: simulated position from the script while riding, else the preview position
   let rider = pos();
   try { const st = JSON.parse(nav.debugState()); const p = (st.position || st.lastPos || '').split(','); if (p.length === 2 && +p[0]) rider = [+p[0], +p[1]]; } catch (e) {}
   me.setLngLat([rider[1], rider[0]]);
+  const riding = routeActive && !overlay.choice;
+  if (riding && follow && !navMode && !map.isMoving()) map.easeTo({ center: [rider[1], rider[0]], duration: 950, easing: t => t, offset: [0, -Math.round(sheetH / 2) + 40] });
+  try { const st = JSON.parse(nav.debugState());
+    const dir = st.headingDeg != null && st.headingDeg >= 0 ? ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(st.headingDeg / 45) % 8] + ' (' + st.headingDeg + '°)' : '–';
+    $('live').innerHTML = 'Position&nbsp; ' + rider[0].toFixed(5) + ', ' + rider[1].toFixed(5) +
+      '<br>Speed&nbsp;&nbsp;&nbsp;&nbsp; ' + (st.speedKmh != null ? st.speedKmh + ' km/h' : '–') + '<br>Heading&nbsp;&nbsp; ' + dir +
+      '<br>Street&nbsp;&nbsp;&nbsp; ' + (st.street || '–') + '<br>Left&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ' + (riding && st.remainingM != null ? (st.remainingM / 1000).toFixed(1) + ' km' : '–') +
+      '<br>Next&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; ' + (riding && st.nextManeuver ? st.nextManeuver : '–');
+    $('ridest').textContent = riding ? (st.speedKmh != null ? st.speedKmh + ' km/h · ' : '') + (st.remainingM != null ? (st.remainingM / 1000).toFixed(1) + ' km left' : '') : ''; } catch (e) {}
   if (!simulate || nav.status.indexOf('NAVIG') < 0) feedPos();
-  // route lines
   const o = JSON.parse(nav.mapOverlay());
+  routeActive = (o.routes || []).some(r => r.length > 1); overlay = o;
   if (o.v !== overlayV && map.getSource('wp-sel')) {
     overlayV = o.v;
-    const f = (r) => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: r.map(p => [p[1], p[0]]) } });
-    map.getSource('wp-sel').setData({ type: 'FeatureCollection', features: (o.routes || []).filter((r, i) => i === o.sel && r.length > 1).map(f) });
-    map.getSource('wp-alt').setData({ type: 'FeatureCollection', features: (o.routes || []).filter((r, i) => i !== o.sel && r.length > 1).map(f) });
-    if ((o.routes || []).length) fitPending = true;
+    const f = (r, i) => ({ type: 'Feature', properties: { i }, geometry: { type: 'LineString', coordinates: r.map(p => [p[1], p[0]]) } });
+    doneKey = '';   // a new route: the ridden part is cut again on the next tick
+    const all = (o.routes || []).map((r, i) => [r, i]).filter(([r]) => r.length > 1);
+    map.getSource('wp-sel').setData({ type: 'FeatureCollection', features: all.filter(([, i]) => i === o.sel).map(([r, i]) => f(r, i)) });
+    map.getSource('wp-alt').setData({ type: 'FeatureCollection', features: all.filter(([, i]) => i !== o.sel).map(([r, i]) => f(r, i)) });
+    // bubbles only for a route choice with more than one route; each at a point where the routes differ
+    const bub = [];
+    if (o.choice && all.length > 1) all.forEach(([r, i]) => {
+      const others = all.filter(([, k]) => k !== i).map(([x]) => x);
+      // the point of this route farthest from the others (where the routes split), else its middle
+      let best = r[Math.floor(r.length / 2)], bestD = -1;
+      for (let k = Math.floor(r.length * 0.15); k < r.length * 0.85; k += Math.max(1, Math.floor(r.length / 60))) {
+        const p = r[k]; let d = Infinity;
+        for (const x of others) for (let j = 0; j < x.length; j += Math.max(1, Math.floor(x.length / 120))) { const dd = (x[j][0] - p[0]) ** 2 + (x[j][1] - p[1]) ** 2; if (dd < d) d = dd; }
+        if (d > bestD) { bestD = d; best = p; }
+      }
+      const inf = (o.info || [])[i] || {};
+      bub.push({ type: 'Feature', properties: { i, sel: i === o.sel, img: makeBubble(fmtMin(inf.min || 0), i === o.sel) }, geometry: { type: 'Point', coordinates: [best[1], best[0]] } });
+    });
+    map.getSource('wp-bub').setData({ type: 'FeatureCollection', features: bub });
+    const rkey = (o.routes || []).map(r => r.length).join(',');
+    if (routeActive && rkey !== lastRouteKey) fitPending = true;
+    lastRouteKey = rkey;
   }
-  // destination card + pin
   let info = null; try { info = JSON.parse(nav.destinationInfo() || 'null'); } catch (e) {}
-  const has = info && info.state && info.state !== 'idle';
-  $('destcard').style.display = has ? '' : 'none'; $('bdest').style.display = has ? '' : 'none';
+  // The card only while it means something: looking up, needs the rider, not found, or a route. After ✕ the
+  // destination stays "confirmed" in the script, but without a route there is nothing to show.
+  const st0 = info && info.state;
+  if (pendingTrip && (routeActive || Date.now() - pendingTrip.t > 25000 || st0 === 'unresolved' || st0 === 'error')) pendingTrip = null;
+  const has = (!!st0 && st0 !== 'idle' && (routeActive || ['resolving', 'needs_choice', 'needs_confirmation', 'choosing', 'unresolved', 'error'].includes(st0))) || !!pendingTrip;
+  const wasShown = $('destcard').style.display !== 'none';
+  $('destcard').style.display = has ? '' : 'none'; $('bdest').style.display = has || routeActive ? '' : 'none';
+  if (has && !wasShown) revealDestCard();
   if (has) {
     const cands = info.candidates || [], sel = cands.find(c => c.id === info.selected) || (cands.length === 1 ? cands[0] : null);
     const title = c => c.branch && !c.name.toLowerCase().includes(c.branch.toLowerCase()) ? c.name + ' – ' + c.branch : c.name;
-    $('dname').textContent = sel ? title(sel) : (info.query && info.query.name) || info.label || 'Destination';
-    $('dcap').textContent = { resolving: 'Looking it up…', needs_choice: 'Saved — open to choose the branch', needs_confirmation: 'Saved — open to confirm',
-      choosing: 'Is this the place?', confirmed: 'Confirmed', navigating: 'On the way to' }[info.state] || 'Destination';
+    $('dname').textContent = pendingTrip && !routeActive ? pendingTrip.name : sel ? title(sel) : (info.query && info.query.name) || info.label || 'Destination';
+    const failed = info.state === 'unresolved' || info.state === 'error' || (!!info.error && !sel && !routeActive);
+    $('dcap').textContent = failed ? 'Not found' : { resolving: 'Looking it up…', needs_choice: 'Choose the branch', needs_confirmation: 'Is this the place?',
+      choosing: 'Is this the place?', confirmed: routeActive ? 'Route ready' : 'Confirmed', navigating: 'On the way to' }[info.state] || 'Destination';
+    $('derr').style.display = failed ? '' : 'none';
+    if (failed) $('derr').textContent = (info.error && info.error.message) || ('Couldn\'t find \u201c' + $('dname').textContent + '\u201d. Check the spelling or try another name.');
+    $('dcheck').dataset.failed = failed ? '1' : '';
     const km = (info.route && info.route.km) || info.km; $('dkm').textContent = km ? km.toFixed(1) + ' km' : '';
-    $('dbanner').textContent = info.verified === false && info.state !== 'resolving' ? '⚠ Check destination' : '';
+    // "Check destination" only when the app chose the place itself (a share / typed search with doubts);
+    // a place the rider picked from the list or saved is the rider's choice.
+    const ridersChoice = /picked|saved|personal|home|work/i.test(info.how || '');
+    $('dbanner').style.display = !failed && !ridersChoice && info.verified === false && info.state !== 'resolving' ? '' : 'none';
+    // Trip mode: route ready / riding -> compact card (time, km, arrival, route choices, Start), map gets the room.
+    const trip = (routeActive || !!pendingTrip) && !failed;
+    $('sheet').classList.toggle('trip', trip);
+    $('dkm').style.display = trip ? 'none' : '';
+    $('dtrip').style.display = trip ? '' : 'none';
+    $('dstart').style.display = trip && routeActive && overlay.choice ? '' : 'none';
+    $('dcheck').style.display = trip ? 'none' : ''; $('dend').classList.toggle('iconbtn', trip);
+    // caption only while riding ("On the way to"); none for a route choice or while the route is computed
+    $('dcap').style.display = trip ? 'none' : '';   // the trip line says "to <place>" already
+    $('dactions').classList.toggle('empty', trip && !(routeActive && overlay.choice));
+    if (trip) {
+      $('dcheck').innerHTML = '<span class="ms">info</span>'; $('dcheck').title = 'Details';
+      $('dend').innerHTML = '<span class="ms">close</span>'; $('dend').title = overlay.choice ? 'Cancel' : 'End route';
+      const ri = (overlay.info || [])[overlay.sel] || {}; const min = ri.min || info.min || 0, km = ri.km || info.km || 0;
+      const eta = new Date(Date.now() + min * 60000);
+      if (!routeActive) { $('dtrip').innerHTML = '<div class="tsub" style="font-size:16px"><b></b></div><span class="cap"><span class="spin"></span>Finding routes…</span>'; $('dtrip').querySelector('b').textContent = $('dname').textContent; }
+      else {
+        const arr = eta.getHours() + ':' + String(eta.getMinutes()).padStart(2, '0');
+        $('dtrip').innerHTML = '<span class="tt"></span> <span class="tk"></span><div class="tsub">to <b></b> · arrive ' + arr + '</div>';
+        $('dtrip').querySelector('.tt').textContent = fmtMin(min);
+        $('dtrip').querySelector('.tk').textContent = '· ' + km.toFixed(1) + ' km';
+        $('dtrip').querySelector('.tsub b').textContent = $('dname').textContent;
+      }
+      $('dcap').textContent = overlay.choice ? '' : 'On the way to';
+      const ch = $('dchoices'), n = (overlay.info || []).length;
+      ch.style.display = overlay.choice && n > 1 ? '' : 'none';
+      const key = n + ':' + overlay.sel + ':' + (overlay.info || []).map(x => x.min).join(',');
+      if (ch.dataset.key !== key) {
+        ch.dataset.key = key; ch.innerHTML = '';
+        (overlay.info || []).forEach((x, k) => { const b = document.createElement('button'); b.className = k === overlay.sel ? 'on' : '';
+          b.innerHTML = '<b></b><small></small>'; b.querySelector('b').textContent = fmtMin(x.min); b.querySelector('small').textContent = k === 0 ? 'Fastest' : x.km.toFixed(1) + ' km';
+          b.onclick = () => pickRoute(k); ch.appendChild(b); });
+      }
+      if (!wasTrip) lastCardH = -1;
+      setTimeout(() => { const h = $('destcard').offsetHeight; if (h !== lastCardH) { lastCardH = h; fitTripSheet(); } }, 30);
+    } else {
+      $('dchoices').style.display = 'none';
+      $('dcheck').innerHTML = failed ? '<span class="ms">search</span>Search again' : '<span class="ms">map</span>Details';
+      $('dend').innerHTML = '<span class="ms">close</span><span id="dendt">' + (routeActive ? 'End route' : 'Not this') + '</span>';
+    }
+    wasTrip = trip;
+
     const pts = (sel ? [sel] : cands).filter(c => c.lat != null);
     const key = pts.map(c => c.lat + ',' + c.lon).join(';');
     if (key !== destKey) { destKey = key; destMarkers.forEach(m => m.remove()); destMarkers = pts.map(c => new maplibregl.Marker({ color: '#ea4335' }).setLngLat([c.lon, c.lat]).addTo(map)); }
   } else if (destKey) { destKey = ''; destMarkers.forEach(m => m.remove()); destMarkers = []; }
+  if (!has && wasTrip) { wasTrip = false; $('sheet').classList.remove('trip'); }
   if (fitPending) { fitPending = false; showDest(); }
-  // status card
-  const running = true;
-  $('sline').textContent = nav.status;
-  $('navst').textContent = nav.status;
-  $('mapst').textContent = nav.mapStatus;
+  // settings
+  $('nline').textContent = nav.status;
+  $('setmapst').textContent = nav.mapStatus;
 }
 function showDest() {
   const o = JSON.parse(nav.mapOverlay()); const r = (o.routes || [])[o.sel] || [];
@@ -217,51 +675,608 @@ function showDest() {
   map.fitBounds(b, { padding: { top: 130, left: 40, right: 40, bottom: 290 }, duration: 800 });
 }
 
+// ---- place chips: Home, Work, saved places, + Add
+function chip(icon, name, sub, onclick, cls) {
+  const b = document.createElement('button'); b.className = 'chip' + (cls ? ' ' + cls : '');
+  b.innerHTML = '<span class="ic"><span class="ms"></span></span><span><b></b><small></small></span>';
+  b.querySelector('.ms').textContent = icon; b.querySelector('b').textContent = name; b.querySelector('small').textContent = sub;
+  if (!sub) b.querySelector('small').remove();
+  b.onclick = onclick; return b;
+}
+function renderChips() {
+  const c = $('chips'); c.innerHTML = '';
+  c.appendChild(chip('home', 'Home', home ? home.label : 'Set your home', () => home ? goTo(home.where) : openPicker('home')));
+  c.appendChild(chip('work', 'Work', work ? work.label : 'Set your work', () => work ? goTo(work.where) : openPicker('work')));
+  for (const p of saved) c.appendChild(chip('star', p.name, p.label, () => goTo(p.where)));
+  c.appendChild(chip('add', 'Add', '', () => openPicker('add'), 'add'));
+  // Settings > Home and work: rows that open the picker, with Remove
+  const hw = $('sethw'); hw.innerHTML = '';
+  for (const [kind, icon, title, val] of [['home', 'home', 'Home', home], ['work', 'work', 'Work', work]]) {
+    const d = document.createElement('div'); d.className = 'item';
+    d.innerHTML = '<span class="ms" style="color:var(--accent)"></span><div class="grow" style="cursor:pointer"><div></div><div class="cap"></div></div>';
+    d.querySelector('.ms').textContent = icon; d.querySelector('.grow div').textContent = title;
+    d.querySelector('.cap').textContent = val ? val.label : 'Not set: tap to set';
+    d.querySelector('.grow').onclick = () => openPicker(kind);
+    const x = document.createElement('span');
+    if (val) { x.className = 'danger'; x.textContent = 'Remove'; x.onclick = () => { if (kind === 'home') home = null; else work = null; storePlaces(); }; }
+    else { x.className = 'ms'; x.style.color = 'var(--sub)'; x.textContent = 'chevron_right'; x.onclick = () => openPicker(kind); }
+    d.appendChild(x); hw.appendChild(d);
+  }
+  const l = $('savedlist'); l.innerHTML = '';
+  if (!saved.length) l.innerHTML = '<div class="item"><div class="grow cap">No saved places yet: tap Add on the home screen.</div></div>';
+  saved.forEach((p, i) => {
+    const d = document.createElement('div'); d.className = 'item';
+    d.innerHTML = '<span class="ms" style="color:var(--accent)">star</span><div class="grow"><div></div><div class="cap"></div></div><span class="danger">Delete</span>';
+    d.querySelector('.grow div').textContent = p.name; d.querySelector('.grow .cap').textContent = p.label;
+    d.querySelector('.danger').onclick = () => { saved.splice(i, 1); storePlaces(); };
+    l.appendChild(d);
+  });
+}
+// ---- place picker: search (live suggestions) / my location / choose on the map
+let pkKind = null, pkT = null;
+const PK = { home: ['Set home', 'Set as Home'], work: ['Set work', 'Set as Work'], add: ['Add a place', 'Save this place'] };
+function openPicker(kind) {
+  pkKind = kind; $('pktitle').textContent = PK[kind][0]; $('pknamebox').style.display = kind === 'add' ? '' : 'none';
+  $('pkname').value = ''; $('pkq').value = ''; $('pklist').innerHTML = '';
+  $('settings').classList.remove('open'); $('picker').classList.add('open');
+  setTimeout(() => (kind === 'add' ? $('pkname') : $('pkq')).focus(), 320);
+}
+function closePicker() { $('picker').classList.remove('open'); pkKind = null; }
+// Every save confirms itself: a toast (with Undo), the chip changes, and the map shows the place for a moment.
+function savePicked(label, where) {
+  const kind = pkKind, before = { home, work, saved: saved.slice() };
+  let title;
+  if (kind === 'home') { home = { label, where }; title = 'Home saved'; }
+  else if (kind === 'work') { work = { label, where }; title = 'Work saved'; }
+  else { const name = $('pkname').value.trim() || label.split(',')[0]; saved.push({ name, label, where }); title = name + ' saved'; }
+  storePlaces(); closePicker(); log('saved ' + label + ' (' + where + ')');
+  toast(title, label, () => { home = before.home; work = before.work; saved = before.saved; storePlaces(); toast('Undone', '', null); });
+  flashPlace(where);
+}
+let toastT = null;
+function toast(msg, sub, undo) {
+  $('toastmsg').textContent = msg; $('toastsub').textContent = sub || '';
+  $('toastundo').style.display = undo ? '' : 'none'; $('toastundo').onclick = () => { $('toast').classList.remove('on'); undo && undo(); };
+  $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 4000);
+}
+let flashMarker = null;
+function flashPlace(where) {
+  const m = /^(-?[\d.]+),\s*(-?[\d.]+)$/.exec(where); if (!m) return;
+  const ll = [+m[2], +m[1]];
+  if (flashMarker) flashMarker.remove();
+  flashMarker = new maplibregl.Marker({ color: '#0f53fe' }).setLngLat(ll).addTo(map);
+  map.easeTo({ center: ll, zoom: Math.max(map.getZoom(), 16), duration: 700 });
+  setTimeout(() => { if (flashMarker) { flashMarker.remove(); flashMarker = null; } }, 3500);
+}
+// Name of the place at a point (Photon reverse: free, no key): street / area, else the coordinates.
+async function placeName(lat, lon) {
+  try {
+    const r = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&limit=1`);
+    const p = ((await r.json()).features || [])[0]?.properties || {};
+    const parts = [p.name, p.street && (p.housenumber ? p.housenumber + ' ' : '') + p.street, p.district || p.locality, p.city].filter(Boolean);
+    const uniq = parts.filter((x, i) => parts.indexOf(x) === i);
+    if (uniq.length) return uniq.slice(0, 3).join(', ');
+  } catch (e) {}
+  return lat.toFixed(5) + ', ' + lon.toFixed(5);
+}
+$('pkcancel').onclick = closePicker;
+$('pkq').addEventListener('input', () => {
+  clearTimeout(pkT); const v = $('pkq').value.trim(), l = $('pklist');
+  if (!v) { l.innerHTML = ''; return; }
+  const [la, lo] = pos();
+  const show = list => {
+    if ($('pkq').value.trim() !== v) return;
+    l.innerHTML = list.length ? '' : '<div class="pkopt"><div class="cap">Searching…</div></div>';
+    for (const r of list) {
+      const d = document.createElement('div'); d.className = 'pkopt';
+      d.innerHTML = '<span class="ic"><span class="ms">location_on</span></span><div style="min-width:0"><b></b><small></small></div>';
+      d.querySelector('b').textContent = r.name;
+      d.querySelector('small').textContent = [r.address, r.km >= 0 ? r.km.toFixed(1) + ' km' : ''].filter(Boolean).join(' · ');
+      d.onclick = () => savePicked(r.name + (r.address ? ', ' + r.address : ''), r.lat.toFixed(6) + ',' + r.lon.toFixed(6));
+      l.appendChild(d);
+    }
+  };
+  try { show(JSON.parse(nav.suggest(v, la, lo)) || []); } catch (e) {}
+  if (v.length >= 3) pkT = setTimeout(() => nav.suggestOnline(v, la, lo, j => { try { show(JSON.parse(j) || []); } catch (e) {} }), 400);
+});
+$('pkhere').onclick = async () => {
+  const p = me.getLngLat(); $('pkhere').querySelector('small').textContent = 'Finding the address…';
+  const name = await placeName(p.lat, p.lng); $('pkhere').querySelector('small').textContent = 'Your position now';
+  savePicked(name, p.lat.toFixed(6) + ',' + p.lng.toFixed(6));
+};
+let mpDone = () => {};
+$('pkmap').onclick = () => {
+  const kind = pkKind, name = $('pkname').value; $('picker').classList.remove('open');
+  $('mptitle').textContent = PK[kind][1]; $('mpok').textContent = PK[kind][1];
+  $('mappick').classList.add('on'); $('sheet').style.display = 'none'; $('top').style.display = 'none'; $('btns').style.display = 'none';
+  mpDone = async ok => {
+    if (!ok) { $('mappick').classList.remove('on'); $('sheet').style.display = ''; $('top').style.display = ''; $('btns').style.display = ''; return; }
+    // the pin's tip: 60 px above the centre of the map
+    const r = map.getContainer().getBoundingClientRect(), c = map.unproject([r.width / 2, r.height / 2 - 60]);
+    $('mpok').textContent = 'Saving…'; $('mpok').disabled = true;
+    const label = await placeName(c.lat, c.lng);
+    $('mpok').disabled = false;
+    $('mappick').classList.remove('on'); $('sheet').style.display = ''; $('top').style.display = ''; $('btns').style.display = '';
+    pkKind = kind; $('pkname').value = name;
+    savePicked(label, c.lat.toFixed(6) + ',' + c.lng.toFixed(6));
+  };
+};
+$('mpcancel').onclick = () => mpDone(false);
+$('mpok').onclick = () => mpDone(true);
+$('addcancel').onclick = () => $('addbox').classList.remove('open');
+$('addsave').onclick = () => {
+  const name = $('addname').value.trim(), where = $('addwhere').value.trim();
+  if (!name || !where) return;
+  saved.push({ name, where }); ls.wpSaved = JSON.stringify(saved); $('addbox').classList.remove('open'); renderChips();
+};
+// Home / Work / saved places / recents: straight to the destination (no results list).
+function searchFor(text) { $('q').value = text; $('clear').style.display = ''; go(); }
+function goTo(text) { $('q').value = text; addRecent(text); closeResults(); const [la, lo] = pos(); nav.navigateTo(text, la, lo, simulate); }
+
 // ---- search bar + suggestions
 let st = null;
 $('q').addEventListener('input', () => {
   const v = $('q').value; $('clear').style.display = $('gobtn').style.display = v ? '' : 'none';
   clearTimeout(st); st = setTimeout(suggest, 200);
 });
-$('q').addEventListener('focus', suggest);
-$('q').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('q')) $('sugg').style.display = 'none'; }, 200));
+let searchOpen = false;
+$('q').addEventListener('focus', () => { searchOpen = true; suggest(); });
+$('q').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('q')) { searchOpen = false; $('sugg').style.display = 'none'; } }, 200));
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
-$('clear').onclick = () => { $('q').value = ''; $('clear').style.display = $('gobtn').style.display = 'none'; suggest(); };
+// ✕ in the search bar: clears the search; with results or a place card open, also closes them and goes back to you.
+$('clear').onclick = () => {
+  const open = !!resultsQuery || !!pv;
+  $('q').value = ''; $('clear').style.display = $('gobtn').style.display = 'none';
+  if (open) { closeResults(); if (pv) closePlace(); placeSheet(DETENTS[0], true); centerOnMe(); $('q').blur(); $('sugg').style.display = 'none'; }
+  else suggest();
+};
 $('gobtn').onclick = go;
 function suggest() {
-  const v = $('q').value.trim(), box = $('sugg'); box.style.display = 'block';
-  if (!v) { box.innerHTML = '<div class="hint">Type a shop, place, address or lat,lon</div>'; return; }
+  const v = $('q').value.trim(), box = $('sugg'); searchOpen = true; box.style.display = 'block';
+  if (!v) {   // empty: recent destinations (or nothing)
+    if (!recents.length) { box.style.display = 'none'; return; }
+    box.innerHTML = '';
+    for (const r of recents) { const d = document.createElement('div'); d.className = 'srow'; d.innerHTML = '<span class="ms">history</span><div><b></b></div>';
+      d.querySelector('b').textContent = r; d.onmousedown = () => { box.style.display = 'none'; searchFor(r); }; box.appendChild(d); }
+    return;
+  }
   let list = []; try { const [la, lo] = pos(); list = JSON.parse(nav.suggest(v, la, lo)) || []; } catch (e) {}
-  box.innerHTML = list.length ? '' : '<div class="hint">Press Enter to search for “' + v.replace(/</g, '&lt;') + '”</div>';
+  showList(list, v, true);
+  // Online suggestions (Photon) after a short pause, like the app (0.7 s there).
+  clearTimeout(onlineT);
+  if (v.length >= 3) onlineT = setTimeout(() => { const [la, lo] = pos(); nav.suggestOnline(v, la, lo, json => { if ($('q').value.trim() === v) { try { showList(JSON.parse(json) || [], v, false); } catch (e) {} } }); }, 450);
+}
+let onlineT = null;
+function showList(list, v, searching) {
+  const box = $('sugg'); if (!searchOpen || $('q').value.trim() !== v) return;
+  box.style.display = 'block';
+  box.innerHTML = list.length ? '' : '<div class="hint">' + (searching && v.length >= 3 ? 'Searching…' : 'No suggestions: press Enter to search for “' + v.replace(/</g, '&lt;') + '”') + '</div>';
   for (const s of list) {
     const d = document.createElement('div'); d.className = 'srow';
-    d.innerHTML = '<span class="pin">📍</span><div><b></b><small></small></div>';
+    d.innerHTML = '<span class="ms">location_on</span><div><b></b><small></small></div>';
     d.querySelector('b').textContent = s.name;
     d.querySelector('small').textContent = [s.address, s.km >= 0 ? s.km.toFixed(1) + ' km' : '', s.category].filter(Boolean).join(' · ');
-    d.onmousedown = () => { $('q').value = s.name; $('q').blur(); box.style.display = 'none'; const [la, lo] = pos(); nav.navigateToPlace(s.name, s.lat, s.lon, la, lo, simulate); };
+    d.onmousedown = () => { $('q').value = s.name; $('q').blur(); box.style.display = 'none'; addRecent(s.name); const [la, lo] = pos(); nav.navigateToPlace(s.name, s.lat, s.lon, la, lo, simulate); };
     box.appendChild(d);
   }
 }
-function go() { const v = $('q').value.trim(); if (!v) return; $('q').blur(); $('sugg').style.display = 'none'; const [la, lo] = pos(); nav.navigateTo(v, la, lo, simulate); }
-
-// ---- sheet, buttons
-function setSheet(up) { $('sheet').classList.toggle('up', up); $('btns').style.opacity = up ? 0 : 1; }
-let dragY = null;
-$('handle').addEventListener('pointerdown', e => { dragY = e.clientY; $('handle').setPointerCapture(e.pointerId); });
-$('handle').addEventListener('pointerup', e => {
-  if (dragY == null) return; const dy = e.clientY - dragY; dragY = null;
-  setSheet(Math.abs(dy) < 5 ? !$('sheet').classList.contains('up') : dy < 0);
+// Enter: every matching place as pins + a list (like a map app). A lat,lon or a search with no list results goes
+// straight to the full destination search (navigateTo), which also handles addresses and shared text.
+function go() {
+  const v = $('q').value.trim(); if (!v) return;
+  $('q').blur(); $('sugg').style.display = 'none'; addRecent(v);
+  const [la, lo] = pos();
+  if (/^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(v)) { closeResults(); nav.navigateTo(v, la, lo, simulate); return; }
+  openResults(v, null);
+  nav.suggestOnline(v, la, lo, json => {
+    if (resultsQuery !== v) return;
+    let list = []; try { list = JSON.parse(json) || []; } catch (e) {}
+    if (!list.length) { closeResults(); nav.navigateTo(v, la, lo, simulate); return; }
+    openResults(v, list);
+  });
+}
+let resultsQuery = null, resultMarkers = [], resultSel = -1, results = [];
+function openResults(q, list) {
+  if (pv) { pvSeq++; pv = null; if (pvMarker) { pvMarker.remove(); pvMarker = null; } $('placeview').style.display = 'none'; }
+  resultsQuery = q; results = list || []; resultSel = -1;
+  // Same name more than once ("Starbucks" x 8): add where each one is (street, else town) so they can be told apart.
+  const count = {}; results.forEach(r => { count[r.name] = (count[r.name] || 0) + 1; });
+  results.forEach(r => { const parts = (r.address || '').split(',').map(t => t.trim()).filter(Boolean);
+    r.sub = count[r.name] > 1 ? (parts[0] || '') : ''; });
+  $('homebody').style.display = 'none'; $('results').style.display = 'block'; $('destcard').style.display = 'none';
+  $('rtitle').textContent = list ? (list.length === 1 ? '1 place' : list.length + ' places') : 'Searching…';
+  const l = $('rlist'); l.innerHTML = list ? '' : '<div class="hint">Searching…</div>';
+  drawResults();
+  if (!list) { placeSheet(DETENTS[0], true); return; }
+  // One result: straight to its place card (nothing to choose from)
+  if (list.length === 1) {
+    const r = list[0]; resultsQuery = null; results = []; drawResults(); $('results').style.display = 'none';
+    map.stop(); map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+    openPlace(r.lat, r.lon, r.name, r.category || '');
+    return;
+  }
+  list.forEach((r, i) => {
+    const d = document.createElement('div'); d.className = 'rrow';
+    d.innerHTML = '<span class="ric"><span class="ms"></span></span><div class="rtx"><b></b><div class="m1"></div><div class="m2"></div></div>' +
+      '<button class="rgo" title="Directions"><span class="ms">directions</span></button>';
+    d.querySelector('.ric .ms').textContent = pinIcon(r.category);
+    d.querySelector('b').textContent = r.sub ? r.name + ' · ' + r.sub : r.name;
+    d.querySelector('.m1').textContent = [r.category ? r.category.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) : '', r.km >= 0 ? r.km.toFixed(1) + ' km' : ''].filter(Boolean).join(' · ');
+    d.querySelector('.m2').textContent = r.address || '';
+    d.onclick = () => selectResult(i, true);
+    d.querySelector('.rgo').onclick = e => { e.stopPropagation(); directions(r); };
+    l.appendChild(d);
+  });
+  drawResults();
+  // the sheet as tall as the list needs (up to the middle)
+  const sheetTarget = Math.min(DETENTS[1], Math.max(DETENTS[0], $('rlist').offsetHeight + 24 + 50));
+  placeSheet(sheetTarget, true);
+  map.stop(); map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+  const pts = list.map(r => [r.lon, r.lat]);
+  if (pts.length === 1) map.easeTo({ center: pts[0], zoom: 16, duration: 700 });
+  else map.fitBounds(pts.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(pts[0], pts[0])), { padding: { top: 140, left: 50, right: 50, bottom: sheetTarget + 40 }, duration: 800, maxZoom: 16 });
+}
+// The trip card is the first thing in the sheet: scroll the sheet to the top and raise it so the card fits.
+function revealDestCard() {
+  $('sheetbody').scrollTo({ top: 0, behavior: 'smooth' });
+  const need = 24 + $('destcard').offsetHeight + 40;
+  if (sheetH < need) placeSheet(Math.min(DETENTS[1], Math.max(DETENTS[0], need)), true);
+}
+// Category -> Material Symbols icon for the pin (OSM / Overture categories).
+function pinIcon(cat) {
+  const c = (cat || '').toLowerCase();
+  const m = [[/cafe|coffee/, 'local_cafe'], [/restaurant|food|fast_food|eat|bakery|diner/, 'restaurant'], [/fuel|gas/, 'local_gas_station'],
+    [/parking/, 'local_parking'], [/atm|bank/, 'atm'], [/hospital|clinic|doctor/, 'local_hospital'], [/pharmacy|drug/, 'local_pharmacy'],
+    [/school|college|university/, 'school'], [/hotel|motel|lodging|guest/, 'hotel'], [/motorcycle|car_repair|repair/, 'two_wheeler'],
+    [/mall|shop|store|supermarket|market|convenience/, 'shopping_bag'], [/church|worship/, 'church'], [/park/, 'park'], [/bar|pub/, 'local_bar']];
+  for (const [re, ic] of m) if (re.test(c)) return ic;
+  return 'location_on';
+}
+// Pin image: teardrop in [color] with a white outline and a white icon, drawn on a canvas and given to the map.
+function makePin(icon, sel) {
+  const id = (sel ? 'pinS2-' : 'pin2-') + icon; if (map.hasImage(id)) return id;
+  const pr = 2, w = sel ? 28 : 22, h = sel ? 37 : 29, r = w / 2 - 1.5, cx = w / 2, cy = r + 1.5;
+  const cv = document.createElement('canvas'); cv.width = w * pr; cv.height = h * pr;
+  const g2 = cv.getContext('2d'); g2.scale(pr, pr);
+  g2.shadowColor = 'rgba(0,0,0,.3)'; g2.shadowBlur = 2; g2.shadowOffsetY = 1;
+  g2.beginPath(); g2.arc(cx, cy, r, Math.PI * 0.82, Math.PI * 2.18); g2.lineTo(cx, h - 1.5); g2.closePath();
+  g2.fillStyle = sel ? '#0f53fe' : '#ea4335'; g2.fill();
+  g2.shadowColor = 'transparent'; g2.lineWidth = 1.3; g2.strokeStyle = '#ffffff'; g2.stroke();
+  g2.fillStyle = '#ffffff'; g2.font = (sel ? 15 : 12) + 'px "Material Symbols Rounded"'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
+  g2.fillText(icon, cx, cy + 0.5);
+  map.addImage(id, g2.getImageData(0, 0, cv.width, cv.height), { pixelRatio: pr });
+  return id;
+}
+// Time bubble: rounded label with a small pointer, blue/white (chosen) or white/dark (other route).
+function makeBubble(text, sel) {
+  const id = 'bub-' + (sel ? 's-' : 'o-') + (dark ? 'd-' : 'l-') + text; if (map.hasImage(id)) return id;
+  const pr = 2, c0 = document.createElement('canvas').getContext('2d');
+  c0.font = '600 13px -apple-system, "Segoe UI", system-ui, sans-serif';
+  const tw = Math.ceil(c0.measureText(text).width), w = tw + 20, bh = 26, h = bh + 7;
+  const cv = document.createElement('canvas'); cv.width = w * pr; cv.height = h * pr;
+  const g2 = cv.getContext('2d'); g2.scale(pr, pr);
+  g2.shadowColor = 'rgba(0,0,0,.3)'; g2.shadowBlur = 3; g2.shadowOffsetY = 1;
+  g2.beginPath(); g2.roundRect(1, 1, w - 2, bh - 2, 8); g2.moveTo(w / 2 - 6, bh - 1); g2.lineTo(w / 2, h - 1); g2.lineTo(w / 2 + 6, bh - 1); g2.closePath();
+  g2.fillStyle = sel ? '#0f53fe' : (dark ? '#2b3a4d' : '#ffffff'); g2.fill();
+  g2.shadowColor = 'transparent';
+  g2.fillStyle = sel ? '#ffffff' : (dark ? '#e8eaed' : '#202124'); g2.font = c0.font; g2.textAlign = 'center'; g2.textBaseline = 'middle';
+  g2.fillText(text, w / 2, bh / 2);
+  map.addImage(id, g2.getImageData(0, 0, cv.width, cv.height), { pixelRatio: pr });
+  return id;
+}
+let pinFontReady = false;
+document.fonts.load('16px "Material Symbols Rounded"', 'local_cafe').then(() => { pinFontReady = true; drawResults(); });
+function drawResults() {
+  const src = map.getSource('wp-res'); if (!src) return;
+  if (results.length && !pinFontReady) return;   // drawn once the icon font is there (else the icon name shows as text)
+  src.setData({ type: 'FeatureCollection', features: results.map((r, i) => ({ type: 'Feature',
+    properties: { i, name: r.name, sub: r.sub || '', sel: i === resultSel, pin: makePin(pinIcon(r.category), i === resultSel) }, geometry: { type: 'Point', coordinates: [r.lon, r.lat] } })) });
+}
+function selectResult(i, fromList) {
+  resultSel = i;
+  document.querySelectorAll('#rlist .rrow').forEach((d, k) => d.classList.toggle('sel', k === i));
+  drawResults();
+  const r = results[i]; if (!r) return;
+  // offset (not padding: MapLibre keeps padding for every later camera move): the place sits above the sheet
+  map.easeTo({ center: [r.lon, r.lat], zoom: Math.max(map.getZoom(), 15), duration: 600, offset: [0, -Math.round(sheetH / 2) + 40] });
+  if (!fromList) document.querySelectorAll('#rlist .rrow')[i].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function directions(r) {
+  const [la, lo] = pos(); pendingTrip = { name: r.name, t: Date.now() };
+  closeResults(); $('q').value = r.name; addRecent(r.name);
+  $('sheetbody').scrollTop = 0;
+  nav.navigateToPlace(r.name, r.lat, r.lon, la, lo, simulate);
+  slow();   // the trip card right away (no blank sheet while the route is computed)
+}
+// ---- tap a place on the map: pin + place card (Directions / Home / Work / Save / Copy)
+let pv = null, pvMarker = null, pvSeq = 0;
+const POI_LAYERS = () => map.getStyle().layers.filter(l => l.type === 'symbol' && /^(poi|label_|airport|water_name|highway-name)/.test(l.id)).map(l => l.id);
+function catName(c) { return c ? c.replace(/_/g, ' ').replace(/^./, x => x.toUpperCase()) : ''; }
+async function openPlace(lat, lon, name, cat) {
+  const seq = ++pvSeq;
+  closeResults(); $('homebody').style.display = 'none'; $('placeview').style.display = 'block';
+  pv = { lat, lon, name: name || 'Dropped pin', cat: cat || '', addr: '' };
+  if (pvMarker) pvMarker.remove();
+  pvMarker = new maplibregl.Marker({ color: '#ea4335' }).setLngLat([lon, lat]).addTo(map);
+  const me0 = me.getLngLat(), km = haversine(me0.lat, me0.lng, lat, lon);
+  $('pvcap').textContent = name ? 'Place' : 'Dropped pin';
+  $('pvname').textContent = pv.name;
+  $('pvmeta').textContent = [catName(pv.cat), km.toFixed(1) + ' km away'].filter(Boolean).join(' · ');
+  $('pvaddr').textContent = 'Finding the address…';
+  $('pvsave').innerHTML = '<span class="ms">bookmark</span>Save';
+  fitPlaceSheet();
+  map.easeTo({ center: [lon, lat], duration: 500, offset: [0, -Math.round(sheetH / 2) + 40] });
+  const addr = await placeName(lat, lon);
+  if (seq !== pvSeq) return;
+  pv.addr = addr;
+  if (!name) { pv.name = addr.split(',')[0]; $('pvname').textContent = pv.name; $('pvaddr').textContent = addr.split(',').slice(1).join(',').trim() || lat.toFixed(5) + ', ' + lon.toFixed(5); }
+  else $('pvaddr').textContent = addr;
+  fitPlaceSheet();
+}
+// The sheet just tall enough for the whole place card (never cut off at the bottom).
+function fitPlaceSheet() { $('sheetbody').scrollTop = 0; placeSheet(Math.min(DETENTS[2], $('placeview').offsetHeight + 24 + 40), true); }
+function closePlace() { pvSeq++; pv = null; if (pvMarker) { pvMarker.remove(); pvMarker = null; } $('placeview').style.display = 'none'; if (!resultsQuery) $('homebody').style.display = 'block'; }
+function haversine(a, b, c, d) { const R = 6371, r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r, h = Math.sin(x / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(y / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
+const pvWhere = () => pv.lat.toFixed(6) + ',' + pv.lon.toFixed(6);
+const pvLabel = () => pv.name + (pv.addr && pv.addr !== pv.name ? ', ' + pv.addr.split(',').filter(x => x.trim() !== pv.name).slice(0, 2).join(',').trim() : '');
+$('pvclose').onclick = closePlace;
+$('pvgo').onclick = () => { const p = pv; closePlace(); directions({ name: p.name, lat: p.lat, lon: p.lon }); };
+function pvSet(kind) {
+  const before = { home, work }, label = pvLabel(), where = pvWhere();
+  if (kind === 'home') home = { label, where }; else work = { label, where };
+  storePlaces();
+  toast(kind === 'home' ? 'Home saved' : 'Work saved', label, () => { home = before.home; work = before.work; storePlaces(); toast('Undone', '', null); });
+}
+$('pvhome').onclick = () => pvSet('home');
+$('pvwork').onclick = () => pvSet('work');
+$('pvsave').onclick = () => {
+  saved.push({ name: pv.name, label: pvLabel(), where: pvWhere() }); storePlaces();
+  $('pvsave').innerHTML = '<span class="ms">bookmark_added</span>Saved';
+  toast(pv.name + ' saved', 'In your places on the home screen', () => { saved.pop(); storePlaces(); $('pvsave').innerHTML = '<span class="ms">bookmark</span>Save'; });
+};
+$('pvcopy').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(pvWhere()); toast('Copied', pvWhere(), null); };
+// Tap: a place label / icon of the map -> its card; empty map -> close an open card. Long press / right click: drop a pin.
+let justLong = 0;   // the click that ends a long press must not close the card it opened
+map.on('click', e => {
+  if (navMode || Date.now() - justLong < 700) return;
+  if (map.queryRenderedFeatures(e.point, { layers: ['wp-res-label', 'wp-bub', 'wp-alt'].filter(id => map.getLayer(id)) }).length) return;
+  const f = map.queryRenderedFeatures(e.point, { layers: POI_LAYERS() }).find(x => x.properties && (x.properties.name || x.properties['name:latin']));
+  if (f) {
+    const c = f.geometry.type === 'Point' ? f.geometry.coordinates : [e.lngLat.lng, e.lngLat.lat];
+    openPlace(c[1], c[0], f.properties.name || f.properties['name:latin'], f.properties.subclass || f.properties.class || '');
+  } else if (pv) closePlace();
 });
-$('bme').onclick = () => map.easeTo({ center: me.getLngLat(), zoom: Math.max(map.getZoom(), 15), duration: 600 });
+map.on('contextmenu', e => { if (!navMode) openPlace(e.lngLat.lat, e.lngLat.lng, null, ''); });
+{
+  let t = null, start = null, mt = null, ms = null;
+  const cancelLong = () => { clearTimeout(t); t = null; clearTimeout(mt); mt = null; };
+  map.on('movestart', cancelLong); map.on('dragstart', cancelLong); map.on('zoomstart', cancelLong);
+  map.on('touchstart', e => { if (navMode || map.isMoving() || e.originalEvent.touches.length !== 1) return; start = e.point; t = setTimeout(() => { justLong = Date.now(); openPlace(e.lngLat.lat, e.lngLat.lng, null, ''); }, 550); });
+  map.on('touchmove', e => { if (start && (Math.abs(e.point.x - start.x) > 8 || Math.abs(e.point.y - start.y) > 8)) { clearTimeout(t); t = null; } });
+  map.on('touchend', () => { clearTimeout(t); t = null; });
+  map.on('mousedown', e => { if (navMode || map.isMoving() || e.originalEvent.button !== 0) return; ms = e.point; mt = setTimeout(() => { mt = null; justLong = Date.now(); openPlace(e.lngLat.lat, e.lngLat.lng, null, ''); }, 600); });
+  map.on('mousemove', e => { if (mt && ms && (Math.abs(e.point.x - ms.x) > 6 || Math.abs(e.point.y - ms.y) > 6)) { clearTimeout(mt); mt = null; } });
+  map.on('mouseup', () => { if (mt) { clearTimeout(mt); mt = null; } });
+}
+map.on('mouseenter', 'poi_r1', () => map.getCanvas().style.cursor = 'pointer');
+map.on('mouseleave', 'poi_r1', () => map.getCanvas().style.cursor = '');
+function closeResults() {
+  resultsQuery = null; results = []; resultSel = -1; drawResults();
+  $('results').style.display = 'none'; $('homebody').style.display = 'block';
+}
+$('rclose').onclick = () => { closeResults(); $('q').value = ''; $('clear').style.display = $('gobtn').style.display = 'none'; placeSheet(DETENTS[0], true); centerOnMe(); };
+let recents = JSON.parse(ls.wpRecent || '[]');
+function addRecent(v) { recents = [v, ...recents.filter(r => r !== v)].slice(0, 6); ls.wpRecent = JSON.stringify(recents); renderRecent(); }
+function renderRecent() {
+  $('recentwrap').style.display = recents.length ? '' : 'none'; const l = $('recent'); l.innerHTML = '';
+  for (const r of recents) { const d = document.createElement('div'); d.className = 'r'; d.innerHTML = '<span class="ms">history</span><div></div>'; d.querySelector('div').textContent = r; d.onclick = () => searchFor(r); l.appendChild(d); }
+}
+renderRecent();
+// Mouse: drag (or turn the wheel) to scroll the chip rows sideways, like swiping on the phone.
+function sideScroll(el) {
+  let x = null, sl = 0, moved = false;
+  el.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; x = e.clientX; sl = el.scrollLeft; moved = false; });
+  window.addEventListener('pointermove', e => { if (x == null) return; const dx = e.clientX - x; if (Math.abs(dx) > 4) moved = true; el.scrollLeft = sl - dx; });
+  window.addEventListener('pointerup', () => { x = null; });
+  el.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+  el.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { el.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+}
+sideScroll($('chips')); document.querySelectorAll('.near').forEach(sideScroll);
+document.querySelectorAll('.near button').forEach(b => b.onclick = () => { $('q').value = b.dataset.q; $('q').focus(); $('clear').style.display = $('gobtn').style.display = ''; suggest(); });
+
+// ---- sheet, buttons, settings
+// Sheet: follows the finger while dragging, then settles on the nearest of three heights (a flick goes on to
+// the next one in its direction). Top height 724 px = just below the search bar.
+const DETENTS = [250, 470, 724];
+let sheetH = 250;
+function placeSheet(h, animate) {
+  const el = $('sheet'); el.classList.toggle('dragging', !animate);
+  sheetH = Math.max(120, Math.min(760, h)); el.style.height = sheetH + 'px';
+  $('btns').style.opacity = sheetH > 330 ? 0 : 1;
+}
+function setSheet(up) { placeSheet(up ? DETENTS[2] : DETENTS[0], true); }
+let drag = null;
+$('handle').addEventListener('pointerdown', e => { drag = { y: e.clientY, h: sheetH, t: performance.now(), vy: 0, ly: e.clientY, lt: performance.now() }; $('handle').setPointerCapture(e.pointerId); });
+$('handle').addEventListener('pointermove', e => {
+  if (!drag) return;
+  const now = performance.now(); drag.vy = (e.clientY - drag.ly) / Math.max(1, now - drag.lt); drag.ly = e.clientY; drag.lt = now;
+  placeSheet(drag.h - (e.clientY - drag.y), false);
+});
+$('handle').addEventListener('pointerup', e => {
+  if (!drag) return; const moved = Math.abs(e.clientY - drag.y), v = drag.vy; drag = null;
+  let target;
+  if (moved < 5) target = sheetH < DETENTS[1] ? DETENTS[1] : DETENTS[0];                     // tap: open half / close
+  else if (Math.abs(v) > 0.5) {                                                                  // flick
+    const up = v < 0; const order = up ? DETENTS : [...DETENTS].reverse();
+    target = order.find(d => up ? d > sheetH + 10 : d < sheetH - 10) ?? order[order.length - 1];
+  } else target = DETENTS.reduce((a, b) => Math.abs(b - sheetH) < Math.abs(a - sheetH) ? b : a);   // nearest
+  placeSheet(target, true);
+});
+$('bme').onclick = () => { follow = true; centerOnMe(); };
 $('bdest').onclick = showDest;
-document.querySelectorAll('.quick button').forEach(b => b.onclick = () => log('command ' + b.dataset.cmd + ': ' + nav.command(b.dataset.cmd)));
-$('sbtn').onclick = () => log(nav.command('stop'));
-$('dnot').onclick = () => { log(nav.command('stop')); $('q').focus(); };
-$('dcheck').onclick = () => log('(the destination check screen is iPhone-only; showing the route)') || showDest();
-$('dark').onclick = () => { dark = !dark; document.body.classList.toggle('dark', dark); map.setStyle(dark ? NIGHT : DAY); };
+// End route / Not this: stop, clear the search, and fly back to the rider (End route) or reopen the search (Not this).
+$('dend').onclick = () => {
+  const wasRoute = routeActive || !!pendingTrip; pendingTrip = null;
+  log(nav.command('stop'));
+  if (wasRoute) { $('q').value = ''; $('clear').style.display = $('gobtn').style.display = 'none'; setSheet(false); centerOnMe(); }
+  else $('q').focus();
+};
+function centerOnMe() { map.easeTo({ center: me.getLngLat(), zoom: Math.max(map.getZoom(), 15), duration: 700 }); }
+$('dstart').onclick = () => {
+  log('start: ' + nav.command('start')); follow = true;
+  map.easeTo({ center: me.getLngLat(), zoom: 16, duration: 800 });
+};
+$('faster').onclick = () => log(nav.command('faster'));
+$('slower').onclick = () => log(nav.command('slower'));
+$('dcheck').onclick = () => {
+  if ($('dcheck').dataset.failed) { const t = $('dname').textContent; log(nav.command('stop')); searchFor(t); return; } log('(the destination check screen is iPhone-only; showing the route)'); showDest(); };
+function openSettings(focusId) { $('settings').classList.add('open'); if (focusId) setTimeout(() => $(focusId).focus(), 320); }
+$('gear').onclick = () => openSettings();
+$('setdone').onclick = () => { $('settings').classList.remove('open'); };
+$('nbtn').onclick = () => { const on = $('nbtn').textContent === 'Stop'; $('nbtn').textContent = on ? 'Start' : 'Stop'; $('nbtn').className = 'btn ' + (on ? 'green' : 'red');
+  $('ntitle').textContent = on ? 'Navigation off' : 'Navigation on'; $('ndot').style.background = on ? '#8e8e93' : '#ff9f0a'; };
+document.querySelectorAll('.switch').forEach(s => s.onclick = () => s.classList.toggle('on'));
+$('setdl').onclick = () => nav.downloadMap();
+function setDark(d) { if (d === dark) return; dark = d; document.body.classList.toggle('dark', dark); map.setStyle(dark ? NIGHT : DAY, { diff: false }); }
+$('dark').onclick = () => applyTheme(dark ? 'light' : 'dark');
+// Appearance: Automatic (follows the system / this browser) / Light / Dark; the phone map follows it.
+function applyTheme(v) {
+  ls.wpTheme = v; document.querySelectorAll('#theme button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  setDark(v === 'dark' || (v === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches));
+}
+document.querySelectorAll('#theme button').forEach(b => b.onclick = () => applyTheme(b.dataset.v));
+applyTheme(ls.wpTheme || 'auto');
+$('setupd').onclick = () => { const r = $('setupdres'); r.style.display = ''; r.firstChild.textContent = 'Downloading…';
+  setTimeout(() => { r.firstChild.textContent = 'Updated ✓ (' + new Date().toTimeString().slice(0, 5) + ')'; }, 1200); };
 $('ride').onclick = () => { simulate = !simulate; $('ride').textContent = 'Simulated ride: ' + (simulate ? 'on' : 'off'); };
 $('here').onclick = () => navigator.geolocation.getCurrentPosition(p => { $('pos').value = p.coords.latitude.toFixed(5) + ',' + p.coords.longitude.toFixed(5); feedPos(); map.easeTo({ center: [p.coords.longitude, p.coords.latitude] }); }, e => log('location: ' + e.message));
-$('mapdl').onclick = () => nav.downloadMap();
+// ---- navigation view: follow camera (3D heading-up or 2D north-up), turn banner, trip bar
+const TURN_ICON = { LEFT: 'turn_left', RIGHT: 'turn_right', SLIGHT_LEFT: 'turn_slight_left', SLIGHT_RIGHT: 'turn_slight_right',
+  KEEP_LEFT: 'turn_slight_left', KEEP_RIGHT: 'turn_slight_right', SHARP_LEFT: 'turn_sharp_left', SHARP_RIGHT: 'turn_sharp_right',
+  UTURN_LEFT: 'u_turn_left', UTURN_RIGHT: 'u_turn_right', EXIT_LEFT: 'ramp_left', EXIT_RIGHT: 'ramp_right',
+  ROUNDABOUT: 'roundabout_right', ROUNDABOUT_EXIT: 'roundabout_right', ARRIVE: 'sports_score', ARRIVE_LEFT: 'sports_score',
+  ARRIVE_RIGHT: 'sports_score', FERRY: 'directions_boat', CONTINUE: 'straight', DEPART: 'straight' };
+let navMode = false, nav3d = true, navFollow = true, navArrow = null;
+const fmtDist = m => m < 1000 ? (m < 100 ? Math.max(10, Math.round(m / 10) * 10) : Math.round(m / 50) * 50) + ' m' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km';
+function arrowEl() {
+  const d = document.createElement('div'); d.className = 'navarrow';
+  d.innerHTML = '<svg width="38" height="38" viewBox="0 0 38 38"><circle cx="19" cy="19" r="17" fill="#fff"/><path d="M19 7 L28 29 L19 24 L10 29 Z" fill="#0f53fe"/></svg>';
+  return d;
+}
+// Smooth: the script moves the rider ~10x a second; the arrow and camera glide between those points every frame.
+let navFrom = null, navTo = null;
+const lerpAng = (a, b, k) => a + ((((b - a) % 360) + 540) % 360 - 180) * k;
+function navPose(now) {
+  if (!navTo) return null; if (!navFrom) return navTo;
+  const k = Math.min(1, (now - navTo.t) / Math.max(60, navTo.t - navFrom.t));
+  return { lat: navFrom.lat + (navTo.lat - navFrom.lat) * k, lon: navFrom.lon + (navTo.lon - navFrom.lon) * k, hd: lerpAng(navFrom.hd, navTo.hd, k) };
+}
+function navFrame() {
+  requestAnimationFrame(navFrame);
+  if (!navMode) return;
+  const p = navPose(performance.now()); if (!p) return;
+  if (!navArrow) navArrow = new maplibregl.Marker({ element: arrowEl(), rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat([p.lon, p.lat]).addTo(map);
+  navArrow.setLngLat([p.lon, p.lat]).setRotation(p.hd);
+  if (navFollow && !map.isMoving()) map.jumpTo({ center: [p.lon, p.lat], bearing: nav3d ? p.hd : 0, pitch: nav3d ? 58 : 0, zoom: nav3d ? 17.3 : 16.3 });
+}
+requestAnimationFrame(navFrame);
+let doneKey = '';
+function updateDone(ni) {
+  const src = map.getSource('wp-done'), sel = map.getSource('wp-sel'); if (!src || !sel) return;
+  const r = ((overlay.routes || [])[overlay.sel]) || [];
+  if (!ni.nav || r.length < 2 || !(ni.along > 0)) { if (doneKey) { doneKey = ''; src.setData({ type: 'FeatureCollection', features: [] }); } return; }
+  // cut the route line at "along" metres (the script's route length scales the polyline's own length)
+  let total = 0; const seg = [];
+  for (let i = 1; i < r.length; i++) { const d = haversine(r[i - 1][0], r[i - 1][1], r[i][0], r[i][1]) * 1000; seg.push(d); total += d; }
+  let want = ni.along * (ni.routeLen > 0 ? total / ni.routeLen : 1), acc = 0, i = 0;
+  while (i < seg.length && acc + seg[i] < want) acc += seg[i++];
+  const f = i < seg.length ? (want - acc) / seg[i] : 1, a = r[i], b = r[Math.min(i + 1, r.length - 1)];
+  const cut = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+  const key = i + ':' + f.toFixed(2); if (key === doneKey) return; doneKey = key;
+  const ll = p => [p[1], p[0]];
+  src.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: r.slice(0, i + 1).map(ll).concat([ll(cut)]) } });
+  sel.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: [ll(cut)].concat(r.slice(i + 1).map(ll)) } });
+}
+function navTick() {
+  if (!nav) return;
+  let ni; try { ni = JSON.parse(nav.navInfo()); } catch (e) { return; }
+  if (ni.nav && !navMode) enterNav(); else if (!ni.nav && navMode) leaveNav();
+  if (!navMode || ni.lat == null) return;
+  const hd = ni.heading >= 0 ? ni.heading : (navTo ? navTo.hd : map.getBearing());
+  const now = performance.now(), cur = navPose(now);
+  if (!navTo || Math.abs(ni.lat - navTo.lat) > 1e-7 || Math.abs(ni.lon - navTo.lon) > 1e-7 || Math.abs(hd - navTo.hd) > 0.5) {
+    navFrom = cur ? { ...cur, t: navTo ? navTo.t : now } : null; navTo = { lat: ni.lat, lon: ni.lon, hd, t: now };
+    if (navFrom) navFrom.t = now - 100;
+  }
+  updateDone(ni);
+  const t = ni.turn;
+  if (ni.arrived) { $('nvic').textContent = 'sports_score'; $('nvdist').textContent = 'You have arrived'; $('nvst').textContent = $('dname').textContent; $('nvhint').textContent = ''; }
+  else if (t) {
+    $('nvic').textContent = TURN_ICON[t.type] || 'straight';
+    $('nvdist').textContent = fmtDist(t.distM);
+    $('nvst').textContent = (t.type === 'CONTINUE' || t.type === 'DEPART' ? 'Continue on ' : t.label + (t.street ? ' onto ' : '')) + (t.street || '');
+    $('nvhint').textContent = t.hint || '';
+  }
+  if (ni.remainS != null) {
+    const min = Math.max(1, Math.round(ni.remainS / 60)), eta = new Date(Date.now() + ni.remainS * 1000);
+    $('nvtime').textContent = fmtMin(min);
+    $('nvsub').textContent = fmtDist(ni.remainM) + ' · arrive ' + eta.getHours() + ':' + String(eta.getMinutes()).padStart(2, '0');
+  }
+}
+function enterNav() {
+  navMode = true; navFollow = true; document.body.classList.add('navmode'); $('recenter').style.display = 'none';
+  navFrom = navTo = null; map.setPadding({ top: nav3d ? 330 : 170, bottom: 0, left: 0, right: 0 });   // rider low on the screen
+  me.getElement().style.display = 'none';
+}
+function leaveNav() {
+  navMode = false; document.body.classList.remove('navmode'); $('recenter').style.display = 'none';
+  if (navArrow) { navArrow.remove(); navArrow = null; }
+  navFrom = navTo = null; map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+  me.getElement().style.display = '';
+  map.easeTo({ pitch: 0, bearing: 0, zoom: 15, center: me.getLngLat(), duration: 700 });
+}
+$('nv3d').onclick = () => { nav3d = !nav3d; map.setPadding({ top: nav3d ? 330 : 170, bottom: 0, left: 0, right: 0 }); $('nv3dic').textContent = nav3d ? '3d_rotation' : 'map'; navFollow = true; $('recenter').style.display = 'none'; };
+$('nvend').onclick = () => { log(nav.command('stop')); pendingTrip = null; };
+$('recenter').onclick = () => { navFollow = true; $('recenter').style.display = 'none'; };
+map.on('dragstart', () => { if (navMode) { navFollow = false; $('recenter').style.display = 'flex'; } });
+setInterval(navTick, 100);
+
+// ---- greeting + weather (Open-Meteo: free, no key; attribution in Settings › About)
+function greet() { const h = new Date().getHours(); $('hi').textContent = h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; }
+const WMO = c => c === 0 ? ['clear', 'Clear'] : c <= 2 ? ['partly', 'Partly cloudy'] : c === 3 ? ['cloud', 'Cloudy'] : c <= 48 ? ['fog', 'Fog']
+  : c <= 67 || (c >= 80 && c <= 82) ? ['rain', 'Rain'] : c <= 77 ? ['rain', 'Showers'] : ['storm', 'Thunderstorm'];
+let wx = null;
+async function weather() {
+  try {
+    const [la, lo] = pos();
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,weather_code,is_day&hourly=precipitation_probability,temperature_2m,weather_code&forecast_hours=6&timezone=auto`);
+    wx = await r.json(); showWeather();
+  } catch (e) { log('weather: ' + e); }
+}
+function showWeather() {
+  if (!wx || !wx.current) return;
+  const c = wx.current, [kind] = WMO(c.weather_code), day = c.is_day === 1;
+  const icon = { clear: day ? 'clear_day' : 'clear_night', partly: day ? 'partly_cloudy_day' : 'partly_cloudy_night', cloud: 'cloud', fog: 'foggy', rain: 'rainy', storm: 'thunderstorm' }[kind];
+  $('wxic').textContent = icon; $('wxt').textContent = Math.round(c.temperature_2m) + '°';
+  $('wx').className = 'wx' + (kind === 'rain' || kind === 'storm' ? ' rainy' : !day ? ' night' : '');
+  const probs = (wx.hourly && wx.hourly.precipitation_probability) || [];
+  const soon = probs.slice(0, 2), maxP = Math.max(0, ...soon);
+  const sub = $('hisub');
+  if (kind === 'rain' || kind === 'storm') { sub.textContent = 'Raining now — ride carefully'; sub.className = 'cap hisub rain'; }
+  else if (maxP >= 50) { sub.textContent = 'Rain likely within 2 hours (' + maxP + '%) — bring a raincoat'; sub.className = 'cap hisub rain'; }
+  else { sub.textContent = dashLine(); sub.className = 'cap hisub'; }
+  const pop = $('wxpop'); pop.innerHTML = '';
+  (wx.hourly.time || []).slice(0, 6).forEach((t, i) => {
+    const d = document.createElement('div'); d.className = 'h';
+    d.innerHTML = '<span></span><span></span>';
+    d.children[0].textContent = new Date(t).getHours() + ':00  ' + WMO(wx.hourly.weather_code[i])[1];
+    d.children[1].textContent = Math.round(wx.hourly.temperature_2m[i]) + '°  ·  rain ' + (probs[i] ?? 0) + '%';
+    pop.appendChild(d);
+  });
+}
+function dashLine() { return /connected|stream|frames/i.test(nav ? nav.status : '') ? 'Dash connected' : 'Dash not connected'; }
+$('wx').onclick = () => { const p = $('wxpop'); p.style.display = p.style.display === 'block' ? 'none' : 'block'; };
+greet(); weather(); setInterval(() => { greet(); weather(); }, 15 * 60 * 1000);
 setInterval(() => { const d = new Date(); $('clock').textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); }, 5000);
 boot();
 </script>
