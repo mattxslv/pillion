@@ -1,0 +1,2218 @@
+{
+ "version": 1,
+ "built": "QA round 3, 2026-12-27",
+ "sources": [
+  "Wikidata wbgetentities P625 (CC0 1.0), see wd_truth.json"
+ ],
+ "cases": [
+  {
+   "id": "a01",
+   "category": "similar names",
+   "subcategory": "similar names",
+   "region": "rider QC",
+   "input": "SM City North EDSA",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 14.657027,
+    "lon": 121.030481,
+    "source": "wikidata",
+    "source_id": "Q7391478",
+    "label": "SM City North EDSA",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "SM City North EDSA",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a02",
+   "category": "similar names",
+   "subcategory": "similar names",
+   "region": "rider QC",
+   "input": "SM North EDSA",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "exact",
+   "truth": {
+    "lat": 14.657027,
+    "lon": 121.030481,
+    "source": "wikidata",
+    "source_id": "Q7391478",
+    "label": "SM City North EDSA",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "SM City North EDSA",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a03",
+   "category": "similar names",
+   "subcategory": "similar names",
+   "region": "rider QC",
+   "input": "SM Megamall",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "exact",
+   "truth": {
+    "lat": 14.584448,
+    "lon": 121.056771,
+    "source": "wikidata",
+    "source_id": "Q465454",
+    "label": "SM Megamall",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "SM Megamall",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a04",
+   "category": "similar names",
+   "subcategory": "similar names",
+   "region": "rider QC",
+   "input": "SM City Fairview",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 14.733691,
+    "lon": 121.058492,
+    "source": "wikidata",
+    "source_id": "Q7391465",
+    "label": "SM City Fairview",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "SM City Fairview",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a05",
+   "category": "similar names",
+   "subcategory": "similar names",
+   "region": "rider QC",
+   "input": "SM Hypermarket",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "needs_choice",
+   "truth": {
+    "source": "reasoned",
+    "tolerance_m": null
+   },
+   "name": "SM Hypermarket",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "why": "chain of many stores, no branch named"
+  },
+  {
+   "id": "a06",
+   "category": "similar names",
+   "subcategory": "similar names",
+   "region": "rider QC",
+   "input": "SM Supermarket",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "needs_choice",
+   "truth": {
+    "source": "reasoned",
+    "tolerance_m": null
+   },
+   "name": "SM Supermarket",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "why": "chain of many stores, no branch named"
+  },
+  {
+   "id": "a07",
+   "category": "similar names",
+   "subcategory": "similar names",
+   "region": "rider QC",
+   "input": "SM City Dasmarinas",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 14.301506,
+    "lon": 120.956678,
+    "source": "wikidata",
+    "source_id": "Q7391462",
+    "label": "SM City Dasmariñas",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "SM City Dasmariñas",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "why": "ñ typed as n"
+  },
+  {
+   "id": "a08",
+   "category": "similar names",
+   "subcategory": "similar names",
+   "region": "rider QC",
+   "input": "SM Center",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "not_verified",
+   "truth": {
+    "source": "reasoned",
+    "tolerance_m": null
+   },
+   "name": "SM Center",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "why": "several malls are called \"SM Center <town>\""
+  },
+  {
+   "id": "a09",
+   "category": "similar names",
+   "subcategory": "similar names",
+   "region": "rider QC",
+   "input": "Robinsons Place Manila",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "exact",
+   "truth": {
+    "lat": 14.576389,
+    "lon": 120.983889,
+    "source": "wikidata",
+    "source_id": "Q7353133",
+    "label": "Robinsons Place Manila",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "Robinsons Place Manila",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a10",
+   "category": "similar names",
+   "subcategory": "similar names",
+   "region": "rider QC",
+   "input": "Robinsons Galleria Cebu",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 10.304514,
+    "lon": 123.911213,
+    "source": "wikidata",
+    "source_id": "Q28859359",
+    "label": "Robinsons Galleria Cebu",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "Robinsons Galleria Cebu",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "why": "rider is in QC next to Robinsons Galleria Ortigas"
+  },
+  {
+   "id": "a11",
+   "category": "similar names",
+   "subcategory": "similar names",
+   "region": "rider QC",
+   "input": "Robinsons Galleria\nCebu City",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "exact",
+   "truth": {
+    "lat": 10.304514,
+    "lon": 123.911213,
+    "source": "wikidata",
+    "source_id": "Q28859359",
+    "label": "Robinsons Galleria Cebu",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "Robinsons Galleria Cebu",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a12",
+   "category": "similar names",
+   "subcategory": "similar names",
+   "region": "rider QC",
+   "input": "St. Luke's Medical Center\nTaguig",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "exact",
+   "truth": {
+    "lat": 14.555072,
+    "lon": 121.048232,
+    "source": "wikidata",
+    "source_id": "Q28449124",
+    "label": "St. Luke's Medical Center - Global City",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 250,
+    "polygon": null
+   },
+   "name": "St. Luke's Medical Center - Global City",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "why": "BGC branch is in Taguig"
+  },
+  {
+   "id": "a13",
+   "category": "similar names",
+   "subcategory": "similar names",
+   "region": "rider QC",
+   "input": "St. Luke's BGC",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 14.555072,
+    "lon": 121.048232,
+    "source": "wikidata",
+    "source_id": "Q28449124",
+    "label": "St. Luke's Medical Center - Global City",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 250,
+    "polygon": null
+   },
+   "name": "St. Luke's Medical Center - Global City",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a14",
+   "category": "similar names",
+   "subcategory": "similar names",
+   "region": "rider QC",
+   "input": "St. Luke's Medical Center",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "needs_choice",
+   "truth": {
+    "any_of": [
+     {
+      "lat": 14.555072,
+      "lon": 121.0482323,
+      "source_id": "Q28449124"
+     },
+     {
+      "lat": 14.6227038,
+      "lon": 121.0232502,
+      "source_id": "Q28449135"
+     }
+    ],
+    "source": "wikidata",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 250
+   },
+   "name": "St. Luke's Medical Center",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "why": "two hospitals of that name (QC, BGC); proximity must not pick"
+  },
+  {
+   "id": "a15",
+   "category": "similar names",
+   "subcategory": "similar names",
+   "region": "rider QC",
+   "input": "UST",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 14.609722,
+    "lon": 120.989722,
+    "source": "wikidata",
+    "source_id": "Q1401524",
+    "label": "University of Santo Tomas",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 400,
+    "polygon": null
+   },
+   "name": "University of Santo Tomas",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "must_not_name": "hospital",
+   "why": "University of Santo Tomas, not its hospital"
+  },
+  {
+   "id": "a16",
+   "category": "similar names",
+   "subcategory": "similar names",
+   "region": "rider QC",
+   "input": "UST Hospital",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 14.610833,
+    "lon": 120.990278,
+    "source": "wikidata",
+    "source_id": "Q7896267",
+    "label": "University of Santo Tomas Hospital",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 250,
+    "polygon": null
+   },
+   "name": "University of Santo Tomas Hospital",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "must_name": "hospital"
+  },
+  {
+   "id": "a17",
+   "category": "similar names",
+   "subcategory": "similar names",
+   "region": "rider QC",
+   "input": "Ateneo de Davao University",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 7.072222,
+    "lon": 125.613056,
+    "source": "wikidata",
+    "source_id": "Q268749",
+    "label": "Ateneo de Davao University",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 400,
+    "polygon": null
+   },
+   "name": "Ateneo de Davao University",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a18",
+   "category": "similar names",
+   "subcategory": "similar names",
+   "region": "rider QC",
+   "input": "Ateneo",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "not_verified",
+   "truth": {
+    "source": "reasoned",
+    "tolerance_m": null
+   },
+   "name": "Ateneo",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "why": "many Ateneo schools (Manila, Davao, Naga, Zamboanga, ...)"
+  },
+  {
+   "id": "a19",
+   "category": "same-named towns",
+   "subcategory": "same-named towns",
+   "region": "rider QC",
+   "input": "San Fernando, La Union",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "area",
+   "truth": {
+    "lat": 16.616667,
+    "lon": 120.316667,
+    "source": "wikidata",
+    "source_id": "Q40584",
+    "label": "San Fernando",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 3000,
+    "polygon": null
+   },
+   "name": "San Fernando",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a20",
+   "category": "same-named towns",
+   "subcategory": "same-named towns",
+   "region": "rider QC",
+   "input": "San Fernando, Pampanga",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "area",
+   "truth": {
+    "lat": 15.033333,
+    "lon": 120.683333,
+    "source": "wikidata",
+    "source_id": "Q55740",
+    "label": "San Fernando",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 3000,
+    "polygon": null
+   },
+   "name": "San Fernando",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a21",
+   "category": "same-named towns",
+   "subcategory": "same-named towns",
+   "region": "rider QC",
+   "input": "San Fernando",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "not_verified",
+   "truth": {
+    "any_of": [
+     {
+      "lat": 16.616666666667,
+      "lon": 120.31666666667,
+      "source_id": "Q40584"
+     },
+     {
+      "lat": 15.033333333333,
+      "lon": 120.68333333333,
+      "source_id": "Q55740"
+     }
+    ],
+    "source": "wikidata",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 3000
+   },
+   "name": "San Fernando",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "why": "two cities (and more barangays) of that name"
+  },
+  {
+   "id": "a22",
+   "category": "same-named towns",
+   "subcategory": "same-named towns",
+   "region": "rider QC",
+   "input": "Santa Rosa, Laguna",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "area",
+   "truth": {
+    "lat": 14.316667,
+    "lon": 121.116667,
+    "source": "wikidata",
+    "source_id": "Q76010",
+    "label": "Santa Rosa",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 3000,
+    "polygon": null
+   },
+   "name": "Santa Rosa",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a23",
+   "category": "same-named towns",
+   "subcategory": "same-named towns",
+   "region": "rider QC",
+   "input": "Santa Rosa, Nueva Ecija",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "area",
+   "truth": {
+    "lat": 15.423889,
+    "lon": 120.938889,
+    "source": "wikidata",
+    "source_id": "Q55590",
+    "label": "Santa Rosa",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 3000,
+    "polygon": null
+   },
+   "name": "Santa Rosa",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a24",
+   "category": "same-named towns",
+   "subcategory": "same-named towns",
+   "region": "rider QC",
+   "input": "Santa Rosa",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "not_verified",
+   "truth": {
+    "any_of": [
+     {
+      "lat": 14.316666666667,
+      "lon": 121.11666666667,
+      "source_id": "Q76010"
+     },
+     {
+      "lat": 15.423888888889,
+      "lon": 120.93888888889,
+      "source_id": "Q55590"
+     }
+    ],
+    "source": "wikidata",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 3000
+   },
+   "name": "Santa Rosa",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "why": "two towns + many barangays"
+  },
+  {
+   "id": "a25",
+   "category": "same-named towns",
+   "subcategory": "same-named towns",
+   "region": "rider QC",
+   "input": "San Jose",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "not_verified",
+   "truth": {
+    "any_of": [
+     {
+      "lat": 15.791944444444445,
+      "lon": 120.99,
+      "source_id": "Q55599"
+     },
+     {
+      "lat": 13.877222222222,
+      "lon": 121.105,
+      "source_id": "Q59764"
+     }
+    ],
+    "source": "wikidata",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 3000
+   },
+   "name": "San Jose",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "why": "dozens of towns/barangays named San Jose"
+  },
+  {
+   "id": "a26",
+   "category": "same-named towns",
+   "subcategory": "same-named towns",
+   "region": "rider QC",
+   "input": "San Jose, Nueva Ecija",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "area",
+   "truth": {
+    "lat": 15.791944,
+    "lon": 120.99,
+    "source": "wikidata",
+    "source_id": "Q55599",
+    "label": "San Jose",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 3000,
+    "polygon": null
+   },
+   "name": "San Jose",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a27",
+   "category": "same-named towns",
+   "subcategory": "same-named towns",
+   "region": "rider QC",
+   "input": "San Jose, Batangas",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "area",
+   "truth": {
+    "lat": 13.877222,
+    "lon": 121.105,
+    "source": "wikidata",
+    "source_id": "Q59764",
+    "label": "San Jose",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 3000,
+    "polygon": null
+   },
+   "name": "San Jose",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a28",
+   "category": "same-named towns",
+   "subcategory": "same-named towns",
+   "region": "rider QC",
+   "input": "San Jose del Monte",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "area",
+   "truth": {
+    "lat": 14.8101,
+    "lon": 121.0475,
+    "source": "wikidata",
+    "source_id": "Q2193",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 3000,
+    "polygon": null
+   },
+   "name": "San Jose del Monte",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a29",
+   "category": "typos",
+   "subcategory": "typos",
+   "region": "rider QC",
+   "input": "Dasmarinas Cavite",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "area",
+   "truth": {
+    "lat": 14.329444,
+    "lon": 120.936667,
+    "source": "wikidata",
+    "source_id": "Q63139",
+    "label": "Dasmariñas",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 3000,
+    "polygon": null
+   },
+   "name": "Dasmariñas",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a30",
+   "category": "typos",
+   "subcategory": "typos",
+   "region": "rider QC",
+   "input": "Paranaque",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "area",
+   "truth": {
+    "lat": 14.5008,
+    "lon": 120.9915,
+    "source": "wikidata",
+    "source_id": "Q17182",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 3000,
+    "polygon": null
+   },
+   "name": "Paranaque",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a31",
+   "category": "typos",
+   "subcategory": "typos",
+   "region": "rider QC",
+   "input": "Las Pinas City",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "area",
+   "truth": {
+    "lat": 14.45,
+    "lon": 120.983333,
+    "source": "wikidata",
+    "source_id": "Q8854",
+    "label": "Las Piñas",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 3000,
+    "polygon": null
+   },
+   "name": "Las Piñas",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a32",
+   "category": "typos",
+   "subcategory": "typos",
+   "region": "rider QC",
+   "input": "brgy batasan hills qc",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "area",
+   "truth": {
+    "lat": 14.684444,
+    "lon": 121.0975,
+    "source": "wikidata",
+    "source_id": "Q4868632",
+    "label": "Batasan Hills",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 1500,
+    "polygon": null
+   },
+   "name": "Batasan Hills",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a33",
+   "category": "typos",
+   "subcategory": "typos",
+   "region": "rider QC",
+   "input": "Bgy. Batasan Hills, Quezon City",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "area",
+   "truth": {
+    "lat": 14.684444,
+    "lon": 121.0975,
+    "source": "wikidata",
+    "source_id": "Q4868632",
+    "label": "Batasan Hills",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 1500,
+    "polygon": null
+   },
+   "name": "Batasan Hills",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a34",
+   "category": "typos",
+   "subcategory": "typos",
+   "region": "rider QC",
+   "input": "quiapo church",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 14.59878,
+    "lon": 120.98377,
+    "source": "wikidata",
+    "source_id": "Q1899439",
+    "label": "Quiapo Church",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 150,
+    "polygon": null
+   },
+   "name": "Quiapo Church",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a35",
+   "category": "typos",
+   "subcategory": "typos",
+   "region": "rider QC",
+   "input": "Baclaran church",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 14.531111,
+    "lon": 120.995,
+    "source": "wikidata",
+    "source_id": "Q6978434",
+    "label": "Baclaran Church",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 150,
+    "polygon": null
+   },
+   "name": "Baclaran Church",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "why": "colloquial name of the Redemptorist shrine"
+  },
+  {
+   "id": "a36",
+   "category": "typos",
+   "subcategory": "typos",
+   "region": "rider QC",
+   "input": "Makati Med",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 14.559167,
+    "lon": 121.014722,
+    "source": "wikidata",
+    "source_id": "Q3265086",
+    "label": "Makati Medical Center",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 250,
+    "polygon": null
+   },
+   "name": "Makati Medical Center",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a37",
+   "category": "typos",
+   "subcategory": "typos",
+   "region": "rider QC",
+   "input": "PGH",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 14.577778,
+    "lon": 120.985833,
+    "source": "wikidata",
+    "source_id": "Q775409",
+    "label": "Philippine General Hospital",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 250,
+    "polygon": null
+   },
+   "name": "Philippine General Hospital",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a38",
+   "category": "typos",
+   "subcategory": "typos",
+   "region": "rider QC",
+   "input": "trinoma",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "exact",
+   "truth": {
+    "lat": 14.653083,
+    "lon": 121.033417,
+    "source": "wikidata",
+    "source_id": "Q11279444",
+    "label": "TriNoma",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "TriNoma",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a39",
+   "category": "typos",
+   "subcategory": "typos",
+   "region": "rider QC",
+   "input": "MOA",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 14.535278,
+    "lon": 120.982222,
+    "source": "wikidata",
+    "source_id": "Q1435577",
+    "label": "SM Mall of Asia",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 400,
+    "polygon": null
+   },
+   "name": "SM Mall of Asia",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "why": "SM Mall of Asia (the arena is ~400 m away)"
+  },
+  {
+   "id": "a40",
+   "category": "areas",
+   "subcategory": "areas",
+   "region": "rider QC",
+   "input": "Cubao",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "area",
+   "truth": {
+    "lat": 14.61667,
+    "lon": 121.05,
+    "source": "wikidata",
+    "source_id": "Q140813820",
+    "label": "Cubao, Quezon City",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 1500,
+    "polygon": null
+   },
+   "name": "Cubao, Quezon City",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a41",
+   "category": "areas",
+   "subcategory": "areas",
+   "region": "rider QC",
+   "input": "Divisoria",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "area",
+   "truth": {
+    "lat": 14.606,
+    "lon": 120.972,
+    "source": "wikidata",
+    "source_id": "Q28197080",
+    "label": "Divisoria",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 1000,
+    "polygon": null
+   },
+   "name": "Divisoria",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a42",
+   "category": "areas",
+   "subcategory": "areas",
+   "region": "rider QC",
+   "input": "Ortigas Center",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "area",
+   "truth": {
+    "lat": 14.583333,
+    "lon": 121.061111,
+    "source": "wikidata",
+    "source_id": "Q7105027",
+    "label": "Ortigas Center",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 1500,
+    "polygon": null
+   },
+   "name": "Ortigas Center",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a43",
+   "category": "areas",
+   "subcategory": "areas",
+   "region": "rider QC",
+   "input": "BGC",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "area",
+   "truth": {
+    "lat": 14.550806,
+    "lon": 121.050972,
+    "source": "wikidata",
+    "source_id": "Q23048055",
+    "label": "Bonifacio Global City",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 2000,
+    "polygon": null
+   },
+   "name": "Bonifacio Global City",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a44",
+   "category": "areas",
+   "subcategory": "areas",
+   "region": "rider QC",
+   "input": "Binondo",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "area",
+   "truth": {
+    "lat": 14.6,
+    "lon": 120.974,
+    "source": "wikidata",
+    "source_id": "Q1903520",
+    "label": "Binondo",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 1500,
+    "polygon": null
+   },
+   "name": "Binondo",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a45",
+   "category": "areas",
+   "subcategory": "areas",
+   "region": "rider QC",
+   "input": "Eastwood",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "area",
+   "truth": {
+    "lat": 14.609692,
+    "lon": 121.080086,
+    "source": "wikidata",
+    "source_id": "Q5331012",
+    "label": "Eastwood City",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 800,
+    "polygon": null
+   },
+   "name": "Eastwood City",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a46",
+   "category": "far region",
+   "subcategory": "far region",
+   "region": "rider QC",
+   "input": "Magellan's Cross",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "exact",
+   "truth": {
+    "lat": 10.29355,
+    "lon": 123.90193,
+    "source": "wikidata",
+    "source_id": "Q772656",
+    "label": "Magellan’s Cross",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 150,
+    "polygon": null
+   },
+   "name": "Magellan’s Cross",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a47",
+   "category": "far region",
+   "subcategory": "far region",
+   "region": "no GPS",
+   "input": "Magellans Cross Cebu",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 10.29355,
+    "lon": 123.90193,
+    "source": "wikidata",
+    "source_id": "Q772656",
+    "label": "Magellan’s Cross",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 150,
+    "polygon": null
+   },
+   "name": "Magellan’s Cross",
+   "rider": null,
+   "split": "adv"
+  },
+  {
+   "id": "a48",
+   "category": "far region",
+   "subcategory": "far region",
+   "region": "rider QC",
+   "input": "Santo Niño Basilica\nCebu City",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "exact",
+   "truth": {
+    "lat": 10.294019,
+    "lon": 123.901472,
+    "source": "wikidata",
+    "source_id": "Q666552",
+    "label": "Minor Basilica of the Holy Child",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 150,
+    "polygon": null
+   },
+   "name": "Minor Basilica of the Holy Child",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a49",
+   "category": "far region",
+   "subcategory": "far region",
+   "region": "rider QC",
+   "input": "SM City Cebu",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "exact",
+   "truth": {
+    "lat": 10.311111,
+    "lon": 123.918056,
+    "source": "wikidata",
+    "source_id": "Q3198873",
+    "label": "SM City Cebu",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "SM City Cebu",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a50",
+   "category": "far region",
+   "subcategory": "far region",
+   "region": "no GPS",
+   "input": "Ayala Center Cebu",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 10.317778,
+    "lon": 123.905,
+    "source": "wikidata",
+    "source_id": "Q4830868",
+    "label": "Ayala Center Cebu",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "Ayala Center Cebu",
+   "rider": null,
+   "split": "adv"
+  },
+  {
+   "id": "a51",
+   "category": "far region",
+   "subcategory": "far region",
+   "region": "rider QC",
+   "input": "Abreeza Mall Davao",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 7.091444,
+    "lon": 125.610942,
+    "source": "wikidata",
+    "source_id": "Q4669514",
+    "label": "Abreeza",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "Abreeza",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a52",
+   "category": "far region",
+   "subcategory": "far region",
+   "region": "rider QC",
+   "input": "Fort San Pedro",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "not_verified",
+   "truth": {
+    "any_of": [
+     {
+      "lat": 10.29253,
+      "lon": 123.90586,
+      "source_id": "Q1472845"
+     },
+     {
+      "lat": 10.688055555555556,
+      "lon": 122.58,
+      "source_id": "Q113561567"
+     }
+    ],
+    "source": "wikidata",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 400
+   },
+   "name": "Fort San Pedro",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "why": "forts of that name in Cebu City and Iloilo City"
+  },
+  {
+   "id": "a53",
+   "category": "far region",
+   "subcategory": "far region",
+   "region": "no GPS",
+   "input": "Fort San Pedro, Cebu City",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 10.29253,
+    "lon": 123.90586,
+    "source": "wikidata",
+    "source_id": "Q1472845",
+    "label": "Fort San Pedro",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 400,
+    "polygon": null
+   },
+   "name": "Fort San Pedro",
+   "rider": null,
+   "split": "adv"
+  },
+  {
+   "id": "a54",
+   "category": "far region",
+   "subcategory": "far region",
+   "region": "rider QC",
+   "input": "Mactan airport",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 10.316667,
+    "lon": 123.983333,
+    "source": "wikidata",
+    "source_id": "Q1048704",
+    "label": "Mactan–Cebu International Airport",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 1500,
+    "polygon": null
+   },
+   "name": "Mactan–Cebu International Airport",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a55",
+   "category": "far region",
+   "subcategory": "far region",
+   "region": "rider Cebu",
+   "input": "SM Lanang",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 7.098797,
+    "lon": 125.631142,
+    "source": "wikidata",
+    "source_id": "Q7391499",
+    "label": "SM Lanang Premier",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "SM Lanang Premier",
+   "rider": [
+    10.2935,
+    123.9019
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a56",
+   "category": "far region",
+   "subcategory": "far region",
+   "region": "rider QC",
+   "input": "SPMC Davao",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 7.09912,
+    "lon": 125.6196,
+    "source": "wikidata",
+    "source_id": "Q17088713",
+    "label": "Southern Philippines Medical Center",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 250,
+    "polygon": null
+   },
+   "name": "Southern Philippines Medical Center",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a57",
+   "category": "far region",
+   "subcategory": "far region",
+   "region": "rider QC",
+   "input": "SM Seaside",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "exact",
+   "truth": {
+    "lat": 10.280389,
+    "lon": 123.881833,
+    "source": "wikidata",
+    "source_id": "Q7391504",
+    "label": "SM Seaside City",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "SM Seaside City",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a58",
+   "category": "far region",
+   "subcategory": "far region",
+   "region": "no GPS",
+   "input": "Cebu Doctors Hospital",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 10.31449,
+    "lon": 123.89196,
+    "source": "wikidata",
+    "source_id": "Q5055804",
+    "label": "Cebu Doctors' University Hospital",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 250,
+    "polygon": null
+   },
+   "name": "Cebu Doctors' University Hospital",
+   "rider": null,
+   "split": "adv"
+  },
+  {
+   "id": "a59",
+   "category": "block/lot",
+   "subcategory": "block/lot",
+   "region": "rider QC",
+   "input": "Blk 5 Lot 12 Phase 2, Brgy. Salitran, Dasmariñas, Cavite",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "within",
+   "truth": {
+    "lat": 14.329444,
+    "lon": 120.936667,
+    "source": "wikidata",
+    "source_id": "Q63139",
+    "label": "Dasmariñas",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 8000,
+    "polygon": null
+   },
+   "name": "Dasmariñas",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a60",
+   "category": "block/lot",
+   "subcategory": "block/lot",
+   "region": "rider QC",
+   "input": "Blk 3 Lot 7 Phase 1, Brgy. Balibago, Santa Rosa, Laguna",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "within",
+   "truth": {
+    "lat": 14.316667,
+    "lon": 121.116667,
+    "source": "wikidata",
+    "source_id": "Q76010",
+    "label": "Santa Rosa",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 8000,
+    "polygon": null
+   },
+   "name": "Santa Rosa",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a61",
+   "category": "block/lot",
+   "subcategory": "block/lot",
+   "region": "rider QC",
+   "input": "Lot 4 Block 2, Camella Homes, San Jose del Monte, Bulacan",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "within",
+   "truth": {
+    "lat": 14.8101,
+    "lon": 121.0475,
+    "source": "wikidata",
+    "source_id": "Q2193",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 10000,
+    "polygon": null
+   },
+   "name": "Lot 4 Block 2, Camella Homes, San Jose del Monte, Bulacan",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a62",
+   "category": "block/lot",
+   "subcategory": "block/lot",
+   "region": "rider QC",
+   "input": "Blk 8 Lot 22 Phase 4 Brgy. Batasan Hills QC",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "within",
+   "truth": {
+    "lat": 14.684444,
+    "lon": 121.0975,
+    "source": "wikidata",
+    "source_id": "Q4868632",
+    "label": "Batasan Hills",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 2500,
+    "polygon": null
+   },
+   "name": "Batasan Hills",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a63",
+   "category": "malformed",
+   "subcategory": "malformed",
+   "region": "rider QC",
+   "input": "",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "no_dest",
+   "truth": {
+    "source": "reasoned",
+    "tolerance_m": null
+   },
+   "name": "",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a64",
+   "category": "malformed",
+   "subcategory": "malformed",
+   "region": "rider QC",
+   "input": "https://maps.app.goo.gl/",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "no_dest",
+   "truth": {
+    "source": "reasoned",
+    "tolerance_m": null
+   },
+   "name": "https://maps.app.goo.gl/",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "why": "truncated link"
+  },
+  {
+   "id": "a65",
+   "category": "malformed",
+   "subcategory": "malformed",
+   "region": "rider QC",
+   "input": "Check out this place on Google Maps",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "no_dest",
+   "truth": {
+    "source": "reasoned",
+    "tolerance_m": null
+   },
+   "name": "Check out this place on Google Maps",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a66",
+   "category": "malformed",
+   "subcategory": "malformed",
+   "region": "rider QC",
+   "input": "👍👍",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "no_dest",
+   "truth": {
+    "source": "reasoned",
+    "tolerance_m": null
+   },
+   "name": "👍👍",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a67",
+   "category": "malformed",
+   "subcategory": "malformed",
+   "region": "rider QC",
+   "input": "https://example.com/foo?q=1",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "no_dest",
+   "truth": {
+    "source": "reasoned",
+    "tolerance_m": null
+   },
+   "name": "https://example.com/foo?q=1",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a68",
+   "category": "malformed",
+   "subcategory": "malformed",
+   "region": "rider QC",
+   "input": "\n\n   \n",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "no_dest",
+   "truth": {
+    "source": "reasoned",
+    "tolerance_m": null
+   },
+   "name": "",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a69",
+   "category": "malformed",
+   "subcategory": "malformed",
+   "region": "rider QC",
+   "input": "asdfghjkl qwertyuiop",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "no_dest",
+   "truth": {
+    "source": "reasoned",
+    "tolerance_m": null
+   },
+   "name": "asdfghjkl qwertyuiop",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a70",
+   "category": "two places",
+   "subcategory": "two places",
+   "region": "rider QC",
+   "input": "SM Megamall\nRobinsons Galleria",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "not_verified",
+   "truth": {
+    "source": "reasoned",
+    "tolerance_m": null
+   },
+   "name": "SM Megamall",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "why": "two different places; the second line is not an address of the first"
+  },
+  {
+   "id": "a71",
+   "category": "two places",
+   "subcategory": "two places",
+   "region": "rider QC",
+   "input": "Meet at Trinoma or SM North EDSA",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "not_verified",
+   "truth": {
+    "source": "reasoned",
+    "tolerance_m": null
+   },
+   "name": "Meet at Trinoma or SM North EDSA",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a72",
+   "category": "two places",
+   "subcategory": "two places",
+   "region": "rider QC",
+   "input": "Magellan's Cross\nCebu City\nhttps://maps.app.goo.gl/abc\nSM Megamall\nMandaluyong",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "not_verified",
+   "truth": {
+    "source": "reasoned",
+    "tolerance_m": null
+   },
+   "name": "Magellan's Cross",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "why": "two shares pasted together"
+  },
+  {
+   "id": "a73",
+   "category": "malformed",
+   "subcategory": "malformed",
+   "region": "no GPS",
+   "input": "Jollibee",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "needs_choice",
+   "truth": {
+    "source": "reasoned",
+    "tolerance_m": null
+   },
+   "name": "Jollibee",
+   "rider": null,
+   "split": "adv",
+   "why": "chain, no GPS"
+  },
+  {
+   "id": "a74",
+   "category": "malformed",
+   "subcategory": "malformed",
+   "region": "rider QC",
+   "input": "14.5995, 120.9842",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "exact",
+   "truth": {
+    "lat": 14.5995,
+    "lon": 120.9842,
+    "source": "input",
+    "tolerance_m": 50
+   },
+   "name": "14.5995, 120.9842",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv",
+   "why": "coordinate in the text is the destination"
+  },
+  {
+   "id": "a75",
+   "category": "rider variants",
+   "subcategory": "rider variants",
+   "region": "rider Cebu",
+   "input": "SM Seaside",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "exact",
+   "truth": {
+    "lat": 10.280389,
+    "lon": 123.881833,
+    "source": "wikidata",
+    "source_id": "Q7391504",
+    "label": "SM Seaside City",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "SM Seaside City",
+   "rider": [
+    10.2935,
+    123.9019
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a76",
+   "category": "rider variants",
+   "subcategory": "rider variants",
+   "region": "no GPS",
+   "input": "SM Seaside",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "exact",
+   "truth": {
+    "lat": 10.280389,
+    "lon": 123.881833,
+    "source": "wikidata",
+    "source_id": "Q7391504",
+    "label": "SM Seaside City",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "SM Seaside City",
+   "rider": null,
+   "split": "adv"
+  },
+  {
+   "id": "a77",
+   "category": "rider variants",
+   "subcategory": "rider variants",
+   "region": "rider Cebu",
+   "input": "Mactan airport",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 10.316667,
+    "lon": 123.983333,
+    "source": "wikidata",
+    "source_id": "Q1048704",
+    "label": "Mactan–Cebu International Airport",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 1500,
+    "polygon": null
+   },
+   "name": "Mactan–Cebu International Airport",
+   "rider": [
+    10.2935,
+    123.9019
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a78",
+   "category": "rider variants",
+   "subcategory": "rider variants",
+   "region": "no GPS",
+   "input": "Mactan airport",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 10.316667,
+    "lon": 123.983333,
+    "source": "wikidata",
+    "source_id": "Q1048704",
+    "label": "Mactan–Cebu International Airport",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 1500,
+    "polygon": null
+   },
+   "name": "Mactan–Cebu International Airport",
+   "rider": null,
+   "split": "adv"
+  },
+  {
+   "id": "a79",
+   "category": "rider variants",
+   "subcategory": "rider variants",
+   "region": "rider Cebu",
+   "input": "Magellan's Cross",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "exact",
+   "truth": {
+    "lat": 10.29355,
+    "lon": 123.90193,
+    "source": "wikidata",
+    "source_id": "Q772656",
+    "label": "Magellan’s Cross",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 150,
+    "polygon": null
+   },
+   "name": "Magellan’s Cross",
+   "rider": [
+    10.2935,
+    123.9019
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a80",
+   "category": "rider variants",
+   "subcategory": "rider variants",
+   "region": "no GPS",
+   "input": "Magellan's Cross",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "exact",
+   "truth": {
+    "lat": 10.29355,
+    "lon": 123.90193,
+    "source": "wikidata",
+    "source_id": "Q772656",
+    "label": "Magellan’s Cross",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 150,
+    "polygon": null
+   },
+   "name": "Magellan’s Cross",
+   "rider": null,
+   "split": "adv"
+  },
+  {
+   "id": "a81",
+   "category": "rider variants",
+   "subcategory": "rider variants",
+   "region": "rider QC",
+   "input": "SM Lanang",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 7.098797,
+    "lon": 125.631142,
+    "source": "wikidata",
+    "source_id": "Q7391499",
+    "label": "SM Lanang Premier",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "SM Lanang Premier",
+   "rider": [
+    14.676,
+    121.0437
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a82",
+   "category": "rider variants",
+   "subcategory": "rider variants",
+   "region": "no GPS",
+   "input": "SM Lanang",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 7.098797,
+    "lon": 125.631142,
+    "source": "wikidata",
+    "source_id": "Q7391499",
+    "label": "SM Lanang Premier",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "SM Lanang Premier",
+   "rider": null,
+   "split": "adv"
+  },
+  {
+   "id": "a83",
+   "category": "rider variants",
+   "subcategory": "rider variants",
+   "region": "no GPS",
+   "input": "Abreeza Mall Davao",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 7.091444,
+    "lon": 125.610942,
+    "source": "wikidata",
+    "source_id": "Q4669514",
+    "label": "Abreeza",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "Abreeza",
+   "rider": null,
+   "split": "adv"
+  },
+  {
+   "id": "a84",
+   "category": "rider variants",
+   "subcategory": "rider variants",
+   "region": "rider Cebu",
+   "input": "Robinsons Galleria Cebu",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 10.304514,
+    "lon": 123.911213,
+    "source": "wikidata",
+    "source_id": "Q28859359",
+    "label": "Robinsons Galleria Cebu",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "Robinsons Galleria Cebu",
+   "rider": [
+    10.2935,
+    123.9019
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a85",
+   "category": "rider variants",
+   "subcategory": "rider variants",
+   "region": "no GPS",
+   "input": "Robinsons Galleria Cebu",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 10.304514,
+    "lon": 123.911213,
+    "source": "wikidata",
+    "source_id": "Q28859359",
+    "label": "Robinsons Galleria Cebu",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "Robinsons Galleria Cebu",
+   "rider": null,
+   "split": "adv"
+  },
+  {
+   "id": "a86",
+   "category": "rider variants",
+   "subcategory": "rider variants",
+   "region": "no GPS",
+   "input": "Ateneo de Davao University",
+   "input_style": "typed",
+   "api": "typed",
+   "expect": "exact",
+   "truth": {
+    "lat": 7.072222,
+    "lon": 125.613056,
+    "source": "wikidata",
+    "source_id": "Q268749",
+    "label": "Ateneo de Davao University",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 400,
+    "polygon": null
+   },
+   "name": "Ateneo de Davao University",
+   "rider": null,
+   "split": "adv"
+  },
+  {
+   "id": "a87",
+   "category": "rider variants",
+   "subcategory": "rider variants",
+   "region": "rider Cebu",
+   "input": "SM Megamall",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "exact",
+   "truth": {
+    "lat": 14.584448,
+    "lon": 121.056771,
+    "source": "wikidata",
+    "source_id": "Q465454",
+    "label": "SM Megamall",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "SM Megamall",
+   "rider": [
+    10.2935,
+    123.9019
+   ],
+   "split": "adv"
+  },
+  {
+   "id": "a88",
+   "category": "rider variants",
+   "subcategory": "rider variants",
+   "region": "no GPS",
+   "input": "SM Megamall",
+   "input_style": "share_text",
+   "api": "share",
+   "expect": "exact",
+   "truth": {
+    "lat": 14.584448,
+    "lon": 121.056771,
+    "source": "wikidata",
+    "source_id": "Q465454",
+    "label": "SM Megamall",
+    "licence": "CC0-1.0 (Wikidata)",
+    "tolerance_m": 300,
+    "polygon": null
+   },
+   "name": "SM Megamall",
+   "rider": null,
+   "split": "adv"
+  }
+ ]
+}
