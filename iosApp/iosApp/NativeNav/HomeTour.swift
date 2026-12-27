@@ -42,10 +42,10 @@ enum HomeTour {
         step(2, 7, "finding-routes-2") { }
         step(16, 8, "route-choice") { }
         step(6, 9, "route-choice-2nd") { if m.routeInfos.count > 1 { m.chooseRoute(1) } }
-        step(8, 10, "nav-3d") { m.startRoute() }
-        step(14, 11, "nav-3d-riding") { }
-        step(10, 12, "nav-2d") { m.nav3d = false }
-        step(10, 13, "nav-2d-riding") { }
+        step(8, 10, "nav-2d") { m.startRoute() }
+        step(14, 11, "nav-riding") { }
+        step(10, 12, "nav-tilted") { HomeMap.shared.setNavPitch(50) }
+        step(10, 13, "nav-tilted-riding") { }
         step(6, 14, "end-route") { m.endRoute() }
         step(10, 15, "dropped-pin") { m.openPlace(lat: 14.6430, lon: 121.0450, name: nil, category: "") }
         step(10, 16, "place-saved-home") { if let p = m.place { m.setHomeWork(.home, label: p.label, spot: p.spot) } }

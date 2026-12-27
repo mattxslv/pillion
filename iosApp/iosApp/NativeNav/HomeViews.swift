@@ -613,8 +613,7 @@ struct HomeNavOverlay: View {
             }
             .padding(.horizontal, 10).padding(.top, 6)
             VStack(spacing: 10) {
-                round("magnifyingglass", "Search along the route") { model.showToast("Search along the route", "Coming with the app port (gas, food, parking ahead)", nil) }
-                round(model.nav3d ? "safari" : "location.north.line", "2D / 3D") { model.nav3d.toggle() }
+                round("magnifyingglass", "Search along the route") { model.showToast("Search along the route", "Coming soon (gas, food, parking ahead)", nil) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             .padding(.trailing, 12).padding(.top, 141)

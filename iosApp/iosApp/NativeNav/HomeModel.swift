@@ -104,7 +104,6 @@ final class HomeModel: ObservableObject {
     @Published var routeInfos: [RouteInfo] = []
     // navigation view
     @Published var navMode = false
-    @Published var nav3d = true
     @Published var navFollow = true
     @Published var live: Live?
     // places

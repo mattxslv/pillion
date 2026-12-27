@@ -48,6 +48,11 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
     private var navFrom: (lat: Double, lon: Double, hd: Double, t: CFTimeInterval)?
     private var navTo: (lat: Double, lon: Double, hd: Double, t: CFTimeInterval)?
     private var navBusyUntil: CFTimeInterval = 0
+    /// Navigation camera the rider adjusted: tilt (two-finger swipe) and zoom (pinch). Default flat 2-D.
+    private(set) var navPitch: CGFloat = 0
+    private var navZoom: Double = 17
+    private var navAdjusting = false      // a tilt / zoom gesture is running (the follow camera waits)
+    private var navResumeGlide = false    // after it: glide back onto the rider instead of jumping
     private var wasNav = false
     private var liveTimer: Timer?
 
@@ -59,8 +64,8 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         m.delegate = self
         m.automaticallyAdjustsContentInset = false
         m.showsUserLocation = true
-        m.isRotateEnabled = false           // no rotation, so no compass (the navigation view sets the bearing itself)
-        m.isPitchEnabled = false
+        m.isRotateEnabled = true            // two-finger rotate; the locate button turns it back to north-up
+        m.isPitchEnabled = true             // two-finger swipe up / down tilts the map (3-D)
         m.compassView.isHidden = true
         m.logoView.isHidden = true
         m.attributionButtonPosition = .bottomLeft
@@ -97,7 +102,6 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         model.$saved.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.drawSaved() } }.store(in: &bag)
         NativeNavSession.shared.$home.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.drawSaved() } }.store(in: &bag)
         NativeNavSession.shared.$work.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.drawSaved() } }.store(in: &bag)
-        model.$nav3d.dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.glide(0.8) } }.store(in: &bag)
     }
 
     func setDark(_ d: Bool) {
@@ -290,12 +294,30 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
     }
 
     func mapView(_ mapView: MLNMapView, regionWillChangeWith reason: MLNCameraChangeReason, animated: Bool) {
-        let gesture = reason.contains(.gesturePan) || reason.contains(.gesturePinch) || reason.contains(.gestureZoomIn)
-            || reason.contains(.gestureZoomOut) || reason.contains(.gestureOneFingerZoom)
-        guard gesture else { return }
+        let zoomOrTilt = reason.contains(.gesturePinch) || reason.contains(.gestureZoomIn) || reason.contains(.gestureZoomOut)
+            || reason.contains(.gestureOneFingerZoom) || reason.contains(.gestureTilt)
+        let moves = reason.contains(.gesturePan) || reason.contains(.gestureRotate)
+        guard zoomOrTilt || moves else { return }
         onTouch()
-        if !model.navMode { onGesture() }
-        if model.navMode { navBusyUntil = 0; if model.navFollow { model.navFollow = false } }
+        if !model.navMode { onGesture(); return }
+        if moves {
+            // dragging / rotating frees the map (Re-centre brings the follow camera back)
+            navBusyUntil = 0; navAdjusting = false; if model.navFollow { model.navFollow = false }
+        } else if model.navFollow {
+            // tilting / zooming keeps following: the camera keeps the rider's new tilt and zoom
+            navAdjusting = true
+        }
+    }
+    func mapViewRegionIsChanging(_ mapView: MLNMapView) {
+        guard model.navMode, navAdjusting else { return }
+        navPitch = min(60, max(0, mapView.camera.pitch))
+        navZoom = min(19, max(13, mapView.zoomLevel))
+    }
+    func mapView(_ mapView: MLNMapView, regionDidChangeWith reason: MLNCameraChangeReason, animated: Bool) {
+        guard model.navMode, navAdjusting else { return }
+        navPitch = min(60, max(0, mapView.camera.pitch))
+        navZoom = min(19, max(13, mapView.zoomLevel))
+        navAdjusting = false; navResumeGlide = true
     }
 
     // MARK: routes, bubbles, ridden part
@@ -420,7 +442,9 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
 
     func centerOnMe() {
         guard let m = map, let c = model.riderCoord else { return }
-        m.setCenter(c, zoomLevel: max(m.zoomLevel, 15), direction: 0, animated: true)
+        // back to north-up and flat as well (the map can be rotated / tilted with two fingers)
+        let cam = MLNMapCamera(lookingAtCenter: c, altitude: MLNAltitudeForZoomLevel(max(m.zoomLevel, 15), 0, c.latitude, m.bounds.size), pitch: 0, heading: 0)
+        m.setCamera(cam, withDuration: 0.6, animationTimingFunction: CAMediaTimingFunction(name: .easeInEaseOut))
     }
 
     // MARK: search results / place / flash
@@ -571,31 +595,34 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         var dh = (to.hd - from.hd).truncatingRemainder(dividingBy: 360); if dh > 180 { dh -= 360 }; if dh < -180 { dh += 360 }
         return (from.lat + (to.lat - from.lat) * k, from.lon + (to.lon - from.lon) * k, from.hd + dh * k)
     }
+    /// Like Google Maps: heading-up, the arrow low on the screen (~72 % down) so the road ahead fills the view.
+    /// Flat by default; the rider's tilt (two-finger swipe) and zoom (pinch) are kept.
     private func navCamera(_ p: (lat: Double, lon: Double, hd: Double)) -> MLNMapCamera {
         guard let m = map else { return MLNMapCamera() }
-        let three = model.nav3d
-        let pitch: CGFloat = three ? 58 : 0, zoom = three ? 17.3 : 16.5
-        // 3-D: look a little ahead along the heading, so the rider sits low on the screen; 2-D: rider centred.
+        let pitch = navPitch, zoom = navZoom
         var c = CLLocationCoordinate2D(latitude: p.lat, longitude: p.lon)
-        if three {
-            let mpp = 40075016.686 * cos(p.lat * .pi / 180) / (512 * pow(2, zoom))     // metres per point at that zoom
-            let ahead = Double(m.bounds.height) * 0.195 * mpp / cos(58 * .pi / 180) * 0.8
-            let h = p.hd * .pi / 180
-            c.latitude += ahead * cos(h) / 111_320
-            c.longitude += ahead * sin(h) / (111_320 * cos(p.lat * .pi / 180))
-        }
-        return MLNMapCamera(lookingAtCenter: c, altitude: MLNAltitudeForZoomLevel(zoom, pitch, c.latitude, m.bounds.size), pitch: pitch, heading: three ? p.hd : 0)
+        let mpp = 40075016.686 * cos(p.lat * .pi / 180) / (512 * pow(2, zoom))     // metres per point at that zoom
+        // points between the screen centre and the arrow; tilted, the ground ahead is stretched
+        let below = Double(m.bounds.height) * 0.22
+        let ahead = below * mpp / cos(Double(pitch) * .pi / 180) * (pitch > 1 ? 0.8 : 1)
+        let h = p.hd * .pi / 180
+        c.latitude += ahead * cos(h) / 111_320
+        c.longitude += ahead * sin(h) / (111_320 * cos(p.lat * .pi / 180))
+        return MLNMapCamera(lookingAtCenter: c, altitude: MLNAltitudeForZoomLevel(zoom, pitch, c.latitude, m.bounds.size), pitch: pitch, heading: p.hd)
     }
+    /// Tilt of the navigation view (CI tour; the rider tilts with two fingers).
+    func setNavPitch(_ p: CGFloat) { navPitch = min(60, max(0, p)); glide(0.8) }
     @objc private func onFrame() {
         guard model.navMode, let m = map, let p = pose(CACurrentMediaTime()) else { return }
         if let src = shapeSource("wp-me") {
             let f = MLNPointFeature(); f.coordinate = CLLocationCoordinate2D(latitude: p.lat, longitude: p.lon); f.attributes = ["hd": p.hd]
             src.shape = f
         }
-        guard model.navFollow, CACurrentMediaTime() > navBusyUntil else { return }
+        guard model.navFollow, !navAdjusting, CACurrentMediaTime() > navBusyUntil else { return }
+        if navResumeGlide { navResumeGlide = false; glide(0.35); return }
         m.setCamera(navCamera(p), animated: false)
     }
-    /// Glide into the navigation camera (Start, 2D/3D, Re-centre), then the per-frame follow takes over.
+    /// Glide into the navigation camera (Start, Re-centre), then the per-frame follow takes over.
     func glide(_ seconds: Double) {
         guard model.navMode, let m = map, let p = pose(CACurrentMediaTime()) else { return }
         model.navFollow = true
@@ -606,6 +633,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         guard let m = map else { return }
         link?.isPaused = false
         m.showsUserLocation = false
+        navPitch = 0; navZoom = 17; navAdjusting = false; navResumeGlide = false    // every trip starts flat (2-D)
         if let l = model.live { navTo = (l.lat, l.lon, l.heading >= 0 ? l.heading : 0, CACurrentMediaTime()); navFrom = nil }
         m.attributionButtonMargins = CGPoint(x: 10, y: 96)
         glide(1.4)
