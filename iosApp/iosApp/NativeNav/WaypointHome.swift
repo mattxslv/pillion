@@ -1,258 +1,200 @@
 import SwiftUI
 
-/// The app's main screen: dash status, what the dash shows, a destination field, quick places and recents.
-/// Everything else lives in Settings (gear). Screen mirroring (the original Pillion UI) is still there, under
-/// Settings › Screen mirroring, so nothing of it is lost; it just is not the first thing a rider sees.
+/// The app's main screen, ported 1:1 from the browser design copy `phonejs/home.html`: the map fills the screen
+/// (MapLibre, HomeMap), a floating search bar with live suggestions, round map buttons, and a bottom sheet (three
+/// heights, follows the finger) with the trip / destination card, greeting + weather, place chips, Nearby and
+/// Recent; search results and place cards in the sheet; the navigation view after Start. Settings (gear) holds
+/// everything else; screen mirroring (the original Pillion UI) is under Settings › Screen mirroring.
 struct WaypointHome: View {
     @ObservedObject private var session = NativeNavSession.shared
     @ObservedObject private var dest = DestinationController.shared
+    @ObservedObject private var model = HomeModel.shared
+    @ObservedObject private var homeMap = HomeMap.shared
     @StateObject private var bridge = BroadcastBridge()
-    @AppStorage("nativenav.destination") private var destination = ""
     @State private var showSettings = false
     @State private var showMirroring = false
     @State private var showConfirm = false
     /// The request/state the confirmation screen last opened for by itself (it opens once per request and state).
     @State private var autoOpenedFor = ""
+    @State private var sheetH: CGFloat = 250
+    @State private var contentH: CGFloat = 0
+    @State private var fitKey = ""
+    @AppStorage("waypoint.appearance") private var appearance = "auto"
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var scheme
     @FocusState private var typing: Bool
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    /// Bottom sheet pulled up (all cards) or down (status + quick places; the map fills the rest).
-    @State private var sheetUp = false
-    @Environment(\.colorScheme) private var scheme
-    private let sheetPeek: CGFloat = 250
+    static let peek: CGFloat = 250
+    static let mid: CGFloat = 470
 
-    // Layout (2026-12-27 rider request): the map fills the screen like a map app, a floating search bar on top,
-    // round map buttons on the right, and Waypoint's own cards in a bottom sheet.
+    private var tripVisible: Bool { HomeTripCard.visible(dest.info, model) }
+    private var tripMode: Bool { HomeTripCard.isTrip(dest.info, model) && tripVisible }
+    /// Sheet sized to its content (results, place card, trip card); the home cards use the rider's height.
+    private var fitMode: Bool { model.panel != .home || tripMode }
+
     var body: some View {
         NavigationView {
-            ZStack(alignment: .top) {
-                HomeMapContainer(dark: scheme == .dark, onTouch: { typing = false; if sheetUp { withAnimation(.spring()) { sheetUp = false } } })
-                    .ignoresSafeArea()
-                if !sheetUp { mapButtons }
-                HomeSheet(up: $sheetUp, peek: sheetPeek) { sheetContent }
-                    .ignoresSafeArea(.keyboard)
-                VStack(spacing: 8) {
-                    searchBar
-                    if typing || !session.suggestions.isEmpty { suggestionsPanel }
+            GeometryReader { geo in
+                ZStack(alignment: .top) {
+                    HomeMapContainer(dark: scheme == .dark, onTouch: { typing = false })
+                        .ignoresSafeArea()
+                    if model.navMode {
+                        HomeNavOverlay(model: model, onEnd: { endTrip() })
+                    } else if let k = model.mapPick {
+                        HomeMapPickOverlay(model: model, kind: k)
+                    } else {
+                        mapButtons
+                        HomeSheet(height: $sheetH, contentHeight: $contentH, maxHeight: geo.size.height - 70) { sheetContent }
+                            .ignoresSafeArea(.keyboard)
+                        VStack(spacing: 8) {
+                            HomeSearchBar(model: model, session: session, typing: $typing, onSettings: { showSettings = true })
+                            if typing { HomeSuggestions(model: model, session: session, typing: $typing) }
+                        }
+                        .padding(.horizontal, 12).padding(.top, 6)
+                    }
+                    VStack { Spacer(); HomeToast(model: model).padding(.bottom, model.navMode ? 120 : min(sheetH, 520) + 12) }
+                        .ignoresSafeArea(edges: .bottom)
+                        .allowsHitTesting(model.toast != nil)
                 }
-                .padding(.horizontal, 12).padding(.top, 6)
             }
             .navigationBarHidden(true)
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") { typing = false }
-                }
-            }
+            .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Done") { typing = false } } }
             .onAppear {
                 session.preloadPlaces()
                 dest.setHomeVisible(true)
                 dest.setDark(scheme == .dark)
-                HomeMap.shared.bottomInset = sheetPeek
+                HomeMap.shared.setSheetHeight(sheetH)
+                model.refreshWeather(force: true)
                 #if DEBUG
                 if dest.startDemoIfRequested() { showConfirm = true }
                 #endif
             }
             .onDisappear { dest.setHomeVisible(false); dest.setMapVisible(false) }
             .onChange(of: scheme) { dest.setDark($0 == .dark) }
-            // The check screen shares the map controller and switches it off when it closes: switch it back on.
+            .onChange(of: typing) { model.searchFocused = $0; if $0 { session.updateSuggestions(model.query) } }
             .onChange(of: showConfirm) { open in
                 if !open && HomeMap.shared.failed { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { dest.setMapVisible(true, browsing: true) } }
             }
-            // Once a second: the rider dot / route on the home map move (the render is throttled by its own cost).
-            .onReceive(tick) { _ in session.pollShareChoices(); dest.poll(); if !showConfirm && !sheetUp { if HomeMap.shared.failed { dest.requestRender() } else { HomeMap.shared.poll() } } }
-            // A destination needs the rider (choice, check, problem) while the app is open: show the check screen.
+            .onChange(of: sheetH) { HomeMap.shared.setSheetHeight($0) }
+            .onChange(of: contentH) { _ in fitSheet() }
+            .onChange(of: model.panel) { p in if p == .home && !tripMode { withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { sheetH = Self.peek } }; fitSheet() }
+            .onChange(of: tripMode) { _ in if !tripMode && model.panel == .home { withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { sheetH = Self.peek } }; fitSheet() }
+            // Once a second: route overlay + destination; the map renders itself (MapLibre).
+            .onReceive(tick) { _ in
+                session.pollShareChoices(); dest.poll()
+                if !showConfirm { if HomeMap.shared.failed { dest.requestRender() } else { HomeMap.shared.poll() } }
+                model.refreshWeather()
+            }
+            // A destination needs the rider (branch choice, check): show the check screen.
             .onChange(of: attentionKey) { _ in autoOpenConfirm() }
             .onChange(of: scenePhase) { ph in if ph == .active { autoOpenConfirm(); HomeMap.shared.retryIfFailed() } }
             .sheet(isPresented: $showSettings) { WaypointSettings(showMirroring: $showMirroring) }
+            .sheet(item: $model.picker) { k in HomePlacePicker(model: model, kind: k) }
             .fullScreenCover(isPresented: $showMirroring) { MirroringScreen(bridge: bridge) }
         }
         .navigationViewStyle(.stack)
+        .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
     }
 
-    // MARK: map screen parts
+    /// Results / place card / trip card: the sheet just tall enough for its content (up to the middle; a place card
+    /// may go higher so it is never cut off).
+    private func fitSheet() {
+        guard fitMode, contentH > 10 else { return }
+        let cap = model.panel == .place ? Self.mid + 200 : Self.mid
+        let h = min(cap, max(model.panel == .home ? 110 : 150, contentH + 24 + 30))
+        if abs(h - sheetH) > 2 { withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { sheetH = h } }
+    }
 
-    /// The cards, in the bottom sheet. The check screen's cover hangs here (one full-screen cover per view).
-    private var sheetContent: some View {
+    // MARK: sheet content
+
+    @ViewBuilder private var sheetContent: some View {
         VStack(alignment: .leading, spacing: 14) {
-            statusCard
-            requestStatus
-            if let d = dest.info { destinationCard(d) }
-            quickRow
-            if !session.navStatus.isEmpty {
-                Text(session.navStatus).font(.caption.monospaced()).foregroundColor(.secondary).lineLimit(2)
+            switch model.panel {
+            case .results:
+                HomeResultsList(model: model)
+            case .place:
+                if let p = model.place { HomePlaceCard(model: model, place: p) }
+            case .home:
+                if tripVisible {
+                    HomeTripCard(model: model, dest: dest, onCheck: { showConfirm = true }, onEnd: { endTrip() },
+                                 onNotThis: { dest.cancel(); model.pendingTrip = nil; typing = true },
+                                 onSearchAgain: { t in dest.cancel(); model.pendingTrip = nil; model.query = t; typing = true })
+                }
+                if !tripMode {
+                    requestStatus
+                    HomeHello(model: model, session: session)
+                    HomeChips(model: model, session: session)
+                    HomeNearby { q in model.query = q; typing = true; session.updateSuggestions(q) }
+                    HomeRecent(model: model, session: session)
+                    Text("Share any place from Google Maps or Apple Maps to Waypoint and the route starts on the dash, even with the app closed.")
+                        .font(.footnote).foregroundColor(.secondary).padding(.horizontal, 4)
+                }
             }
-            VStack(alignment: .leading, spacing: 6) {
-                Text("On the dash").font(.headline)
-                previewCard
-            }
-            if !session.recents.isEmpty { recentsCard }
-            Text("Share any place from Google Maps or Apple Maps to Waypoint and the route starts on the dash, even with the app closed.")
-                .font(.footnote).foregroundColor(.secondary).padding(.horizontal, 4)
         }
         .simultaneousGesture(TapGesture().onEnded { typing = false })
         .fullScreenCover(isPresented: $showConfirm) { DestinationConfirmView(onChangeDestination: changeDestination) }
     }
 
-    /// Floating search bar: the field, clear / go, and Settings.
-    private var searchBar: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundColor(.secondary)
-            TextField("Where to?", text: $destination)
-                .autocapitalization(.none).disableAutocorrection(true)
-                .focused($typing)
-                .submitLabel(.go)
-                .onSubmit { go() }
-                .onChange(of: destination) { session.updateSuggestions($0) }
-            if !destination.isEmpty {
-                Button { destination = ""; session.updateSuggestions("") } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
-                }
-                .accessibilityLabel("Clear")
-                Button { go() } label: {
-                    Image(systemName: "arrow.triangle.turn.up.right.diamond.fill").font(.title3).foregroundColor(.accentColor)
-                }
-                .accessibilityLabel("Go")
-            }
-            Divider().frame(height: 22)
-            Button { typing = false; showSettings = true } label: {
-                Image(systemName: "gearshape.fill").font(.title3).foregroundColor(.secondary)
-            }
-            .accessibilityLabel("Settings")
+    /// End route / cancel the route choice: back to the rider, search cleared, sheet down.
+    private func endTrip() {
+        let wasRoute = model.routeActive || model.pendingTrip != nil
+        model.endRoute()
+        if wasRoute {
+            model.query = ""
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { sheetH = Self.peek }
+            if !model.navMode { HomeMap.shared.centerOnMe() }
         }
-        .padding(.horizontal, 16).padding(.vertical, 13)
-        .background(Capsule().fill(Color(.systemBackground)).shadow(color: .black.opacity(0.18), radius: 6, y: 2))
     }
 
-    /// Suggestions under the search bar while typing.
-    private var suggestionsPanel: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if !session.suggestionsTitle.isEmpty {
-                Text(session.suggestionsTitle).font(.caption.bold()).foregroundColor(.orange).padding(.vertical, 6)
-            }
-            if session.suggestions.isEmpty {
-                Text(destination.isEmpty ? "Type a shop, place, address or lat,lon" : "Press Go to search for \u{201C}\(destination)\u{201D}")
-                    .font(.subheadline).foregroundColor(.secondary).padding(.vertical, 10)
-            }
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(session.suggestions) { s in
-                        Button { destination = s.name; typing = false; session.pick(s) } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: "mappin.circle.fill").font(.title3).foregroundColor(.accentColor)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(s.name).font(.subheadline.bold()).foregroundColor(.primary).lineLimit(1)
-                                    Text([s.address, s.km >= 0 ? String(format: "%.1f km", s.km) : "", s.category]
-                                            .filter { !$0.isEmpty }.joined(separator: " · "))
-                                        .font(.caption).foregroundColor(.secondary).lineLimit(1)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 9)
-                        }
-                        Divider()
-                    }
-                }
-            }
-            .frame(maxHeight: 320)
-            if !session.suggestions.isEmpty {
-                Text(session.placesAttribution.isEmpty
-                     ? "Places © Overture Maps Foundation · Search © OpenStreetMap contributors (Nominatim, Photon)"
-                     : session.placesAttribution)
-                    .font(.caption2).foregroundColor(.secondary).padding(.top, 4)
-            }
-        }
-        .padding(.horizontal, 14).padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Color(.systemBackground)).shadow(color: .black.opacity(0.15), radius: 6, y: 2))
-    }
-
-    /// Round map buttons on the right, above the sheet.
+    /// Round map buttons on the right, just above the sheet (hidden when the sheet is pulled high).
     private var mapButtons: some View {
         VStack(spacing: 12) {
             Spacer()
-            if dest.info != nil {
-                roundButton("mappin.and.ellipse", "Show the destination") { HomeMap.shared.failed ? dest.recenter() : HomeMap.shared.showDestination() }
+            if tripVisible || model.routeActive {
+                roundButton("point.topleft.down.curvedto.point.bottomright.up", "Show the route") { HomeMap.shared.showRoute() }
             }
-            roundButton("location.fill", "Show my position") { HomeMap.shared.failed ? dest.centerOnRider() : HomeMap.shared.centerOnMe() }
+            roundButton("location.fill", "Show my position") { HomeMap.shared.centerOnMe() }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.trailing, 14)
-        .padding(.bottom, sheetPeek + 14)
+        .padding(.bottom, sheetH + 14)
+        .opacity(sheetH > Self.mid ? 0 : 1)
         .ignoresSafeArea(edges: .bottom)
+        .animation(.spring(response: 0.35, dampingFraction: 0.86), value: sheetH)
     }
 
     private func roundButton(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 19, weight: .semibold))
                 .frame(width: 52, height: 52)
-                .background(Circle().fill(Color(.systemBackground)).shadow(color: .black.opacity(0.2), radius: 5, y: 2))
+                .background(Circle().fill(Color(.systemBackground)).shadow(color: .black.opacity(0.25), radius: 5, y: 2))
         }
         .accessibilityLabel(label)
     }
 
+    // MARK: check screen
+
     private var attentionKey: String {
-        guard let i = dest.info, i.needsAttention else { return "" }
+        guard let i = dest.info, ["needs_choice", "needs_confirmation"].contains(i.state) || (!i.isContract && i.state == "choosing") else { return "" }
+        let how = i.how ?? ""
+        if how.range(of: "picked|saved|personal", options: [.regularExpression, .caseInsensitive]) != nil { return "" }
         return "\(i.reqId ?? i.label ?? "")|\(i.state)"
     }
 
     private func autoOpenConfirm() {
         let key = attentionKey
-        guard !key.isEmpty, scenePhase == .active, key != autoOpenedFor, !showSettings, !showMirroring else { return }
+        guard !key.isEmpty, scenePhase == .active, key != autoOpenedFor, !showSettings, !showMirroring, model.picker == nil else { return }
         autoOpenedFor = key
         showConfirm = true
     }
 
-    /// Wrong place / change destination (the check screen or the card already cancelled it): put the name
-    /// back in the field and show the other suggestions.
+    /// Wrong place / change destination (from the check screen): put the name back in the search bar.
     private func changeDestination() {
         showConfirm = false
         let label = dest.info?.query?.name ?? dest.info?.label ?? ""
-        if !label.isEmpty { destination = label; session.updateSuggestions(label) }
+        if !label.isEmpty { model.query = label; session.updateSuggestions(label) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { typing = true }
-    }
-
-    // MARK: cards
-
-    /// Where the route goes: verification state, a small map from our own renderer, and the way to the full check.
-    private func destinationCard(_ d: DestInfo) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: d.needsAttention ? "questionmark.circle.fill" : "location.fill")
-                    .foregroundColor(d.needsAttention ? .orange : .accentColor)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(cardCaption(d)).font(.caption).foregroundColor(.secondary)
-                    Text(d.displayName).font(.headline).lineLimit(2)
-                }
-                Spacer()
-                if let km = d.route?.km ?? d.km, km > 0 {
-                    Text(String(format: "%.1f km", km)).font(.subheadline.monospacedDigit()).foregroundColor(.secondary)
-                }
-            }
-            if let b = d.banner {
-                Label(b.title, systemImage: b.symbol).font(.caption.weight(.semibold))
-                    .foregroundColor(DestinationConfirmView.bannerColor(b))
-            }
-            if let e = d.error, !e.message.isEmpty {
-                Text(e.message).font(.caption).foregroundColor(.secondary).lineLimit(3)
-            }
-            if let img = dest.cardImage {
-                Image(uiImage: img).resizable().aspectRatio(contentMode: .fit).cornerRadius(10)
-                    .onTapGesture { showConfirm = true }
-            }
-            HStack(spacing: 10) {
-                Button { showConfirm = true } label: {
-                    Label(d.needsAttention ? "Check destination" : "Map", systemImage: "map").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                Button(role: .destructive) { dest.cancel(); changeDestination() } label: {
-                    Label("Not this", systemImage: "mappin.slash").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.bordered)
-            }
-        }
-        .padding(14)
-        .background(Color(.secondarySystemGroupedBackground))
-        .cornerRadius(14)
     }
 
     // MARK: request status (NativeNavSession's durable request queue, lifecycle agent)
@@ -348,106 +290,6 @@ struct WaypointHome: View {
         if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
     }
 
-    private func cardCaption(_ d: DestInfo) -> String {
-        switch d.state {
-        case "resolving": return "Looking it up…"
-        case "needs_choice": return "Saved — open to choose the branch"
-        case "needs_confirmation": return "Saved — open to confirm"
-        case "choosing": return "Is this the place?"
-        case "confirmed": return "Confirmed"
-        case "navigating": return "On the way to"
-        case "unresolved", "error": return "Destination problem"
-        default: return "Destination"
-        }
-    }
-
-    private var statusCard: some View {
-        HStack(spacing: 14) {
-            Circle().fill(statusColor).frame(width: 14, height: 14)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(session.running ? "Navigation on" : "Navigation off").font(.headline)
-                Text(session.status).font(.caption.monospaced()).foregroundColor(.secondary).lineLimit(2)
-            }
-            Spacer()
-            Button(session.running ? "Stop" : "Start") { session.running ? session.stop() : session.start() }
-                .buttonStyle(.borderedProminent)
-                .tint(session.running ? .red : .green)
-        }
-        .padding(14)
-        .background(Color(.secondarySystemGroupedBackground))
-        .cornerRadius(14)
-    }
-
-    private var statusColor: Color {
-        if !session.running { return .gray }
-        let s = session.status.lowercased()
-        if s.contains("auth") || s.contains("stream") || s.contains("frames") || s.contains("connected") { return .green }
-        return .orange
-    }
-
-    private var previewCard: some View {
-        Group {
-            if let img = session.preview {
-                Image(uiImage: img).resizable().interpolation(.none).aspectRatio(contentMode: .fit)
-            } else {
-                Rectangle().fill(Color.black).aspectRatio(480.0 / 234.0, contentMode: .fit)
-                    .overlay(
-                        VStack(spacing: 6) {
-                            Image(systemName: "motorcycle").font(.title).foregroundColor(.gray)
-                            Text(session.running ? "Waiting for the dash…" : "The dash picture appears here")
-                                .font(.caption).foregroundColor(.gray)
-                        })
-            }
-        }
-        .cornerRadius(14)
-    }
-
-    private func go() {
-        typing = false
-        if !session.running { session.start() }
-        session.navigate(to: destination)
-    }
-
-    private var quickRow: some View {
-        HStack(spacing: 10) {
-            quick("Home", "house.fill") { if !session.running { session.start() }; session.command("home") }
-            quick("Office", "building.2.fill") { if !session.running { session.start() }; session.command("work") }
-            quick("Map only", "map.fill") { session.command("map") }
-            quick("End route", "xmark.circle.fill") { session.command("stop") }
-        }
-    }
-
-    private func quick(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                Image(systemName: icon).font(.title3)
-                Text(title).font(.caption2)
-            }
-            .frame(maxWidth: .infinity).padding(.vertical, 10)
-        }
-        .buttonStyle(.bordered)
-    }
-
-    private var recentsCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("Recent").font(.headline)
-                Spacer()
-                Button("Clear") { session.clearRecents() }.font(.caption)
-            }
-            .padding(.bottom, 6)
-            ForEach(session.recents, id: \.self) { r in
-                Button { if !session.running { session.start() }; session.goRecent(r) } label: {
-                    Label(r.label, systemImage: r.shared ? "square.and.arrow.down" : "clock")
-                        .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
-                }
-                Divider()
-            }
-        }
-        .padding(14)
-        .background(Color(.secondarySystemGroupedBackground))
-        .cornerRadius(14)
-    }
 }
 
 /// Settings: the options a rider changes, grouped; the full test panel stays reachable under Advanced.
@@ -455,6 +297,8 @@ struct WaypointSettings: View {
     @Binding var showMirroring: Bool
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var session = NativeNavSession.shared
+    @ObservedObject private var model = HomeModel.shared
+    @AppStorage("waypoint.appearance") private var appearance = "auto"
     @State private var mapStatus = ""
     @State private var bugNote = ""
     /// Result of "Home = here" / "Office = here", shown under the buttons.
@@ -466,7 +310,17 @@ struct WaypointSettings: View {
     var body: some View {
         NavigationView {
             Form {
-                Section("Riding") {
+                Section("Navigation") {
+                    HStack(spacing: 12) {
+                        Circle().fill(navColor).frame(width: 12, height: 12)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(session.running ? "Navigation on" : "Navigation off").font(.body.weight(.semibold))
+                            Text(session.status).font(.caption.monospaced()).foregroundColor(.secondary).lineLimit(2)
+                        }
+                        Spacer()
+                        Button(session.running ? "Stop" : "Start") { session.running ? session.stop() : session.start() }
+                            .buttonStyle(.borderedProminent).tint(session.running ? .red : .green)
+                    }
                     Toggle("Start by itself when the bike connects", isOn: $session.autoStart)
                     Toggle("Location pill in the Dynamic Island", isOn: $session.showLocationPill)
                     Picker("Mode", selection: $session.mode) {
@@ -475,6 +329,12 @@ struct WaypointSettings: View {
                     Text("Live GPS guides you for real. Demo ride simulates a trip from where you are (parked test).")
                         .font(.caption2).foregroundColor(.secondary)
                 }
+                Section {
+                    Picker("Appearance", selection: $appearance) {
+                        Text("Automatic").tag("auto"); Text("Light").tag("light"); Text("Dark").tag("dark")
+                    }
+                    .pickerStyle(.segmented)
+                } header: { Text("Appearance") } footer: { Text("The app and the phone map. Automatic follows the iPhone setting.") }
                 Section("Dash picture") {
                     Picker("Colours", selection: $session.themeMode) {
                         Text("Auto (sunset)").tag("auto"); Text("Day").tag("day"); Text("Night").tag("night")
@@ -510,19 +370,21 @@ struct WaypointSettings: View {
                     Text("Places you confirmed on the destination check screen. Search uses them first; Waypoint never adds places by itself.")
                         .font(.caption2).foregroundColor(.secondary)
                 }
-                Section("Home and office") {
-                    TextField("Home (place, address or lat,lon)", text: $session.home)
-                        .autocapitalization(.none).disableAutocorrection(true)
-                    TextField("Office (place, address or lat,lon)", text: $session.work)
-                        .autocapitalization(.none).disableAutocorrection(true)
-                    HStack {
-                        Button("Home = here") { placeNote = session.setPlaceHere(home: true) }
-                        Spacer()
-                        Button("Office = here") { placeNote = session.setPlaceHere(home: false) }
-                    }
-                    .buttonStyle(.bordered)
-                    if !placeNote.isEmpty { Text(placeNote).font(.caption).foregroundColor(.secondary) }
+                Section("Home and work") {
+                    placeRow(.home, "house.fill", "Home", session.home.isEmpty ? "" : model.homeLabel)
+                    placeRow(.work, "briefcase.fill", "Work", session.work.isEmpty ? "" : model.workLabel)
                 }
+                Section {
+                    if model.saved.isEmpty { Text("No saved places yet: tap Add on the home screen.").font(.caption).foregroundColor(.secondary) }
+                    ForEach(model.saved) { p in
+                        HStack(spacing: 12) {
+                            Image(systemName: "star.fill").foregroundColor(.accentColor)
+                            VStack(alignment: .leading, spacing: 1) { Text(p.name); Text(p.label).font(.caption).foregroundColor(.secondary) }
+                            Spacer()
+                            Button("Delete", role: .destructive) { model.deleteSaved(p) }.buttonStyle(.borderless)
+                        }
+                    }
+                } header: { Text("Saved places") } footer: { Text("Places you added from the home screen or a search result.") }
                 Section("Screen mirroring") {
                     Button { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showMirroring = true } } label: {
                         Label("Open screen mirroring (original Pillion)", systemImage: "rectangle.on.rectangle")
@@ -548,7 +410,7 @@ struct WaypointSettings: View {
                     NavigationLink(destination: DataLicencesView()) {
                         Label("Data licences and credits", systemImage: "doc.text")
                     }
-                    Text("Map data © OpenStreetMap contributors (ODbL) · Places © Overture Maps Foundation")
+                    Text("Map data © OpenStreetMap contributors (ODbL) · map tiles OpenFreeMap / OpenMapTiles · Places © Overture Maps Foundation · Weather data by Open-Meteo.com (CC BY 4.0)")
                         .font(.caption2).foregroundColor(.secondary)
                 }
                 Section("Help") {
@@ -587,6 +449,28 @@ struct WaypointSettings: View {
         }
         .navigationViewStyle(.stack)
     }
+
+    private var navColor: Color {
+        if !session.running { return .gray }
+        let s = session.status.lowercased()
+        return s.contains("auth") || s.contains("stream") || s.contains("frames") || s.contains("connected") ? .green : .orange
+    }
+
+    /// Home / Work row: opens the picker (search, my location, choose on the map); Remove when set.
+    private func placeRow(_ kind: HomeModel.PickKind, _ icon: String, _ title: String, _ value: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon).foregroundColor(.accentColor)
+            Button { dismiss(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { model.openPicker(kind) } } label: {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).foregroundColor(.primary)
+                    Text(value.isEmpty ? "Not set: tap to set" : value).font(.caption).foregroundColor(.secondary)
+                }
+            }
+            Spacer()
+            if !value.isEmpty { Button("Remove", role: .destructive) { model.removeHomeWork(kind) }.buttonStyle(.borderless) }
+            else { Image(systemName: "chevron.right").foregroundColor(.secondary) }
+        }
+    }
 }
 
 /// The original Pillion screen-mirroring UI (Compose), full screen, with a way back.
@@ -620,51 +504,62 @@ struct DismissKeyboardOnScroll: ViewModifier {
     }
 }
 
-/// Map-app bottom sheet: drag the handle (or the header strip) up for all cards, down to show the map.
-/// Two positions: [peek] points high, or most of the screen. iOS 15 compatible (no presentation detents).
+/// Map-app bottom sheet: follows the finger while dragging the handle, then settles on the nearest of three
+/// heights (a flick goes on in its direction); a tap on the handle opens / closes. Reports its content height
+/// (the home screen sizes the sheet to results, place and trip cards). iOS 15 compatible.
 struct HomeSheet<Content: View>: View {
-    @Binding var up: Bool
-    let peek: CGFloat
+    @Binding var height: CGFloat
+    @Binding var contentHeight: CGFloat
+    let maxHeight: CGFloat
     @ViewBuilder var content: () -> Content
-    @GestureState private var drag: CGFloat = 0
+    @State private var dragStart: CGFloat?
 
     var body: some View {
-        GeometryReader { geo in
-            let full = max(peek, geo.size.height - 90)
-            let base = up ? full : peek
-            let h = min(full + 20, max(110, base - drag))
-            VStack(spacing: 0) {
-                VStack(spacing: 0) {
-                    Capsule().fill(Color.secondary.opacity(0.45)).frame(width: 40, height: 5)
-                }
-                .frame(maxWidth: .infinity).frame(height: 24)
+        VStack(spacing: 0) {
+            Capsule().fill(Color.secondary.opacity(0.45)).frame(width: 40, height: 5)
+                .frame(maxWidth: .infinity).frame(height: 26)
                 .contentShape(Rectangle())
-                .gesture(
-                    DragGesture()
-                        .updating($drag) { v, s, _ in s = v.translation.height }
-                        .onEnded { v in
-                            let dy = v.predictedEndTranslation.height
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
-                                if dy < -60 { up = true } else if dy > 60 { up = false }
-                            }
-                        }
-                )
-                .onTapGesture { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { up.toggle() } }
-                .accessibilityLabel(up ? "Show the map" : "Show all cards")
+                .gesture(drag)
+                .accessibilityLabel(height > WaypointHome.peek + 10 ? "Show the map" : "Show all cards")
                 .accessibilityAddTraits(.isButton)
-                ScrollView(showsIndicators: false) {
-                    content().padding(.horizontal, 16).padding(.bottom, 30)
-                }
+            ScrollView(showsIndicators: false) {
+                content()
+                    .padding(.horizontal, 16).padding(.bottom, 30)
+                    .background(GeometryReader { g in Color.clear.preference(key: SheetContentHeight.self, value: g.size.height) })
             }
-            .frame(width: geo.size.width, height: h, alignment: .top)
-            .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(Color(.systemGroupedBackground))
-                    .shadow(color: .black.opacity(0.22), radius: 10, y: -2)
-                    .ignoresSafeArea(edges: .bottom)
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .onPreferenceChange(SheetContentHeight.self) { contentHeight = $0 }
         }
+        .frame(maxWidth: .infinity)
+        .frame(height: height, alignment: .top)
+        .background(RoundedCornersTop(radius: 22).fill(Color(.systemGroupedBackground))
+            .shadow(color: .black.opacity(0.22), radius: 10, y: -2).ignoresSafeArea(edges: .bottom))
+        .frame(maxHeight: .infinity, alignment: .bottom)
         .ignoresSafeArea(edges: .bottom)
     }
+
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .onChanged { v in
+                if dragStart == nil { dragStart = height }
+                height = min(maxHeight + 20, max(110, (dragStart ?? height) - v.translation.height))
+            }
+            .onEnded { v in
+                let start = dragStart ?? height
+                dragStart = nil
+                let detents = [WaypointHome.peek, WaypointHome.mid, maxHeight]
+                let target: CGFloat
+                if abs(v.translation.height) < 5 {
+                    target = height < WaypointHome.mid - 10 ? WaypointHome.mid : WaypointHome.peek          // tap: open half / close
+                } else {
+                    let projected = start - v.predictedEndTranslation.height
+                    target = detents.min { abs($0 - projected) < abs($1 - projected) } ?? WaypointHome.peek
+                }
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { height = target }
+            }
+    }
+}
+
+private struct SheetContentHeight: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }

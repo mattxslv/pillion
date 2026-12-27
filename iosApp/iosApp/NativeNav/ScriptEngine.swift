@@ -346,6 +346,17 @@ final class ScriptEngine {
         return v.toString() ?? ""
     }
 
+    /// Live guidance for the phone's navigation view (PhoneNav.navInfo); "" with an older script.
+    var navInfo: String {
+        guard has("navInfo"), let v = nav?.invokeMethod("navInfo", withArguments: []), !v.isUndefined, !v.isNull else { return "" }
+        return v.toString() ?? ""
+    }
+    /// Route choice made on the phone (PhoneNav.chooseRoute).
+    func chooseRoute(_ index: Int) {
+        guard has("chooseRoute") else { return }
+        nav?.invokeMethod("chooseRoute", withArguments: [index])
+    }
+
     /// Route lines for the native home map (PhoneNav.mapOverlay); "" with an older script.
     var mapOverlay: String {
         guard has("mapOverlay"), let v = nav?.invokeMethod("mapOverlay", withArguments: []), !v.isUndefined, !v.isNull else { return "" }

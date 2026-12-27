@@ -963,6 +963,36 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         engine.queue.async { self.engine.navigateToPlace(s.name, placeLat: s.lat, placeLon: s.lon, lat: lat, lon: lon, simulate: sim) }
     }
 
+    /// The rider's position now (live fix, else the last saved one), for the home screen.
+    func currentFix() -> CLLocation? {
+        lock.lock(); let l = loc; lock.unlock()
+        return l ?? Self.savedFix()
+    }
+
+    /// Search results for the home screen (Enter in the search bar): offline + online places, typo-tolerant
+    /// (PhoneNav.suggestOnline). `done` on the main thread; [] when nothing was found.
+    func searchPlaces(_ text: String, done: @escaping ([PlaceSuggestion]) -> Void) {
+        let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { done([]); return }
+        let f = currentFix()
+        let lat = f?.coordinate.latitude ?? .nan, lon = f?.coordinate.longitude ?? .nan
+        engine.queue.async {
+            guard self.engine.isReady, self.engine.has("suggestOnline") else { DispatchQueue.main.async { done([]) }; return }
+            self.engine.suggestOnline(q, lat: lat, lon: lon) { json in
+                let list = (try? JSONDecoder().decode([PlaceSuggestion].self, from: Data(json.utf8))) ?? []
+                DispatchQueue.main.async { done(list) }
+            }
+        }
+    }
+
+    /// Route to a place with a known position (search result, place card, saved place): like picking a suggestion.
+    func goToPlace(name: String, lat: Double, lon: Double, address: String = "") {
+        pick(PlaceSuggestion(name: name, address: address, category: "", source: "", lat: lat, lon: lon, km: -1))
+    }
+
+    /// Pick route [index] of the route choice on the phone.
+    func chooseRoute(_ index: Int) { engine.queue.async { self.engine.chooseRoute(index) } }
+
     /// Load the places pack before the first letter is typed.
     func preloadPlaces() { engine.queue.async { if self.engine.isReady { self.engine.preloadPlaces() } } }
 
