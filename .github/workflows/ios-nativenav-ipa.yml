@@ -61,7 +61,12 @@ jobs:
   # ACKs, bike switch presses, destination search, a Google Maps share, and freeze detection. Results
   # (dash frames, app log, summary) are uploaded as the "sim-e2e-report" artifact and shown on the run page.
   sim-e2e:
-    runs-on: macos-15   # arm64: faster simulator than Intel; IPA no longer waits for this job
+    # Raced across runner pools like the IPA job (a single pool sat queued for 2+ hours).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, macos-14]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 130  # 2026-12-27: sim e2e + confirm screenshots took 62 min on the Intel runner; + UI tour
     steps:
       - uses: actions/checkout@v4
@@ -101,7 +106,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: ui-tour
+          name: ui-tour-${{ matrix.os }}
           path: ui-tour
           if-no-files-found: warn
       - name: Simulator end-to-end test
@@ -117,7 +122,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sim-e2e-report
+          name: sim-e2e-report-${{ matrix.os }}
           path: e2e
           if-no-files-found: warn
       # Advisory: screenshots of the destination confirmation screen with sample destinations
@@ -134,6 +139,6 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: confirm-screen-shots
+          name: confirm-screen-shots-${{ matrix.os }}
           path: confirm-shots
           if-no-files-found: warn
