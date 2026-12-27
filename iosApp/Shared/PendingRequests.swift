@@ -336,7 +336,7 @@ enum ShareLinks {
     private static let atCamera = regex("/@[^/?#]*")
     private static let dataPart = regex("/data=[^?#]*")
     private static let bangCoord = regex("!(3d|4d)-?[0-9.]+")
-    private static let latLonValue = regex("^-?[0-9.]+(,|%2C)\+?-?[0-9.]+$")
+    private static let latLonValue = regex("^-?[0-9.]+(,|%2C)[+]?-?[0-9.]+$")
 
     private static func strip(_ s: String, _ re: NSRegularExpression?, _ with: String) -> String {
         guard let re = re else { return s }
