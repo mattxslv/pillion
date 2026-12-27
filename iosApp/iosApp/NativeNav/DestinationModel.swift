@@ -14,6 +14,8 @@ extension KeyedDecodingContainer {
 struct DestError: Decodable, Equatable {
     var code: String
     var message: String
+    /// The script's message with a capital first letter ("couldn't find …" -> "Couldn't find …").
+    var displayMessage: String { message.prefix(1).uppercased() + message.dropFirst() }
     enum K: String, CodingKey { case code, message }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
@@ -84,13 +86,15 @@ struct DestAlternative: Decodable, Equatable, Hashable {
 struct DestCandidate: Decodable, Equatable, Identifiable {
     var id: String
     var name: String, branch: String?, building: String?, street: String?, barangay: String?, city: String?, province: String?
-    var lat: Double?, lon: Double?, kind: String?, distanceKm: Double?
+    var lat: Double?, lon: Double?, kind: String?, category: String?, distanceKm: Double?
     var sources: [DestSource]
+    /// This candidate's own reasons (navcore adds them per candidate; the top-level ones are the selected one's).
+    var reasons: [DestReason]
     var property: DestProperty?
     var alternatives: [DestAlternative]
     var classification: String?
     enum K: String, CodingKey {
-        case id, name, branch, building, street, barangay, city, province, lat, lon, kind, distanceKm, sources, property, alternatives, classification
+        case id, name, branch, building, street, barangay, city, province, lat, lon, kind, category, distanceKm, sources, property, alternatives, classification, reasons
     }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
@@ -99,6 +103,7 @@ struct DestCandidate: Decodable, Equatable, Identifiable {
         city = c.opt(.city); province = c.opt(.province); lat = c.opt(.lat); lon = c.opt(.lon); kind = c.opt(.kind)
         // Stable fallback id (a random one would make every poll look like a new destination).
         id = c.opt(.id) ?? "\(name)|\(lat ?? 0)|\(lon ?? 0)"
+        category = c.opt(.category); reasons = c.opt(.reasons) ?? []
         distanceKm = c.opt(.distanceKm); sources = c.opt(.sources) ?? []; property = c.opt(.property)
         alternatives = c.opt(.alternatives) ?? []; classification = c.opt(.classification)
     }

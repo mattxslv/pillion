@@ -5,11 +5,21 @@ struct PlacePoint: Codable, Equatable, Hashable {
     var lat: Double
     var lon: Double
     var note: String = ""
+
+    init(lat: Double, lon: Double, note: String = "") { self.lat = lat; self.lon = lon; self.note = note }
+    enum CodingKeys: String, CodingKey { case lat, lon, note }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        lat = try c.decode(Double.self, forKey: .lat); lon = try c.decode(Double.self, forKey: .lon)
+        note = c.opt(.note) ?? ""
+    }
 }
 
 /// A destination the rider checked and saved ("personal verified destinations", docs/CONFIRM_SCREEN.md).
-/// The JSON of this struct is both the file format and what `PhoneNav.setPersonalPlaces(json)` receives
-/// (a JSON array of these objects).
+/// File format = navcore's PersonalPlace JSON (navcore/.../search/PersonalPlaces.kt, read by
+/// `PhoneNav.setPersonalPlaces`): `id, name, aliases, lat, lon, arrival{lat,lon}, verifiedAt, address, category`,
+/// plus app-only keys the script ignores (`motoEntrance`, `pickup`, `notes`, `note` inside points). Decoding is
+/// lenient (a list written by another tool with fewer keys still loads).
 struct PersonalPlace: Codable, Equatable, Identifiable, Hashable {
     var id: String = UUID().uuidString
     var name: String
@@ -22,7 +32,40 @@ struct PersonalPlace: Codable, Equatable, Identifiable, Hashable {
     var pickup: PlacePoint?
     /// "yyyy-MM-dd": the day the rider confirmed it.
     var verifiedAt: String
+    var address: String = ""
+    var category: String = ""
     var notes: String = ""
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, aliases, lat, lon, arrival, motoEntrance, pickup, verifiedAt, address, category, notes
+    }
+
+    init(id: String = UUID().uuidString, name: String, aliases: [String] = [], lat: Double, lon: Double,
+         arrival: PlacePoint? = nil, motoEntrance: PlacePoint? = nil, pickup: PlacePoint? = nil,
+         verifiedAt: String, address: String = "", category: String = "", notes: String = "") {
+        self.id = id; self.name = name; self.aliases = aliases; self.lat = lat; self.lon = lon
+        self.arrival = arrival; self.motoEntrance = motoEntrance; self.pickup = pickup
+        self.verifiedAt = verifiedAt; self.address = address; self.category = category; self.notes = notes
+    }
+
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        lat = try c.decode(Double.self, forKey: .lat)
+        lon = try c.decode(Double.self, forKey: .lon)
+        name = c.opt(.name) ?? "Saved place"
+        id = c.opt(.id) ?? UUID().uuidString
+        aliases = c.opt(.aliases) ?? []
+        arrival = c.opt(.arrival); motoEntrance = c.opt(.motoEntrance); pickup = c.opt(.pickup)
+        verifiedAt = c.opt(.verifiedAt) ?? ""
+        address = c.opt(.address) ?? ""; category = c.opt(.category) ?? ""; notes = c.opt(.notes) ?? ""
+    }
+
+    /// What the script gets: the route ends at the arrival point, else at the motorcycle parking entrance.
+    var forEngine: PersonalPlace {
+        var p = self
+        if p.arrival == nil { p.arrival = motoEntrance }
+        return p
+    }
 
     static func today() -> String {
         let f = DateFormatter()
@@ -62,8 +105,10 @@ final class PersonalPlacesStore: ObservableObject {
     }
 
     /// What the script receives (setPersonalPlaces): the same JSON as the file. Any thread.
-    static func engineJSON() -> String {
-        guard let d = try? JSONEncoder().encode(read()), let s = String(data: d, encoding: .utf8) else { return "[]" }
+    static func engineJSON() -> String { encodeForEngine(read()) }
+
+    static func encodeForEngine(_ list: [PersonalPlace]) -> String {
+        guard let d = try? JSONEncoder().encode(list.map(\.forEngine)), let s = String(data: d, encoding: .utf8) else { return "[]" }
         return s
     }
 
@@ -91,7 +136,7 @@ final class PersonalPlacesStore: ObservableObject {
 
     /// Hands the list to the script (also done by ScriptEngine.load at every script start).
     func push() {
-        let json = (try? JSONEncoder().encode(places)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        let json = Self.encodeForEngine(places)
         let e = ScriptEngine.shared
         e.queue.async { if e.isReady { e.setPersonalPlaces(json) } }
     }

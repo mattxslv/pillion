@@ -52,6 +52,8 @@ shot() {   # scene appearance
 }
 shot conflict light
 shot branches light
+shot sources light
+shot area light
 shot verified dark
 shot error light
 xcrun simctl ui "$UDID" appearance light 2>/dev/null || true

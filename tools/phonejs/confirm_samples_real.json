@@ -1,0 +1,1330 @@
+[
+ {
+  "name": "real_chain_needs_choice",
+  "info": {
+   "reqId": "share-1",
+   "state": "needs_choice",
+   "error": {
+    "code": "ambiguous",
+    "message": "Several found: choose one"
+   },
+   "query": {
+    "raw": "Jollibee",
+    "name": "Jollibee",
+    "address": "",
+    "admin": []
+   },
+   "classification": "NEEDS_CONFIRMATION",
+   "kind": "business",
+   "reasons": [
+    {
+     "code": "branch_conflict",
+     "text": "Jollibee: 3 branches found, the request doesn't say which one"
+    },
+    {
+     "code": "single_source",
+     "text": "Only one data source knows this place"
+    }
+   ],
+   "confidence": {
+    "identity": 0.9,
+    "branch": 0.2,
+    "position": 0.5,
+    "address": null,
+    "admin": null,
+    "freshness": null,
+    "independentSources": 1,
+    "arrival": null
+   },
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Jollibee",
+     "branch": null,
+     "building": null,
+     "street": "Congressional Avenue",
+     "barangay": null,
+     "city": "Quezon City",
+     "province": null,
+     "lat": 14.664,
+     "lon": 121.041,
+     "kind": "business",
+     "category": "fast food restaurant",
+     "distanceKm": 1.366,
+     "sources": [
+      {
+       "src": "overture",
+       "id": "",
+       "lat": 14.664,
+       "lon": 121.041,
+       "upstream": "overture"
+      }
+     ],
+     "property": null,
+     "alternatives": [],
+     "classification": "NEEDS_CONFIRMATION",
+     "reasons": [
+      {
+       "code": "branch_conflict",
+       "text": "Jollibee has several branches and the request doesn't say which one"
+      },
+      {
+       "code": "single_source",
+       "text": "Only one data source knows this place"
+      }
+     ],
+     "confidence": {
+      "identity": 0.9,
+      "branch": 0.2,
+      "position": 0.5,
+      "address": null,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 1,
+      "arrival": null
+     }
+    },
+    {
+     "id": "c2",
+     "name": "Jollibee",
+     "branch": null,
+     "building": null,
+     "street": "Visayas Avenue",
+     "barangay": null,
+     "city": "Quezon City",
+     "province": null,
+     "lat": 14.653,
+     "lon": 121.035,
+     "kind": "business",
+     "category": "fast food restaurant",
+     "distanceKm": 2.723,
+     "sources": [
+      {
+       "src": "overture",
+       "id": "",
+       "lat": 14.653,
+       "lon": 121.035,
+       "upstream": "overture"
+      }
+     ],
+     "property": null,
+     "alternatives": [],
+     "classification": "NEEDS_CONFIRMATION",
+     "reasons": [
+      {
+       "code": "branch_conflict",
+       "text": "Jollibee has several branches and the request doesn't say which one"
+      },
+      {
+       "code": "single_source",
+       "text": "Only one data source knows this place"
+      }
+     ],
+     "confidence": {
+      "identity": 0.9,
+      "branch": 0.2,
+      "position": 0.5,
+      "address": null,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 1,
+      "arrival": null
+     }
+    },
+    {
+     "id": "c3",
+     "name": "Jollibee",
+     "branch": null,
+     "building": null,
+     "street": "Commonwealth Avenue",
+     "barangay": null,
+     "city": "Quezon City",
+     "province": null,
+     "lat": 14.695,
+     "lon": 121.087,
+     "kind": "business",
+     "category": "fast food restaurant",
+     "distanceKm": 5.114,
+     "sources": [
+      {
+       "src": "overture",
+       "id": "",
+       "lat": 14.695,
+       "lon": 121.087,
+       "upstream": "overture"
+      }
+     ],
+     "property": null,
+     "alternatives": [],
+     "classification": "NEEDS_CONFIRMATION",
+     "reasons": [
+      {
+       "code": "branch_conflict",
+       "text": "Jollibee has several branches and the request doesn't say which one"
+      },
+      {
+       "code": "single_source",
+       "text": "Only one data source knows this place"
+      }
+     ],
+     "confidence": {
+      "identity": 0.9,
+      "branch": 0.2,
+      "position": 0.5,
+      "address": null,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 1,
+      "arrival": null
+     }
+    }
+   ],
+   "selected": null,
+   "arrival": null,
+   "route": null,
+   "personal": null,
+   "label": "Jollibee",
+   "how": "name",
+   "verified": false,
+   "km": 0,
+   "min": 0,
+   "routes": 0
+  },
+  "lat": 14.674001007755932,
+  "lon": 121.06099999999998,
+  "zoom": 12.83,
+  "w": 390,
+  "h": 560,
+  "rider": [
+   14.676,
+   121.0437
+  ]
+ },
+ {
+  "name": "real_chain_branch_named",
+  "info": {
+   "reqId": "share-2",
+   "state": "needs_confirmation",
+   "error": null,
+   "query": {
+    "raw": "Jollibee\nVisayas Avenue, Quezon City",
+    "name": "Jollibee",
+    "address": "Visayas Avenue, Quezon City",
+    "admin": [
+     "Quezon City"
+    ]
+   },
+   "classification": "NEEDS_CONFIRMATION",
+   "kind": "business",
+   "reasons": [
+    {
+     "code": "single_source",
+     "text": "Only one data source knows this place"
+    }
+   ],
+   "confidence": {
+    "identity": 0.9,
+    "branch": 0.9,
+    "position": 0.5,
+    "address": 1,
+    "admin": null,
+    "freshness": null,
+    "independentSources": 1,
+    "arrival": null
+   },
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Jollibee",
+     "branch": null,
+     "building": null,
+     "street": "Visayas Avenue",
+     "barangay": null,
+     "city": "Quezon City",
+     "province": null,
+     "lat": 14.653,
+     "lon": 121.035,
+     "kind": "business",
+     "category": "fast food restaurant",
+     "distanceKm": 2.723,
+     "sources": [
+      {
+       "src": "overture",
+       "id": "",
+       "lat": 14.653,
+       "lon": 121.035,
+       "upstream": "overture"
+      }
+     ],
+     "property": null,
+     "alternatives": [],
+     "classification": "NEEDS_CONFIRMATION",
+     "reasons": [
+      {
+       "code": "single_source",
+       "text": "Only one data source knows this place"
+      }
+     ],
+     "confidence": {
+      "identity": 0.9,
+      "branch": 0.9,
+      "position": 0.5,
+      "address": 1,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 1,
+      "arrival": null
+     }
+    }
+   ],
+   "selected": "c1",
+   "arrival": {
+    "lat": 14.653,
+    "lon": 121.035,
+    "type": "place",
+    "description": "The place itself (no entrance data)",
+    "snapM": null,
+    "confidence": null,
+    "entrances": []
+   },
+   "route": null,
+   "personal": null,
+   "label": "Jollibee, Quezon City",
+   "how": "name",
+   "verified": false,
+   "km": 0,
+   "min": 0,
+   "routes": 0
+  },
+  "lat": 14.653,
+  "lon": 121.03499999999997,
+  "zoom": 17.5,
+  "w": 390,
+  "h": 560,
+  "rider": [
+   14.676,
+   121.0437
+  ]
+ },
+ {
+  "name": "real_area",
+  "info": {
+   "reqId": "share-3",
+   "state": "needs_confirmation",
+   "error": null,
+   "query": {
+    "raw": "Cubao, Quezon City, Metro Manila",
+    "name": "Cubao, Quezon City, Metro Manila",
+    "address": "",
+    "admin": []
+   },
+   "classification": "NEEDS_CONFIRMATION",
+   "kind": "area",
+   "reasons": [
+    {
+     "code": "area_result",
+     "text": "\"Cubao\" is an area, not one building"
+    },
+    {
+     "code": "admin_centroid",
+     "text": "The pin is the centre of Cubao, not an exact spot"
+    }
+   ],
+   "confidence": {
+    "identity": 0.8,
+    "branch": null,
+    "position": 0.3,
+    "address": null,
+    "admin": null,
+    "freshness": null,
+    "independentSources": 1,
+    "arrival": null
+   },
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Cubao",
+     "branch": null,
+     "building": null,
+     "street": null,
+     "barangay": null,
+     "city": "Quezon City",
+     "province": null,
+     "lat": 14.6195,
+     "lon": 121.0537,
+     "kind": "area",
+     "category": "suburb",
+     "distanceKm": 6.374,
+     "sources": [
+      {
+       "src": "photon",
+       "id": "",
+       "lat": 14.6195,
+       "lon": 121.0537,
+       "upstream": "osm"
+      }
+     ],
+     "property": null,
+     "alternatives": [],
+     "classification": "NEEDS_CONFIRMATION",
+     "reasons": [
+      {
+       "code": "area_result",
+       "text": "\"Cubao\" is an area, not one building"
+      },
+      {
+       "code": "admin_centroid",
+       "text": "The pin is the centre of Cubao, not an exact spot"
+      }
+     ],
+     "confidence": {
+      "identity": 0.8,
+      "branch": null,
+      "position": 0.3,
+      "address": null,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 1,
+      "arrival": null
+     }
+    }
+   ],
+   "selected": "c1",
+   "arrival": {
+    "lat": 14.6195,
+    "lon": 121.0537,
+    "type": "place",
+    "description": "The place itself (no entrance data)",
+    "snapM": null,
+    "confidence": null,
+    "entrances": []
+   },
+   "route": null,
+   "personal": null,
+   "label": "Cubao, Quezon City",
+   "how": "area",
+   "verified": false,
+   "km": 0,
+   "min": 0,
+   "routes": 0
+  },
+  "lat": 14.619500000000002,
+  "lon": 121.05369999999999,
+  "zoom": 17.5,
+  "w": 390,
+  "h": 560,
+  "rider": [
+   14.676,
+   121.0437
+  ]
+ },
+ {
+  "name": "real_conflict",
+  "info": {
+   "reqId": "share-4",
+   "state": "needs_choice",
+   "error": {
+    "code": "ambiguous",
+    "message": "Sources disagree: choose the right spot"
+   },
+   "query": {
+    "raw": "Vikings, The Alley U.P. Town\nhttps://maps.app.goo.gl/V",
+    "name": "Vikings, The Alley U.P. Town",
+    "address": "The Alley U.P. Town",
+    "admin": []
+   },
+   "classification": "NEEDS_CONFIRMATION",
+   "kind": "business",
+   "reasons": [
+    {
+     "code": "position_conflict",
+     "text": "Sources disagree where \"Vikings The Alley UP Town Center\" is"
+    },
+    {
+     "code": "unmatched_words",
+     "text": "Words not in its name: alley"
+    },
+    {
+     "code": "single_source",
+     "text": "Only one data source knows this place"
+    }
+   ],
+   "confidence": {
+    "identity": 0.6,
+    "branch": 0.3,
+    "position": 0.25,
+    "address": null,
+    "admin": null,
+    "freshness": null,
+    "independentSources": 1,
+    "arrival": null
+   },
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Vikings UP Town Center",
+     "branch": null,
+     "building": null,
+     "street": null,
+     "barangay": null,
+     "city": "Quezon City",
+     "province": null,
+     "lat": 14.6514,
+     "lon": 121.0757,
+     "kind": "business",
+     "category": "restaurant",
+     "distanceKm": 4.397,
+     "sources": [
+      {
+       "src": "nominatim",
+       "id": "node/101",
+       "lat": 14.6514,
+       "lon": 121.0757,
+       "upstream": "osm"
+      },
+      {
+       "src": "photon",
+       "id": "node/101",
+       "lat": 14.6514,
+       "lon": 121.0757,
+       "upstream": "osm"
+      }
+     ],
+     "property": null,
+     "alternatives": [
+      {
+       "src": "overture",
+       "lat": 14.62717,
+       "lon": 121.07397,
+       "distanceM": 2701,
+       "why": "overture puts it 2.7 km away"
+      }
+     ],
+     "classification": "NEEDS_CONFIRMATION",
+     "reasons": [
+      {
+       "code": "position_conflict",
+       "text": "Sources put \"Vikings UP Town Center\" at different spots (2.7 km apart)"
+      },
+      {
+       "code": "unmatched_words",
+       "text": "Words not in its name: alley"
+      },
+      {
+       "code": "single_source",
+       "text": "Only one data source knows this place"
+      }
+     ],
+     "confidence": {
+      "identity": 0.6,
+      "branch": 0.3,
+      "position": 0.25,
+      "address": null,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 1,
+      "arrival": null
+     }
+    },
+    {
+     "id": "c2",
+     "name": "Vikings The Alley UP Town Center",
+     "branch": null,
+     "building": null,
+     "street": "2nd Level, Phase 2, U.P. Town Center",
+     "barangay": null,
+     "city": "Quezon City",
+     "province": null,
+     "lat": 14.62717,
+     "lon": 121.07397,
+     "kind": "business",
+     "category": "restaurant",
+     "distanceKm": 6.331,
+     "sources": [
+      {
+       "src": "overture",
+       "id": "",
+       "lat": 14.62717,
+       "lon": 121.07397,
+       "upstream": "overture"
+      }
+     ],
+     "property": null,
+     "alternatives": [
+      {
+       "src": "nominatim+photon",
+       "lat": 14.6514,
+       "lon": 121.0757,
+       "distanceM": 2701,
+       "why": "nominatim+photon puts it 2.7 km away"
+      }
+     ],
+     "classification": "NEEDS_CONFIRMATION",
+     "reasons": [
+      {
+       "code": "position_conflict",
+       "text": "Sources put \"Vikings The Alley UP Town Center\" at different spots (2.7 km apart)"
+      },
+      {
+       "code": "single_source",
+       "text": "Only one data source knows this place"
+      }
+     ],
+     "confidence": {
+      "identity": 0.9,
+      "branch": 0.3,
+      "position": 0.25,
+      "address": 0.5,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 1,
+      "arrival": null
+     }
+    }
+   ],
+   "selected": null,
+   "arrival": null,
+   "route": null,
+   "personal": null,
+   "label": "Vikings, The Alley U.P. Town",
+   "how": "name",
+   "verified": false,
+   "km": 0,
+   "min": 0,
+   "routes": 0
+  },
+  "lat": 14.639285334571287,
+  "lon": 121.07483500000001,
+  "zoom": 14.59,
+  "w": 390,
+  "h": 560,
+  "rider": [
+   14.676,
+   121.0437
+  ]
+ },
+ {
+  "name": "real_conflict_chosen",
+  "info": {
+   "reqId": "share-4",
+   "state": "needs_confirmation",
+   "error": null,
+   "query": {
+    "raw": "Vikings, The Alley U.P. Town\nhttps://maps.app.goo.gl/V",
+    "name": "Vikings, The Alley U.P. Town",
+    "address": "The Alley U.P. Town",
+    "admin": []
+   },
+   "classification": "NEEDS_CONFIRMATION",
+   "kind": "business",
+   "reasons": [
+    {
+     "code": "position_conflict",
+     "text": "Sources put \"Vikings UP Town Center\" at different spots (2.7 km apart)"
+    },
+    {
+     "code": "unmatched_words",
+     "text": "Words not in its name: alley"
+    },
+    {
+     "code": "single_source",
+     "text": "Only one data source knows this place"
+    }
+   ],
+   "confidence": {
+    "identity": 0.6,
+    "branch": 0.3,
+    "position": 0.25,
+    "address": null,
+    "admin": null,
+    "freshness": null,
+    "independentSources": 1,
+    "arrival": null
+   },
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Vikings UP Town Center",
+     "branch": null,
+     "building": null,
+     "street": null,
+     "barangay": null,
+     "city": "Quezon City",
+     "province": null,
+     "lat": 14.6514,
+     "lon": 121.0757,
+     "kind": "business",
+     "category": "restaurant",
+     "distanceKm": 4.397,
+     "sources": [
+      {
+       "src": "nominatim",
+       "id": "node/101",
+       "lat": 14.6514,
+       "lon": 121.0757,
+       "upstream": "osm"
+      },
+      {
+       "src": "photon",
+       "id": "node/101",
+       "lat": 14.6514,
+       "lon": 121.0757,
+       "upstream": "osm"
+      }
+     ],
+     "property": null,
+     "alternatives": [
+      {
+       "src": "overture",
+       "lat": 14.62717,
+       "lon": 121.07397,
+       "distanceM": 2701,
+       "why": "overture puts it 2.7 km away"
+      }
+     ],
+     "classification": "NEEDS_CONFIRMATION",
+     "reasons": [
+      {
+       "code": "position_conflict",
+       "text": "Sources put \"Vikings UP Town Center\" at different spots (2.7 km apart)"
+      },
+      {
+       "code": "unmatched_words",
+       "text": "Words not in its name: alley"
+      },
+      {
+       "code": "single_source",
+       "text": "Only one data source knows this place"
+      }
+     ],
+     "confidence": {
+      "identity": 0.6,
+      "branch": 0.3,
+      "position": 0.25,
+      "address": null,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 1,
+      "arrival": null
+     }
+    },
+    {
+     "id": "c2",
+     "name": "Vikings The Alley UP Town Center",
+     "branch": null,
+     "building": null,
+     "street": "2nd Level, Phase 2, U.P. Town Center",
+     "barangay": null,
+     "city": "Quezon City",
+     "province": null,
+     "lat": 14.62717,
+     "lon": 121.07397,
+     "kind": "business",
+     "category": "restaurant",
+     "distanceKm": 6.331,
+     "sources": [
+      {
+       "src": "overture",
+       "id": "",
+       "lat": 14.62717,
+       "lon": 121.07397,
+       "upstream": "overture"
+      }
+     ],
+     "property": null,
+     "alternatives": [
+      {
+       "src": "nominatim+photon",
+       "lat": 14.6514,
+       "lon": 121.0757,
+       "distanceM": 2701,
+       "why": "nominatim+photon puts it 2.7 km away"
+      }
+     ],
+     "classification": "NEEDS_CONFIRMATION",
+     "reasons": [
+      {
+       "code": "position_conflict",
+       "text": "Sources put \"Vikings The Alley UP Town Center\" at different spots (2.7 km apart)"
+      },
+      {
+       "code": "single_source",
+       "text": "Only one data source knows this place"
+      }
+     ],
+     "confidence": {
+      "identity": 0.9,
+      "branch": 0.3,
+      "position": 0.25,
+      "address": 0.5,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 1,
+      "arrival": null
+     }
+    }
+   ],
+   "selected": "c1",
+   "arrival": {
+    "lat": 14.6514,
+    "lon": 121.0757,
+    "type": "place",
+    "description": "The place itself (no entrance data)",
+    "snapM": null,
+    "confidence": null,
+    "entrances": []
+   },
+   "route": null,
+   "personal": null,
+   "label": "Vikings UP Town Center, Quezon City",
+   "how": "name",
+   "verified": false,
+   "km": 0,
+   "min": 0,
+   "routes": 0
+  },
+  "lat": 14.639285334571287,
+  "lon": 121.07483500000001,
+  "zoom": 14.59,
+  "w": 390,
+  "h": 560,
+  "rider": [
+   14.676,
+   121.0437
+  ]
+ },
+ {
+  "name": "real_manual_pin",
+  "info": {
+   "reqId": "share-4",
+   "state": "needs_confirmation",
+   "error": null,
+   "query": {
+    "raw": "Vikings, The Alley U.P. Town\nhttps://maps.app.goo.gl/V",
+    "name": "Vikings, The Alley U.P. Town",
+    "address": "The Alley U.P. Town",
+    "admin": []
+   },
+   "classification": "VERIFIED",
+   "kind": "personal",
+   "reasons": [],
+   "confidence": {
+    "identity": 1,
+    "branch": null,
+    "position": 1,
+    "address": null,
+    "admin": null,
+    "freshness": null,
+    "independentSources": 1,
+    "arrival": null
+   },
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Vikings UP Town Center",
+     "branch": null,
+     "building": null,
+     "street": null,
+     "barangay": null,
+     "city": "Quezon City",
+     "province": null,
+     "lat": 14.6514,
+     "lon": 121.0757,
+     "kind": "business",
+     "category": "restaurant",
+     "distanceKm": 4.397,
+     "sources": [
+      {
+       "src": "nominatim",
+       "id": "node/101",
+       "lat": 14.6514,
+       "lon": 121.0757,
+       "upstream": "osm"
+      },
+      {
+       "src": "photon",
+       "id": "node/101",
+       "lat": 14.6514,
+       "lon": 121.0757,
+       "upstream": "osm"
+      }
+     ],
+     "property": null,
+     "alternatives": [
+      {
+       "src": "overture",
+       "lat": 14.62717,
+       "lon": 121.07397,
+       "distanceM": 2701,
+       "why": "overture puts it 2.7 km away"
+      }
+     ],
+     "classification": "NEEDS_CONFIRMATION",
+     "reasons": [
+      {
+       "code": "position_conflict",
+       "text": "Sources put \"Vikings UP Town Center\" at different spots (2.7 km apart)"
+      },
+      {
+       "code": "unmatched_words",
+       "text": "Words not in its name: alley"
+      },
+      {
+       "code": "single_source",
+       "text": "Only one data source knows this place"
+      }
+     ],
+     "confidence": {
+      "identity": 0.6,
+      "branch": 0.3,
+      "position": 0.25,
+      "address": null,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 1,
+      "arrival": null
+     }
+    },
+    {
+     "id": "c2",
+     "name": "Vikings The Alley UP Town Center",
+     "branch": null,
+     "building": null,
+     "street": "2nd Level, Phase 2, U.P. Town Center",
+     "barangay": null,
+     "city": "Quezon City",
+     "province": null,
+     "lat": 14.62717,
+     "lon": 121.07397,
+     "kind": "business",
+     "category": "restaurant",
+     "distanceKm": 6.331,
+     "sources": [
+      {
+       "src": "overture",
+       "id": "",
+       "lat": 14.62717,
+       "lon": 121.07397,
+       "upstream": "overture"
+      }
+     ],
+     "property": null,
+     "alternatives": [
+      {
+       "src": "nominatim+photon",
+       "lat": 14.6514,
+       "lon": 121.0757,
+       "distanceM": 2701,
+       "why": "nominatim+photon puts it 2.7 km away"
+      }
+     ],
+     "classification": "NEEDS_CONFIRMATION",
+     "reasons": [
+      {
+       "code": "position_conflict",
+       "text": "Sources put \"Vikings The Alley UP Town Center\" at different spots (2.7 km apart)"
+      },
+      {
+       "code": "single_source",
+       "text": "Only one data source knows this place"
+      }
+     ],
+     "confidence": {
+      "identity": 0.9,
+      "branch": 0.3,
+      "position": 0.25,
+      "address": 0.5,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 1,
+      "arrival": null
+     }
+    },
+    {
+     "id": "pin",
+     "name": "Vikings UP Town Center",
+     "branch": null,
+     "building": null,
+     "street": null,
+     "barangay": null,
+     "city": "Quezon City",
+     "province": null,
+     "lat": 14.6512,
+     "lon": 121.0755,
+     "kind": "personal",
+     "category": "restaurant",
+     "distanceKm": null,
+     "sources": [
+      {
+       "src": "personal",
+       "id": "pin",
+       "lat": 14.6512,
+       "lon": 121.0755,
+       "upstream": "personal"
+      }
+     ],
+     "property": null,
+     "alternatives": [],
+     "classification": "VERIFIED",
+     "reasons": [],
+     "confidence": {
+      "identity": 1,
+      "branch": null,
+      "position": 1,
+      "address": null,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 1,
+      "arrival": null
+     }
+    }
+   ],
+   "selected": "pin",
+   "arrival": {
+    "lat": 14.6512,
+    "lon": 121.0755,
+    "type": "manual",
+    "description": "Your pin",
+    "snapM": null,
+    "confidence": 1,
+    "entrances": []
+   },
+   "route": null,
+   "personal": null,
+   "label": "Vikings UP Town Center, Quezon City",
+   "how": "name",
+   "verified": true,
+   "km": 0,
+   "min": 0,
+   "routes": 0
+  },
+  "lat": 14.651199999999994,
+  "lon": 121.07550000000003,
+  "zoom": 17.5,
+  "w": 390,
+  "h": 560,
+  "rider": [
+   14.676,
+   121.0437
+  ]
+ },
+ {
+  "name": "real_verified",
+  "info": {
+   "reqId": "share-5",
+   "state": "confirmed",
+   "error": null,
+   "query": {
+    "raw": "https://maps.app.goo.gl/W",
+    "name": "Wing2x Korean Chicken",
+    "address": "",
+    "admin": []
+   },
+   "classification": "VERIFIED",
+   "kind": "business",
+   "reasons": [],
+   "confidence": {
+    "identity": 0.9,
+    "branch": null,
+    "position": 0.85,
+    "address": null,
+    "admin": null,
+    "freshness": null,
+    "independentSources": 2,
+    "arrival": null
+   },
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Wing2X Korean Chicken",
+     "branch": null,
+     "building": null,
+     "street": "North Road",
+     "barangay": null,
+     "city": "Quezon City",
+     "province": null,
+     "lat": 14.65703,
+     "lon": 121.03113,
+     "kind": "business",
+     "category": "restaurant",
+     "distanceKm": 2.506,
+     "sources": [
+      {
+       "src": "overture",
+       "id": "",
+       "lat": 14.65703,
+       "lon": 121.03113,
+       "upstream": "overture"
+      },
+      {
+       "src": "nominatim",
+       "id": "node/102",
+       "lat": 14.6572,
+       "lon": 121.031,
+       "upstream": "osm"
+      },
+      {
+       "src": "photon",
+       "id": "node/102",
+       "lat": 14.6572,
+       "lon": 121.031,
+       "upstream": "osm"
+      }
+     ],
+     "property": null,
+     "alternatives": [],
+     "classification": "VERIFIED",
+     "reasons": [],
+     "confidence": {
+      "identity": 0.9,
+      "branch": null,
+      "position": 0.85,
+      "address": null,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 2,
+      "arrival": null
+     }
+    }
+   ],
+   "selected": "c1",
+   "arrival": {
+    "lat": 14.65703,
+    "lon": 121.03113,
+    "type": "place",
+    "description": "The place itself (no entrance data)",
+    "snapM": null,
+    "confidence": null,
+    "entrances": []
+   },
+   "route": null,
+   "personal": null,
+   "label": "Wing2X Korean Chicken, Quezon City",
+   "how": "name",
+   "verified": true,
+   "km": 0,
+   "min": 0,
+   "routes": 0
+  },
+  "lat": 14.657029999999997,
+  "lon": 121.03113000000002,
+  "zoom": 17.5,
+  "w": 390,
+  "h": 560,
+  "rider": [
+   14.676,
+   121.0437
+  ]
+ },
+ {
+  "name": "real_personal",
+  "info": {
+   "reqId": "share-9",
+   "state": "confirmed",
+   "error": null,
+   "query": {
+    "raw": "Tito Boy Garage",
+    "name": "Tito Boy Garage",
+    "address": "",
+    "admin": []
+   },
+   "classification": "VERIFIED",
+   "kind": "personal",
+   "reasons": [],
+   "confidence": {
+    "identity": 1,
+    "branch": null,
+    "position": 1,
+    "address": null,
+    "admin": null,
+    "freshness": null,
+    "independentSources": 1,
+    "arrival": null
+   },
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Tito Boy Garage",
+     "branch": null,
+     "building": null,
+     "street": "Mabolo St",
+     "barangay": null,
+     "city": null,
+     "province": null,
+     "lat": 14.66,
+     "lon": 121.05,
+     "kind": "personal",
+     "category": "garage",
+     "distanceKm": null,
+     "sources": [
+      {
+       "src": "personal",
+       "id": "p1",
+       "lat": 14.66,
+       "lon": 121.05,
+       "upstream": "personal"
+      }
+     ],
+     "property": null,
+     "alternatives": [],
+     "classification": "VERIFIED",
+     "reasons": [],
+     "confidence": {
+      "identity": 1,
+      "branch": null,
+      "position": 1,
+      "address": null,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 1,
+      "arrival": null
+     }
+    }
+   ],
+   "selected": "c1",
+   "arrival": {
+    "lat": 14.6601,
+    "lon": 121.0502,
+    "type": "personal",
+    "description": "Your saved arrival point",
+    "snapM": null,
+    "confidence": 1,
+    "entrances": []
+   },
+   "route": null,
+   "personal": {
+    "id": "p1",
+    "verifiedAt": "2026-12-27"
+   },
+   "label": "Tito Boy Garage",
+   "how": "personal",
+   "verified": true,
+   "km": 0,
+   "min": 0,
+   "routes": 0
+  },
+  "lat": 14.660050000005723,
+  "lon": 121.05010000000004,
+  "zoom": 17.5,
+  "w": 390,
+  "h": 560,
+  "rider": [
+   14.676,
+   121.0437
+  ]
+ },
+ {
+  "name": "real_single_source",
+  "info": {
+   "reqId": "share-6",
+   "state": "needs_confirmation",
+   "error": null,
+   "query": {
+    "raw": "https://www.google.com/maps?q=Turquesa+Massage+and+SPA,+100+Perea,+Makati",
+    "name": "Turquesa Massage and SPA",
+    "address": "100 Perea, Makati",
+    "admin": [
+     "Makati"
+    ]
+   },
+   "classification": "NEEDS_CONFIRMATION",
+   "kind": "business",
+   "reasons": [
+    {
+     "code": "unmatched_words",
+     "text": "Words not in its name: 100"
+    },
+    {
+     "code": "single_source",
+     "text": "Only one data source knows this place"
+    }
+   ],
+   "confidence": {
+    "identity": 0.6,
+    "branch": null,
+    "position": 0.5,
+    "address": 1,
+    "admin": null,
+    "freshness": null,
+    "independentSources": 1,
+    "arrival": null
+   },
+   "candidates": [
+    {
+     "id": "c1",
+     "name": "Turquesa Massage and SPA",
+     "branch": null,
+     "building": null,
+     "street": "103 Perea",
+     "barangay": null,
+     "city": "Makati",
+     "province": null,
+     "lat": 14.55443,
+     "lon": 121.02168,
+     "kind": "business",
+     "category": "spa",
+     "distanceKm": 13.724,
+     "sources": [
+      {
+       "src": "overture",
+       "id": "",
+       "lat": 14.55443,
+       "lon": 121.02168,
+       "upstream": "overture"
+      }
+     ],
+     "property": null,
+     "alternatives": [],
+     "classification": "NEEDS_CONFIRMATION",
+     "reasons": [
+      {
+       "code": "unmatched_words",
+       "text": "Words not in its name: 100"
+      },
+      {
+       "code": "single_source",
+       "text": "Only one data source knows this place"
+      }
+     ],
+     "confidence": {
+      "identity": 0.6,
+      "branch": null,
+      "position": 0.5,
+      "address": 1,
+      "admin": null,
+      "freshness": null,
+      "independentSources": 1,
+      "arrival": null
+     }
+    }
+   ],
+   "selected": "c1",
+   "arrival": {
+    "lat": 14.55443,
+    "lon": 121.02168,
+    "type": "place",
+    "description": "The place itself (no entrance data)",
+    "snapM": null,
+    "confidence": null,
+    "entrances": []
+   },
+   "route": null,
+   "personal": null,
+   "label": "Turquesa Massage and SPA, Makati",
+   "how": "name",
+   "verified": false,
+   "km": 0,
+   "min": 0,
+   "routes": 0
+  },
+  "lat": 14.554430000000005,
+  "lon": 121.02168,
+  "zoom": 17.5,
+  "w": 390,
+  "h": 560,
+  "rider": [
+   14.676,
+   121.0437
+  ]
+ }
+]

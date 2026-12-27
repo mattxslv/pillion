@@ -89,11 +89,21 @@ struct DestinationConfirmView: View {
         if i.banner == .multiple { return "Which one?" }
         return "Is this the place?"
     }
+    /// Confirmed (VERIFIED or checked) and its route choice is on the dash: the button starts it (= Go on the bike).
+    private var routeChoiceOnDash: Bool {
+        guard let i = info else { return false }
+        return i.isContract ? (i.state == "confirmed" && i.route != nil) : i.state == "choosing"
+    }
     private var canStart: Bool {
         guard let i = info else { return false }
-        if !i.isContract { return i.state == "choosing" }
+        if routeChoiceOnDash { return true }
+        if !i.isContract { return false }
         guard i.selectedCandidate?.hasPoint == true else { return false }
-        return !["navigating", "confirmed", "resolving"].contains(i.state) && i.classification != "UNRESOLVED"
+        return ["needs_choice", "needs_confirmation"].contains(i.state) && i.classification != "UNRESOLVED"
+    }
+    private func start() {
+        if routeChoiceOnDash, info?.isContract == true { dest.startRoute() } else { dest.confirm() }
+        dismiss()
     }
 
     // MARK: map
@@ -207,11 +217,14 @@ struct DestinationConfirmView: View {
 
     @ViewBuilder private var panel: some View {
         if let i = info {
-            if let e = i.error, !e.code.isEmpty { ErrorCard(error: e, info: i, actions: errorActions) }
+            // (ambiguous with results: the banner and the list say it already)
+            if let e = i.error, !e.code.isEmpty, !(e.code == "ambiguous" && !i.candidates.isEmpty) {
+                ErrorCard(error: e, info: i, actions: errorActions)
+            }
             if let b = i.banner { verificationBlock(b, i) }
             if i.isContract { contractDetails(i) } else { legacyDetails(i) }
             secondaryActions(i)
-            Text("Map © OpenStreetMap contributors · Places © Overture Maps Foundation and OpenStreetMap contributors")
+            Text("Map © OpenStreetMap contributors (ODbL) · Places © Overture Maps Foundation · Data licences in Settings › About")
                 .font(.caption2).foregroundColor(.secondary)
         } else {
             VStack(alignment: .leading, spacing: 8) {
@@ -276,6 +289,7 @@ struct DestinationConfirmView: View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(c.title).font(.title3.bold()).fixedSize(horizontal: false, vertical: true)
+                if let cat = c.category, !cat.isEmpty { Text(cat.capitalized).font(.caption).foregroundColor(.secondary) }
                 if let b = c.building, !b.isEmpty { Label(b, systemImage: "building.2").font(.subheadline) }
                 if !c.addressLine.isEmpty { Text(c.addressLine).font(.subheadline).foregroundColor(.secondary) }
             }
@@ -384,12 +398,14 @@ struct DestinationConfirmView: View {
 
     private var actionBar: some View {
         VStack(spacing: 6) {
-            if let i = info, i.state == "confirmed" || i.state == "navigating" {
-                Label(i.state == "navigating" ? "Navigation is running" : "Confirmed: the route starts when the iPhone has a position",
+            if let i = info, i.isContract, i.state == "confirmed" || i.state == "navigating" {
+                Label(i.state == "navigating" ? "Navigation is running"
+                        : (i.route != nil ? "Confirmed: the routes are on the dash" : "Confirmed: getting the route…"),
                       systemImage: "checkmark.circle.fill").font(.subheadline).foregroundColor(.green)
             }
-            Button { dest.confirm(); dismiss() } label: {
-                Label("Start navigation", systemImage: "location.north.line.fill").font(.headline).frame(maxWidth: .infinity)
+            Button { start() } label: {
+                Label(routeChoiceOnDash ? "Start route" : "Start navigation", systemImage: "location.north.line.fill")
+                    .font(.headline).frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent).controlSize(.large)
             .disabled(!canStart)
@@ -428,7 +444,8 @@ struct DestinationConfirmView: View {
             p.arrival = pt
             if a.type == "moto_parking_entrance" { p.motoEntrance = pt }
         }
-        p.notes = c?.addressLine ?? ""
+        p.address = c?.addressLine ?? ""
+        p.category = c?.category ?? ""
         return p
     }
 
@@ -460,6 +477,9 @@ struct CandidateRow: View {
                 }
                 .font(.caption)
                 if !c.sourcesLine.isEmpty { Text(c.sourcesLine).font(.caption2).foregroundColor(.secondary) }
+                if let r = c.reasons.first(where: { !$0.text.isEmpty }) {
+                    Text(r.text).font(.caption2).foregroundColor(.orange).fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 0)
             if selected { Image(systemName: "checkmark").foregroundColor(.accentColor) }
@@ -569,8 +589,8 @@ struct ErrorCard: View {
                 Spacer()
                 if l.busy { ProgressView() }
             }
-            Text(error.message.isEmpty ? l.body : error.message).font(.subheadline).fixedSize(horizontal: false, vertical: true)
-            if !error.message.isEmpty && error.message != l.body {
+            Text(error.message.isEmpty ? l.body : error.displayMessage).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+            if !error.message.isEmpty && error.displayMessage != l.body {
                 Text(l.body).font(.caption).foregroundColor(.secondary)
             }
             HStack(spacing: 10) { buttons }

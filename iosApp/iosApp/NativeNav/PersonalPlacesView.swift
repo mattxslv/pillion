@@ -104,6 +104,8 @@ struct PersonalPlaceEditor: View {
                     TextField("Name (e.g. Office, Lola's house)", text: $place.name)
                     TextField("Other names, comma separated", text: $aliases)
                         .autocapitalization(.none).disableAutocorrection(true)
+                    TextField("Address (optional)", text: $place.address)
+                    TextField("Category (optional, e.g. office, garage)", text: $place.category)
                 }
                 Section(header: Text("Place"), footer: Text("Decimal degrees, e.g. 14.656700 and 121.030200.")) {
                     coordRow("Latitude", $lat); coordRow("Longitude", $lon)
