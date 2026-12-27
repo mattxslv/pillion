@@ -75,7 +75,9 @@ struct HomeSuggestions: View {
                             sub: [s.address, s.km >= 0 ? String(format: "%.1f km", s.km) : "", s.category].filter { !$0.isEmpty }.joined(separator: " · "),
                             last: i == session.suggestions.count - 1) {
                             typing.wrappedValue = false
-                            model.directions(name: s.name, lat: s.lat, lon: s.lon, address: s.address)
+                            // like Google Maps: a suggestion pins the place (card with Directions), it does not route yet
+                            model.query = s.name; session.noteRecent(s.name)
+                            model.openPlace(lat: s.lat, lon: s.lon, name: s.name, category: s.category, address: s.address)
                         }
                     }
                 }

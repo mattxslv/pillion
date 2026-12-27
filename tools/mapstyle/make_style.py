@@ -24,8 +24,10 @@ NIGHT = dict(bg="#1C3B5A", minor="#6579AC", major="#7B88AE", casing="#4D5F8C", p
              residential="#1F405F", school="#22425F", hospital="#2E4560", sand="#294866", major_label="#FFFFFF")
 
 MAJOR = ("motorway", "trunk_primary", "trunk", "primary")
-DROP = {"poi_r20", "poi_r7", "building-3d", "road_area_pattern", "natural_earth",
+DROP = {"building-3d", "road_area_pattern", "natural_earth",
         "road_one_way_arrow", "road_one_way_arrow_opposite"}
+# place / building names one zoom earlier than liberty (like Google Maps); collisions keep them readable
+MINZOOM = {"poi_r1": 14, "poi_r7": 15, "poi_r20": 16}
 
 
 def recolour(style, p):
@@ -35,6 +37,8 @@ def recolour(style, p):
         lid, t = l["id"], l["type"]
         if lid in DROP:
             continue
+        if lid in MINZOOM:
+            l["minzoom"] = MINZOOM[lid]
         paint = l.setdefault("paint", {})
         if t == "background":
             paint["background-color"] = p["bg"]

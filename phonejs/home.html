@@ -904,7 +904,8 @@ function showList(list, v, searching) {
     d.innerHTML = '<span class="ms">location_on</span><div><b></b><small></small></div>';
     d.querySelector('b').textContent = s.name;
     d.querySelector('small').textContent = [s.address, s.km >= 0 ? s.km.toFixed(1) + ' km' : '', s.category].filter(Boolean).join(' · ');
-    d.onmousedown = () => { $('q').value = s.name; $('q').blur(); box.style.display = 'none'; addRecent(s.name); const [la, lo] = pos(); nav.navigateToPlace(s.name, s.lat, s.lon, la, lo, simulate); };
+    // like Google Maps: a suggestion pins the place (card with Directions), it does not route yet
+    d.onmousedown = () => { $('q').value = s.name; $('q').blur(); box.style.display = 'none'; addRecent(s.name); openPlace(s.lat, s.lon, s.name, s.category || '', s.address || ''); };
     box.appendChild(d);
   }
 }

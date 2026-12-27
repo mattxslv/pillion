@@ -1,7 +1,7 @@
 # HANDOFF: instructions for the AI assistant continuing this project
 
 You are taking over an ongoing project on a new machine. The owner (Matthew) will ask you to read this file
-and set everything up. Follow the sections in order. Keep replies to him short and plain; he dislikes long
+and set everything up. Follow the sections in order. Keep replies to the owner short and plain; they dislike long
 waits and long explanations.
 
 ## 1. What this project is
