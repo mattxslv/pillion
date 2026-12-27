@@ -27,8 +27,6 @@ struct WaypointHome: View {
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     static let peek: CGFloat = 250
-    /// Minimised: only the handle and the greeting line (swipe the card down from the low height).
-    static let mini: CGFloat = 104
     static let mid: CGFloat = 470
 
     private var tripVisible: Bool { HomeTripCard.visible(dest.info, model) }
@@ -592,7 +590,7 @@ struct HomeSheet<Content: View>: View {
                 }
                 if dragAxis == 2 { return }
                 if dragStart == nil { dragStart = height }
-                height = min(maxHeight + 20, max(WaypointHome.mini - 10, (dragStart ?? height) - v.translation.height))
+                height = min(maxHeight + 20, max(WaypointHome.peek - 40, (dragStart ?? height) - v.translation.height))
             }
             .onEnded { v in
                 let horizontal = dragAxis == 2
@@ -600,14 +598,15 @@ struct HomeSheet<Content: View>: View {
                 if horizontal { return }
                 let start = dragStart ?? height
                 dragStart = nil
-                let detents = [WaypointHome.mini, WaypointHome.peek, WaypointHome.mid, maxHeight]
+                // two heights only: low and fully open
+                let detents = [WaypointHome.peek, maxHeight]
                 let target: CGFloat
                 let fling = v.predictedEndTranslation.height - v.translation.height     // how far it would still travel
                 if abs(v.translation.height) < 5 {
-                    target = height < WaypointHome.mid - 10 ? WaypointHome.mid : WaypointHome.peek          // tap: open half / close
+                    target = height < maxHeight - 10 ? maxHeight : WaypointHome.peek          // tap: open / lower
                 } else if abs(fling) > 60 {
                     // a flick: the next height in its direction
-                    target = fling < 0 ? (detents.first { $0 > height + 10 } ?? maxHeight) : (detents.last { $0 < height - 10 } ?? WaypointHome.mini)
+                    target = fling < 0 ? (detents.first { $0 > height + 10 } ?? maxHeight) : (detents.last { $0 < height - 10 } ?? WaypointHome.peek)
                 } else {
                     target = detents.min { abs($0 - height) < abs($1 - height) } ?? WaypointHome.peek
                 }

@@ -156,7 +156,8 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         (UserDefaults.standard.data(forKey: "nativenav.recents")).flatMap { try? JSONDecoder().decode([Recent].self, from: $0) } ?? []
     private func addRecent(_ r: Recent) {
         let apply = {
-            var list = self.recents.filter { $0.text != r.text }
+            // one entry per place: same text or same name (newest wins)
+            var list = self.recents.filter { $0.text != r.text && $0.label.lowercased() != r.label.lowercased() }
             list.insert(r, at: 0)
             self.recents = Array(list.prefix(6))
             if let d = try? JSONEncoder().encode(self.recents) { UserDefaults.standard.set(d, forKey: "nativenav.recents") }
