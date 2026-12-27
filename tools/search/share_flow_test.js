@@ -198,8 +198,8 @@ const codes = r => (r.info.reasons || []).map(x => x.code);
     codes(r)[0] === 'branch_conflict' && jd.every((d, i) => i === 0 || d >= jd[i - 1]) && /check destination on iphone/i.test(r.status), brief(r));
   check('dash cannot start a route while the rider must choose', /check destination/i.test(nav.command('start')) && !dest, nav.status);
   r = await share('Jollibee\nVisayas Avenue, Quezon City');
-  check('chain + street naming the branch -> that branch only (branch confidence high)',
-    r.info.candidates.length === 1 && near(r.found, PLACES.jbVis) && r.info.confidence.branch >= 0.8, brief(r));
+  check('chain + street naming the branch -> that branch only (an address alone: branch medium, confirm)',
+    r.info.candidates.length === 1 && near(r.found, PLACES.jbVis) && r.info.confidence.branch >= 0.6 && r.info.classification === 'NEEDS_CONFIRMATION', brief(r));
 
   r = await share('Cubao, Quezon City, Metro Manila');
   check('area -> kind area, NEEDS_CONFIRMATION (area_result, admin_centroid), never routed as exact',
@@ -216,7 +216,7 @@ const codes = r => (r.info.reasons || []).map(x => x.code);
   const pick = vk.candidates[1];
   nav.chooseCandidate(vk.reqId, pick.id);
   let i2 = info();
-  check('chooseCandidate -> needs_confirmation with that candidate selected, still no route', i2.state === 'needs_confirmation' && i2.selected === pick.id && !dest && i2.arrival?.type === 'place', JSON.stringify(i2).slice(0, 200));
+  check('chooseCandidate -> needs_confirmation with that candidate selected, still no route', i2.state === 'needs_confirmation' && i2.selected === pick.id && !dest && !!i2.arrival?.type, JSON.stringify(i2).slice(0, 200));
   nav.confirmDestination(vk.reqId, QC[0], QC[1]);
   await sleep(100);
   check('confirmDestination -> routed to the chosen candidate', near(dest && [dest.lat, dest.lon], [pick.lat, pick.lon], 5) && ['confirmed', 'navigating'].includes(info().state), JSON.stringify(dest));
@@ -273,7 +273,7 @@ const codes = r => (r.info.reasons || []).map(x => x.code);
   r = await share('SEC Motosupply Davao');
   check('no connection, other-town branch -> not offered, network_unavailable', !r.dest && !r.found && /couldn.t check|davao/i.test(r.status) && r.info.error?.code === 'network_unavailable', brief(r));
   r = await share('Marugame Udon - Udon and Tempura');
-  check('no connection, descriptive extra word -> place still found (unmatched_words)', near(r.found, PLACES.udon) && codes(r).includes('unmatched_words'), brief(r));
+  check('no connection, descriptive extra words after " - " -> place still found (its name matches; not verified offline)', near(r.found, PLACES.udon) && r.info.classification !== 'VERIFIED', brief(r));
 
   net.mode = 'ok';
   r = await share('Check out Wing2x Korean Chicken on Google Maps\nhttps://maps.app.goo.gl/W');

@@ -42,6 +42,8 @@ class DestRequest(val reqId: String, val text: String, val source: String) {
     var via: List<LatLng> = emptyList()
     /** The point the route was asked to (to tell "navigating" this request from another route). */
     var routeTarget: LatLng? = null
+    /** The rider confirmed this destination on the iPhone (confirmDestination): its route starts at once. */
+    var riderConfirmed = false
 
     fun setError(code: String, message: String) { errorCode = code; errorMessage = message }
     fun clearError() { errorCode = null; errorMessage = "" }

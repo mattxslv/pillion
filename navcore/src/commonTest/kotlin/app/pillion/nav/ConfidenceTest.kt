@@ -65,6 +65,39 @@ class ConfidenceTest {
         assertTrue(d.reasons.any { it.code == ReasonCode.OUTSIDE_ADMIN })
     }
 
+    @Test fun calibratedSingleSourcePaths() {
+        // One OSM POI, the town the request names agrees: VERIFIED. Without the town: confirmation.
+        val osm = cand("Kanto Freestyle Breakfast", qc, "photon", "nominatim").also { it.adminInside = true; it.adminLevel = 3 }
+        Confidence.assess(osm)
+        assertEquals(Classification.VERIFIED, osm.classification, osm.reasons.toString())
+        val osmNoTown = cand("Kanto Freestyle Breakfast", qc, "photon")
+        Confidence.assess(osmNoTown)
+        assertEquals(Classification.NEEDS_CONFIRMATION, osmNoTown.classification)
+        // One Overture record: only the BARANGAY agreeing is enough, a city is not.
+        val brgy = cand("Wing2X Korean Chicken", qc, "overture").also { it.adminInside = true; it.adminLevel = 4 }
+        Confidence.assess(brgy)
+        assertEquals(Classification.VERIFIED, brgy.classification, brgy.reasons.toString())
+        val city = cand("Wing2X Korean Chicken", qc, "overture").also { it.adminInside = true; it.adminLevel = 3 }
+        Confidence.assess(city)
+        assertEquals(Classification.NEEDS_CONFIRMATION, city.classification)
+        // A placeholder / stacked coordinate is never verified, whatever else agrees.
+        val stacked = cand("Wing2X Korean Chicken", qc, "overture", "photon").also { it.suspect = true }
+        Confidence.assess(stacked)
+        assertEquals(Classification.NEEDS_CONFIRMATION, stacked.classification)
+        assertTrue(stacked.reasons.any { it.code == ReasonCode.ADMIN_CENTROID })
+        // An OSM point of the same name agreeing = a second (osm) upstream for an Overture record.
+        val agrees = cand("Wing2X Korean Chicken", qc, "overture").also { it.osmPointAgrees = true }
+        Confidence.assess(agrees)
+        assertEquals(2, agrees.dims.independentSources)
+        assertEquals(Classification.VERIFIED, agrees.classification)
+        // Outside the property outline (beyond tolerance): position conflict.
+        val out = cand("SM City Fairview", qc, "overture", "photon", cat = "shopping mall", kind = PlaceKind.LANDMARK)
+        out.property = PropertyEvidence("way/1", false, 900.0, false, "SM City Fairview")
+        Confidence.assess(out)
+        assertEquals(Classification.NEEDS_CONFIRMATION, out.classification)
+        assertTrue(out.reasons.any { it.code == ReasonCode.POSITION_CONFLICT })
+    }
+
     @Test fun chainWithoutBranchNeedsChoiceOrderedByDistance() {
         val far = cand("Jollibee", LatLng(14.695, 121.087), "overture", "photon", street = "Commonwealth Avenue")
         val mid = cand("Jollibee", LatLng(14.653, 121.035), "overture", street = "Visayas Avenue")

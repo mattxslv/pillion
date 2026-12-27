@@ -18,7 +18,9 @@ const { score, toMarkdown } = require('./score.js');
 
 const args = process.argv.slice(2); const opt = (k, d) => { const i = args.indexOf('--' + k); return i < 0 ? d : (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true); };
 const repo = path.resolve(opt('repo', path.join(__dirname, '..', '..', '..')));
-const packDir = path.resolve(opt('pack', path.join(repo, '..', 'ovt', 'ph')));
+// --pack DIR[,DIR...]: several folders are searched in order (places pack + landmark pack); files are read once.
+const packDirs = String(opt('pack', path.join(repo, '..', 'ovt', 'ph'))).split(',').map(d => path.resolve(d));
+const packDir = packDirs[0];
 const casesFile = path.resolve(opt('cases', path.join(__dirname, 'cases.json')));
 // default cache: the shared one next to the worktrees (recorded by the baseline run), else tools/search/bench/cache/
 const sharedCache = path.join(repo, '..', 'work-qa', 'bench-cache', 'http-cache.json');
@@ -40,7 +42,9 @@ function hostOf(u) { try { return new URL(u).host; } catch (e) { return ''; } }
 let caseLive = false;
 
 // ---- the app, in a JavaScriptCore-like VM ----
-const files = new Proxy({}, { get(_, n) { const f = path.join(packDir, String(n).replace(/^map-/, '')); return fs.existsSync(f) ? fs.readFileSync(f) : undefined; } });
+const fileCache = new Map();
+const files = new Proxy({}, { get(_, n) { const k = String(n).replace(/^map-/, ''); if (fileCache.has(k)) return fileCache.get(k);
+  const d = packDirs.find(d => fs.existsSync(path.join(d, k))); const b = d ? fs.readFileSync(path.join(d, k)) : undefined; fileCache.set(k, b); return b; } });
 let valhallaDest = null, route = null, logs = [], pending = 0, lastActivity = Date.now();
 // The app's clock = real time + skew (see the per-attempt jump below). Harness timeouts use real time.
 const clock = { skew: 0 }; const RealDate = Date;
