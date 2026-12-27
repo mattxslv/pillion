@@ -349,6 +349,26 @@ const codes = r => (r.info.reasons || []).map(x => x.code);
   nav.setStreaming(true);
   ticker2 = setInterval(() => { try { nav.frame(Date.now(), 480, 234); } catch (e) {} }, 200);
 
+  // ---- wave 4 (QA accuracy defects) ----
+  // two places in one share: never verified
+  r = await submit('tp-1', 'Wing2x Korean Chicken\nMarugame Udon');
+  check('two places on two lines -> not VERIFIED, reason names the other place', r.info.classification !== 'VERIFIED' && !r.dest &&
+    JSON.stringify(r.info.reasons).includes('Marugame'), brief(r));
+  r = await submit('tp-2', 'Meet at Wing2x Korean Chicken or Marugame Udon');
+  check('"X or Y" -> not VERIFIED', r.info.classification !== 'VERIFIED' && !r.dest, brief(r));
+  r = await submit('tp-3', 'Jollibee\nVisayas Avenue, Quezon City');
+  check('a chain + its location line is NOT two places', !JSON.stringify(r.info.reasons).includes('also names'), brief(r));
+  // junk inputs: no place to search
+  for (const [k, t] of [['j1', 'Check out this place on Google Maps'], ['j2', 'https://example.com/foo?q=1'], ['j3', '\u{1F44D}\u{1F44D}']]) {
+    r = await submit(k, t);
+    check(`junk input ${JSON.stringify(t)} -> missing_info, no candidates`, r.info.error?.code === 'missing_info' && r.info.candidates.length === 0, brief(r));
+  }
+  // the candidate SET does not depend on where the rider is (only the order)
+  const setOf = i => i.candidates.map(c => c.lat.toFixed(5) + ',' + c.lon.toFixed(5)).sort().join(';');
+  const s1 = (await submit('pi-1', 'Jollibee', QC[0], QC[1])).info, s2 = (await submit('pi-2', 'Jollibee', 7.07, 125.61)).info, s3 = (await submit('pi-3', 'Jollibee', NaN, NaN)).info;
+  check('same chain request from QC / Davao / no GPS -> the same candidate set', setOf(s1) === setOf(s2) && setOf(s2) === setOf(s3) && s1.candidates.length >= 3,
+    [setOf(s1), setOf(s2), setOf(s3)].join(' | '));
+
   // Personal verified places: a name / alias match wins, no network needed.
   check('setPersonalPlaces', nav.setPersonalPlaces(JSON.stringify([{ id: 'p1', name: 'Tito Boy Garage', aliases: ['bahay ni tito'], lat: 14.66, lon: 121.05,
     arrival: { lat: 14.6601, lon: 121.0502 }, verifiedAt: '2026-12-01' }])) === 1 && JSON.parse(nav.personalPlaces()).length === 1, nav.personalPlaces());

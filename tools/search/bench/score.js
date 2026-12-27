@@ -24,11 +24,17 @@ function judge(c, r) {
   const candPts = t.any_of || (t.lat != null ? [{ lat: t.lat, lon: t.lon }] : []);
   if (r.state === 'needs_choice') o.choiceHasTruth = candPts.length ? candPts.some(p => (r.choices || []).some(x => dist(x.lat, x.lon, p.lat, p.lon) <= (tol || 250))) : null;
   if (c.expect === 'needs_choice') {
-    o.verdict = r.state === 'needs_choice' ? 'CHOICE-OK' : !pos ? 'NONE' : (r.flagged ? 'SINGLE-flagged' : 'SINGLE-silent');
+    // [stricter scoring, wave 4] a choice counts only if it holds the truth, or (no truth: a chain) at least one real
+    // branch (a choice whose name carries the input's first word); else CHOICE-MISSING.
+    const brand = (String(c.input).split('\n')[0].match(/[\p{L}\d]+/u) || [''])[0].toLowerCase();
+    const realBranch = (r.choices || []).some(x => (x.name || '').toLowerCase().includes(brand));
+    o.verdict = r.state === 'needs_choice' ? ((o.choiceHasTruth === false || (o.choiceHasTruth == null && !realBranch)) ? 'CHOICE-MISSING' : 'CHOICE-OK')
+      : !pos ? 'NONE' : (r.flagged ? 'SINGLE-flagged' : 'SINGLE-silent');
     if (pos && t.any_of) o.distM = Math.round(Math.min(...t.any_of.map(p => dist(pos.lat, pos.lon, p.lat, p.lon))));
     return o;
   }
-  if (r.state === 'needs_choice') { o.verdict = 'CHOICE'; return o; }
+  // [stricter scoring, wave 4] a choice without the truth in it is a failure of its own (CHOICE-MISSING).
+  if (r.state === 'needs_choice') { o.verdict = o.choiceHasTruth === false ? 'CHOICE-MISSING' : 'CHOICE'; return o; }
   if (!pos) { o.verdict = 'NONE'; return o; }
   o.distM = Math.round(dist(pos.lat, pos.lon, t.lat, t.lon));
   if (t.polygon) o.inside = pip(pos.lat, pos.lon, t.polygon.poly);
@@ -90,7 +96,7 @@ function score(data, result) {
     const ep = pos.filter(x => x.endpointM != null), cons = rows.filter(x => x.consistent != null), lat = rows.map(x => x.latencyMs).filter(x => x != null);
     const correct = cnt('OK') + cnt('OK-flagged');
     return {
-      n, OK: cnt('OK'), 'OK-flagged': cnt('OK-flagged'), 'WRONG-flagged': cnt('WRONG-flagged'), 'WRONG-silent': cnt('WRONG-silent'), NONE: cnt('NONE'), CHOICE: cnt('CHOICE'),
+      n, OK: cnt('OK'), 'OK-flagged': cnt('OK-flagged'), 'WRONG-flagged': cnt('WRONG-flagged'), 'WRONG-silent': cnt('WRONG-silent'), NONE: cnt('NONE'), CHOICE: cnt('CHOICE'), 'CHOICE-MISSING': cnt('CHOICE-MISSING'),
       'CHOICE-OK': cnt('CHOICE-OK'), 'SINGLE-flagged': cnt('SINGLE-flagged'), 'SINGLE-silent': cnt('SINGLE-silent'),
       positionCases: pos.length, correctPct: pct(correct, pos.length), wrongSilentPct: pct(cnt('WRONG-silent') + cnt('SINGLE-silent'), n),
       unnecessaryWarningPct: pct(cnt('OK-flagged'), correct), unresolvedPct: pct(cnt('NONE'), n),
@@ -114,8 +120,8 @@ function score(data, result) {
 
 function toMarkdown(data, result, s) {
   const m = result.meta, L = [];
-  const COLS = ['n', 'OK', 'OK-flagged', 'WRONG-flagged', 'WRONG-silent', 'NONE', 'CHOICE', 'CHOICE-OK', 'SINGLE-flagged', 'SINGLE-silent', 'correctPct', 'wrongSilentPct', 'unnecessaryWarningPct', 'needsChoiceCorrectPct', 'identityPct', 'containmentPct', 'consistencyPct', 'routedN', 'endpointMedianM', 'latencyP50', 'latencyP90', 'latencyP95'];
-  const HDR = ['n', 'OK', 'OK flag', 'WRONG flag', '**WRONG silent**', 'NONE', 'choice (unneeded)', 'choice OK', 'single+flag', 'single silent', 'correct %', 'silent-wrong %', 'unneeded warn %', 'needs_choice %', 'identity %', 'inside polygon %', 'consistent %', 'routed', 'endpoint med m', 'p50 ms', 'p90 ms', 'p95 ms'];
+  const COLS = ['n', 'OK', 'OK-flagged', 'WRONG-flagged', 'WRONG-silent', 'NONE', 'CHOICE', 'CHOICE-MISSING', 'CHOICE-OK', 'SINGLE-flagged', 'SINGLE-silent', 'correctPct', 'wrongSilentPct', 'unnecessaryWarningPct', 'needsChoiceCorrectPct', 'identityPct', 'containmentPct', 'consistencyPct', 'routedN', 'endpointMedianM', 'latencyP50', 'latencyP90', 'latencyP95'];
+  const HDR = ['n', 'OK', 'OK flag', 'WRONG flag', '**WRONG silent**', 'NONE', 'choice (unneeded)', '**choice missing truth**', 'choice OK', 'single+flag', 'single silent', 'correct %', 'silent-wrong %', 'unneeded warn %', 'needs_choice %', 'identity %', 'inside polygon %', 'consistent %', 'routed', 'endpoint med m', 'p50 ms', 'p90 ms', 'p95 ms'];
   const table = (title, obj) => { L.push(`\n### ${title}\n`, '| group | ' + HDR.join(' | ') + ' |', '|---|' + HDR.map(() => '---').join('|') + '|');
     for (const [k, g] of Object.entries(obj)) L.push(`| ${k} | ` + COLS.map(c => g[c] == null ? '–' : g[c]).join(' | ') + ' |'); };
   L.push(`# Destination benchmark: ${m.label}`, '', `${m.date} · api **${m.api}** · net ${m.net}${m.fastReplay ? ' (fast replay)' : ''} · repeat ${m.repeat} · navcore.js sha256 ${m.navcoreSha256} · git ${m.gitHead} · HTTP ${JSON.stringify(m.net_stats)}`, '',

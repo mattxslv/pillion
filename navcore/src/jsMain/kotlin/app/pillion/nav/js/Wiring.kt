@@ -92,6 +92,8 @@ object OfflineEvidence : EvidenceProvider {
                 listOf(app.pillion.nav.search.SourceRef("osm", lm.ref, lm.rep, "osm")), lm.category, lm.tags["addr:street"] ?: "",
                 ad?.city ?: "", ad?.barangay ?: "", ad?.province ?: "").also {
                 if (lm.hasOutline) it.property = PropertyEvidence(lm.ref, true, 0.0, true, lm.name)
+                // Found under an alternative / short name of the data ("MOA", "UST"): as exact as the name itself.
+                it.aliasMatched = h.via != lm.name
                 // A found record inside the outline, or within the family tolerance of it, is this landmark.
                 val tol = if (lm.hasOutline) 150.0 else 250.0
                 it.containsPoint = { p -> lm.distanceM(p) <= tol }
@@ -123,13 +125,17 @@ object OfflineEvidence : EvidenceProvider {
                 // (districts instead), so it fired on correct Metro Manila places; the request's own towns are checked
                 // by adminMatch instead.
                 "admin_centroid", "stacked_coordinates" -> if (e.severity != Severity.INFO) suspect = true
-                "branch_name_conflict", "duplicate_branch" -> if (e.severity != Severity.INFO) reasons += Reason(ReasonCode.BRANCH_CONFLICT, e.text)
+                // (duplicate_branch = other records of the name elsewhere: the resolver's decide() weighs those itself.)
+                "branch_name_conflict" -> if (e.severity != Severity.INFO) reasons += Reason(ReasonCode.BRANCH_CONFLICT, e.text)
                 "landmark_point_agrees" -> agrees = rep.matches.any { it.landmark.source == "osm" }
             }
         }
         val within = rep.has("inside_property") || rep.has("near_property") || rep.has("landmark_point_agrees")
         val prop = rep.property?.let { PropertyEvidence(it.osm, it.inside, it.distanceM, within && !rep.has("outside_property"), it.name) }
-        val proposed = rep.proposed?.let { LatLng(it.lat, it.lon) to it.name }
+        // A proposal only from a landmark the candidate IS (same name / Wikidata item), never from one it is only
+        // "in" ("St. Luke's Hospital, Bonifacio Global City" is not the BGC district's point).
+        val proposed = rep.proposed?.takeIf { pr -> rep.matches.any { it.relation != LandmarkMatch.Relation.NAMED_INSIDE && it.landmark.ref == pr.property } }
+            ?.let { LatLng(it.lat, it.lon) to it.name }
         return PositionInfo(prop, proposed, rep.proposed?.property ?: "", reasons, suspect, agrees)
     }
 }

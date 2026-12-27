@@ -169,6 +169,10 @@ class DestCandidate(
     var osmPointAgrees = false
     /** Extra reasons from the position check. */
     val checkReasons = ArrayList<Reason>()
+    /** Its own name states a town it lies outside of (a misplaced copy). */
+    var nameTownConflict = false
+    /** Matched by an alternative / short name of the data (OSM alt_name / short_name: "MOA", "UST"): an exact name. */
+    var aliasMatched = false
     /** For a landmark candidate: does its outline (plus the family tolerance) hold [p]? Set by the landmark plug-in. */
     var containsPoint: ((LatLng) -> Boolean)? = null
 
@@ -180,7 +184,7 @@ class DestCandidate(
         n.freshness = freshness; n.arrival = arrival; n.personalId = personalId; n.verifiedAt = verifiedAt; n.distanceKm = distanceKm
         n.positionConflict = positionConflict; n.branchState = branchState; n.chainName = chainName; n.extraWords = extraWords
         n.adminLevel = adminLevel; n.suspect = suspect; n.osmPointAgrees = osmPointAgrees; n.checkReasons += checkReasons
-        n.containsPoint = containsPoint
+        n.containsPoint = containsPoint; n.nameTownConflict = nameTownConflict; n.aliasMatched = aliasMatched
         return n
     }
 
@@ -316,6 +320,9 @@ object Confidence {
         "pizza", "bakeshop", "foods", "food", "chicken", "grill", "and", "philippines", "inc", "corp",
     )
 
+    /** Outlet words that never make another place ("branch", "inc"); "mall", "hospital", "center" do ("UST Hospital"). */
+    private val MINOR_OUTLET = setOf("branch", "outlet", "inc", "corp", "main", "official", "philippines", "and")
+
     /** The chain the request [tokens] start with (its tokens), or null. */
     fun chainOf(tokens: List<String>): List<String>? {
         val t = if (tokens.firstOrNull() == "the") tokens.drop(1) else tokens
@@ -344,10 +351,13 @@ object Confidence {
     }
 
     /** Distinctive words of [c]'s name that the request doesn't have (generic, outlet, place words and its own street / town excluded). */
-    fun ownWords(c: DestCandidate, requestTokens: Set<String>): List<String> {
-        if (c.kind == PlaceKind.AREA || c.kind == PlaceKind.STREET || c.kind == PlaceKind.ADDRESS || c.kind == PlaceKind.COORDINATE) return emptyList()
+    fun ownWords(c: DestCandidate, requestTokens0: Set<String>, chainMode: Boolean = false): List<String> {
+        // The request's words with their well-known expansions ("bgc" -> bonifacio global city, "qc" -> quezon city).
+        val requestTokens = requestTokens0 + requestTokens0.flatMap { w -> listOfNotNull(ShareCheck.ALIASES[w], PhAddress.ALIASES[w]).flatMap { PlaceText.tokens(it) } }
+        val outlet = if (chainMode) OUTLET_WORDS else MINOR_OUTLET
+        if (c.kind == PlaceKind.AREA || c.kind == PlaceKind.STREET || c.kind == PlaceKind.ADDRESS || c.kind == PlaceKind.COORDINATE || c.aliasMatched) return emptyList()
         val own = PlaceText.lowerFold(listOf(c.street, c.city, c.barangay, c.province).joinToString(" "))
-        fun placeLike(w: String) = w in PlaceText.GENERIC || w in OUTLET_WORDS || PlaceText.wordEq(own, w) || PhPlaces.isPlace(w) ||
+        fun placeLike(w: String) = w in PlaceText.GENERIC || w in outlet || PlaceText.wordEq(own, w) || PhPlaces.isPlace(w) ||
             ShareCheck.ALIASES.containsKey(w) || w.any { ch -> ch.isDigit() }
         // Town / street words count as descriptors only at the END of the name ("Lucky Chinatown Mall - Binondo,
         // Manila"); at the start they are part of another name ("San Simon High School" is not "Pampanga High School").
@@ -357,7 +367,7 @@ object Confidence {
         val cn = ws.filter { t -> t.all { it.isDigit() } }.toSet()
         val numClash = rn.isNotEmpty() && cn.isNotEmpty() && rn.intersect(cn).isEmpty()
         while (ws.isNotEmpty() && ws.last() !in requestTokens && placeLike(ws.last())) ws.removeAt(ws.size - 1)
-        return (if (numClash) listOf("#" + cn.sorted().joinToString("/")) else emptyList()) + ws.filter { w -> w !in requestTokens && w !in PlaceText.GENERIC && w !in OUTLET_WORDS && w.length >= 3 &&
+        return (if (numClash) listOf("#" + cn.sorted().joinToString("/")) else emptyList()) + ws.filter { w -> w !in requestTokens && w !in PlaceText.GENERIC && w !in outlet && w.length >= 3 &&
             !w.any { ch -> ch.isDigit() } && requestTokens.none { r -> r.length >= 4 && (w.startsWith(r) || r.startsWith(w)) } }
     }
 
@@ -499,8 +509,20 @@ object Confidence {
         // and drop out when an exact one exists.
         if ((chain == null || branchWords(tokens, chain).isNotEmpty()) && others.size > 1) {
             val nameTokens = PlaceText.tokens(nameText).toSet() + tokens
-            val exact = others.filter { ownWords(it, nameTokens).isEmpty() }
-            if (exact.isNotEmpty() && exact.size < others.size) others = exact
+            val exact = others.filter { ownWords(it, nameTokens, chain != null).isEmpty() }
+            // (Only records of an upstream that also has the exact name drop out: those are its tenants / departments;
+            // another upstream writing the name a little differently may well be the same place.)
+            if (exact.isNotEmpty() && exact.size < others.size) {
+                val ups = exact.flatMap { it.upstreams }.toSet()
+                // The exact name confirmed by two upstreams or an outline: every other record is a tenant / department.
+                val confirmed = ups.size >= 2 || exact.any { it.property?.withinTolerance == true }
+                // Unconfirmed exact name: records far from it (> 5 km) that start with the same words are other places
+                // of that name ("Ateneo" -> Ateneo de Manila / de Davao), kept so the rider can choose.
+                fun farFromExact(c: DestCandidate) = exact.all { e -> Geo.distance(e.pos, c.pos) > 5000 }
+                // A one-word request ("Ateneo", "UST") names a family of places: far records are kept even then.
+                val oneWord = nameTokens.count { it !in PlaceText.GENERIC } <= 1
+                others = others.filter { c -> c in exact || (!confirmed && c.upstreams.none { it in ups }) || ((!confirmed || oneWord) && farFromExact(c)) }
+            }
         }
         var keep = others
         var reason: Reason? = null
@@ -547,8 +569,12 @@ object Confidence {
             // A branch whose own NAME carries the branch words ("SEC Motosupply - Pangasinan") beats one that only
             // lies in the named province / town ("SEC Motosupply - Urdaneta", also in Pangasinan).
             val byName = matching.filter { c -> bw.all { w -> PlaceText.wordEq(PlaceText.lowerFold(c.name), w) || PlaceText.joinedWordsHit(c.name, w) } }
-            var identified = if (byName.isNotEmpty()) byName else matching
-            if (identified.size > 1 && identified.all { ownWords(it, reqTokens).isEmpty() }) {
+            // A branch word that is an area ("BGC"): records lying in it (verified by the admin areas) beat records that
+            // only mention it in their name (a doctor's clinic "St. Luke's … BGC" placed in Quezon City).
+            val inArea = matching.filter { c -> bw.any { it in c.verifiedWords } }
+            val both = inArea.filter { c -> c in byName }
+            var identified = when { both.isNotEmpty() -> both; byName.isNotEmpty() -> byName; inArea.isNotEmpty() -> inArea; else -> matching }
+            if (identified.size > 1 && identified.all { ownWords(it, reqTokens, true).isEmpty() }) {
                 // Several records of the SAME named branch ("SM Southmall" listed three times): one with independent
                 // position evidence and the others with none -> it is the branch, the others are alternatives.
                 val st = identified.filter { strong(it) }

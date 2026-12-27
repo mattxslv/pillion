@@ -106,6 +106,15 @@ test('contract: a request made before the offline index is ready reports "initia
     const a = await submit('SM Megamall'); gate.mode = 'all'; await sleep(2500); const after = info();
     return [a.i.error?.code === 'initializing' && after.reqId === a.id && !!selOf(after), JSON.stringify({ first: brief(a.i), later: brief(after) })]; });
 // 2. pack download in progress (files partially written)
+// [confidence, wave 4] real packs: area labels, stated town, misplaced copies, initializing resumes
+test('barangay-name areas are never labelled as the requested place ("Santo Niño Basilica" is no barangay)',
+  async () => { nav = freshNav(); resetNet(); net.photon = net.nominatim = 'down'; const a = await submit('Santo Niño Basilica\nCebu City');
+    const bad = (a.i.candidates || []).filter(c => c.kind === 'area' && /basilica/i.test(c.name));
+    return [bad.length === 0, JSON.stringify({ st: a.i.state, c: (a.i.candidates || []).map(c => c.name + '/' + c.kind) }).slice(0, 300)]; });
+test('block / lot address with a stated town: nothing outside that town is selected or offered',
+  async () => { nav = freshNav(); resetNet(); net.photon = net.nominatim = 'down'; const a = await submit('Blk 3 Lot 7 Phase 1, Brgy. Balibago, Santa Rosa, Laguna');
+    const far = (a.i.candidates || []).filter(c => dist([c.lat, c.lon], [14.2843, 121.0889]) > 12000);
+    return [far.length === 0 && a.i.classification !== 'VERIFIED', JSON.stringify(brief(a.i)) + ' far=' + far.map(c => c.name).join('|')]; });
 test('pack download in progress (data files half written): no crash, no not_found for a pack place, no wrong VERIFIED',
   async () => { nav = freshNav(); resetNet(); gate.mode = 'partial'; net.photon = net.nominatim = 'down';
     const a = await submit('SM Megamall'); const e = a.i.error && a.i.error.code;

@@ -565,6 +565,36 @@ class PhoneNav {
     /** The newest destination request; only it may change (older answers are dropped). */
     private var dest: DestRequest? = null
     private var autoReq = 0
+    private var packsCheckedAt = 0.0
+
+    /** Words of share-sheet filler, never a place by themselves. */
+    private val FILLER = setOf("this", "that", "place", "here", "there", "location", "my", "our", "your", "the", "a", "an", "at", "to", "link",
+        "share", "shared", "check", "out", "see", "look", "meet", "me", "us", "on", "in", "google", "maps", "map", "pin", "dropped", "via", "from",
+        "lets", "let", "go", "lugar", "dito", "punta", "tayo", "sa", "ng")
+
+    /** [s] names something searchable: a word of 3+ letters that is not share-sheet filler. */
+    private fun meaningful(s: String): Boolean =
+        app.pillion.nav.search.PlaceText.words(s).any { w -> w.count { it.isLetter() } >= 3 && w !in FILLER }
+
+    /**
+     * Another place named next to [name]: "X or Y" on one line, or a second line that is a place of its own rather
+     * than an address (a business / landmark name: no comma, no number, not a street / town / barangay), when the
+     * first line is itself a standalone place (not a bare chain name, which the second line would locate:
+     * "Jollibee\nSM Megamall" is a Jollibee in SM Megamall).
+     */
+    private fun twoPlaces(name: String, lines: List<String>): String? {
+        val or = Regex("\\s+or\\s+", RegexOption.IGNORE_CASE)
+        if (or.containsMatchIn(name)) { val parts = name.split(or).map { it.trim() }.filter { meaningful(it) }; if (parts.size >= 2) return parts[1] }
+        if (lines.size != 2) return null
+        val second = lines[1]
+        if (second.contains(',') || second.any { it.isDigit() } || !meaningful(second)) return null
+        val kind = app.pillion.nav.search.PhAddress.classify(second, OfflinePlaces.adminAreas())
+        if (kind != app.pillion.nav.search.PhAddress.Kind.BUSINESS) return null
+        val t1 = app.pillion.nav.search.PlaceText.tokens(name)
+        val chain = Confidence.chainOf(t1)
+        if (chain != null && Confidence.branchWords(t1, chain).isEmpty()) return null
+        return second
+    }
     /** When [lastPos] came from a real fix (ms); an old position is not used to rank a new search. */
     private var lastPosAt = 0.0
     /** The rider's personal verified places (JSON kept as given, see [setPersonalPlaces]). */
@@ -611,6 +641,7 @@ class PhoneNav {
     private fun startRequest(reqId: String, text: String, lat: Double, lon: Double, source: String, simulate: Boolean) {
         Wiring.install()
         val r = newRequest(reqId, text, source, simulate)
+        r.lat = lat; r.lon = lon
         requestGen++
         Online.resetSearchDown()                    // a retry really retries (a failure is never kept as "not found")
         shareChoices = ""
@@ -641,14 +672,28 @@ class PhoneNav {
             // Plain text "Name / Address" on two lines (or "Name - address"): the name (with and without the address), strictly;
             // the address alone only as a marked approximate destination.
             if (lines.isEmpty()) { requestError(r, ErrorCode.MISSING_INFO, "nothing to search in that share"); return }
+            // Share-sheet filler with no place in it ("Check out this place on Google Maps", emoji): nothing to search.
+            if (MapLinks.parseLatLng(text.trim()) == null && !meaningful(name)) { requestError(r, ErrorCode.MISSING_INFO, "no place name in that share: type the place name or address"); return }
             // Typed / pasted coordinates.
             MapLinks.parseLatLng(text.trim())?.let { resolvedPoint(r, it, "Dropped pin", lat, lon); return }
             var nm = name.substringBefore(" - ").trim()
             var addr = if (lines.size > 1) lines.drop(1).joinToString(", ") else name.substringAfter(" - ", "").trim()
+            // Two different places in one share: search the first, never verify (the rider says which one).
+            twoPlaces(nm, lines)?.let { other ->
+                r.twoPlaces = other
+                NavHost.log("nav: share names two places: \"${nm.substringBefore(" or ")}\" and \"$other\"")
+                nm = nm.substringBefore(" or ").trim(); addr = ""
+                resolveShare(r, listOf(nm), "", nm, lat, lon); return
+            }
             // One line "Name, Town" (typed, or pasted): the name and its address.
             if (lines.size == 1 && addr.isEmpty() && nm.contains(',')) { addr = nm.substringAfter(',').trim(); nm = nm.substringBefore(',').trim() }
             // A street address typed / shared alone ("100 Dove Street"): also the address for the street fallback.
             if (addr.isEmpty() && app.pillion.nav.search.PhAddress.classify(nm) == app.pillion.nav.search.PhAddress.Kind.STREET) addr = nm
+            // One line with a block / lot / house number and a barangay or town ("Blk 8 Lot 22 Brgy. Batasan Hills QC"):
+            // an address too (for the town checks and the approximate area).
+            if (addr.isEmpty()) app.pillion.nav.search.PhAddress.parse(nm, OfflinePlaces.adminAreas()).let { p ->
+                if ((p.block.isNotEmpty() || p.lot.isNotEmpty() || p.houseNo.isNotEmpty()) && (p.barangay.isNotEmpty() || p.city.isNotEmpty())) addr = nm
+            }
             r.queryName = nm
             resolveShare(r, listOf(cleanLines.joinToString(", "), nm), addr, nm, lat, lon)
             return
@@ -679,7 +724,10 @@ class PhoneNav {
             val first = if (linkText.length > shared.length && linkText.lowercase().contains(name.lowercase())) listOf(linkText, shared)
                 else listOf(shared, linkText)
             val queries = (first + listOf(name.substringBefore(" - "), linkText.substringBefore(",")))
-                .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                .map { it.trim() }.filter { it.isNotEmpty() && meaningful(it) }.distinct()
+            // Text lines AFTER the link: another share pasted behind this one (two places).
+            val after = text.substringAfter(url, "").lines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("http", true) && !MapLinks.isPlaceholderName(it) }
+            if (after.isNotEmpty() && queries.isNotEmpty()) r.twoPlaces = after.first()
             if (queries.isEmpty()) {
                 // [lifecycle] A bare short link that could not be (or may not be) opened: ask the rider to type it.
                 // Coordinator: a link that could not be opened is a network failure (the app retries it when the
@@ -693,9 +741,10 @@ class PhoneNav {
                 return
             }
             // Address for the approximate fallback: the share's other lines, or the link's text after the name.
-            val addr = lines.drop(1).joinToString(", ").ifEmpty { linkText.substringAfter(",", "").trim() }
+            val before = text.substringBefore(url).lines().map { it.trim() }.filter { it.isNotEmpty() && !MapLinks.isPlaceholderName(it) }
+            val addr = (if (r.twoPlaces != null) before.drop(1) else lines.drop(1)).joinToString(", ").ifEmpty { linkText.substringAfter(",", "").trim() }
             val nm = name.substringBefore(" - ").trim().ifEmpty { linkText.substringBefore(",").trim() }
-            resolveShare(r, queries, addr, nm, lat, lon)
+            resolveShare(r, if (r.twoPlaces != null) queries.filter { q -> after.none { a -> q.contains(a) } } else queries, addr, nm, lat, lon)
         }
         // [lifecycle] Only Google short links are resolved (redirect target only, see ShortLinks); everything else,
         // full Google and Apple Maps URLs included, is parsed locally.
@@ -703,8 +752,14 @@ class PhoneNav {
     }
 
     /** The request failed with a contract error code; the dash shows the message. */
-    private fun requestError(r: DestRequest, code: String, msg: String) {
+    private fun requestError(r: DestRequest, code0: String, msg0: String) {
         if (dest !== r) return
+        // No connection AND the offline packs are not (completely) on the phone yet: "initializing" — the request
+        // waits and resumes by itself as soon as they are (see frame()).
+        val packsMissing = code0 == ErrorCode.NETWORK_UNAVAILABLE && OfflineMap.supported() && !OfflinePlaces.available()
+        val code = if (packsMissing) ErrorCode.INITIALIZING else code0
+        val msg = if (packsMissing) "The offline maps are not on the phone yet: the request resumes when they are (or when online)" else msg0
+        r.waitingForPacks = packsMissing
         r.state = if (code == ErrorCode.NOT_FOUND) "unresolved" else "error"
         if (code == ErrorCode.NOT_FOUND) r.classification = app.pillion.nav.search.Classification.UNRESOLVED
         r.setError(code, msg)
@@ -739,7 +794,14 @@ class PhoneNav {
     }
 
     /** Puts a decision into the request; VERIFIED routes on, anything else waits for the rider on the iPhone. */
-    private fun applyDecision(r: DestRequest, d: app.pillion.nav.search.Decision, how: String, lat: Double, lon: Double) {
+    private fun applyDecision(r: DestRequest, d0: app.pillion.nav.search.Decision, how: String, lat: Double, lon: Double) {
+        // A share naming two places is never verified: the first one's result, for the rider to confirm.
+        val two = r.twoPlaces
+        val d = if (two == null || d0.classification != app.pillion.nav.search.Classification.VERIFIED) d0 else {
+            val rs = listOf(app.pillion.nav.search.Reason(app.pillion.nav.search.ReasonCode.UNMATCHED_WORDS, "The share also names \"${two.take(40)}\": check which place you mean")) + d0.reasons
+            d0.selected?.let { it.classification = app.pillion.nav.search.Classification.NEEDS_CONFIRMATION; it.reasons.add(0, rs[0]) }
+            app.pillion.nav.search.Decision("needs_confirmation", app.pillion.nav.search.Classification.NEEDS_CONFIRMATION, d0.candidates, d0.selected, rs, d0.confidence, null, "")
+        }
         r.candidates.clear(); r.candidates += d.candidates
         r.selected = d.selected
         r.classification = d.classification
@@ -1376,6 +1438,11 @@ class PhoneNav {
     /** Render one frame into the host canvas. Returns a short status line for logs. */
     fun frame(nowMs: Double, width: Int, height: Int): String {
         OfflinePlaces.tick(nowMs); LandmarkPack.tick(nowMs); Online.tick(nowMs)
+        // A request waiting for the offline packs ("initializing") resumes when they are complete.
+        dest?.let { r -> if (r.waitingForPacks && r.state == "error" && nowMs - packsCheckedAt > 2000) {
+            packsCheckedAt = nowMs
+            if (OfflinePlaces.available()) { NavHost.log("nav: offline packs ready: resuming ${r.reqId}"); startRequest(r.reqId, r.text, r.lat, r.lon, r.source, r.simulate) }
+        } }
         if (afterFix != null && Date.now() > afterFixDeadline) {
             afterFix = null; say("no GPS position (30 s)"); fail("No GPS position: go outside and share again")
             afterFixTimeout?.let { t -> afterFixTimeout = null; t() }

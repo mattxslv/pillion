@@ -106,7 +106,7 @@ class ConfidenceTest {
         assertEquals("Fairview Terraces", d.selected!!.name)
         // A town at the START is part of another name; at the end it is a descriptor.
         assertTrue(Confidence.ownWords(cand("San Simon High School, Pampanga", qc, "overture", city = "San Simon"), setOf("pampanga", "high", "school")).isNotEmpty())
-        assertTrue(Confidence.ownWords(cand("Lucky Chinatown Mall - Binondo, Manila", qc, "overture"), setOf("lucky", "chinatown")).isEmpty())
+        assertTrue(Confidence.ownWords(cand("Lucky Chinatown - Binondo, Manila", qc, "overture"), setOf("lucky", "chinatown")).isEmpty())
         assertTrue(Confidence.ownWords(cand("Makati Homes 2", qc, "overture"), setOf("makati", "homes", "1")).isNotEmpty())
     }
 
