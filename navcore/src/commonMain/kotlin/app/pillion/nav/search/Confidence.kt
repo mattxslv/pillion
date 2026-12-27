@@ -510,13 +510,13 @@ interface EvidenceProvider {
     /** The candidate against the outline of the property it names (mall, campus, hospital…), or null if unknown. */
     fun property(name: String, category: String, pos: LatLng): PropertyEvidence? = null
     /** Barangay / city / province containing [pos] (admin point-in-polygon), or null if unknown. */
-    fun adminAt(pos: LatLng): AdminAreas? = null
+    fun adminAt(pos: LatLng): AdminInfo? = null
     /** True / false when [pos] lies inside / outside the admin area named [name]; null when the area is unknown. */
     fun inAdmin(name: String, pos: LatLng): Boolean? = null
 }
 
 /** Admin areas of a point (from the AdminAreas plug-in). */
-class AdminAreas(val barangay: String?, val city: String?, val province: String?)
+class AdminInfo(val barangay: String?, val city: String?, val province: String?)
 
 /** The arrival point of a destination (the Arrival module plugs in here). */
 class ArrivalPlan(
