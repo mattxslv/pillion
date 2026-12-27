@@ -1,0 +1,7882 @@
+{
+ "name": "Places (Overture Maps)",
+ "release": "2026-12-16.0",
+ "bbox": [
+  116.9,
+  4.5,
+  126.7,
+  21.2
+ ],
+ "built": "2026-12-27",
+ "minConfidence": 0.3,
+ "attribution": "Places \u00a9 Overture Maps Foundation (CDLA-Permissive-2.0 / Apache-2.0 / CC0-1.0)",
+ "lpb": 128,
+ "index": {
+  "file": "places-index.bin",
+  "size": 6429333,
+  "dir": 1714,
+  "chunks": 368,
+  "tokens": 252543,
+  "postings": 3534158,
+  "rawBytes": 12580067,
+  "lpb": 128,
+  "largestChunkRaw": 148646
+ },
+ "admin": {
+  "file": "admin-areas.bin",
+  "size": 8851105,
+  "rawBytes": 21228936,
+  "format": 1,
+  "blocks": "117e,977t,973p,436,4pn,4p9,6uj,byt,6w9,7ij,bag,5mr,4v7,4wq,4mv,z3,20m,8es,ljg,f28,cz,6r,wv,1nf,11x,2ot,nh,3d2,1uw,13a,tf,1b6,1wc,1wh,1jl,190,26o,24m,2es,1fj,1ic,76y,175,2sz,27e,49y,1mj,4l8,2ay,1b2,213,1yk,3ib,2gp,vc,3jb,4d3,1lt,de,3iz,321,3dp,4fp,1vo,ki,2rg,3p8,2mi,mm,38c,9v,1f4,10p,295,1sr,1sv,2e7,1ev,1pz,3h0,11g,1si,1rl,7k,rx,qk,il,sc,m2,qi,ys,qi,11w,1bv,25b,4co,32h,23z,14c,2em,1m4,khg,2fi,2ij,2eo,6im,5f6,1dq,1yh,1y4,dg,6v,2y,36i,476,1ry,6d9,17c,ks,2kn,3dd,rr,3xy,7ez,2ak,2x7,3gk,3h1,425,3fv,3om,25v,2jz,3yh,3z4,wl,17c,1u6,1wj,2o9,4rx,1my,v5,2t3,id,u8,2ol,16v,2yn,214,1hi,qm,u3,1d1,2gz,16i,29w,uq,32p,25o,2jn,1ph,2j9,jb,3k4,18z,v7,30n,2dz,3k7,327,421,2av,3r6,2fq,36n,25w,10j,3l3,3sh,1g0,2r6,52s,3k2,4io,1za,1mk,20b,24l,31w,3o5,89d,1sl,3jg,25b,2r4,5rp,xt,19l,4ge,2bl,3my,71b,4mf,2we,35w,3kk,5yh,4ot,26z,37u,49f,5a8,37v,3g4,ank,1bw,1lb,2su,466,8c2,3az,1rp,2fx,3nt,2vy,4mb,3em,ih,2mh,39d,1wj,8l8,1qj,4u3,1ub,2v6,1fb,1sw,ji,r2,v3,db,2m2,33u,4is,4pd,4eb,a08,20k,4e5,43b,2db,2zm,1on,7ry,4oj,2u5,6b8,4nb,3pz,2ue,22b,3hs,21p,4gp,xx,2p4,3di,53h,4fg,3hq,2e0,5mi,32k,2ro,1hv,2ws,2ah,947,3h2,277,28w,7wv,2tc,90u,5ci,21a,1bw,2r0,2yr,3er,2ud,1ru,2xk,1qf,21n,3rd,2mj,2nw,238,22z,5c5,30i,1vt,1k4,5na,29x,42a,1wk,2iv,37k,46l,390,1oy,242,1k9,2iz,1uj,1tg,1dv,3s2,3jq,ix,61u,340,68r,6u9,12l,7lp,34z,55f,6pn,791,84u,2rj,5qs,24y,4da,5g7,3qe,3gg,45u,2g9,40z,2mw,30e,40h,3ea,2pr,4vl,7ac,3mj,3um,518,1kr,6wc,3s8,2bm,2by,b26,9y4,b5t,a7m,684,4cu,51e,2r6,dds,3kv,3yt,4v2,2jr,4zr,466,519,cgx,3d4,1pn,3e6,3zd,4m1,6or,1il,43t,2il,2ib,41h,3b1,4kb,1ov,9l7,39i,65c,5ac,7jk,45t,4kz,4m1,2gp,4e1,31f,7r1,52v,3v2,6kj,4vg,4w2,3tq,3rh,6ko,3g7,6vx,55n,28e,2nt,1o7,19d,1ee,28n,1iq,27h,4zg,2rl,5xc,47x,32d,2tk,2ry,346,1d7,18d,21t,19s,42x,7od,3c5,28w,433,4dk,2sn,2kb,2vj,4qp,40w,3gs,2fv,297,2cr,2a4,5gw,2s8,1wz,3my,28o,1e5,33r,2f4,4b2,2y7,28q,1b9,5fs,1uc,eu3,4c3,6nt,2zi,1i9,3o2,26k,46z,2ti,8qq,45j,2pe,2sg,1f7,7bb,2n2,70u,3qn,5it,2mr,1lv,2xm,1gr,4rz,2xa,2f0,3vo,2ve,1cn,45i,5bn,2iq,71q,2i7,398,8uk,2m2,6zw,84o,5rz,2qq,5hy,5hs,21r,5fc,19j,16p,8gv,3u9,5xp,29l,3x3,2h8,2c9,2oh,4yk,58n,7j0,2af,3cc,1ah,kb,3gx,24m,2pa,1pf,26f,2h3,3d6,4pt,um,1z3,2dl,261,1p9,18d,bfz,3jd,2ez,3xe,482,1wq,1oc,28p,2vd,a41,9lv,4gz,9pj,4ur,96w,2lv,4gx,alb,6vv,eqz,6fk,u2,iy6,7ee,75c,610,6ga,8iy,3fx,4ks,2rt,1kw,29f,5gq,1js,223,24j,3pa,356,2s2,415,5lv,7cy,8gj,cij,dy0,6k9,5u5,1de,7sh,2fj,67r,2dt,26v,16x,5ec,1vp,1im,3rh,50p,1p0,1rx,4ye,5wf,6id,4lu,3iy,6bl,4cj,695,2pm,2gt,3r5,69i,31o,5u8,3f4,29q,5da,1lf,89g,53o,45j,38v,2ve,dr9,5jb,3y2,24y,4sv,2vt,587,3rr,27v,2qm,1ku,4pi,78q,1f6,8zp,14x,2g5,6iw,5i6,s0,52d,61c,40h,79o,bfl,9xi,2bb,2n6,4tq,4xf,5tt,78q,2ir,3p7,9xy,31h,9uq,3lj,2m0,2da,7e7,3in,3hx,ao4,1dq,1uo,1po,22f,y7,1sh,1qb,2uv,1n3,1us,4o7,6do,2a4,3ya,165,658,4yo,2w2,1z7,14e,50i,38e,607,2ye,1p5,3zs,14z,500,20r,211,490,5wa,338,4rt,285,41q,7dd,6to,3sk,2yd,2zb,30o,3t0,7v0,2ea,1o0,8cl,47c,5ks,3x1,528,3h5,6lu,2d7,1p5,78s,5cx,359,42f,3a8,322,2z7,2z9,201,213,3fw,wg,29y,2p4,3ge,3kk,33g,2qa,1ob,2ma,2h7,2qu,3p4,1l7,4os,1wp,23q,1vv,2en,1se,2vf,2b1,5ew,3nm,2kd,654,2nu,1za,3o1,1to,63a,1jy,1q7,82y,5xy,3ku,324,2l8,3ax,1sc,33j,345,1wf,369,4wu,5ra,4n8,38l,3q4,6m5,5kx,32l,3s2,7pp,b8r,4iy,6t1,1rl,2l1,6ot,3pi,apd,1qx,23h,3af,52u,1sf,51r,3b0,3dn,901,218,kk,3es,3rk,4cb,5zg,2wn,998,8pk,31y,4y7,6in,1us,3jk,3oq,4bn,4mp,4ds,27k,49z,44s,66s,60h,2or,2ij,2mb,8nj,35j,1il,79x,8ms,1yn,5wh,207,35s,sw,2dy,3qm,3zw,3ne,1o5,57w,3b3,3w1,1ee,1oa,340,26y,1be,3i9,1o1,1l2,2ga,37n,46w,2nq,2ox,23k,lq,1l4,2sc,23b,197,55w,1is,21j,1to,435,3f1,3oe,111,19i,1w4,4pk,20i,1yu,12p,24j,2l5,1el,18l,4hm,1qt,1t0,pz,1h7,34w,3ro,3uq,5fe,2h8,1s5,pt,p0,vt,2cc,3rv,4v4,2a4,55d,23h,4ez,2m1,1rx,2hc,35l,2v5,1vl,8f0,2eu,26j,22a,2bo,26m,4ot,3te,zw,4yb,2kh,wr,19a,36z,1w0,28y,1nf,2ob,1qw,xt,4f3,1z0,16f,xn,2eo,1js,366,13f,1fd,2kq,1zv,2kk,2k3,2l7,3wr,4fe,vb,16s,23f,15p,5li,21s,4f5,4jn,4pz,1kx,1vt,2u3,22h,1n0,8cu,2zb,5po,2ew,5la,4ai,2aq,3lm,1pk,4hx,2bs,482,1uj,398,22u,3bj,2ad,3pg,1i3,128,16m,6x9,1o1,2pg,1s3,18c,4a8,q8,mi,133,253,lg,2sw,xs,2bp,1mm,2ov,12x,1c9,193,1f4,5uq,czr,759,577,bd8,85g,7di,7rx,2se,42h,c0u,di9,b0d,cny,4um,4iu,4lr,44k,2ao,23o,3qz,2gc,5eq,55y,1tz,1qx,3vh,46v,1tt,mik,386,cpw,5w5,27w,6q0,59e,2sz,3cl,71c,9kr,2k5,1lq,2gi,193,18i,16q,s0,3n1,4aq,2nn,7tx,1lb,3k9,2qq,13k,1rl,2vc,2uw,z1,nq,12h,140,1n3,yx,2jm,1x0,2hv,1bk,3ig,lbc,2uq,4ts,57h,4ah,187,1ug,1y8,288,1qt,1vc,tu,zj,2xz,3j0,14l,11j,3yu,342,2f3,22v,16t,2z2,15d,v9,5ss,2pb,14y,2ws,5lu,brw,3kp,6aw,qy,3af,3w9,3li,10p,1si,4b6,3ke,27s,le,1dk,1uf,1lb,21t,1bb,20e,td,35m,607,4k6,47q,28f,287,3bm,4ty,3st,3ol,4d2,51h,2hd,44e,5gi,2bo,34f,1ql,8nj,2fx,54y,41z,28j,4eg,1s7,4pq,45b,2qt,51c,5gb,3lt,56x,3vw,706,1u6,42s,426,47s,2h3,4fr,3hd,a5c,3c2,33n,3eu,2kv,5tr,39i,qc6,29c,3es,1fd,1ra,1sg,3eg,2sl,4a9,2t0,4jc,2gc,64x,4ky,2p9,4qp,570,294,5ju,5cv,8c5,294,4ju,3ue,7cj,a6p,65e,2dx,6zp,5nl,5bu,681,3x9,5uo,4pe,4g3,bm8,2qb,af4,4w6,9k9,86w,47e,3xn,d9k,8x8,5p3,1lv,p0,188,1v1,ni,5sd,2nh,2m5,b0m,59k,3h4,4tb,4ut,41y,zm,3hn,4mz,1n5,33x,2g9,28q,4ix,2mo,2kt,1wh,28o,3zz,2dn,5f3,2tg,3gw,3ix,3zx,ui,4s3,6ds,7qs,8dy,1vx,4xw,6mh,54i,5pq,6i8,2ir,1jv,2j8,p1,if,a1m,3dh,1f9,6ys,16t,10h,1bz,1cq,rr,10q,112,ln,2op,1cd,1c3,rl,2d8,16p,th,1rr,18e,17j,3m6,2m6,1m5,28s,5c2,4n9,3e8,4vm,mm,ww,2e8,4jh,11ep,57i,2o4,3sj,54n,3f8,458,1c5,4mz,2pf,1zc,1pv,1ck,23v,16v,23r,1uf,2m7,4km,1mo,1f2,38g,6iw,1cc,4wh,24o,1i5,4g0,2qn,2gd,1vh,38v,2jh,4rf,3cy,2e5,238,5pn,8hv,2ck,60i,2gx,8or,7cl,64z,4r9,4m0,3un,30j,9mp,71t,284,5ux,477,ak2,2l4,6qc,3gi,1tp,475,2t9,23g,un,7ol,2b6,10b,41t,3dd,2ki,2so,3az,1n0,2e7,2b5,31u,5su,1ln,2l3,1lx,8ja,8sb,44u,5c8,3n3,76g,e5x,s3r,23c,2d2,3fr,ebu,1k8,auo,1zs,1dh,57h,4au,318,2o6,3ks,6ki,uj,3pm,33a,q4,28t,7h,fi,xc,1z0,1md,w6,1fc,ft,go,2ne,1ss,1ie,wy,10u,1kt,2vc,sr,z1,1jl,qk,1gc,u1,1wg,17a,2hm,a7j,2cv,zq,5rl,28e,19u,2e4,2ec,2py,2pk,1tc,4iy,1t5,3ad,1p0,1s2,3ut,3f3,3m9,1zy,19b,147,20w,yv,64t,1j2,3vh,27v,11b,6ch,5o4,3tt,32t,2mh,2lq,2ew,45x,2ct,1ct,1q3,24q,226,249,3z9,3fm,38g,3fy,4y1,16h,2fg,8w4,29j,20g,1ns,125,23q,1af,1eh,1n4,11x,ky,4no,2h4,cdv,4hp,4sp,3im,2rz,361,5fw,1sx,28s,3mt,2gj,3h9,14o,133,ex,2di,2fp,2of,1ve,19w,1wc,wu,yu,1lh,tw,s1,j4,u5,ir,1zg,7zt,278,jd,1s0,136,9e5,1wf,57s,1y5,370,1e5,4nx,1oy,1gj,3n6,3ct,1de,1pf,580,226,4te,304,2e4,209,1h0,1vw,1js,1jg,12t,604,16v,1ra,5p9,5ao,2ix,1vd,1n2,2k3,275,22i,2tw,2h5,2cf,50l,66p,36e,5qd,1vs,3rg,2li,88u,2xs,35d,a9l,3v6,3pp,2k2,2g4,1z3,334,4i7,4rs,1vx,2y4,54e,4az,5bk,351,53d,7em,2c9,3ov,5lo,48f,2b6,4m9,cki,3u1,4o0,4og,bku,7qe,2wv,3oo,13u,23w,1mw,ns,19c,1e2,1qr,10v,1sh,2ab,1i7,16s,1jc,hu,1fg,pt,l8,73t,531,51w,71h,248,18l,11s,296,1kb,27s,2st,1ie,1e4,2zc,2h3,2eg,1kn,318,1xz,1xo,1fw,38o,1fg,2g0,1q3,41x,2f5,6ia,274,1c3,383,2sp,1f5,1fe,1ut,2b3,2jl,2d3,307,19r,7kt,21x,231,1pa,3vt,3fp,1rz,1qj,2c5,3p4,13n,10c,1qk,ma,114,1pu,14p,2jv,1kf,440,1sf,18b,1xy,6ym,2tj,1ir,3ek,wd,198,3hu,1hi,3nq,3cp,1bv,1e7,2tl,2uq,4c0,r4,6yr,1vo,16u,2ps,54i,3ja,24r,35m,3bw,1ph,1e8,2b4,va,rl,1h0,16m,25p,gg,1x0,1bj,yc,1w4,sp,1pp,2ii,1jr,12u,1tx,nu,1dg,jg,h7,1kr,1ce,tc,214,q8,n5,v0,1e2,1nw,11s,jf,jn,tn,26v,zs,xx,ez,7m",
+  "regions": 19,
+  "provinces": 90,
+  "cities": 1643,
+  "barangays": 42048,
+  "districts": 21579,
+  "toleranceM": [
+   100.0,
+   60.0,
+   20.0,
+   8.0
+  ],
+  "source": "OCHA COD-AB cod-ab-phl (NAMRIA, PSA), CC BY-IGO 3.0; districts (c) OpenStreetMap contributors, ODbL",
+  "attribution": "Boundaries: NAMRIA and PSA via OCHA COD-AB (CC BY-IGO 3.0) \u00b7 Districts \u00a9 OpenStreetMap contributors",
+  "built": "2026-12-27",
+  "largestBlockRaw": 1371853
+ },
+ "format": 3,
+ "tileDeg": 0.5,
+ "tiles3": [
+  {
+   "key": "4.5_116.5",
+   "bbox": [
+    116.5,
+    4.5,
+    117.0,
+    5.0
+   ],
+   "file": "places3-4.5_116.5.bin",
+   "size": 219,
+   "rawBytes": 308,
+   "count": 4,
+   "first": 0,
+   "blocks": "1z,44"
+  },
+  {
+   "key": "4.5_117",
+   "bbox": [
+    117.0,
+    4.5,
+    117.5,
+    5.0
+   ],
+   "file": "places3-4.5_117.bin",
+   "size": 424,
+   "rawBytes": 647,
+   "count": 10,
+   "first": 4,
+   "blocks": "3e,8e"
+  },
+  {
+   "key": "4.5_117.5",
+   "bbox": [
+    117.5,
+    4.5,
+    118.0,
+    5.0
+   ],
+   "file": "places3-4.5_117.5.bin",
+   "size": 1258,
+   "rawBytes": 2694,
+   "count": 39,
+   "first": 14,
+   "blocks": "74,ru"
+  },
+  {
+   "key": "4.5_118",
+   "bbox": [
+    118.0,
+    4.5,
+    118.5,
+    5.0
+   ],
+   "file": "places3-4.5_118.bin",
+   "size": 13887,
+   "rawBytes": 30071,
+   "count": 475,
+   "first": 53,
+   "blocks": "on,2vp,2j4,2ny,1yd"
+  },
+  {
+   "key": "4.5_118.5",
+   "bbox": [
+    118.5,
+    4.5,
+    119.0,
+    5.0
+   ],
+   "file": "places3-4.5_118.5.bin",
+   "size": 1591,
+   "rawBytes": 3186,
+   "count": 47,
+   "first": 528,
+   "blocks": "7w,10b"
+  },
+  {
+   "key": "4.5_119",
+   "bbox": [
+    119.0,
+    4.5,
+    119.5,
+    5.0
+   ],
+   "file": "places3-4.5_119.bin",
+   "size": 1001,
+   "rawBytes": 2004,
+   "count": 26,
+   "first": 575,
+   "blocks": "58,ml"
+  },
+  {
+   "key": "4.5_119.5",
+   "bbox": [
+    119.5,
+    4.5,
+    120.0,
+    5.0
+   ],
+   "file": "places3-4.5_119.5.bin",
+   "size": 613,
+   "rawBytes": 1029,
+   "count": 15,
+   "first": 601,
+   "blocks": "3e,dn"
+  },
+  {
+   "key": "4.5_125",
+   "bbox": [
+    125.0,
+    4.5,
+    125.5,
+    5.0
+   ],
+   "file": "places3-4.5_125.bin",
+   "size": 457,
+   "rawBytes": 873,
+   "count": 15,
+   "first": 616,
+   "blocks": "42,8n"
+  },
+  {
+   "key": "5_116.5",
+   "bbox": [
+    116.5,
+    5.0,
+    117.0,
+    5.5
+   ],
+   "file": "places3-5_116.5.bin",
+   "size": 1257,
+   "rawBytes": 2532,
+   "count": 38,
+   "first": 631,
+   "blocks": "5z,sy"
+  },
+  {
+   "key": "5_117",
+   "bbox": [
+    117.0,
+    5.0,
+    117.5,
+    5.5
+   ],
+   "file": "places3-5_117.bin",
+   "size": 409,
+   "rawBytes": 665,
+   "count": 10,
+   "first": 669,
+   "blocks": "3j,7u"
+  },
+  {
+   "key": "5_117.5",
+   "bbox": [
+    117.5,
+    5.0,
+    118.0,
+    5.5
+   ],
+   "file": "places3-5_117.5.bin",
+   "size": 1957,
+   "rawBytes": 4003,
+   "count": 54,
+   "first": 679,
+   "blocks": "a6,187"
+  },
+  {
+   "key": "5_118",
+   "bbox": [
+    118.0,
+    5.0,
+    118.5,
+    5.5
+   ],
+   "file": "places3-5_118.bin",
+   "size": 55745,
+   "rawBytes": 124130,
+   "count": 1888,
+   "first": 733,
+   "blocks": "118,33f,2ys,304,2zz,2w8,2o6,2fp,2sk,33p,2np,2x2,2th,2qb,2jw,2c8"
+  },
+  {
+   "key": "5_118.5",
+   "bbox": [
+    118.5,
+    5.0,
+    119.0,
+    5.5
+   ],
+   "file": "places3-5_118.5.bin",
+   "size": 2053,
+   "rawBytes": 4538,
+   "count": 73,
+   "first": 2621,
+   "blocks": "8n,1ce"
+  },
+  {
+   "key": "5_119",
+   "bbox": [
+    119.0,
+    5.0,
+    119.5,
+    5.5
+   ],
+   "file": "places3-5_119.bin",
+   "size": 2832,
+   "rawBytes": 6826,
+   "count": 109,
+   "first": 2694,
+   "blocks": "b5,1vj"
+  },
+  {
+   "key": "5_119.5",
+   "bbox": [
+    119.5,
+    5.0,
+    120.0,
+    5.5
+   ],
+   "file": "places3-5_119.5.bin",
+   "size": 8684,
+   "rawBytes": 21023,
+   "count": 315,
+   "first": 2803,
+   "blocks": "j3,2js,2ga,163"
+  },
+  {
+   "key": "5_120",
+   "bbox": [
+    120.0,
+    5.0,
+    120.5,
+    5.5
+   ],
+   "file": "places3-5_120.bin",
+   "size": 1251,
+   "rawBytes": 2723,
+   "count": 37,
+   "first": 3118,
+   "blocks": "5z,ss"
+  },
+  {
+   "key": "5_120.5",
+   "bbox": [
+    120.5,
+    5.0,
+    121.0,
+    5.5
+   ],
+   "file": "places3-5_120.5.bin",
+   "size": 191,
+   "rawBytes": 248,
+   "count": 3,
+   "first": 3155,
+   "blocks": "1k,3r"
+  },
+  {
+   "key": "5_125",
+   "bbox": [
+    125.0,
+    5.0,
+    125.5,
+    5.5
+   ],
+   "file": "places3-5_125.bin",
+   "size": 1311,
+   "rawBytes": 2823,
+   "count": 35,
+   "first": 3158,
+   "blocks": "68,u7"
+  },
+  {
+   "key": "5.5_116.5",
+   "bbox": [
+    116.5,
+    5.5,
+    117.0,
+    6.0
+   ],
+   "file": "places3-5.5_116.5.bin",
+   "size": 389,
+   "rawBytes": 721,
+   "count": 10,
+   "first": 3193,
+   "blocks": "3b,7i"
+  },
+  {
+   "key": "5.5_117",
+   "bbox": [
+    117.0,
+    5.5,
+    117.5,
+    6.0
+   ],
+   "file": "places3-5.5_117.bin",
+   "size": 7895,
+   "rawBytes": 17748,
+   "count": 281,
+   "first": 3203,
+   "blocks": "j7,2he,2gq,m0"
+  },
+  {
+   "key": "5.5_117.5",
+   "bbox": [
+    117.5,
+    5.5,
+    118.0,
+    6.0
+   ],
+   "file": "places3-5.5_117.5.bin",
+   "size": 17077,
+   "rawBytes": 38738,
+   "count": 591,
+   "first": 3484,
+   "blocks": "qb,2ok,2iq,2u9,2kc,1u7"
+  },
+  {
+   "key": "5.5_118",
+   "bbox": [
+    118.0,
+    5.5,
+    118.5,
+    6.0
+   ],
+   "file": "places3-5.5_118.bin",
+   "size": 125319,
+   "rawBytes": 286061,
+   "count": 4234,
+   "first": 4075,
+   "blocks": "15s,33d,33n,2id,2wr,329,2n6,33o,366,31w,2zh,2vo,2uz,2qb,2oa,33u,31m,2qw,2v4,328,2t7,2xw,329,2et,317,2se,2pk,2x4,35z,26v,2mx,2uc,35z,2xi,br"
+  },
+  {
+   "key": "5.5_118.5",
+   "bbox": [
+    118.5,
+    5.5,
+    119.0,
+    6.0
+   ],
+   "file": "places3-5.5_118.5.bin",
+   "size": 260,
+   "rawBytes": 319,
+   "count": 4,
+   "first": 8309,
+   "blocks": "2i,4q"
+  },
+  {
+   "key": "5.5_120.5",
+   "bbox": [
+    120.5,
+    5.5,
+    121.0,
+    6.0
+   ],
+   "file": "places3-5.5_120.5.bin",
+   "size": 2504,
+   "rawBytes": 5704,
+   "count": 92,
+   "first": 8313,
+   "blocks": "8i,1p2"
+  },
+  {
+   "key": "5.5_121",
+   "bbox": [
+    121.0,
+    5.5,
+    121.5,
+    6.0
+   ],
+   "file": "places3-5.5_121.bin",
+   "size": 2390,
+   "rawBytes": 5824,
+   "count": 87,
+   "first": 8405,
+   "blocks": "82,1mc"
+  },
+  {
+   "key": "5.5_124.5",
+   "bbox": [
+    124.5,
+    5.5,
+    125.0,
+    6.0
+   ],
+   "file": "places3-5.5_124.5.bin",
+   "size": 9843,
+   "rawBytes": 23744,
+   "count": 334,
+   "first": 8492,
+   "blocks": "it,2u2,2hp,1qv"
+  },
+  {
+   "key": "5.5_125",
+   "bbox": [
+    125.0,
+    5.5,
+    125.5,
+    6.0
+   ],
+   "file": "places3-5.5_125.bin",
+   "size": 21755,
+   "rawBytes": 52803,
+   "count": 747,
+   "first": 8826,
+   "blocks": "pc,2q7,2qg,2mj,2v8,2tf,2b6"
+  },
+  {
+   "key": "5.5_125.5",
+   "bbox": [
+    125.5,
+    5.5,
+    126.0,
+    6.0
+   ],
+   "file": "places3-5.5_125.5.bin",
+   "size": 1768,
+   "rawBytes": 4352,
+   "count": 57,
+   "first": 9573,
+   "blocks": "84,150"
+  },
+  {
+   "key": "5.5_126.5",
+   "bbox": [
+    126.5,
+    5.5,
+    127.0,
+    6.0
+   ],
+   "file": "places3-5.5_126.5.bin",
+   "size": 288,
+   "rawBytes": 486,
+   "count": 9,
+   "first": 9630,
+   "blocks": "2v,55"
+  },
+  {
+   "key": "6_116.5",
+   "bbox": [
+    116.5,
+    6.0,
+    117.0,
+    6.5
+   ],
+   "file": "places3-6_116.5.bin",
+   "size": 447,
+   "rawBytes": 710,
+   "count": 9,
+   "first": 9639,
+   "blocks": "3g,8z"
+  },
+  {
+   "key": "6_117",
+   "bbox": [
+    117.0,
+    6.0,
+    117.5,
+    6.5
+   ],
+   "file": "places3-6_117.bin",
+   "size": 1663,
+   "rawBytes": 3589,
+   "count": 51,
+   "first": 9648,
+   "blocks": "91,116"
+  },
+  {
+   "key": "6_117.5",
+   "bbox": [
+    117.5,
+    6.0,
+    118.0,
+    6.5
+   ],
+   "file": "places3-6_117.5.bin",
+   "size": 394,
+   "rawBytes": 699,
+   "count": 12,
+   "first": 9699,
+   "blocks": "2w,82"
+  },
+  {
+   "key": "6_118",
+   "bbox": [
+    118.0,
+    6.0,
+    118.5,
+    6.5
+   ],
+   "file": "places3-6_118.bin",
+   "size": 202,
+   "rawBytes": 312,
+   "count": 3,
+   "first": 9711,
+   "blocks": "20,3m"
+  },
+  {
+   "key": "6_120.5",
+   "bbox": [
+    120.5,
+    6.0,
+    121.0,
+    6.5
+   ],
+   "file": "places3-6_120.5.bin",
+   "size": 2592,
+   "rawBytes": 5488,
+   "count": 86,
+   "first": 9714,
+   "blocks": "92,1qy"
+  },
+  {
+   "key": "6_121",
+   "bbox": [
+    121.0,
+    6.0,
+    121.5,
+    6.5
+   ],
+   "file": "places3-6_121.bin",
+   "size": 8593,
+   "rawBytes": 19926,
+   "count": 312,
+   "first": 9800,
+   "blocks": "gv,2gr,2kk,14j"
+  },
+  {
+   "key": "6_121.5",
+   "bbox": [
+    121.5,
+    6.0,
+    122.0,
+    6.5
+   ],
+   "file": "places3-6_121.5.bin",
+   "size": 631,
+   "rawBytes": 1237,
+   "count": 17,
+   "first": 10112,
+   "blocks": "3u,dp"
+  },
+  {
+   "key": "6_122",
+   "bbox": [
+    122.0,
+    6.0,
+    122.5,
+    6.5
+   ],
+   "file": "places3-6_122.bin",
+   "size": 1232,
+   "rawBytes": 2622,
+   "count": 40,
+   "first": 10129,
+   "blocks": "60,s8"
+  },
+  {
+   "key": "6_124",
+   "bbox": [
+    124.0,
+    6.0,
+    124.5,
+    6.5
+   ],
+   "file": "places3-6_124.bin",
+   "size": 9416,
+   "rawBytes": 22689,
+   "count": 329,
+   "first": 10169,
+   "blocks": "jk,2ke,2hv,1nr"
+  },
+  {
+   "key": "6_124.5",
+   "bbox": [
+    124.5,
+    6.0,
+    125.0,
+    6.5
+   ],
+   "file": "places3-6_124.5.bin",
+   "size": 125689,
+   "rawBytes": 278577,
+   "count": 3914,
+   "first": 10498,
+   "blocks": "1ao,340,3cg,2tb,39e,34f,345,36q,31s,3a5,367,37z,38n,3ef,349,320,2sv,30l,3bz,2z1,351,33c,3a2,37w,35n,31p,35m,2wv,2z4,2yu,367,1y7"
+  },
+  {
+   "key": "6_125",
+   "bbox": [
+    125.0,
+    6.0,
+    125.5,
+    6.5
+   ],
+   "file": "places3-6_125.bin",
+   "size": 330615,
+   "rawBytes": 740329,
+   "count": 10331,
+   "first": 14412,
+   "blocks": "1fn,30w,371,34e,39r,386,3ce,2x5,2t4,3b2,3cv,2ut,2zi,32x,35p,32e,3ah,3aa,303,35w,2u0,2z5,3cx,3h0,3gy,34l,38e,30z,37i,3as,361,3ay,381,38x,388,3fw,3hx,3d0,39n,2wn,3bn,39p,2pp,31f,3b7,37k,2r8,357,37p,33c,36t,350,2xm,31n,376,31p,33c,39i,3bl,2pg,2yk,2vu,32u,30w,37w,37j,331,2ui,36f,2zy,3es,322,39v,2vx,3bv,37t,35u,2xs,326,33i,38d,2e4"
+  },
+  {
+   "key": "6_125.5",
+   "bbox": [
+    125.5,
+    6.0,
+    126.0,
+    6.5
+   ],
+   "file": "places3-6_125.5.bin",
+   "size": 12472,
+   "rawBytes": 31135,
+   "count": 434,
+   "first": 24743,
+   "blocks": "nt,2lc,2mt,2kk,15y"
+  },
+  {
+   "key": "6_126",
+   "bbox": [
+    126.0,
+    6.0,
+    126.5,
+    6.5
+   ],
+   "file": "places3-6_126.bin",
+   "size": 1946,
+   "rawBytes": 4584,
+   "count": 67,
+   "first": 25177,
+   "blocks": "5x,1c5"
+  },
+  {
+   "key": "6.5_116.5",
+   "bbox": [
+    116.5,
+    6.5,
+    117.0,
+    7.0
+   ],
+   "file": "places3-6.5_116.5.bin",
+   "size": 1768,
+   "rawBytes": 3741,
+   "count": 55,
+   "first": 25244,
+   "blocks": "89,14v"
+  },
+  {
+   "key": "6.5_117",
+   "bbox": [
+    117.0,
+    6.5,
+    117.5,
+    7.0
+   ],
+   "file": "places3-6.5_117.bin",
+   "size": 5948,
+   "rawBytes": 13690,
+   "count": 220,
+   "first": 25299,
+   "blocks": "gi,28s,1vy"
+  },
+  {
+   "key": "6.5_117.5",
+   "bbox": [
+    117.5,
+    6.5,
+    118.0,
+    7.0
+   ],
+   "file": "places3-6.5_117.5.bin",
+   "size": 76,
+   "rawBytes": 74,
+   "count": 1,
+   "first": 25519,
+   "blocks": "z,15"
+  },
+  {
+   "key": "6.5_118.5",
+   "bbox": [
+    118.5,
+    6.5,
+    119.0,
+    7.0
+   ],
+   "file": "places3-6.5_118.5.bin",
+   "size": 232,
+   "rawBytes": 268,
+   "count": 3,
+   "first": 25520,
+   "blocks": "2i,3y"
+  },
+  {
+   "key": "6.5_121.5",
+   "bbox": [
+    121.5,
+    6.5,
+    122.0,
+    7.0
+   ],
+   "file": "places3-6.5_121.5.bin",
+   "size": 19928,
+   "rawBytes": 44713,
+   "count": 669,
+   "first": 25523,
+   "blocks": "mm,2tn,2xa,2qf,2yb,2li,pt"
+  },
+  {
+   "key": "6.5_122",
+   "bbox": [
+    122.0,
+    6.5,
+    122.5,
+    7.0
+   ],
+   "file": "places3-6.5_122.bin",
+   "size": 196503,
+   "rawBytes": 442731,
+   "count": 6427,
+   "first": 26192,
+   "blocks": "1au,2zh,36h,38w,32r,2lr,324,2y2,2vm,2pk,2zc,2sr,2yl,38r,347,33m,2ym,323,329,31d,305,3cs,2zu,2xk,2wz,32a,33u,2pb,2z2,32j,32g,355,2zm,2qt,2w3,31c,3bf,349,2ux,2vk,2x5,2v9,2vn,33t,31v,2tw,2zb,2tu,32f,2wn,2wp,t3"
+  },
+  {
+   "key": "6.5_123.5",
+   "bbox": [
+    123.5,
+    6.5,
+    124.0,
+    7.0
+   ],
+   "file": "places3-6.5_123.5.bin",
+   "size": 188,
+   "rawBytes": 256,
+   "count": 2,
+   "first": 32619,
+   "blocks": "1r,3h"
+  },
+  {
+   "key": "6.5_124",
+   "bbox": [
+    124.0,
+    6.5,
+    124.5,
+    7.0
+   ],
+   "file": "places3-6.5_124.bin",
+   "size": 19916,
+   "rawBytes": 46413,
+   "count": 643,
+   "first": 32621,
+   "blocks": "v7,31l,30r,2rw,2s4,2qj,56"
+  },
+  {
+   "key": "6.5_124.5",
+   "bbox": [
+    124.5,
+    6.5,
+    125.0,
+    7.0
+   ],
+   "file": "places3-6.5_124.5.bin",
+   "size": 138978,
+   "rawBytes": 309574,
+   "count": 4404,
+   "first": 33264,
+   "blocks": "1gh,323,3de,2x3,2r7,35e,2wz,33u,354,300,3as,30a,34r,3c2,33l,350,2zp,30w,2x1,35d,377,2zh,2yw,2sa,33a,32k,34p,38c,331,314,35e,2qh,2zf,34w,3aa,1ea"
+  },
+  {
+   "key": "6.5_125",
+   "bbox": [
+    125.0,
+    6.5,
+    125.5,
+    7.0
+   ],
+   "file": "places3-6.5_125.bin",
+   "size": 165305,
+   "rawBytes": 362161,
+   "count": 5274,
+   "first": 37668,
+   "blocks": "1ds,33h,3a8,35i,2u2,2u7,34n,2w8,37t,38b,2xx,31l,2z0,34y,3dg,3cl,32r,30m,36y,39j,3at,2to,33j,31i,2l9,2wv,360,2wg,2sm,34z,30s,2zp,37o,372,2uu,2z0,30r,32a,33k,31w,30p,30l,tw"
+  },
+  {
+   "key": "6.5_125.5",
+   "bbox": [
+    125.5,
+    6.5,
+    126.0,
+    7.0
+   ],
+   "file": "places3-6.5_125.5.bin",
+   "size": 7951,
+   "rawBytes": 19741,
+   "count": 271,
+   "first": 42942,
+   "blocks": "et,2qq,2io,go"
+  },
+  {
+   "key": "6.5_126",
+   "bbox": [
+    126.0,
+    6.5,
+    126.5,
+    7.0
+   ],
+   "file": "places3-6.5_126.bin",
+   "size": 57177,
+   "rawBytes": 136112,
+   "count": 1982,
+   "first": 43213,
+   "blocks": "zx,2vz,2ly,2mn,2ro,2qz,2yy,2x8,2uz,2kv,2nr,2pe,2t1,2qm,2ti,2ug,1kf"
+  },
+  {
+   "key": "7_117",
+   "bbox": [
+    117.0,
+    7.0,
+    117.5,
+    7.5
+   ],
+   "file": "places3-7_117.bin",
+   "size": 967,
+   "rawBytes": 2037,
+   "count": 31,
+   "first": 45195,
+   "blocks": "4o,m7"
+  },
+  {
+   "key": "7_118",
+   "bbox": [
+    118.0,
+    7.0,
+    118.5,
+    7.5
+   ],
+   "file": "places3-7_118.bin",
+   "size": 292,
+   "rawBytes": 454,
+   "count": 6,
+   "first": 45226,
+   "blocks": "2z,55"
+  },
+  {
+   "key": "7_118.5",
+   "bbox": [
+    118.5,
+    7.0,
+    119.0,
+    7.5
+   ],
+   "file": "places3-7_118.5.bin",
+   "size": 90,
+   "rawBytes": 88,
+   "count": 1,
+   "first": 45232,
+   "blocks": "14,1e"
+  },
+  {
+   "key": "7_121.5",
+   "bbox": [
+    121.5,
+    7.0,
+    122.0,
+    7.5
+   ],
+   "file": "places3-7_121.5.bin",
+   "size": 3811,
+   "rawBytes": 9258,
+   "count": 128,
+   "first": 45233,
+   "blocks": "c0,2lv"
+  },
+  {
+   "key": "7_122",
+   "bbox": [
+    122.0,
+    7.0,
+    122.5,
+    7.5
+   ],
+   "file": "places3-7_122.bin",
+   "size": 10592,
+   "rawBytes": 25111,
+   "count": 358,
+   "first": 45361,
+   "blocks": "ke,2qy,2oc,26k"
+  },
+  {
+   "key": "7_122.5",
+   "bbox": [
+    122.5,
+    7.0,
+    123.0,
+    7.5
+   ],
+   "file": "places3-7_122.5.bin",
+   "size": 3396,
+   "rawBytes": 9033,
+   "count": 130,
+   "first": 45719,
+   "blocks": "95,2a1,36"
+  },
+  {
+   "key": "7_123",
+   "bbox": [
+    123.0,
+    7.0,
+    123.5,
+    7.5
+   ],
+   "file": "places3-7_123.bin",
+   "size": 3523,
+   "rawBytes": 9003,
+   "count": 133,
+   "first": 45849,
+   "blocks": "8a,2al,70"
+  },
+  {
+   "key": "7_123.5",
+   "bbox": [
+    123.5,
+    7.0,
+    124.0,
+    7.5
+   ],
+   "file": "places3-7_123.5.bin",
+   "size": 96,
+   "rawBytes": 94,
+   "count": 1,
+   "first": 45982,
+   "blocks": "1c,1c"
+  },
+  {
+   "key": "7_124",
+   "bbox": [
+    124.0,
+    7.0,
+    124.5,
+    7.5
+   ],
+   "file": "places3-7_124.bin",
+   "size": 111753,
+   "rawBytes": 249857,
+   "count": 3485,
+   "first": 45983,
+   "blocks": "1dc,39l,32f,314,2zg,31g,33e,2rl,2zg,3ah,36i,37b,37j,3b3,356,38i,345,35c,369,2yp,2tn,339,36p,35i,33j,307,34a,39g,x0"
+  },
+  {
+   "key": "7_124.5",
+   "bbox": [
+    124.5,
+    7.0,
+    125.0,
+    7.5
+   ],
+   "file": "places3-7_124.5.bin",
+   "size": 75865,
+   "rawBytes": 175549,
+   "count": 2637,
+   "first": 49468,
+   "blocks": "16f,2r3,2r5,2q9,2lx,2u6,2ye,349,31y,2vr,2po,2nz,2jk,2po,2n6,2jf,2rl,2r1,2tq,2zq,2i5,20f"
+  },
+  {
+   "key": "7_125",
+   "bbox": [
+    125.0,
+    7.0,
+    125.5,
+    7.5
+   ],
+   "file": "places3-7_125.bin",
+   "size": 166599,
+   "rawBytes": 365430,
+   "count": 5253,
+   "first": 52105,
+   "blocks": "1dz,387,348,39e,2gc,38s,2rk,2vf,2vm,39u,382,36f,331,34f,34s,3ao,365,377,36j,3fg,317,2y8,2zg,336,2ww,30n,391,30m,33l,34d,2zf,38o,3b7,35e,318,314,30e,2y7,35a,323,32g,3dj,7q"
+  },
+  {
+   "key": "7_125.5",
+   "bbox": [
+    125.5,
+    7.0,
+    126.0,
+    7.5
+   ],
+   "file": "places3-7_125.5.bin",
+   "size": 1179094,
+   "rawBytes": 2520229,
+   "count": 36142,
+   "first": 57358,
+   "blocks": "1td,3g6,364,2es,35h,3an,3ic,3h2,39j,3nz,3ha,3du,37o,39b,3h0,37a,3bn,3d1,3ef,3hh,34j,37o,3a4,3a5,3a1,2yg,2hk,2zk,37q,36t,3a5,399,3j4,3cv,34q,37i,38p,33k,2ie,37q,32b,301,37j,2zi,2h1,305,33i,313,35t,30v,3by,3c6,30r,34n,3bt,30t,3hc,2yj,34k,37x,3fo,3da,3b5,3cb,31z,34s,3e7,2vd,34g,31b,34t,36o,3cj,35i,2x8,34o,39v,33o,37i,38z,3c3,369,3hi,3ij,3o2,30l,3dj,36z,3iv,3b6,3ce,3ge,3i1,3gt,3cb,3bm,38e,3da,3ac,3ck,3a9,2zm,3bv,3au,3ba,37g,3bs,38w,3dy,35a,34x,364,3ct,3bs,33j,3ls,349,361,3b0,3d2,37i,30s,33z,368,3ki,39z,3ah,3ck,3b9,3l7,38a,3ho,3dt,3c0,3bd,3l7,3dp,35k,3fc,3i8,36k,3hg,35e,3cf,3fh,32u,30i,362,32h,3a8,36p,3ap,3be,391,3bf,39g,32v,2si,3aw,34l,2zm,2nt,37m,36i,39s,2zs,358,3do,3a0,2qd,37m,3d2,3c6,2yh,36s,3ip,39y,37w,34g,38f,35s,35y,2y2,30k,33p,3ad,318,3az,3jd,3ad,300,3dr,34v,2xc,2r7,2tl,3b3,3ce,2zy,2x8,3e5,32l,372,31h,341,33k,36q,3gd,39o,34p,390,3d0,3jj,3ga,34e,3di,3l7,382,3an,35t,32i,38k,38i,34q,2ym,38r,2tw,2nq,37q,37h,34l,3dy,2sd,3c9,3aq,3aq,2we,30a,389,35e,2zj,2x1,3cl,383,2wp,3bv,36m,3fz,349,2x1,374,2ur,37u,3e2,39i,32f,39o,3it,3b0,367,39a,37i,3hq,358,3f4,36s,311,34w,377,32v,3dg,31y,2x8,3bh,3fi,360,36e,388,39a,3hx,3dy,3fk,3cw,1ci"
+  },
+  {
+   "key": "7_126",
+   "bbox": [
+    126.0,
+    7.0,
+    126.5,
+    7.5
+   ],
+   "file": "places3-7_126.bin",
+   "size": 12467,
+   "rawBytes": 28737,
+   "count": 398,
+   "first": 93500,
+   "blocks": "nm,2sx,2y0,2ud,df"
+  },
+  {
+   "key": "7_126.5",
+   "bbox": [
+    126.5,
+    7.0,
+    127.0,
+    7.5
+   ],
+   "file": "places3-7_126.5.bin",
+   "size": 6157,
+   "rawBytes": 15767,
+   "count": 219,
+   "first": 93898,
+   "blocks": "d9,2jh,1ub"
+  },
+  {
+   "key": "7.5_116.5",
+   "bbox": [
+    116.5,
+    7.5,
+    117.0,
+    8.0
+   ],
+   "file": "places3-7.5_116.5.bin",
+   "size": 204,
+   "rawBytes": 226,
+   "count": 2,
+   "first": 94117,
+   "blocks": "1t,3v"
+  },
+  {
+   "key": "7.5_117",
+   "bbox": [
+    117.0,
+    7.5,
+    117.5,
+    8.0
+   ],
+   "file": "places3-7.5_117.bin",
+   "size": 1343,
+   "rawBytes": 3022,
+   "count": 46,
+   "first": 94119,
+   "blocks": "59,w2"
+  },
+  {
+   "key": "7.5_122",
+   "bbox": [
+    122.0,
+    7.5,
+    122.5,
+    8.0
+   ],
+   "file": "places3-7.5_122.bin",
+   "size": 11368,
+   "rawBytes": 27611,
+   "count": 407,
+   "first": 94165,
+   "blocks": "k6,2gs,2pf,2gu,kl"
+  },
+  {
+   "key": "7.5_122.5",
+   "bbox": [
+    122.5,
+    7.5,
+    123.0,
+    8.0
+   ],
+   "file": "places3-7.5_122.5.bin",
+   "size": 49733,
+   "rawBytes": 116307,
+   "count": 1692,
+   "first": 94572,
+   "blocks": "y7,2p5,2lp,2yt,2x8,34u,2ra,2q2,2t3,2qv,2vr,2sb,2x4,2t2,o3"
+  },
+  {
+   "key": "7.5_123",
+   "bbox": [
+    123.0,
+    7.5,
+    123.5,
+    8.0
+   ],
+   "file": "places3-7.5_123.bin",
+   "size": 112434,
+   "rawBytes": 255709,
+   "count": 3732,
+   "first": 96264,
+   "blocks": "1cc,30s,395,2or,2tk,2t7,32w,2x7,2zd,33c,31r,2wp,38a,2v7,2zf,2m5,2nm,2x9,2y6,2zz,2oa,2vz,2sj,32p,2nr,2zq,2yt,2y8,32m,2w8,ld"
+  },
+  {
+   "key": "7.5_123.5",
+   "bbox": [
+    123.5,
+    7.5,
+    124.0,
+    8.0
+   ],
+   "file": "places3-7.5_123.5.bin",
+   "size": 37099,
+   "rawBytes": 87511,
+   "count": 1269,
+   "first": 99996,
+   "blocks": "yl,2ms,2pr,2w8,32u,2nt,2p3,2ub,2s0,2s5,2l1"
+  },
+  {
+   "key": "7.5_124",
+   "bbox": [
+    124.0,
+    7.5,
+    124.5,
+    8.0
+   ],
+   "file": "places3-7.5_124.bin",
+   "size": 37580,
+   "rawBytes": 87189,
+   "count": 1246,
+   "first": 101265,
+   "blocks": "yi,32k,2j4,2pt,37v,2wt,306,2of,2vk,2yj,22l"
+  },
+  {
+   "key": "7.5_124.5",
+   "bbox": [
+    124.5,
+    7.5,
+    125.0,
+    8.0
+   ],
+   "file": "places3-7.5_124.5.bin",
+   "size": 42037,
+   "rawBytes": 98032,
+   "count": 1458,
+   "first": 102511,
+   "blocks": "101,2oi,2mm,2vd,2qj,32j,2gu,2qe,2q0,2ls,2s7,2xl,17d"
+  },
+  {
+   "key": "7.5_125",
+   "bbox": [
+    125.0,
+    7.5,
+    125.5,
+    8.0
+   ],
+   "file": "places3-7.5_125.bin",
+   "size": 94955,
+   "rawBytes": 217301,
+   "count": 3245,
+   "first": 103969,
+   "blocks": "19r,2vn,2qz,2xy,2nh,2v9,2qr,2vz,2uv,35c,2v3,32k,2qc,2pk,2nw,2mp,2yv,2tk,2xg,2ki,2x1,2k3,2y8,2xw,2wk,2ph,1bz"
+  },
+  {
+   "key": "7.5_125.5",
+   "bbox": [
+    125.5,
+    7.5,
+    126.0,
+    8.0
+   ],
+   "file": "places3-7.5_125.5.bin",
+   "size": 63480,
+   "rawBytes": 149203,
+   "count": 2101,
+   "first": 107214,
+   "blocks": "13d,33x,2uu,2s5,351,32f,359,31a,2wl,2ku,2oy,2qv,2vu,304,2jh,2tk,351,1fw"
+  },
+  {
+   "key": "7.5_126",
+   "bbox": [
+    126.0,
+    7.5,
+    126.5,
+    8.0
+   ],
+   "file": "places3-7.5_126.bin",
+   "size": 33510,
+   "rawBytes": 80343,
+   "count": 1141,
+   "first": 109315,
+   "blocks": "wa,2og,2m0,2zv,2xz,2u4,2o0,2mb,2ri,2ud"
+  },
+  {
+   "key": "7.5_126.5",
+   "bbox": [
+    126.5,
+    7.5,
+    127.0,
+    8.0
+   ],
+   "file": "places3-7.5_126.5.bin",
+   "size": 6741,
+   "rawBytes": 16904,
+   "count": 241,
+   "first": 110456,
+   "blocks": "go,2gq,29v"
+  },
+  {
+   "key": "8_117",
+   "bbox": [
+    117.0,
+    8.0,
+    117.5,
+    8.5
+   ],
+   "file": "places3-8_117.bin",
+   "size": 996,
+   "rawBytes": 2112,
+   "count": 33,
+   "first": 110697,
+   "blocks": "3z,np"
+  },
+  {
+   "key": "8_117.5",
+   "bbox": [
+    117.5,
+    8.0,
+    118.0,
+    8.5
+   ],
+   "file": "places3-8_117.5.bin",
+   "size": 94,
+   "rawBytes": 94,
+   "count": 1,
+   "first": 110730,
+   "blocks": "v,1r"
+  },
+  {
+   "key": "8_122",
+   "bbox": [
+    122.0,
+    8.0,
+    122.5,
+    8.5
+   ],
+   "file": "places3-8_122.bin",
+   "size": 1156,
+   "rawBytes": 2381,
+   "count": 32,
+   "first": 110731,
+   "blocks": "4c,rs"
+  },
+  {
+   "key": "8_122.5",
+   "bbox": [
+    122.5,
+    8.0,
+    123.0,
+    8.5
+   ],
+   "file": "places3-8_122.5.bin",
+   "size": 27678,
+   "rawBytes": 65766,
+   "count": 1002,
+   "first": 110763,
+   "blocks": "ss,2jx,2f3,2u3,2pe,2l7,2kf,2k1,2by"
+  },
+  {
+   "key": "8_123",
+   "bbox": [
+    123.0,
+    8.0,
+    123.5,
+    8.5
+   ],
+   "file": "places3-8_123.bin",
+   "size": 41848,
+   "rawBytes": 98090,
+   "count": 1456,
+   "first": 111765,
+   "blocks": "zg,2pi,2oe,2u9,2ra,2x2,2oz,2hr,2pk,2sn,2hm,2yu,196"
+  },
+  {
+   "key": "8_123.5",
+   "bbox": [
+    123.5,
+    8.0,
+    124.0,
+    8.5
+   ],
+   "file": "places3-8_123.5.bin",
+   "size": 133049,
+   "rawBytes": 296423,
+   "count": 4397,
+   "first": 113221,
+   "blocks": "1io,2ut,31u,2pp,2y8,2o1,2lt,2wm,2yx,32s,354,320,31p,343,2y6,366,334,30f,2yt,2ry,2zb,2yg,2uw,2xe,2os,2xs,2r7,35y,2pb,2y7,2xh,2r6,334,2tv,34p,1df"
+  },
+  {
+   "key": "8_124",
+   "bbox": [
+    124.0,
+    8.0,
+    124.5,
+    8.5
+   ],
+   "file": "places3-8_124.bin",
+   "size": 191436,
+   "rawBytes": 419602,
+   "count": 6093,
+   "first": 117618,
+   "blocks": "1h7,2zw,36b,38f,2vx,2z4,34m,2uw,2vq,2y7,39t,349,34f,315,36b,389,349,3ax,2z2,37t,30p,35b,3db,2z5,34o,31l,2xy,36a,2wc,3a5,36s,2xw,314,35j,2vu,32i,33h,330,30x,334,2zg,35l,2wx,2xa,35e,2u6,2wu,330,233"
+  },
+  {
+   "key": "8_124.5",
+   "bbox": [
+    124.5,
+    8.0,
+    125.0,
+    8.5
+   ],
+   "file": "places3-8_124.5.bin",
+   "size": 419079,
+   "rawBytes": 914371,
+   "count": 13102,
+   "first": 123711,
+   "blocks": "1it,388,31j,34g,3eo,36x,3cz,3g6,383,2mw,33q,3dq,3d3,2zw,376,35n,2vc,2p4,311,3ba,2z4,31v,38h,342,388,36e,2wp,354,39l,3a3,3cc,3f7,3ib,3fl,338,36g,35b,37f,36e,2xy,32i,36x,3d1,31z,37i,384,3d9,35d,395,300,37x,39a,370,33y,2sp,35v,2ui,2xs,2o1,3b1,34i,31m,31y,356,321,382,3ay,370,3a4,34u,371,36z,35n,3am,2yb,39r,2u8,3gk,37i,36f,30h,33u,2yv,31q,345,32c,31z,332,33y,312,2zv,2z0,386,2zk,36q,3bz,397,33v,39l,3a9,393,2u5,370,11x"
+  },
+  {
+   "key": "8_125",
+   "bbox": [
+    125.0,
+    8.0,
+    125.5,
+    8.5
+   ],
+   "file": "places3-8_125.bin",
+   "size": 65046,
+   "rawBytes": 150316,
+   "count": 2240,
+   "first": 136813,
+   "blocks": "14b,2ud,2lp,2sk,2hl,2ur,2v6,2zt,2uy,2t3,2ou,2l6,2ud,2pw,2v0,2mh,34o,2yn,1jk"
+  },
+  {
+   "key": "8_125.5",
+   "bbox": [
+    125.5,
+    8.0,
+    126.0,
+    8.5
+   ],
+   "file": "places3-8_125.5.bin",
+   "size": 14892,
+   "rawBytes": 34715,
+   "count": 492,
+   "first": 139053,
+   "blocks": "np,2r5,2sg,2q6,2k8"
+  },
+  {
+   "key": "8_126",
+   "bbox": [
+    126.0,
+    8.0,
+    126.5,
+    8.5
+   ],
+   "file": "places3-8_126.bin",
+   "size": 47264,
+   "rawBytes": 111113,
+   "count": 1648,
+   "first": 139545,
+   "blocks": "yw,2vy,2q8,2tj,2y9,2s3,2zk,2g8,2kv,2t7,2s6,2om,2mk,2et"
+  },
+  {
+   "key": "8.5_117",
+   "bbox": [
+    117.0,
+    8.5,
+    117.5,
+    9.0
+   ],
+   "file": "places3-8.5_117.bin",
+   "size": 4160,
+   "rawBytes": 9884,
+   "count": 139,
+   "first": 141193,
+   "blocks": "dl,2g2,dx"
+  },
+  {
+   "key": "8.5_117.5",
+   "bbox": [
+    117.5,
+    8.5,
+    118.0,
+    9.0
+   ],
+   "file": "places3-8.5_117.5.bin",
+   "size": 15952,
+   "rawBytes": 39143,
+   "count": 540,
+   "first": 141332,
+   "blocks": "ny,2iz,2s6,2s2,2s7,rs"
+  },
+  {
+   "key": "8.5_118",
+   "bbox": [
+    118.0,
+    8.5,
+    118.5,
+    9.0
+   ],
+   "file": "places3-8.5_118.bin",
+   "size": 696,
+   "rawBytes": 1178,
+   "count": 14,
+   "first": 141872,
+   "blocks": "43,f9"
+  },
+  {
+   "key": "8.5_123",
+   "bbox": [
+    123.0,
+    8.5,
+    123.5,
+    9.0
+   ],
+   "file": "places3-8.5_123.bin",
+   "size": 99801,
+   "rawBytes": 220826,
+   "count": 3285,
+   "first": 141886,
+   "blocks": "17r,325,34s,2pg,2ue,30f,2xr,2yd,2qw,334,31s,2rg,38f,2xe,2z9,2xu,2x4,30h,2zo,2vm,31p,2tc,2nu,2zm,303,2zt,23w"
+  },
+  {
+   "key": "8.5_123.5",
+   "bbox": [
+    123.5,
+    8.5,
+    124.0,
+    9.0
+   ],
+   "file": "places3-8.5_123.5.bin",
+   "size": 20835,
+   "rawBytes": 50007,
+   "count": 746,
+   "first": 145171,
+   "blocks": "rd,2lm,2q4,2ne,2m7,2hd,28q"
+  },
+  {
+   "key": "8.5_124",
+   "bbox": [
+    124.0,
+    8.5,
+    124.5,
+    9.0
+   ],
+   "file": "places3-8.5_124.bin",
+   "size": 20641,
+   "rawBytes": 47977,
+   "count": 696,
+   "first": 145917,
+   "blocks": "sc,2me,2x4,2x8,2mm,2q5,1bk"
+  },
+  {
+   "key": "8.5_124.5",
+   "bbox": [
+    124.5,
+    8.5,
+    125.0,
+    9.0
+   ],
+   "file": "places3-8.5_124.5.bin",
+   "size": 127089,
+   "rawBytes": 281532,
+   "count": 4170,
+   "first": 146613,
+   "blocks": "1ak,30g,368,2rf,2u2,2ow,2yj,350,2xp,34d,2ys,372,39n,2t7,2v6,36s,30a,357,2o3,31s,2vp,35a,2xq,2yk,2zg,347,2tu,2qb,32f,2p5,2y2,30l,2s3,1vu"
+  },
+  {
+   "key": "8.5_125",
+   "bbox": [
+    125.0,
+    8.5,
+    125.5,
+    9.0
+   ],
+   "file": "places3-8.5_125.bin",
+   "size": 57782,
+   "rawBytes": 130070,
+   "count": 1942,
+   "first": 150783,
+   "blocks": "11t,2uy,2si,2ig,2s0,2xp,31y,32m,2xn,2pw,2rw,2ws,2zp,2rr,2x0,2ua,o7"
+  },
+  {
+   "key": "8.5_125.5",
+   "bbox": [
+    125.5,
+    8.5,
+    126.0,
+    9.0
+   ],
+   "file": "places3-8.5_125.5.bin",
+   "size": 176906,
+   "rawBytes": 401566,
+   "count": 5789,
+   "first": 152725,
+   "blocks": "1bk,326,334,2zc,2mq,2yd,2y0,2wd,2ro,2sc,31y,2zv,39a,2wc,32g,35r,36v,2zv,36d,35z,33i,36d,36f,37m,2wp,2v9,2sk,2zv,2x0,2zz,33r,337,2yv,2t6,2xn,32x,2xy,2hl,2x7,2st,2zw,2vr,33u,2zl,32p,2y0,tr"
+  },
+  {
+   "key": "8.5_126",
+   "bbox": [
+    126.0,
+    8.5,
+    126.5,
+    9.0
+   ],
+   "file": "places3-8.5_126.bin",
+   "size": 28987,
+   "rawBytes": 70787,
+   "count": 1028,
+   "first": 158514,
+   "blocks": "tj,2it,2hk,2vv,2s1,2jc,2qk,2mf,2sh,6n"
+  },
+  {
+   "key": "9_117.5",
+   "bbox": [
+    117.5,
+    9.0,
+    118.0,
+    9.5
+   ],
+   "file": "places3-9_117.5.bin",
+   "size": 4752,
+   "rawBytes": 10800,
+   "count": 156,
+   "first": 159542,
+   "blocks": "co,2jo,ro"
+  },
+  {
+   "key": "9_118",
+   "bbox": [
+    118.0,
+    9.0,
+    118.5,
+    9.5
+   ],
+   "file": "places3-9_118.bin",
+   "size": 14336,
+   "rawBytes": 34027,
+   "count": 491,
+   "first": 159698,
+   "blocks": "p2,2pn,2v7,2jv,28h"
+  },
+  {
+   "key": "9_118.5",
+   "bbox": [
+    118.5,
+    9.0,
+    119.0,
+    9.5
+   ],
+   "file": "places3-9_118.5.bin",
+   "size": 5080,
+   "rawBytes": 11769,
+   "count": 163,
+   "first": 160189,
+   "blocks": "dg,2m9,xf"
+  },
+  {
+   "key": "9_122.5",
+   "bbox": [
+    122.5,
+    9.0,
+    123.0,
+    9.5
+   ],
+   "file": "places3-9_122.5.bin",
+   "size": 25517,
+   "rawBytes": 59452,
+   "count": 889,
+   "first": 160352,
+   "blocks": "tl,2k0,2m0,2sb,2v5,2m4,2sj,2n5"
+  },
+  {
+   "key": "9_123",
+   "bbox": [
+    123.0,
+    9.0,
+    123.5,
+    9.5
+   ],
+   "file": "places3-9_123.bin",
+   "size": 232736,
+   "rawBytes": 508964,
+   "count": 7535,
+   "first": 161241,
+   "blocks": "1hb,31d,36m,34v,31n,2xa,2ev,303,2wx,2x5,2xw,2t0,3a4,31b,35r,34d,37a,3b2,2ot,35p,2ys,345,3az,3dg,35o,2ze,30d,355,30e,37b,31j,30t,30g,2xk,339,325,308,3b2,2wl,36n,2v6,36y,317,2w6,32s,308,2rn,2wd,2pq,2kg,35o,30y,2wr,310,33i,387,2vs,331,32e,2hw"
+  },
+  {
+   "key": "9_123.5",
+   "bbox": [
+    123.5,
+    9.0,
+    124.0,
+    9.5
+   ],
+   "file": "places3-9_123.5.bin",
+   "size": 31831,
+   "rawBytes": 73578,
+   "count": 1127,
+   "first": 168776,
+   "blocks": "vw,2pl,2dl,2x6,2r5,2l9,2u2,2pk,2kr,278"
+  },
+  {
+   "key": "9_124.5",
+   "bbox": [
+    124.5,
+    9.0,
+    125.0,
+    9.5
+   ],
+   "file": "places3-9_124.5.bin",
+   "size": 29839,
+   "rawBytes": 70268,
+   "count": 1071,
+   "first": 169903,
+   "blocks": "tn,2l9,2l3,2ox,2ra,2im,2l5,2m5,2s9,12k"
+  },
+  {
+   "key": "9_125",
+   "bbox": [
+    125.0,
+    9.0,
+    125.5,
+    9.5
+   ],
+   "file": "places3-9_125.bin",
+   "size": 4503,
+   "rawBytes": 10538,
+   "count": 151,
+   "first": 170974,
+   "blocks": "cm,2jw,kl"
+  },
+  {
+   "key": "9_125.5",
+   "bbox": [
+    125.5,
+    9.0,
+    126.0,
+    9.5
+   ],
+   "file": "places3-9_125.5.bin",
+   "size": 50004,
+   "rawBytes": 112401,
+   "count": 1673,
+   "first": 171125,
+   "blocks": "125,31k,2qa,2pq,2qe,2ys,353,2qn,2rm,300,2u2,2rw,2oe,33i,az"
+  },
+  {
+   "key": "9_126",
+   "bbox": [
+    126.0,
+    9.0,
+    126.5,
+    9.5
+   ],
+   "file": "places3-9_126.bin",
+   "size": 30856,
+   "rawBytes": 71522,
+   "count": 1031,
+   "first": 172798,
+   "blocks": "u9,2v0,2x2,2sr,2tz,2v0,2zd,2s8,2o7,9b"
+  },
+  {
+   "key": "9.5_118",
+   "bbox": [
+    118.0,
+    9.5,
+    118.5,
+    10.0
+   ],
+   "file": "places3-9.5_118.bin",
+   "size": 1866,
+   "rawBytes": 4119,
+   "count": 57,
+   "first": 173829,
+   "blocks": "6x,18x"
+  },
+  {
+   "key": "9.5_118.5",
+   "bbox": [
+    118.5,
+    9.5,
+    119.0,
+    10.0
+   ],
+   "file": "places3-9.5_118.5.bin",
+   "size": 174864,
+   "rawBytes": 402585,
+   "count": 5674,
+   "first": 173886,
+   "blocks": "16j,381,31x,37n,2md,30f,2tk,2pq,2xk,33v,360,334,31l,331,363,2zy,30j,30c,303,35u,2zz,35o,33q,2xt,30m,358,2xt,2zs,374,2zy,2st,329,35m,2jh,32j,2zj,2ux,2x7,327,316,325,31u,2ze,2yx,31w,17r"
+  },
+  {
+   "key": "9.5_119",
+   "bbox": [
+    119.0,
+    9.5,
+    119.5,
+    10.0
+   ],
+   "file": "places3-9.5_119.bin",
+   "size": 550,
+   "rawBytes": 1101,
+   "count": 14,
+   "first": 179560,
+   "blocks": "2m,co"
+  },
+  {
+   "key": "9.5_121",
+   "bbox": [
+    121.0,
+    9.5,
+    121.5,
+    10.0
+   ],
+   "file": "places3-9.5_121.bin",
+   "size": 388,
+   "rawBytes": 659,
+   "count": 9,
+   "first": 179574,
+   "blocks": "2l,87"
+  },
+  {
+   "key": "9.5_122",
+   "bbox": [
+    122.0,
+    9.5,
+    122.5,
+    10.0
+   ],
+   "file": "places3-9.5_122.bin",
+   "size": 22370,
+   "rawBytes": 53868,
+   "count": 792,
+   "first": 179583,
+   "blocks": "nk,2k7,2kg,2kd,2qs,2t1,2nw,p5"
+  },
+  {
+   "key": "9.5_122.5",
+   "bbox": [
+    122.5,
+    9.5,
+    123.0,
+    10.0
+   ],
+   "file": "places3-9.5_122.5.bin",
+   "size": 57160,
+   "rawBytes": 132033,
+   "count": 1952,
+   "first": 180375,
+   "blocks": "132,2vn,2iv,2jk,2sy,33j,2wp,2yr,2rs,2m3,2sc,2tw,2xt,2xh,2pg,2xg,si"
+  },
+  {
+   "key": "9.5_123",
+   "bbox": [
+    123.0,
+    9.5,
+    123.5,
+    10.0
+   ],
+   "file": "places3-9.5_123.bin",
+   "size": 112450,
+   "rawBytes": 252196,
+   "count": 3920,
+   "first": 182327,
+   "blocks": "1ds,2w3,2or,2mk,2kt,2tf,2jn,2ha,2w0,2wt,362,2uo,2sq,2vi,2x2,2ru,2tx,2r9,2rv,2tc,2q5,2vv,2q5,2wn,2wy,2k5,2r0,2ty,2lo,2qx,2w4,1ut"
+  },
+  {
+   "key": "9.5_123.5",
+   "bbox": [
+    123.5,
+    9.5,
+    124.0,
+    10.0
+   ],
+   "file": "places3-9.5_123.5.bin",
+   "size": 295030,
+   "rawBytes": 647948,
+   "count": 9654,
+   "first": 186247,
+   "blocks": "1i8,346,35y,2hn,2ph,32d,30c,2u0,2l1,2ro,2zs,311,37o,2wd,2vw,2ux,2tx,2jq,2o4,2zs,33a,33j,336,324,2mw,31y,33q,364,3h7,36n,36s,3e1,31i,36l,2vj,2yc,39o,3bw,3ax,2zg,30s,2tn,357,2vf,31m,2qr,36q,32n,30r,30k,33c,32n,2qm,2jg,2zz,37g,2ve,30e,35g,2wf,2vk,2nl,32r,2zt,37c,32s,354,2wu,2vk,31s,31t,31c,2wp,2wg,32u,37u,1ev"
+  },
+  {
+   "key": "9.5_124",
+   "bbox": [
+    124.0,
+    9.5,
+    124.5,
+    10.0
+   ],
+   "file": "places3-9.5_124.bin",
+   "size": 91378,
+   "rawBytes": 208661,
+   "count": 3253,
+   "first": 195901,
+   "blocks": "1c8,2vd,2uh,2hh,2sh,24l,2dz,2in,2rr,2pq,319,2qf,2vg,30k,2rh,2es,2pk,2ux,2yd,2ou,2w1,2ch,2sz,2t6,2nn,2qp,1d2"
+  },
+  {
+   "key": "9.5_124.5",
+   "bbox": [
+    124.5,
+    9.5,
+    125.0,
+    10.0
+   ],
+   "file": "places3-9.5_124.5.bin",
+   "size": 10360,
+   "rawBytes": 23755,
+   "count": 373,
+   "first": 199154,
+   "blocks": "jf,2e6,2oc,2dv"
+  },
+  {
+   "key": "9.5_125",
+   "bbox": [
+    125.0,
+    9.5,
+    125.5,
+    10.0
+   ],
+   "file": "places3-9.5_125.bin",
+   "size": 67897,
+   "rawBytes": 156758,
+   "count": 2227,
+   "first": 199527,
+   "blocks": "119,31n,2vo,2n1,2xv,318,348,38f,326,2s6,2pm,32n,2t5,2vx,2t0,38m,2og,34i,1aj"
+  },
+  {
+   "key": "9.5_125.5",
+   "bbox": [
+    125.5,
+    9.5,
+    126.0,
+    10.0
+   ],
+   "file": "places3-9.5_125.5.bin",
+   "size": 39023,
+   "rawBytes": 89408,
+   "count": 1317,
+   "first": 201754,
+   "blocks": "zx,2z6,2jx,2n6,2yc,30r,2vo,2sg,2wl,2r9,2pk,x8"
+  },
+  {
+   "key": "9.5_126",
+   "bbox": [
+    126.0,
+    9.5,
+    126.5,
+    10.0
+   ],
+   "file": "places3-9.5_126.bin",
+   "size": 39939,
+   "rawBytes": 95668,
+   "count": 1474,
+   "first": 203071,
+   "blocks": "ti,2jw,2f4,2jn,2q0,2om,2kr,2nd,2j9,2mj,2mx,2ie,1jh"
+  },
+  {
+   "key": "10_118.5",
+   "bbox": [
+    118.5,
+    10.0,
+    119.0,
+    10.5
+   ],
+   "file": "places3-10_118.5.bin",
+   "size": 2990,
+   "rawBytes": 7352,
+   "count": 105,
+   "first": 204545,
+   "blocks": "8j,22j"
+  },
+  {
+   "key": "10_119",
+   "bbox": [
+    119.0,
+    10.0,
+    119.5,
+    10.5
+   ],
+   "file": "places3-10_119.bin",
+   "size": 15836,
+   "rawBytes": 37062,
+   "count": 548,
+   "first": 204650,
+   "blocks": "l9,2q6,2pi,2nf,2ng,w4"
+  },
+  {
+   "key": "10_119.5",
+   "bbox": [
+    119.5,
+    10.0,
+    120.0,
+    10.5
+   ],
+   "file": "places3-10_119.5.bin",
+   "size": 614,
+   "rawBytes": 1113,
+   "count": 16,
+   "first": 205198,
+   "blocks": "37,dv"
+  },
+  {
+   "key": "10_121.5",
+   "bbox": [
+    121.5,
+    10.0,
+    122.0,
+    10.5
+   ],
+   "file": "places3-10_121.5.bin",
+   "size": 3530,
+   "rawBytes": 7992,
+   "count": 116,
+   "first": 205214,
+   "blocks": "bk,2ei"
+  },
+  {
+   "key": "10_122",
+   "bbox": [
+    122.0,
+    10.0,
+    122.5,
+    10.5
+   ],
+   "file": "places3-10_122.bin",
+   "size": 1427,
+   "rawBytes": 2952,
+   "count": 42,
+   "first": 205330,
+   "blocks": "6i,x5"
+  },
+  {
+   "key": "10_122.5",
+   "bbox": [
+    122.5,
+    10.0,
+    123.0,
+    10.5
+   ],
+   "file": "places3-10_122.5.bin",
+   "size": 82575,
+   "rawBytes": 184212,
+   "count": 2730,
+   "first": 205372,
+   "blocks": "14s,2y4,2wj,2me,2k1,2xo,32t,369,364,2n9,2zw,34x,2kp,2vb,32a,2zq,2u5,34u,2o5,2z0,316,317,18k"
+  },
+  {
+   "key": "10_123",
+   "bbox": [
+    123.0,
+    10.0,
+    123.5,
+    10.5
+   ],
+   "file": "places3-10_123.bin",
+   "size": 83280,
+   "rawBytes": 185219,
+   "count": 2769,
+   "first": 208102,
+   "blocks": "1a6,2w8,2rr,2uf,2lp,2xl,30d,33g,2zk,2s5,34y,2v5,2rw,2t4,2xb,2xe,2qt,2zx,2q7,326,2ww,30v,25e"
+  },
+  {
+   "key": "10_123.5",
+   "bbox": [
+    123.5,
+    10.0,
+    124.0,
+    10.5
+   ],
+   "file": "places3-10_123.5.bin",
+   "size": 1700832,
+   "rawBytes": 3628630,
+   "count": 52399,
+   "first": 210871,
+   "blocks": "24o,3du,367,3d0,39b,2qf,2iv,3dq,38c,3ci,3ei,3dn,3es,3fa,3fd,3gp,2zl,37c,3eq,36y,3a0,3gs,3fc,33x,3cu,3ec,2yz,38m,3jb,3hb,3c9,3ln,395,3cs,2sw,2y9,33m,2x4,2t2,2r6,2la,2qm,2ps,316,33l,3cm,38d,3gg,3b5,3cf,3cp,3gz,3cy,334,31m,39b,38s,320,310,3e3,2vs,2sj,34j,31b,34i,2u2,2ua,2xq,2v6,32z,2p2,36n,2za,34v,360,3ar,36w,31h,3dz,3bn,39v,3be,34n,3iy,38j,3hq,39i,392,396,32f,2xr,32s,39l,2z2,30j,3g8,373,3e7,35n,39x,384,3dm,2st,2wb,3az,353,3d9,36m,39x,38x,3e8,3d1,3ei,3cx,3a5,36j,3kh,3fg,30h,3di,3hm,3i7,3rg,3i4,2xy,3gj,35e,3kj,3ln,3ck,3b0,3p6,332,3ea,3ep,3cj,34c,39f,3en,3dx,3ic,34h,3dv,3dp,3gb,3cm,2qw,39k,3as,3fc,3ji,3ak,3a5,3i6,310,3js,3an,3a1,2yf,2z4,3ea,3gi,352,367,3ae,3ch,36x,3ew,34y,34x,3bq,362,37r,39c,37w,3dg,3pb,3eu,30c,3ci,3dk,3es,39c,3fn,3f6,3ka,3fv,3fm,31u,30i,3b5,3go,33b,35v,37c,31i,32e,3bz,3ai,38e,3b0,3es,3cu,3ai,3b5,34f,2x0,326,2v3,31a,337,35m,3jb,3f4,3bu,31l,3ag,3j4,334,389,32x,397,32e,2x1,2t0,34p,30u,38q,2u3,2wq,2r9,34u,334,36v,3d1,3bh,3cl,384,37y,3d0,32z,2rn,36m,3b9,2tl,3bj,33x,33q,3bq,3b3,35y,35u,2yz,373,3kx,30g,3gk,3b6,3da,3cg,3fa,36a,36b,3cm,39l,3jd,3bf,39r,3be,36j,2xs,3d9,33p,2qj,2uj,305,2yr,312,36x,3f0,363,3ej,3a7,3fh,2zq,31z,369,31m,2y3,2vd,3ep,38q,3ae,3ct,2vx,2vf,36z,34n,3b0,3f7,3gr,36n,3ds,3cw,39o,3c6,35u,3ed,34r,3di,2zb,355,3ao,3fr,31u,3ao,33r,34j,2zd,2oj,2tm,2s4,2vx,3am,3de,3dh,333,3do,2xz,332,3a3,30c,2zr,2ty,2vq,33c,38q,2v8,334,3bq,3fc,2zy,3a9,3br,2v9,2xp,3f2,32i,2wi,34e,36v,335,317,3az,3ii,36g,2p9,2wz,2qj,2xq,2y8,376,3a2,3ch,3by,2z1,3cn,388,32k,38n,34r,3av,33z,306,39c,37d,38q,36l,3eq,36k,2vl,376,2zp,3a5,3cb,2md,30f,32x,2vv,3ae,355,3bk,32k,2v1,39h,34i,3dl,3at,2x3,39m,2nx,3b2,3bp,35u,3hd,3h9,38k,3i2,3gn,3bi,1ak"
+  },
+  {
+   "key": "10_124",
+   "bbox": [
+    124.0,
+    10.0,
+    124.5,
+    10.5
+   ],
+   "file": "places3-10_124.bin",
+   "size": 96448,
+   "rawBytes": 211012,
+   "count": 3217,
+   "first": 263270,
+   "blocks": "1bf,2up,2w4,2q4,2s3,2qc,334,2wi,36y,32h,2ye,2z0,322,2wa,2vl,31g,2yv,2yx,2s9,2v1,2mg,2zb,2wx,2qb,2r2,2yl,ix"
+  },
+  {
+   "key": "10_124.5",
+   "bbox": [
+    124.5,
+    10.0,
+    125.0,
+    10.5
+   ],
+   "file": "places3-10_124.5.bin",
+   "size": 77878,
+   "rawBytes": 173472,
+   "count": 2655,
+   "first": 266487,
+   "blocks": "18j,2wu,2sd,2p2,2e2,2yp,2xy,30y,2yh,2j1,34e,31i,2lj,2ud,2t3,2qj,2za,2ts,2o3,2v3,2vc,2af"
+  },
+  {
+   "key": "10_125",
+   "bbox": [
+    125.0,
+    10.0,
+    125.5,
+    10.5
+   ],
+   "file": "places3-10_125.bin",
+   "size": 31010,
+   "rawBytes": 73153,
+   "count": 1081,
+   "first": 269142,
+   "blocks": "y3,2pj,2ko,2u3,2r8,2lg,2qk,2ep,2wv,1g9"
+  },
+  {
+   "key": "10_125.5",
+   "bbox": [
+    125.5,
+    10.0,
+    126.0,
+    10.5
+   ],
+   "file": "places3-10_125.5.bin",
+   "size": 9337,
+   "rawBytes": 22916,
+   "count": 327,
+   "first": 270223,
+   "blocks": "jb,2jj,2nh,1h2"
+  },
+  {
+   "key": "10_126",
+   "bbox": [
+    126.0,
+    10.0,
+    126.5,
+    10.5
+   ],
+   "file": "places3-10_126.bin",
+   "size": 2905,
+   "rawBytes": 7240,
+   "count": 100,
+   "first": 270550,
+   "blocks": "a3,1ym"
+  },
+  {
+   "key": "10.5_119",
+   "bbox": [
+    119.0,
+    10.5,
+    119.5,
+    11.0
+   ],
+   "file": "places3-10.5_119.bin",
+   "size": 8658,
+   "rawBytes": 20804,
+   "count": 300,
+   "first": 270650,
+   "blocks": "fu,2jz,2jj,156"
+  },
+  {
+   "key": "10.5_119.5",
+   "bbox": [
+    119.5,
+    10.5,
+    120.0,
+    11.0
+   ],
+   "file": "places3-10.5_119.5.bin",
+   "size": 4959,
+   "rawBytes": 11461,
+   "count": 168,
+   "first": 270950,
+   "blocks": "d6,2l8,vd"
+  },
+  {
+   "key": "10.5_120",
+   "bbox": [
+    120.0,
+    10.5,
+    120.5,
+    11.0
+   ],
+   "file": "places3-10.5_120.bin",
+   "size": 230,
+   "rawBytes": 291,
+   "count": 4,
+   "first": 271118,
+   "blocks": "23,4b"
+  },
+  {
+   "key": "10.5_120.5",
+   "bbox": [
+    120.5,
+    10.5,
+    121.0,
+    11.0
+   ],
+   "file": "places3-10.5_120.5.bin",
+   "size": 289,
+   "rawBytes": 530,
+   "count": 7,
+   "first": 271122,
+   "blocks": "1j,6i"
+  },
+  {
+   "key": "10.5_121",
+   "bbox": [
+    121.0,
+    10.5,
+    121.5,
+    11.0
+   ],
+   "file": "places3-10.5_121.bin",
+   "size": 2582,
+   "rawBytes": 5827,
+   "count": 97,
+   "first": 271129,
+   "blocks": "90,1qq"
+  },
+  {
+   "key": "10.5_121.5",
+   "bbox": [
+    121.5,
+    10.5,
+    122.0,
+    11.0
+   ],
+   "file": "places3-10.5_121.5.bin",
+   "size": 48015,
+   "rawBytes": 108575,
+   "count": 1559,
+   "first": 271226,
+   "blocks": "z8,340,2q5,2rf,31g,2w6,2xc,31a,2vx,2z6,31t,2xx,30d,pl"
+  },
+  {
+   "key": "10.5_122",
+   "bbox": [
+    122.0,
+    10.5,
+    122.5,
+    11.0
+   ],
+   "file": "places3-10.5_122.bin",
+   "size": 117026,
+   "rawBytes": 250202,
+   "count": 3825,
+   "first": 272785,
+   "blocks": "1db,350,2yl,2la,2wp,2kh,2gi,2oh,3bg,323,39j,35g,33e,2v7,33s,34u,2w8,30o,2zv,2qn,309,31n,31y,390,2ra,2ul,31f,3ax,2v6,30p,2sg"
+  },
+  {
+   "key": "10.5_122.5",
+   "bbox": [
+    122.5,
+    10.5,
+    123.0,
+    11.0
+   ],
+   "file": "places3-10.5_122.5.bin",
+   "size": 936871,
+   "rawBytes": 2007510,
+   "count": 29165,
+   "first": 276610,
+   "blocks": "214,39u,3ao,2iu,34t,3av,38l,3cp,39m,3ce,36o,31q,3a3,383,3bw,3gb,31x,3ab,2vj,31n,2um,2x9,2rr,2jw,317,34a,3e2,35l,367,3g9,32v,33q,2yp,29q,2so,32j,2z4,30v,2vt,2kg,2yt,37n,33n,3cd,34s,36b,2yl,3dm,34f,33s,30r,379,3bu,37x,36k,3a3,38x,36g,31y,35g,3cf,3br,34l,3cg,3of,3cz,2xb,373,3k6,36g,3cy,39q,3i6,35b,3eg,3cg,31f,3ct,3ah,2zh,3c6,3b6,34f,3ck,37l,2vy,39p,2zc,32h,3ij,39k,379,36n,38i,3fj,35k,37k,31q,2xb,323,2xs,3ks,324,3dk,2sb,3ez,35k,37j,3ey,2wx,3bn,3cq,3bw,3b3,3bk,3ao,3bm,3cv,37w,2up,34x,2wv,36z,374,3fp,34m,37v,3gl,39r,2tt,343,394,38j,3au,392,2v5,30b,36z,30i,3bc,31a,36v,33z,34y,3a5,392,3ac,34k,3a4,33i,39q,39j,38x,30k,37t,30x,366,2zf,37v,3aw,32m,368,3c8,2z3,2wy,3a9,371,31o,2on,35m,37u,39r,3d0,3d1,3j8,36i,2um,380,321,3h4,38r,312,2rm,34h,3az,354,31w,2ud,34p,38h,3e1,2r3,3bk,34w,36h,37q,30s,2yu,38x,2xu,32u,2z4,2xr,35w,34p,380,2yx,3ik,334,33k,379,36n,36q,3kf,38q,2yo,31q,3aj,3b1,2mo,379,3f5,37i,2sw,3f4,3bh,39p,36v,2wn"
+  },
+  {
+   "key": "10.5_123",
+   "bbox": [
+    123.0,
+    10.5,
+    123.5,
+    11.0
+   ],
+   "file": "places3-10.5_123.bin",
+   "size": 130117,
+   "rawBytes": 286103,
+   "count": 4250,
+   "first": 305775,
+   "blocks": "1bm,375,386,2uk,2rd,2ql,2qd,2ps,314,357,30g,38e,301,35q,2zc,2ye,332,32c,2wn,2xq,2zr,34r,2vk,2y3,30g,32q,307,2t8,2wr,2ze,2u5,30o,2wj,30w,td"
+  },
+  {
+   "key": "10.5_123.5",
+   "bbox": [
+    123.5,
+    10.5,
+    124.0,
+    11.0
+   ],
+   "file": "places3-10.5_123.5.bin",
+   "size": 50952,
+   "rawBytes": 114997,
+   "count": 1756,
+   "first": 310025,
+   "blocks": "10k,2w0,2ia,2m7,2wr,2we,33f,2ok,2ls,2vi,2vp,2uj,2mz,2o3,26n"
+  },
+  {
+   "key": "10.5_124",
+   "bbox": [
+    124.0,
+    10.5,
+    124.5,
+    11.0
+   ],
+   "file": "places3-10.5_124.bin",
+   "size": 69324,
+   "rawBytes": 150783,
+   "count": 2354,
+   "first": 311781,
+   "blocks": "13x,2zb,2pg,2nb,2jz,2t2,2ju,32z,2xm,2zi,2zu,2ym,2vg,2wk,2qw,2v9,2rc,2sp,2wb,1bu"
+  },
+  {
+   "key": "10.5_124.5",
+   "bbox": [
+    124.5,
+    10.5,
+    125.0,
+    11.0
+   ],
+   "file": "places3-10.5_124.5.bin",
+   "size": 66026,
+   "rawBytes": 149497,
+   "count": 2264,
+   "first": 314135,
+   "blocks": "12h,2xj,2my,2w3,2hz,2ld,2z4,32l,2sq,2ul,2wh,2km,2to,31j,2ui,2nc,2vd,30u,1we"
+  },
+  {
+   "key": "10.5_125",
+   "bbox": [
+    125.0,
+    10.5,
+    125.5,
+    11.0
+   ],
+   "file": "places3-10.5_125.bin",
+   "size": 17107,
+   "rawBytes": 37812,
+   "count": 586,
+   "first": 316399,
+   "blocks": "pf,2j7,2or,2tu,2pl,1qf"
+  },
+  {
+   "key": "10.5_125.5",
+   "bbox": [
+    125.5,
+    10.5,
+    126.0,
+    11.0
+   ],
+   "file": "places3-10.5_125.5.bin",
+   "size": 2272,
+   "rawBytes": 5928,
+   "count": 84,
+   "first": 316985,
+   "blocks": "7p,1jf"
+  },
+  {
+   "key": "11_119",
+   "bbox": [
+    119.0,
+    11.0,
+    119.5,
+    11.5
+   ],
+   "file": "places3-11_119.bin",
+   "size": 41355,
+   "rawBytes": 99814,
+   "count": 1558,
+   "first": 317069,
+   "blocks": "s9,2kn,2hy,2he,2i2,2j2,2nw,2md,2kv,2gu,2fu,2jg,2m0,m7"
+  },
+  {
+   "key": "11_119.5",
+   "bbox": [
+    119.5,
+    11.0,
+    120.0,
+    11.5
+   ],
+   "file": "places3-11_119.5.bin",
+   "size": 3661,
+   "rawBytes": 8720,
+   "count": 124,
+   "first": 318627,
+   "blocks": "bv,2hu"
+  },
+  {
+   "key": "11_120",
+   "bbox": [
+    120.0,
+    11.0,
+    120.5,
+    11.5
+   ],
+   "file": "places3-11_120.bin",
+   "size": 258,
+   "rawBytes": 353,
+   "count": 5,
+   "first": 318751,
+   "blocks": "29,4x"
+  },
+  {
+   "key": "11_120.5",
+   "bbox": [
+    120.5,
+    11.0,
+    121.0,
+    11.5
+   ],
+   "file": "places3-11_120.5.bin",
+   "size": 1188,
+   "rawBytes": 2677,
+   "count": 39,
+   "first": 318756,
+   "blocks": "57,rt"
+  },
+  {
+   "key": "11_121.5",
+   "bbox": [
+    121.5,
+    11.0,
+    122.0,
+    11.5
+   ],
+   "file": "places3-11_121.5.bin",
+   "size": 158,
+   "rawBytes": 180,
+   "count": 2,
+   "first": 318795,
+   "blocks": "16,38"
+  },
+  {
+   "key": "11_122",
+   "bbox": [
+    122.0,
+    11.0,
+    122.5,
+    11.5
+   ],
+   "file": "places3-11_122.bin",
+   "size": 36627,
+   "rawBytes": 82783,
+   "count": 1272,
+   "first": 318797,
+   "blocks": "zz,2tm,2hm,2mw,33i,2ru,2fx,2r6,2ra,2t9,2oe"
+  },
+  {
+   "key": "11_122.5",
+   "bbox": [
+    122.5,
+    11.0,
+    123.0,
+    11.5
+   ],
+   "file": "places3-11_122.5.bin",
+   "size": 102853,
+   "rawBytes": 231025,
+   "count": 3500,
+   "first": 320069,
+   "blocks": "1cm,2r2,2z7,2ht,2t9,2ii,2h9,2wr,2mo,33z,2wm,373,31r,2xg,31g,2ur,2i7,2u5,2vv,30a,2qz,2uo,2zk,2ct,2zg,2vj,2zz,34m,16v"
+  },
+  {
+   "key": "11_123",
+   "bbox": [
+    123.0,
+    11.0,
+    123.5,
+    11.5
+   ],
+   "file": "places3-11_123.bin",
+   "size": 37930,
+   "rawBytes": 86035,
+   "count": 1310,
+   "first": 323569,
+   "blocks": "y5,2ls,2ik,2ju,2qg,2qo,323,2zw,2nw,2rx,2w6,s9"
+  },
+  {
+   "key": "11_123.5",
+   "bbox": [
+    123.5,
+    11.0,
+    124.0,
+    11.5
+   ],
+   "file": "places3-11_123.5.bin",
+   "size": 58689,
+   "rawBytes": 134589,
+   "count": 1990,
+   "first": 324879,
+   "blocks": "128,2tz,2et,2uv,30b,2x5,31b,33c,2q9,2pi,2xq,2tb,31o,2k2,2sx,2wy,1jy"
+  },
+  {
+   "key": "11_124",
+   "bbox": [
+    124.0,
+    11.0,
+    124.5,
+    11.5
+   ],
+   "file": "places3-11_124.bin",
+   "size": 66193,
+   "rawBytes": 149869,
+   "count": 2276,
+   "first": 326869,
+   "blocks": "14q,31r,2n0,2kq,2l6,2vx,31y,2z6,2yu,301,2jl,2u9,2tq,2pb,2ry,2pv,2mo,2r0,2f4"
+  },
+  {
+   "key": "11_124.5",
+   "bbox": [
+    124.5,
+    11.0,
+    125.0,
+    11.5
+   ],
+   "file": "places3-11_124.5.bin",
+   "size": 178058,
+   "rawBytes": 379728,
+   "count": 5651,
+   "first": 329145,
+   "blocks": "1ec,32r,399,32r,2z3,2pv,2vr,2bn,2tq,2os,33b,32v,35d,3dl,398,3ba,351,386,2tt,334,37d,39w,3ab,2y8,34h,2wd,3eb,35l,34r,32z,2zi,31x,2y7,3aa,396,32x,2kp,36o,30e,31a,33q,3d1,37u,33j,38k,oj"
+  },
+  {
+   "key": "11_125",
+   "bbox": [
+    125.0,
+    11.0,
+    125.5,
+    11.5
+   ],
+   "file": "places3-11_125.bin",
+   "size": 115221,
+   "rawBytes": 251861,
+   "count": 3765,
+   "first": 334796,
+   "blocks": "196,326,37e,2ll,2ym,2iw,2po,31s,32t,35v,36v,2y1,2xs,36l,384,2vv,2s3,2t0,32a,32j,2xc,302,2xc,2q4,2z2,33z,2zk,2uy,332,36t,1fc"
+  },
+  {
+   "key": "11_125.5",
+   "bbox": [
+    125.5,
+    11.0,
+    126.0,
+    11.5
+   ],
+   "file": "places3-11_125.5.bin",
+   "size": 18220,
+   "rawBytes": 42583,
+   "count": 635,
+   "first": 338561,
+   "blocks": "qn,2if,2rx,2q5,2tr,2h9"
+  },
+  {
+   "key": "11.5_119.5",
+   "bbox": [
+    119.5,
+    11.5,
+    120.0,
+    12.0
+   ],
+   "file": "places3-11.5_119.5.bin",
+   "size": 1537,
+   "rawBytes": 3272,
+   "count": 48,
+   "first": 339196,
+   "blocks": "6h,108"
+  },
+  {
+   "key": "11.5_120",
+   "bbox": [
+    120.0,
+    11.5,
+    120.5,
+    12.0
+   ],
+   "file": "places3-11.5_120.bin",
+   "size": 19363,
+   "rawBytes": 45789,
+   "count": 721,
+   "first": 339244,
+   "blocks": "nf,2e6,2e1,2jt,2j3,2l6,1u7"
+  },
+  {
+   "key": "11.5_121",
+   "bbox": [
+    121.0,
+    11.5,
+    121.5,
+    12.0
+   ],
+   "file": "places3-11.5_121.bin",
+   "size": 457,
+   "rawBytes": 803,
+   "count": 11,
+   "first": 339965,
+   "blocks": "3j,96"
+  },
+  {
+   "key": "11.5_121.5",
+   "bbox": [
+    121.5,
+    11.5,
+    122.0,
+    12.0
+   ],
+   "file": "places3-11.5_121.5.bin",
+   "size": 96472,
+   "rawBytes": 247088,
+   "count": 3660,
+   "first": 339976,
+   "blocks": "13o,2kq,2ms,2ga,2jv,2gq,2bj,2ep,2hi,2gq,2ls,2j0,2oa,2jg,2l3,2l3,2nm,2m6,2g3,2qx,2l5,2gm,2fa,2ql,2oo,2lh,2h5,2qc,2pr,1kw"
+  },
+  {
+   "key": "11.5_122",
+   "bbox": [
+    122.0,
+    11.5,
+    122.5,
+    12.0
+   ],
+   "file": "places3-11.5_122.bin",
+   "size": 129909,
+   "rawBytes": 285103,
+   "count": 4365,
+   "first": 343636,
+   "blocks": "1ae,2vj,2u4,2wb,2v2,2iz,33s,2lc,2vb,31c,2y3,31i,34b,2wk,2t1,2vv,34s,2us,2zt,2oj,2qn,2yi,2w7,2x8,2tb,2zi,307,2wl,2wz,2y7,2ya,2le,2xw,2y1,345,c8"
+  },
+  {
+   "key": "11.5_122.5",
+   "bbox": [
+    122.5,
+    11.5,
+    123.0,
+    12.0
+   ],
+   "file": "places3-11.5_122.5.bin",
+   "size": 82564,
+   "rawBytes": 183132,
+   "count": 2764,
+   "first": 348001,
+   "blocks": "128,2wi,2tr,2uk,2lg,2sc,301,2w9,2zv,30c,2sj,2wv,2vm,2vo,2tb,2wg,2uf,2xl,2wg,309,30o,32e,1u0"
+  },
+  {
+   "key": "11.5_123",
+   "bbox": [
+    123.0,
+    11.5,
+    123.5,
+    12.0
+   ],
+   "file": "places3-11.5_123.bin",
+   "size": 7861,
+   "rawBytes": 19007,
+   "count": 280,
+   "first": 350765,
+   "blocks": "g8,2eb,2lt,m1"
+  },
+  {
+   "key": "11.5_123.5",
+   "bbox": [
+    123.5,
+    11.5,
+    124.0,
+    12.0
+   ],
+   "file": "places3-11.5_123.5.bin",
+   "size": 7528,
+   "rawBytes": 18258,
+   "count": 261,
+   "first": 351045,
+   "blocks": "ia,2m4,2iz,5r"
+  },
+  {
+   "key": "11.5_124",
+   "bbox": [
+    124.0,
+    11.5,
+    124.5,
+    12.0
+   ],
+   "file": "places3-11.5_124.bin",
+   "size": 27546,
+   "rawBytes": 63312,
+   "count": 944,
+   "first": 351306,
+   "blocks": "vt,2po,2hw,2xa,2tu,2n0,2wj,2qn,14j"
+  },
+  {
+   "key": "11.5_124.5",
+   "bbox": [
+    124.5,
+    11.5,
+    125.0,
+    12.0
+   ],
+   "file": "places3-11.5_124.5.bin",
+   "size": 46906,
+   "rawBytes": 109055,
+   "count": 1644,
+   "first": 352250,
+   "blocks": "14g,2s7,2jc,2dw,2iu,2ty,2xa,2wu,2le,2un,2wr,2m0,2tg,2dz"
+  },
+  {
+   "key": "11.5_125",
+   "bbox": [
+    125.0,
+    11.5,
+    125.5,
+    12.0
+   ],
+   "file": "places3-11.5_125.bin",
+   "size": 39252,
+   "rawBytes": 89302,
+   "count": 1330,
+   "first": 353894,
+   "blocks": "11x,2v6,2j7,2ju,2vk,2vi,2zi,2wo,2of,2u8,2th,1aw"
+  },
+  {
+   "key": "11.5_125.5",
+   "bbox": [
+    125.5,
+    11.5,
+    126.0,
+    12.0
+   ],
+   "file": "places3-11.5_125.5.bin",
+   "size": 647,
+   "rawBytes": 1105,
+   "count": 16,
+   "first": 355224,
+   "blocks": "3o,eb"
+  },
+  {
+   "key": "12_119.5",
+   "bbox": [
+    119.5,
+    12.0,
+    120.0,
+    12.5
+   ],
+   "file": "places3-12_119.5.bin",
+   "size": 5435,
+   "rawBytes": 12964,
+   "count": 189,
+   "first": 355240,
+   "blocks": "db,2it,1av"
+  },
+  {
+   "key": "12_120",
+   "bbox": [
+    120.0,
+    12.0,
+    120.5,
+    12.5
+   ],
+   "file": "places3-12_120.bin",
+   "size": 13994,
+   "rawBytes": 31863,
+   "count": 505,
+   "first": 355429,
+   "blocks": "kl,2l3,2j6,2nr,2g5"
+  },
+  {
+   "key": "12_120.5",
+   "bbox": [
+    120.5,
+    12.0,
+    121.0,
+    12.5
+   ],
+   "file": "places3-12_120.5.bin",
+   "size": 1882,
+   "rawBytes": 4135,
+   "count": 53,
+   "first": 355934,
+   "blocks": "7m,18o"
+  },
+  {
+   "key": "12_121",
+   "bbox": [
+    121.0,
+    12.0,
+    121.5,
+    12.5
+   ],
+   "file": "places3-12_121.bin",
+   "size": 38791,
+   "rawBytes": 90543,
+   "count": 1300,
+   "first": 355987,
+   "blocks": "z1,2ls,2m6,30v,2wn,2wm,2vt,30t,2y8,2i5,2x8,m9"
+  },
+  {
+   "key": "12_121.5",
+   "bbox": [
+    121.5,
+    12.0,
+    122.0,
+    12.5
+   ],
+   "file": "places3-12_121.5.bin",
+   "size": 25201,
+   "rawBytes": 58540,
+   "count": 836,
+   "first": 357287,
+   "blocks": "sr,2o6,2yh,2w8,2vc,2rx,2vc,1lu"
+  },
+  {
+   "key": "12_122",
+   "bbox": [
+    122.0,
+    12.0,
+    122.5,
+    12.5
+   ],
+   "file": "places3-12_122.bin",
+   "size": 10197,
+   "rawBytes": 24494,
+   "count": 359,
+   "first": 358123,
+   "blocks": "ga,2l0,2m8,27r"
+  },
+  {
+   "key": "12_122.5",
+   "bbox": [
+    122.5,
+    12.0,
+    123.0,
+    12.5
+   ],
+   "file": "places3-12_122.5.bin",
+   "size": 7163,
+   "rawBytes": 17060,
+   "count": 244,
+   "first": 358482,
+   "blocks": "fy,2hr,2la"
+  },
+  {
+   "key": "12_123",
+   "bbox": [
+    123.0,
+    12.0,
+    123.5,
+    12.5
+   ],
+   "file": "places3-12_123.bin",
+   "size": 11223,
+   "rawBytes": 26520,
+   "count": 408,
+   "first": 358726,
+   "blocks": "jl,2gb,2le,2i0,kh"
+  },
+  {
+   "key": "12_123.5",
+   "bbox": [
+    123.5,
+    12.0,
+    124.0,
+    12.5
+   ],
+   "file": "places3-12_123.5.bin",
+   "size": 46580,
+   "rawBytes": 107866,
+   "count": 1622,
+   "first": 359134,
+   "blocks": "z7,2zt,2cf,2jg,2zr,2wi,2ra,2o2,2p0,2sl,2p0,2pg,2ty,21h"
+  },
+  {
+   "key": "12_124",
+   "bbox": [
+    124.0,
+    12.0,
+    124.5,
+    12.5
+   ],
+   "file": "places3-12_124.bin",
+   "size": 13209,
+   "rawBytes": 30153,
+   "count": 430,
+   "first": 360756,
+   "blocks": "nv,2r5,2y9,2o7,15h"
+  },
+  {
+   "key": "12_124.5",
+   "bbox": [
+    124.5,
+    12.0,
+    125.0,
+    12.5
+   ],
+   "file": "places3-12_124.5.bin",
+   "size": 60519,
+   "rawBytes": 134626,
+   "count": 1963,
+   "first": 361186,
+   "blocks": "10n,30l,2qk,2l0,2vh,2x3,3f9,2yy,348,2u2,2x9,31j,34v,2wb,2ze,31s,166"
+  },
+  {
+   "key": "12_125",
+   "bbox": [
+    125.0,
+    12.0,
+    125.5,
+    12.5
+   ],
+   "file": "places3-12_125.bin",
+   "size": 18188,
+   "rawBytes": 42217,
+   "count": 636,
+   "first": 363149,
+   "blocks": "pl,2jx,2ll,2ql,2ud,2l7"
+  },
+  {
+   "key": "12_125.5",
+   "bbox": [
+    125.5,
+    12.0,
+    126.0,
+    12.5
+   ],
+   "file": "places3-12_125.5.bin",
+   "size": 746,
+   "rawBytes": 1509,
+   "count": 20,
+   "first": 363785,
+   "blocks": "4s,fy"
+  },
+  {
+   "key": "12.5_120",
+   "bbox": [
+    120.0,
+    12.5,
+    120.5,
+    13.0
+   ],
+   "file": "places3-12.5_120.bin",
+   "size": 72,
+   "rawBytes": 70,
+   "count": 1,
+   "first": 363805,
+   "blocks": "10,10"
+  },
+  {
+   "key": "12.5_120.5",
+   "bbox": [
+    120.5,
+    12.5,
+    121.0,
+    13.0
+   ],
+   "file": "places3-12.5_120.5.bin",
+   "size": 13481,
+   "rawBytes": 34032,
+   "count": 462,
+   "first": 363806,
+   "blocks": "kw,2rp,2sj,2ne,1lz"
+  },
+  {
+   "key": "12.5_121",
+   "bbox": [
+    121.0,
+    12.5,
+    121.5,
+    13.0
+   ],
+   "file": "places3-12.5_121.bin",
+   "size": 31331,
+   "rawBytes": 71663,
+   "count": 1050,
+   "first": 364268,
+   "blocks": "tt,2no,2se,2xy,2y1,2qr,2x7,2oe,2xx,q8"
+  },
+  {
+   "key": "12.5_121.5",
+   "bbox": [
+    121.5,
+    12.5,
+    122.0,
+    13.0
+   ],
+   "file": "places3-12.5_121.5.bin",
+   "size": 10184,
+   "rawBytes": 24162,
+   "count": 358,
+   "first": 365318,
+   "blocks": "jr,2ks,2oa,223"
+  },
+  {
+   "key": "12.5_122",
+   "bbox": [
+    122.0,
+    12.5,
+    122.5,
+    13.0
+   ],
+   "file": "places3-12.5_122.bin",
+   "size": 21587,
+   "rawBytes": 50487,
+   "count": 760,
+   "first": 365676,
+   "blocks": "o7,2eg,2ol,2tc,2q5,2nw,2p2"
+  },
+  {
+   "key": "12.5_122.5",
+   "bbox": [
+    122.5,
+    12.5,
+    123.0,
+    13.0
+   ],
+   "file": "places3-12.5_122.5.bin",
+   "size": 169,
+   "rawBytes": 201,
+   "count": 2,
+   "first": 366436,
+   "blocks": "1u,2v"
+  },
+  {
+   "key": "12.5_123",
+   "bbox": [
+    123.0,
+    12.5,
+    123.5,
+    13.0
+   ],
+   "file": "places3-12.5_123.bin",
+   "size": 6727,
+   "rawBytes": 15638,
+   "count": 223,
+   "first": 366438,
+   "blocks": "ey,2pa,22n"
+  },
+  {
+   "key": "12.5_123.5",
+   "bbox": [
+    123.5,
+    12.5,
+    124.0,
+    13.0
+   ],
+   "file": "places3-12.5_123.5.bin",
+   "size": 54506,
+   "rawBytes": 122043,
+   "count": 1805,
+   "first": 366661,
+   "blocks": "11m,2wq,2lm,2l1,2vv,31q,2ye,2zv,2vg,30s,2ve,2xk,2rx,34m,325,df"
+  },
+  {
+   "key": "12.5_124",
+   "bbox": [
+    124.0,
+    12.5,
+    124.5,
+    13.0
+   ],
+   "file": "places3-12.5_124.bin",
+   "size": 79137,
+   "rawBytes": 173099,
+   "count": 2579,
+   "first": 368466,
+   "blocks": "15m,2xv,2wt,2xt,2me,2xr,301,384,35v,2ty,30e,302,2vy,2wu,33c,2yv,2of,33i,2uf,34d,32a,np"
+  },
+  {
+   "key": "12.5_124.5",
+   "bbox": [
+    124.5,
+    12.5,
+    125.0,
+    13.0
+   ],
+   "file": "places3-12.5_124.5.bin",
+   "size": 20610,
+   "rawBytes": 47909,
+   "count": 696,
+   "first": 371045,
+   "blocks": "or,2ip,2sa,305,2sc,2s8,1c3"
+  },
+  {
+   "key": "12.5_125",
+   "bbox": [
+    125.0,
+    12.5,
+    125.5,
+    13.0
+   ],
+   "file": "places3-12.5_125.bin",
+   "size": 6871,
+   "rawBytes": 15963,
+   "count": 231,
+   "first": 371741,
+   "blocks": "gw,2pb,24o"
+  },
+  {
+   "key": "13_120",
+   "bbox": [
+    120.0,
+    13.0,
+    120.5,
+    13.5
+   ],
+   "file": "places3-13_120.bin",
+   "size": 1486,
+   "rawBytes": 3268,
+   "count": 44,
+   "first": 371972,
+   "blocks": "5z,zb"
+  },
+  {
+   "key": "13_120.5",
+   "bbox": [
+    120.5,
+    13.0,
+    121.0,
+    13.5
+   ],
+   "file": "places3-13_120.5.bin",
+   "size": 27415,
+   "rawBytes": 62492,
+   "count": 910,
+   "first": 372016,
+   "blocks": "w5,2sk,2ru,2ys,2v4,2sj,2w5,2r7,f9"
+  },
+  {
+   "key": "13_121",
+   "bbox": [
+    121.0,
+    13.0,
+    121.5,
+    13.5
+   ],
+   "file": "places3-13_121.bin",
+   "size": 104106,
+   "rawBytes": 232715,
+   "count": 3368,
+   "first": 372926,
+   "blocks": "16y,31l,31f,2qg,2xb,2my,32t,34r,31c,389,37l,30b,35d,35c,30f,2u7,2zw,2vy,2sv,2sw,2tq,338,302,33w,2yy,39z,326,13b"
+  },
+  {
+   "key": "13_121.5",
+   "bbox": [
+    121.5,
+    13.0,
+    122.0,
+    13.5
+   ],
+   "file": "places3-13_121.5.bin",
+   "size": 33607,
+   "rawBytes": 75688,
+   "count": 1152,
+   "first": 376294,
+   "blocks": "uf,2lk,2fk,2tn,2w5,2w8,2s5,2z4,2vi,2t9"
+  },
+  {
+   "key": "13_122",
+   "bbox": [
+    122.0,
+    13.0,
+    122.5,
+    13.5
+   ],
+   "file": "places3-13_122.bin",
+   "size": 12995,
+   "rawBytes": 30647,
+   "count": 460,
+   "first": 377446,
+   "blocks": "ka,2ip,2lv,2qb,1lu"
+  },
+  {
+   "key": "13_122.5",
+   "bbox": [
+    122.5,
+    13.0,
+    123.0,
+    13.5
+   ],
+   "file": "places3-13_122.5.bin",
+   "size": 6951,
+   "rawBytes": 16332,
+   "count": 225,
+   "first": 377906,
+   "blocks": "g3,2mx,2a3"
+  },
+  {
+   "key": "13_123",
+   "bbox": [
+    123.0,
+    13.0,
+    123.5,
+    13.5
+   ],
+   "file": "places3-13_123.bin",
+   "size": 108273,
+   "rawBytes": 243068,
+   "count": 3707,
+   "first": 378131,
+   "blocks": "17z,32q,2y2,2h7,2x5,2rn,2kj,2zn,2rv,33h,379,34i,2ra,37e,2mb,2vk,2pg,33h,2tc,2yo,2q5,2uq,30f,2bz,297,2rx,2t1,2x7,2sx,2uo"
+  },
+  {
+   "key": "13_123.5",
+   "bbox": [
+    123.5,
+    13.0,
+    124.0,
+    13.5
+   ],
+   "file": "places3-13_123.5.bin",
+   "size": 295896,
+   "rawBytes": 636925,
+   "count": 9668,
+   "first": 381838,
+   "blocks": "1i4,2zb,38a,348,34b,33l,31a,2qu,2j7,2to,31e,2pq,2vz,2qt,2zy,2vf,2ov,30u,31r,2yu,349,2up,305,33s,3ae,374,39r,350,34a,3dn,2z1,354,32m,363,376,3b2,31n,2xq,33o,2oq,2vt,2vg,356,2px,30m,2ua,2y3,2wc,2us,30j,32q,34s,2qq,2xc,39c,35n,31l,383,38e,2y1,2uf,2ee,339,2zf,36g,2yt,2wj,2tw,2jo,346,309,2s3,37w,318,30k,3a1,1wn"
+  },
+  {
+   "key": "13_124",
+   "bbox": [
+    124.0,
+    13.0,
+    124.5,
+    13.5
+   ],
+   "file": "places3-13_124.bin",
+   "size": 7107,
+   "rawBytes": 17473,
+   "count": 246,
+   "first": 391506,
+   "blocks": "ej,2na,2fm"
+  },
+  {
+   "key": "13.5_120",
+   "bbox": [
+    120.0,
+    13.5,
+    120.5,
+    14.0
+   ],
+   "file": "places3-13.5_120.bin",
+   "size": 2393,
+   "rawBytes": 5283,
+   "count": 76,
+   "first": 391752,
+   "blocks": "94,1ld"
+  },
+  {
+   "key": "13.5_120.5",
+   "bbox": [
+    120.5,
+    13.5,
+    121.0,
+    14.0
+   ],
+   "file": "places3-13.5_120.5.bin",
+   "size": 204119,
+   "rawBytes": 450122,
+   "count": 6810,
+   "first": 391828,
+   "blocks": "1hc,2uy,383,2vg,34n,2u5,2fa,2tg,2va,2og,2s0,2n2,2m5,30r,333,2ug,2w0,30q,34v,371,35l,35a,33x,30p,31g,33m,323,2x9,2p6,31d,2v1,2x7,2rb,34q,2w7,362,2tb,32x,2yy,2tr,2ze,336,2mh,2lr,2wx,2zq,34u,2zi,2pw,2y6,335,2us,2q4,30b,ox"
+  },
+  {
+   "key": "13.5_121",
+   "bbox": [
+    121.0,
+    13.5,
+    121.5,
+    14.0
+   ],
+   "file": "places3-13.5_121.bin",
+   "size": 665125,
+   "rawBytes": 1435433,
+   "count": 21026,
+   "first": 398638,
+   "blocks": "1q5,3dd,2j5,35h,37h,3hu,37v,39b,38d,38d,3bf,38i,3f0,34z,2wq,2qd,2ad,32g,2sk,2uo,3dd,39z,341,3hw,347,2oq,20s,32g,32t,333,2wo,30n,35b,36d,37n,38e,3bs,2zu,2xk,37y,35n,2xi,34a,3cg,2ve,2pz,38h,3aq,3dc,3gx,3h2,351,39e,366,37w,3cm,305,39b,33x,39u,31t,37w,37y,3b0,2v0,31l,3cc,36w,373,30n,30g,38t,37l,3al,3be,3b8,34m,35v,38g,35d,39i,3c4,36w,3an,2zs,2vo,2z8,39o,345,2ta,35d,300,30e,2zw,38u,308,33w,385,30j,32v,3gh,2x1,382,3hb,303,32g,2tf,33p,39e,39k,38p,34l,364,2wq,2w7,396,3bg,2uq,348,31o,2u7,3an,37t,33q,3ap,386,37y,3b6,375,34x,3bw,2vw,2sk,2i9,2q1,2y5,38g,2ua,33l,34y,33c,30p,303,30e,2pj,37k,3cd,2ts,330,3af,34p,39u,35r,304,30k,36j,37z,32d,36s,2j1,38f,32r,31u,39p,3dt,11x"
+  },
+  {
+   "key": "13.5_121.5",
+   "bbox": [
+    121.5,
+    13.5,
+    122.0,
+    14.0
+   ],
+   "file": "places3-13.5_121.5.bin",
+   "size": 216597,
+   "rawBytes": 469987,
+   "count": 6796,
+   "first": 419664,
+   "blocks": "1cr,31e,3bl,3c9,2y6,2yb,386,2vi,2y4,2s1,373,34w,35k,33p,2zj,37c,3e3,374,3cx,39o,315,39f,2yt,30j,3ay,390,39h,2yx,382,2pc,31n,320,2wx,34m,34j,3e2,2xe,37z,2zx,36a,2vs,3cx,37t,30q,36h,30u,325,305,332,3bq,39n,335,32t,3d3,fb"
+  },
+  {
+   "key": "13.5_122",
+   "bbox": [
+    122.0,
+    13.5,
+    122.5,
+    14.0
+   ],
+   "file": "places3-13.5_122.bin",
+   "size": 72775,
+   "rawBytes": 163301,
+   "count": 2457,
+   "first": 426460,
+   "blocks": "18i,2zv,2xf,207,2k4,2xb,2wg,31c,2zw,2st,352,2um,2qs,30u,2xl,2t9,2w0,2mq,2zq,31n,ph"
+  },
+  {
+   "key": "13.5_122.5",
+   "bbox": [
+    122.5,
+    13.5,
+    123.0,
+    14.0
+   ],
+   "file": "places3-13.5_122.5.bin",
+   "size": 34269,
+   "rawBytes": 78058,
+   "count": 1162,
+   "first": 428917,
+   "blocks": "wo,2ts,2g2,2wj,2y1,2t4,2z9,2vg,2pf,2q9,be"
+  },
+  {
+   "key": "13.5_123",
+   "bbox": [
+    123.0,
+    13.5,
+    123.5,
+    14.0
+   ],
+   "file": "places3-13.5_123.bin",
+   "size": 292941,
+   "rawBytes": 641338,
+   "count": 9484,
+   "first": 430079,
+   "blocks": "1jg,32j,39d,35d,36n,379,2fs,2tv,386,2ws,2zd,2lm,34w,2pt,2uo,2xs,2x2,34i,34o,39l,2xf,39l,383,3fw,3ca,3bz,388,35j,378,2xg,37c,36q,39o,37k,35x,38l,373,2w8,31r,31f,2sh,31f,300,34v,2x6,2z4,2w9,3c0,35j,2zt,2mk,2rh,354,2ya,2tg,344,38q,346,2yv,2ps,275,2mt,2zr,33l,34r,2vu,380,2uf,2v0,2pb,36y,32a,2yl,2xl,39i,dp"
+  },
+  {
+   "key": "13.5_123.5",
+   "bbox": [
+    123.5,
+    13.5,
+    124.0,
+    14.0
+   ],
+   "file": "places3-13.5_123.5.bin",
+   "size": 23745,
+   "rawBytes": 56053,
+   "count": 854,
+   "first": 439563,
+   "blocks": "ql,2k1,2f3,2uf,2qn,2oi,2fo,1wo"
+  },
+  {
+   "key": "13.5_124",
+   "bbox": [
+    124.0,
+    13.5,
+    124.5,
+    14.0
+   ],
+   "file": "places3-13.5_124.bin",
+   "size": 39283,
+   "rawBytes": 91213,
+   "count": 1373,
+   "first": 440417,
+   "blocks": "wm,2lv,2hm,2s2,2wf,2wn,2xu,2nz,2tz,2i7,2u0,1y1"
+  },
+  {
+   "key": "14_120",
+   "bbox": [
+    120.0,
+    14.0,
+    120.5,
+    14.5
+   ],
+   "file": "places3-14_120.bin",
+   "size": 24034,
+   "rawBytes": 56026,
+   "count": 781,
+   "first": 441790,
+   "blocks": "rk,2pv,2to,30q,2x6,33f,2ue,cu"
+  },
+  {
+   "key": "14_120.5",
+   "bbox": [
+    120.5,
+    14.0,
+    121.0,
+    14.5
+   ],
+   "file": "places3-14_120.5.bin",
+   "size": 2267193,
+   "rawBytes": 4811699,
+   "count": 68204,
+   "first": 442571,
+   "blocks": "29y,3fk,3ho,3fy,3j3,3h2,2qt,2hl,2sk,3kl,3pp,3f2,3ht,3j6,3cm,37e,3fy,3bg,3kg,3bh,354,2gd,3av,35b,3l0,39o,32s,3cq,3ji,369,3ac,34q,3b5,31c,3iw,3gy,3do,3kq,3ff,3by,3l9,3kf,3is,3cf,3iw,38h,2yf,35a,386,333,2ve,2sj,2mg,2m0,3h1,38k,327,358,3at,3ep,34x,3b1,3cd,39j,37k,38k,36j,3b3,3h0,3wo,3iv,3bo,39j,3ku,34j,3e8,2my,2j3,2ml,3lw,3j0,309,31x,31n,2we,3c1,38x,2v7,34x,31q,2m4,2n6,398,37p,3ba,38c,30s,34k,2yr,376,3c7,35o,30f,3db,39d,3f9,3lc,37m,3di,3c3,35u,2wf,3bq,35x,31t,36u,3jk,3cw,2os,3hs,34b,3cp,3md,3dr,3d3,37r,3ft,3iw,3gk,3b9,3c2,3aq,2ww,3me,33k,37z,3gm,3ar,3dk,3ax,330,2wb,37i,3hf,3hc,3kc,3bm,3hs,37f,37s,3cc,3rq,3rc,3o7,30u,3pw,3az,3m3,3jk,3i1,3h8,3hz,3gg,3cj,3iw,3iy,3gb,3k3,3ee,3it,3mf,37c,39t,3mo,3hc,3f3,3cg,3oy,3d5,389,3hj,3e7,38s,3ke,3cp,3bv,3co,3io,367,370,3g6,3i5,3dg,3hd,36d,2yl,3cs,386,3ji,38z,30k,2zq,38o,3jh,34m,35m,34l,3cw,3lq,3hy,3e1,3ge,381,38d,3et,363,3f8,3e6,3af,3cg,3aq,2od,3d7,2zn,32y,318,2u4,3he,3m9,35y,3mc,3f5,3h3,3fu,3at,3hd,3gw,3nw,3i7,35z,3az,3mg,3hs,3lc,3n0,37e,2pj,3mr,3pl,3gi,3i8,3kz,3gs,37s,3fh,3g0,38t,3a0,38d,3eu,3j0,3d8,3hf,3lz,35q,3fq,3cd,3dw,3g6,368,3dj,3ay,2r3,35k,3d3,2xg,36m,36i,3j4,3hg,3f5,3h2,38w,3eg,3h4,3kf,3et,392,324,3gs,3af,3c4,3hf,3cz,36d,3jb,3d5,2qh,39n,326,37a,34g,33s,3ir,39c,3g2,3an,3ca,34a,3e1,2vs,3c7,391,3kb,34e,31x,2o5,3bd,3jj,3fz,36r,3f1,33i,3pe,3o1,2mm,3dm,3a4,382,2xd,3cj,3bd,3d0,33i,3do,3m0,328,3bl,32f,343,33s,3j5,38g,3gk,3hb,3cd,3cd,34n,3cp,3ev,3fg,37l,3ay,3fb,39y,2xh,3my,35c,33x,2n5,33p,2y8,36u,357,383,31b,336,3f5,3ks,3as,3c6,2pj,34r,3b6,2z7,2ww,38f,3c5,3dl,337,2yi,35w,2xl,3dd,3h8,3hq,3j6,34y,2zz,2rf,3a0,38e,3d3,3kq,3du,3gp,34j,3h1,3i6,3er,3i3,3fa,3aw,3fx,3bz,3h8,3fk,2ya,3cs,3di,3d8,3bc,3d4,35r,3jk,33w,34b,33b,396,3ey,2x4,2xv,2wt,2li,2tp,38r,39o,3he,37w,3f4,3eo,3fl,34f,2w3,3nz,2xs,3a8,3cg,3aq,3em,36f,2s7,34f,37p,3fa,38z,389,32s,3oa,34c,37f,2zk,302,3if,32o,314,36t,39v,3dq,38v,37v,3ct,39j,3gp,33e,2sw,2tq,39d,30q,2zn,352,3d2,3b9,3cn,36b,365,3hg,3ai,36a,3an,3bk,397,3he,37g,3d4,38x,3bx,38u,3dz,3lf,355,3dq,38x,3ad,39x,35s,3e4,3fa,385,2zt,3iu,2zj,3h9,3hl,3ca,38f,3ci,2us,3b6,34j,2ya,2xa,2yg,37a,37l,3j4,31s,3bh,314,3cl,2rw,35c,3i0,34y,3ef,39y,3lr,395,3am,3lp,3mm,2yk,3or,2x4"
+  },
+  {
+   "key": "14_121",
+   "bbox": [
+    121.0,
+    14.0,
+    121.5,
+    14.5
+   ],
+   "file": "places3-14_121.bin",
+   "size": 2749608,
+   "rawBytes": 5853898,
+   "count": 83409,
+   "first": 510775,
+   "blocks": "2or,3d0,3h7,3fm,3dy,3ie,3ar,2t2,2c7,2jt,322,3he,3ll,3f5,3j8,3fo,3ne,3dl,3jv,3cz,3g7,3g7,3qa,39r,2vv,3hv,2yi,3d1,3da,3fl,39k,30b,3d9,3b5,3mb,34i,3ae,3ct,3aa,39m,3ek,3br,3dw,3f9,3gj,3du,3k5,3k5,3i7,3km,343,3hv,3ck,331,36h,2yg,3da,2wj,3ek,2w5,2yv,2wg,2pm,2fo,2ij,2tj,378,2xt,303,372,3c3,3j5,3bo,3ds,3gw,3gh,2wa,38e,347,3eb,2t4,38j,3dj,3jt,3ns,3q2,3gs,3a7,37c,39b,3aa,36u,3ey,2x3,28i,2c4,2da,249,2qk,3ec,3if,351,3ea,2w7,35b,39k,393,2vj,2vt,2wq,2pz,2uc,31y,2kr,2wa,35b,35z,35z,324,2zr,30k,32i,367,32n,3eo,3be,38f,39d,2vi,3gq,3fe,3fd,3cr,394,39y,34v,38i,3c8,393,3d4,343,3g1,3iy,2ra,33v,3f1,357,3a4,3gj,3i7,3f8,3cg,39q,3c6,3ax,3ee,35p,2yz,3du,37p,35y,370,3er,32v,3au,3cc,38d,3fq,3g2,2tz,2tk,389,3gd,38z,3ff,3gp,3li,3i3,3cv,2w9,39d,3ea,3jk,3iu,3n9,3oa,3ix,31q,3mk,36v,3fz,3g7,3k7,3gm,3p3,3cm,3ct,3ix,3he,3ir,3ey,3cw,3ge,39j,3kq,3de,3b1,3es,3ho,3d6,3ej,32z,2ws,3e2,3pv,38j,3gs,3cb,3mg,3dx,3b2,3dl,3aq,3h0,3cm,2z4,3hr,3he,2zh,3ie,3he,3g5,3hp,3b9,3lm,39u,360,382,3em,3an,3g8,36r,331,384,3a8,39n,31c,3c8,3dq,396,3j8,3ey,3ba,3jm,37g,3fw,3b2,3bf,38i,319,36j,3dx,393,3hs,3i4,3ai,3iw,2lc,3fq,32r,36w,3c4,3jq,3k9,3e8,3ec,3o7,3dv,3hg,3b6,35o,3ez,3f5,3cx,3eh,3fy,39k,3fh,3h0,39c,3f1,3hu,3ox,3ez,2tn,39y,3gv,3m1,3c7,3gy,390,3f3,3h4,3bn,356,3by,36h,3c1,3f6,3et,33n,3h0,39s,3fh,3jw,3ed,3g9,3cc,37q,3bg,377,3dd,3d8,372,3g3,2q7,2za,302,37o,2xk,3d4,394,37t,323,328,3c8,3j6,38u,38z,37t,32v,3au,3cy,3j1,3cx,37p,3ag,3bz,3b5,3ez,30w,3aw,2va,30l,36c,36u,3ai,30q,36e,387,36t,34n,382,304,360,3bc,36r,38b,3by,3oj,33b,38r,3h1,2wj,387,2u8,388,3ej,3fy,3e0,2wm,2y3,38u,37v,3j0,38d,38w,358,32q,3cz,3b3,3i6,3ji,3fu,3b3,36l,3dr,32i,31k,3j1,3e4,3gk,37d,2ud,2xg,38y,3ho,39k,39u,3d3,3cm,3do,3e7,3av,3g7,3gv,3ij,3fp,3a1,3bi,34w,3gd,3e4,3il,33x,3fj,3ck,3nm,3jm,34l,328,3ck,2xz,2t4,305,2x1,360,2xc,2xt,3fc,346,35h,33k,3bu,3fp,3e0,3ff,3eu,2mq,391,3ny,3hf,2xw,37m,38i,3e9,2yh,2yi,37n,2s3,39m,3dj,2yk,3g9,3j8,3fz,3g6,36q,3b2,3by,31q,2vy,32j,3hd,37h,3ae,3l3,38t,3cz,3b3,3dl,3ea,3ed,3bl,3kd,3d1,3ft,3ba,3dw,32a,3hv,3dw,38g,3dk,38f,35j,3mk,384,3j6,30t,3d7,37g,37m,33h,3cl,3dm,2vi,2vi,2mv,2xm,2ob,2oy,2k6,2rb,2ov,2sq,2z5,31b,36w,3jc,3ag,39d,3g3,39n,3e5,32n,2g7,3ea,3kk,3dq,377,377,3di,32y,3c7,3bo,34g,2np,35z,2z0,3e8,3em,3hq,3bw,36j,34q,346,36a,358,373,373,32r,2uk,2ta,316,34b,3c6,30g,2yw,2z8,2u6,3b1,37e,2yo,3cs,315,2yj,3c9,3a6,3ju,320,32a,35s,2yb,2u9,3ae,37p,3bh,3ba,3g4,33m,3cb,33e,3j7,3b4,32w,3gu,37j,3ft,3bl,38m,3f4,3ju,3f2,3ea,3eg,37f,3de,3f1,35c,3cf,38k,3bm,3aw,3c2,3ak,3g0,352,2z6,3fb,3cd,390,35m,35k,2ua,30b,3aw,30m,3e5,3b6,3cp,3e3,2zv,2ub,2po,2rs,2oi,2rf,2qm,3fu,38e,3ek,3b2,34o,37n,3eo,351,2u5,39u,3g3,3ba,3f3,3dr,3hh,323,3ey,3hj,3ec,3hc,33a,3mt,3gv,2g0"
+  },
+  {
+   "key": "14_121.5",
+   "bbox": [
+    121.5,
+    14.0,
+    122.0,
+    14.5
+   ],
+   "file": "places3-14_121.5.bin",
+   "size": 94302,
+   "rawBytes": 200439,
+   "count": 3026,
+   "first": 594184,
+   "blocks": "179,36d,32f,2y7,2k8,2mv,306,326,38w,308,34d,35o,32a,336,2sr,2y2,37k,37g,328,33j,2r7,311,31w,34r,24v"
+  },
+  {
+   "key": "14_122",
+   "bbox": [
+    122.0,
+    14.0,
+    122.5,
+    14.5
+   ],
+   "file": "places3-14_122.bin",
+   "size": 17219,
+   "rawBytes": 39455,
+   "count": 597,
+   "first": 597210,
+   "blocks": "pw,2f8,2t3,2xh,2nk,1r3"
+  },
+  {
+   "key": "14_122.5",
+   "bbox": [
+    122.5,
+    14.0,
+    123.0,
+    14.5
+   ],
+   "file": "places3-14_122.5.bin",
+   "size": 103240,
+   "rawBytes": 231311,
+   "count": 3348,
+   "first": 597807,
+   "blocks": "162,31r,34f,2ne,30g,2ni,2w1,363,2wo,375,319,3ar,2us,3b8,2yg,2y2,34k,2z6,31j,2wu,2zt,30d,2lm,344,2ui,357,32j,lm"
+  },
+  {
+   "key": "14_123",
+   "bbox": [
+    123.0,
+    14.0,
+    123.5,
+    14.5
+   ],
+   "file": "places3-14_123.bin",
+   "size": 6436,
+   "rawBytes": 15263,
+   "count": 227,
+   "first": 601155,
+   "blocks": "fy,2gr,223"
+  },
+  {
+   "key": "14_124",
+   "bbox": [
+    124.0,
+    14.0,
+    124.5,
+    14.5
+   ],
+   "file": "places3-14_124.bin",
+   "size": 2685,
+   "rawBytes": 6561,
+   "count": 99,
+   "first": 601382,
+   "blocks": "90,1tl"
+  },
+  {
+   "key": "14.5_120",
+   "bbox": [
+    120.0,
+    14.5,
+    120.5,
+    15.0
+   ],
+   "file": "places3-14.5_120.bin",
+   "size": 330919,
+   "rawBytes": 718468,
+   "count": 10574,
+   "first": 601481,
+   "blocks": "1kb,3al,2wz,35t,3b8,2we,33p,379,2pk,2sq,34x,2zm,2qm,2zo,2x2,2sl,2x3,31z,2y2,2x8,38c,32a,31s,3dk,36n,3ay,34l,35f,2ys,2z8,36t,30g,35h,35r,336,3bl,3cd,34f,33o,38t,37s,2x1,35f,36n,34l,31k,30i,35d,3b4,2zy,2tq,2uj,34q,2vk,35o,2wi,33e,33k,396,343,3d1,377,37j,30i,2i3,2ta,37c,337,387,314,2vn,2px,2ye,2ys,34h,37k,3a5,360,354,336,31c,2z2,394,1y0"
+  },
+  {
+   "key": "14.5_120.5",
+   "bbox": [
+    120.5,
+    14.5,
+    121.0,
+    15.0
+   ],
+   "file": "places3-14.5_120.5.bin",
+   "size": 3540754,
+   "rawBytes": 7321024,
+   "count": 107352,
+   "first": 612055,
+   "blocks": "2ql,38t,3bm,3iy,3en,37l,3a6,362,3gv,31n,2uf,2l0,2nm,38w,3f0,3jo,3cr,3n3,38t,3g5,3fx,3is,3hm,3hx,3kb,3do,3ja,3ii,3gg,3l8,3d4,38b,3eq,3ek,3f1,3ir,3ff,3b7,3c1,3e1,3ci,3cw,39u,3b5,3c4,3fp,3f5,361,3lo,3fm,36k,37g,3il,3av,3kh,38r,3e6,3g5,3io,3h3,3h1,3j6,3jh,39t,3f3,3br,3ho,381,2y9,2zn,35k,2tp,38c,2ut,338,313,2x7,2zq,2iw,2it,2f4,2g6,341,32l,39y,2rq,344,31c,35p,356,3ep,3fp,3eg,3c3,3ae,3ek,3h5,3ed,3ci,353,3f1,39a,3cn,3dm,39h,3bx,3ek,3bg,3d4,331,3c2,36e,3al,3a6,3fh,345,3do,37o,2o5,2k0,2a1,2hy,3f7,3i0,3ao,3fr,3c6,376,30q,38j,2z6,37t,3dc,3b4,2y4,2ul,302,38u,2vw,2hc,2u2,332,387,3as,3jl,377,34s,33l,34d,3c9,35p,38z,39n,349,3co,33g,3c6,3av,3dz,3ey,3fn,3ad,349,2sh,33x,3bo,2ze,3es,3hh,324,3ar,34o,3by,3b5,3aa,3a6,2cy,34n,3fc,36w,34f,3bh,333,3gd,39p,3g3,3bu,3bz,3h5,38d,3bs,3a6,38n,3f2,35y,38y,3by,3c8,36s,37y,3ay,37t,37x,3cq,3be,3dd,3dj,3af,31r,39u,372,2wa,3et,3gg,3fl,3bs,3ob,3ap,3gl,3b1,3gv,3ai,30i,37v,38e,3av,3k3,3j9,3nd,3qc,3of,3gg,2z5,2si,3ar,3ca,388,3gi,3hr,3g6,3gn,3du,35u,3ec,3il,3jf,3hh,3dk,3a8,3le,3dn,3ay,3c2,3al,3iv,3d4,390,3ii,3fz,3ew,3a8,38h,3fy,3ae,3fm,36z,3cv,3ld,3h6,3cm,3bu,3d9,373,3fe,38f,37f,3e4,38l,3as,3cp,3el,33o,3hm,37v,3js,36h,3bj,3ds,3ba,374,3av,3gw,3du,3go,3m6,3g7,3d5,3ct,3a7,3gb,38e,33g,393,3i5,3gb,3c8,3a7,3fm,382,33h,3g3,34f,381,3bg,3dn,36e,3ao,352,3au,33u,3bp,3j9,3g1,3e7,3bs,3hi,3du,3ek,3jl,301,39s,38g,3k8,33v,3gs,3jl,394,3cy,34m,3cj,35n,2rw,37h,3bg,35u,3cv,3f1,3f8,3bv,3ld,36m,3el,3ei,3e5,3hc,3fp,3en,3ey,3hm,3ey,3bh,3gp,3fi,3dz,3bq,33q,2xk,3cl,3n6,3a2,3ak,3i5,3gp,3fn,3fq,3k5,34y,2im,317,3fg,3dr,3fv,381,3hy,3ae,3dc,3e7,3dc,368,3f6,39a,39n,2y6,35r,35j,3b9,3bz,3g1,3mc,36p,3cd,3fp,3bd,36g,3f0,3bk,3g7,3a4,395,38j,3et,376,39k,3ly,39e,37l,3dg,2ws,37x,38z,37z,372,33y,310,3jk,3c4,3ee,3d8,3fy,3ao,3c9,3ge,3b4,3j2,3e6,3cb,3ct,39o,32j,39p,36w,39m,32w,37s,31z,3a3,39u,3kq,39j,308,3es,3l0,3jg,3c9,32c,2ra,31h,2vo,3b4,3d0,2sr,2vs,346,30z,2vw,3a7,3ao,385,346,3ci,2wh,3g3,3au,3a6,373,3aa,3au,3an,329,379,310,2tr,38g,3dn,3cs,322,3j0,3ju,34t,2ng,36f,32x,2w0,32y,2nh,3ce,3lx,3a8,3fk,3ft,30v,37p,3co,2ow,3bb,3dz,3ff,3b8,3bq,3aa,356,366,3b9,31o,372,3c6,39o,3ep,3ag,3gn,2o1,3eg,3dd,3n2,30e,31u,39g,36a,3gc,2vo,3j5,3g8,3h2,3c6,3ie,3ed,3dz,3a3,3bb,36c,331,38x,3bo,3a9,3mc,3d2,3e2,3fx,2zd,3dd,3ed,3j9,3hb,3c3,381,398,39s,2w3,3gn,3ah,37c,305,31c,314,2we,383,2ze,2wm,345,39j,360,31a,2zk,2yl,31q,39d,3bq,3cw,39q,32m,3ag,3an,2vd,2rf,30g,3go,3dk,324,3k4,33q,3hk,352,383,3cz,38k,34y,2za,38e,2sc,34z,39f,3dl,2xv,3cp,38i,3j5,3a8,3ep,3bq,3ak,3fi,3gh,2wh,2zr,39s,2q0,36l,3g4,3ea,36r,38q,3dl,38e,3d7,3h7,3e2,3cl,3b5,3kx,3gn,2zk,38r,3ey,3df,38l,3do,3e0,3e6,3hq,36s,3a9,3kn,3ik,2lm,37z,3fz,3hl,3dg,3d0,37z,3ep,3hz,3fq,3ew,37t,3aq,324,35k,33a,3d5,2zy,31z,2lt,344,2ua,2if,2q2,2hg,2kw,2df,2zf,2z4,2vc,36p,350,396,3fz,3gy,2sr,3b3,3hu,3ae,39z,3ez,2ti,34t,2es,3ec,3e2,39k,39t,3e5,38m,340,34c,3a0,37m,3il,3dz,2yq,2uw,31v,2oo,2ux,3jj,3aq,39n,3f1,3cs,3b2,3li,3c6,3bn,2sa,2qf,2mx,31m,2l0,2ze,3da,3bz,33v,338,34v,2zp,2p3,2qj,37j,3fv,39c,39p,382,3a7,364,3b4,36b,34j,3e1,2uz,353,30m,34a,36c,33g,34j,36o,37b,3ck,36u,3bp,35v,39b,323,3fc,36m,2tx,370,39o,393,393,3hn,3ay,3h0,3hs,3ke,3cc,3ge,3hw,313,35p,3f2,3hm,392,36p,38u,3hl,35m,37y,3av,3oh,3e5,3fs,3ev,3il,2zs,395,3gh,2xx,349,3el,37a,3ia,36o,30n,3eo,2wj,38c,2zx,2uz,366,344,3e1,3gm,3h9,2zg,32s,2th,2zc,2ra,3fo,3c5,32w,3ax,3kn,35t,3al,34b,3g1,3gw,2zd,2y7,3ai,3ad,3dp,3fo,3hb,3eq,3fj,3ch,3b4,3ec,3dp,3ee,3e6,3in,3e3,3c7,3fg,3im,2fg"
+  },
+  {
+   "key": "14.5_121",
+   "bbox": [
+    121.0,
+    14.5,
+    121.5,
+    15.0
+   ],
+   "file": "places3-14.5_121.bin",
+   "size": 7228051,
+   "rawBytes": 15089196,
+   "count": 221751,
+   "first": 719407,
+   "blocks": "3ft,3c2,345,39q,31j,3d2,3hh,3fi,34p,36r,3h2,3bp,39g,39a,3bn,3eg,3e3,3dw,3ec,3cy,3a4,318,2m4,2ll,2te,2pv,2x8,34o,38t,39c,3ag,38k,3kd,39o,3ae,33q,3d5,38b,3e7,3hb,3g4,3c4,3di,36z,3cf,3cu,3tn,37f,38u,3br,3ll,3g6,3i0,3k5,2zc,3f5,3bz,3e3,389,3dt,3gn,37d,3ik,3i5,3dr,3fz,3g1,3ai,3d1,2xk,3dl,3b5,3b0,3ac,3az,3lk,3cn,3ai,3ci,3c2,3g4,3ae,30m,39u,3g3,3ag,3ex,3dh,34u,3d1,3cb,2sx,378,33c,309,3d1,2wi,32m,3e0,33l,32h,30m,3fm,30h,35v,39j,3cr,3i1,35n,33f,39y,35j,37x,3cc,370,3f2,3cn,39v,3br,398,2z5,3jk,3fl,3l8,3gw,3fq,3jh,3gu,3iv,33a,3ey,32x,3az,3m3,3h0,39u,38y,3ap,2zb,35v,3ia,375,367,3fh,303,2q4,3fv,3ew,33w,37y,33r,31q,2pw,2n9,37d,31q,2yj,327,323,2ws,31k,2wb,35z,340,2l0,37h,2hh,2o2,2kb,2sm,2lo,2nl,311,3dz,30y,327,322,2wy,31n,2wn,39p,397,2yc,3cn,32q,2zq,3df,33t,3ba,39k,3do,39p,31t,2z2,35t,3d4,37y,3de,3de,3c4,3e3,3dy,2y2,38t,30b,3bw,2y4,38e,3cm,35b,39v,34x,3fk,38v,3br,39z,31r,3g8,3ce,3m9,3o3,3as,3cv,3g3,33o,39d,3e9,32p,39d,30p,33z,2xn,3ft,33r,2z9,3ab,36a,3an,2za,2xg,3ax,3k3,39a,3ex,39g,2o3,2pm,2kg,2f7,2zn,3bg,3fi,3ao,36u,3a3,31c,3fe,3a0,394,37w,3b4,3bp,2v4,3a4,34u,2hp,3dl,32r,3da,36z,2v9,3dx,32v,2vd,2yg,2vx,33a,34b,2zy,390,30o,2qz,2p2,2ti,316,2yv,318,38d,381,362,2wb,3b9,3b1,3bd,39z,3bv,3a3,32i,35v,37v,359,30z,3el,3ap,30u,3fk,36x,3be,36u,2m8,376,38f,3ak,3kz,37a,333,342,39v,3a6,3bm,38u,3ke,3at,2xi,3an,35w,3hj,396,33l,324,3gf,33r,2m1,2uz,3bg,373,2uv,2zs,39u,3cy,369,38v,369,3bk,34a,357,35l,310,31w,375,3ci,360,34r,2y1,3ip,396,2g3,2ch,388,36i,3d7,3fe,3cq,2zt,3ff,332,39r,354,3cm,3b5,38l,33u,3gw,330,3b3,37g,3ct,3au,30f,3bc,3a5,34s,3iu,3cn,321,3dm,3gy,33l,3gy,36r,3fa,3ei,35z,3c6,3dn,30z,3bx,39b,30h,3e1,38s,3bb,3fq,3cb,35t,2yw,2xh,32s,388,370,354,3da,3bk,2yq,2w4,3gz,3ge,3gh,3n7,2yv,39p,324,3ak,35b,3go,321,33j,31h,348,34y,380,3fl,34b,3bs,3e6,3fs,3dp,3ci,3be,3cm,34a,37f,3js,3h2,376,39h,3g6,30n,3lj,3g8,3e2,39p,315,2xv,2vx,35s,3bq,34i,39f,3fm,3im,3pp,3pz,3ch,3p3,3fv,3nr,3qv,3iv,3m9,3qn,3h9,2vh,2cq,31k,3fm,3kb,3f0,3ef,37n,30b,2tn,2v8,358,36o,3fa,3j7,3gj,3g3,2va,3dp,3f8,3eq,3jo,39b,3et,35o,3kp,3lz,3ga,3ab,3g8,3fy,36n,3ax,3gp,3ip,3dv,3h5,3i0,36h,3h4,3e8,3bd,3cw,3e9,3bc,361,3a7,3ge,39s,39z,34l,30s,3ot,3dr,3j5,39y,3cb,3cz,3dn,31p,35j,387,33l,3eo,2yi,37a,3dp,3f0,39q,3fi,3k3,336,32q,3eh,37k,2uj,3go,3b1,3h6,3ho,38v,36d,3ar,3bh,3eb,39f,38x,34k,3g8,34v,344,32a,2vf,339,361,3ik,39u,3c1,395,38k,34k,33i,363,3a1,3c7,399,3ca,3fu,3e2,3c2,3al,3e3,3ci,374,31a,34a,30e,3as,38p,3cu,3b1,37q,31u,3d2,3d3,3cu,34t,3fm,3ae,3fd,36l,35o,381,37c,3j9,3jl,3ca,2wc,39q,384,3gj,3bj,3dh,3f6,3dr,39w,32t,38d,39z,3by,396,39r,36v,3br,385,3ak,36r,3i6,365,395,3do,3f3,31k,2yk,2ri,328,2yj,2ua,36x,35p,3io,3ec,31p,36y,34u,39s,3a8,348,300,38o,37t,3a9,37k,3ch,2ya,36a,3bn,3fv,38k,3bx,37y,3je,3ck,3hd,38c,349,3m3,36e,389,3eh,37l,3c4,3am,37p,32r,3cw,3in,37u,3bp,38f,2tt,3gi,3dp,39z,31g,337,36p,31m,313,39w,3gk,3bj,39u,36j,3bv,3en,34p,3de,3by,370,38y,38g,3eb,2s6,2jw,3ac,3cx,384,32x,3c0,2r2,3gy,36u,3ay,2yq,38p,3f4,3c6,3bp,3ig,3g4,3f6,3k5,3mb,3fp,3f9,353,3b6,391,3dp,347,3fh,3ck,3cn,38x,3dw,3de,3e3,375,3gn,3ca,3d6,3iu,3dj,3bj,3br,3hj,3d2,36l,39v,3bb,3g7,3di,3gv,3gt,3ad,3dr,2zy,381,3dh,37n,3ca,3h8,3ea,35j,3ca,3dq,3eh,380,3mh,3jq,3bh,3em,3id,3gk,3bi,35z,2iq,2fx,2oh,3h1,3al,3gp,3dt,3gx,398,3dm,38r,390,3e5,330,3bq,39e,396,3he,3lm,3fs,391,3cz,37d,39j,2uc,37f,2zx,37m,34h,2y7,35y,2zy,32z,35b,33g,3aj,3cr,341,3fk,3c6,3em,30t,3ej,2y0,2t1,3e0,3iu,39f,34o,3fz,39v,2zu,385,2xl,3av,391,383,3d2,3fz,39s,37p,39o,3a1,2zo,3ck,31t,3hz,3a6,37t,3cm,368,3b4,3c8,383,3eb,2zt,3dm,34y,3ap,32g,34q,36n,349,35p,2mm,3ai,33z,3aw,39i,3dj,2x4,361,2qo,33c,32e,2pp,3cb,3lb,3c3,3bo,3bx,39d,3bh,3f4,3br,3bm,3gu,35d,33m,3co,37w,3be,3hf,385,3g7,3bv,399,3io,390,3b6,3kn,3bo,3bf,381,3ej,37r,3ag,34h,3iz,326,3ar,371,32k,35y,3iv,302,39g,388,37y,3dz,383,3e6,3h4,32p,38o,3dm,3cr,3a3,35n,3d4,36p,3d2,37t,2v7,2t9,3ds,32c,2xv,36i,36t,364,2zi,33n,33v,2op,30v,36o,2xk,33h,34h,34u,374,39i,36j,3ev,39d,3d6,3ch,39w,2t2,2pf,363,37d,37b,391,3cc,34f,3c4,31d,398,38b,37u,36p,35a,38c,2rc,2u0,33d,37l,3e2,2tx,2qb,2xe,35s,38p,3gb,3b7,36i,3cq,3b9,3ag,38b,32r,3dx,3d2,3cz,2oj,32h,2ar,33m,34z,3d2,2mi,35j,339,30z,3bm,3ai,3cw,3c5,3da,394,3ch,38k,3bx,38d,37o,3ej,39d,2hx,2ys,32p,34a,39s,36b,2tg,3ba,3g7,3gn,39m,39o,3bg,3i5,3dv,378,3a9,3b5,38h,2yp,2zl,346,3b0,30e,37m,3d2,2u3,356,2vg,32t,36n,3dm,3a6,34j,354,37m,3a7,3il,2qt,2p0,329,3bm,2xg,3ay,3bz,395,3gi,3h0,3ae,3is,2ed,2y5,30l,393,36k,36r,3b4,31y,37d,38z,3ip,375,33c,38a,3m2,35u,3h8,366,37c,398,34g,36g,39a,3de,394,3cw,34d,38l,31c,3ck,3d8,3c0,39k,36i,30w,2yt,357,2se,39d,349,2vh,3a2,3bp,36j,38b,39h,3bj,3dx,379,3d1,352,3dv,3ao,3b1,380,3dn,2zw,38q,3bl,39a,3iu,3fs,38y,3bc,3az,3g8,3d1,2tv,3a1,3b2,2qn,2uy,358,36i,39v,3f1,3cw,39g,30i,35v,34k,39u,2n4,2r7,2wi,364,32j,315,2os,33f,3a7,2xh,35m,357,359,37p,2wh,32f,2xe,380,2rt,2so,2tw,376,37u,3cu,3cu,31a,3h0,36b,3b1,3e2,37r,35u,35r,3de,3a4,38p,37s,36j,2uk,2ig,373,3e4,2t4,35u,3ce,3g9,3n8,3ql,33o,3e8,3d4,3az,39q,35b,32q,39y,2zd,3b7,3as,329,38w,373,380,37a,2rr,383,35f,37b,2ym,32t,34h,2ot,2yw,30g,36q,3fh,3bl,37c,3a3,2xb,2w8,32w,3ew,391,3it,3g7,3du,3bq,3he,355,3h8,3ia,37z,38a,3g7,3f3,35k,3eh,3e1,36y,2t4,362,38q,31h,38u,2ti,2o2,31g,3aj,3bb,3cf,3de,36u,3eh,3f0,2zw,2qm,2u7,3au,3fn,3bf,3gy,3h8,30n,394,2z9,3aj,3as,391,3f5,3gf,3cp,3he,39i,3fk,3kg,3ac,3cp,350,3d9,30n,3l6,34p,387,3d1,3c7,38n,3a1,3du,3ca,3ei,344,338,3gv,3jd,3ks,35n,3dg,36h,3hz,335,2x9,317,3ea,3jg,3ce,3ko,3gn,39n,2vh,2u3,2lw,3de,377,37k,3aw,382,3e1,34d,2xt,3e7,36h,3b2,3a7,3j6,3ho,3am,3g1,371,3cl,31m,3dd,3e8,33a,34r,39c,39s,379,38o,3e7,31l,3bg,2xy,3hm,33e,332,2xt,38i,2sc,2w6,38l,32c,2tk,2ol,2oc,2u1,2ov,2ss,2oh,2rf,30e,30s,319,31f,355,333,30w,2y9,3ca,3l9,3lo,3ak,3jr,36s,384,37c,2xv,3hm,3ct,3a7,3gq,3ad,3bo,3cw,3ch,388,2gz,33z,39a,33i,2mn,299,3ec,3dj,3iw,35g,3a6,3cm,39p,2y2,33t,37o,3a7,37h,39z,394,352,38e,2wt,36b,3a3,3la,3bq,34f,3cd,389,3d7,34b,36y,2z2,2oz,2zr,2q8,3ao,2z9,2fy,2yc,2vi,3cp,339,3gg,381,3dk,3bb,3c0,3aj,3br,3cw,31p,37h,3g6,3d8,35a,3at,37s,39h,39n,363,2xn,2ri,327,2qx,2zz,396,2g5,2hj,38g,34i,304,396,332,3fj,3fu,35x,38t,2zb,31t,37o,308,317,30l,36s,355,3c9,3dd,37p,375,3af,37r,36k,37u,340,30t,3aw,2xg,32z,307,387,3ec,3hm,32r,370,3ej,395,3f8,3c1,3j6,37g,3a4,2zy,33b,37d,354,35e,35m,303,32z,30w,2so,385,387,34l,34s,35i,33b,33b,3eb,32q,3cj,3jt,3d6,31g,36p,2yv,33q,3dq,3er,2h4,2pg,3b8,3ac,3dn,34s,38b,39x,3er,2w1,35w,35i,3cm,38z,37m,30i,2z4,3a4,36j,3br,3a4,3be,3df,385,2zs,38s,3eh,3cz,355,3c9,3de,3eb,36g,38c,317,3bw,3ew,395,37d,3ch,3g8,3cl,3bu,2yh,3bq,31t,329,36v,36x,3gl,347,3ca,3dq,3dd,2ph,34p,34t,398,39g,39v,36r,30z,3dz,33z,31e,39j,3e4,3i6,3f0,3bk,3cv,3dt,39a,3f2,39o,2uq,3e9,38s,3ax,38e,30y,3e6,39z,3ak,36v,2w6,38f,38a,31q,39z,32g,2oi,388,3i2,3gc,2x4,2wp,3a7,307,2s1,315,345,2v7,2yd,391,30b,3h2,3gt,2z7,3ei,3eq,35l,3dc,3ik,380,3cj,38n,2zh,3jd,3f8,31c,2uh,2wx,36k,2w6,2zy,2y3,2rm,2xo,30g,3av,39e,3ga,36v,314,385,3an,3bx,3i9,3c3,364,38r,348,35g,32p,37y,2wm,2so,39v,3eg,3ic,348,39h,2xt,30s,2yj,34p,3f0,3c2,37c,361,37p,3c1,33p,3bg,3i0,3b8,36m,3ec,38o,3f6,3eo,38g,3c3,3d0,34y,3d4,39v,39l,2zc,3f4,3ga,37e,3dq,3l4,3db,3cq,30o,34d,39w,3dk,390,3et,3ha,3fy,38u,1na"
+  },
+  {
+   "key": "14.5_121.5",
+   "bbox": [
+    121.5,
+    14.5,
+    122.0,
+    15.0
+   ],
+   "file": "places3-14.5_121.5.bin",
+   "size": 43474,
+   "rawBytes": 99686,
+   "count": 1460,
+   "first": 941158,
+   "blocks": "wi,2p3,2ja,2r0,2z2,2ut,36i,2ug,31o,2od,2rv,2zc,1bq"
+  },
+  {
+   "key": "14.5_122",
+   "bbox": [
+    122.0,
+    14.5,
+    122.5,
+    15.0
+   ],
+   "file": "places3-14.5_122.bin",
+   "size": 2708,
+   "rawBytes": 7050,
+   "count": 107,
+   "first": 942618,
+   "blocks": "7a,1vy"
+  },
+  {
+   "key": "15_119.5",
+   "bbox": [
+    119.5,
+    15.0,
+    120.0,
+    15.5
+   ],
+   "file": "places3-15_119.5.bin",
+   "size": 32302,
+   "rawBytes": 73894,
+   "count": 1065,
+   "first": 942725,
+   "blocks": "wb,2vp,2we,31p,2r7,2s3,2ug,2vy,2x3,10g"
+  },
+  {
+   "key": "15_120",
+   "bbox": [
+    120.0,
+    15.0,
+    120.5,
+    15.5
+   ],
+   "file": "places3-15_120.bin",
+   "size": 56443,
+   "rawBytes": 128576,
+   "count": 1937,
+   "first": 943790,
+   "blocks": "we,2v8,2r3,2i6,2qo,2z5,2v6,2ww,2oi,2ww,2uw,2to,2pq,2ro,31l,2sp,fj"
+  },
+  {
+   "key": "15_120.5",
+   "bbox": [
+    120.5,
+    15.0,
+    121.0,
+    15.5
+   ],
+   "file": "places3-15_120.5.bin",
+   "size": 1506669,
+   "rawBytes": 3223149,
+   "count": 46744,
+   "first": 945727,
+   "blocks": "2ea,3e0,3bx,3di,2hy,2bn,3ac,3av,3e2,39u,381,38z,39m,3h4,38e,3gr,355,3cr,3bx,34g,358,384,3cj,359,3dn,3h1,3al,3af,397,3gy,363,35q,2y6,2ww,2yp,2hz,351,32k,2vi,3bu,321,38f,39p,3bp,3d8,3b8,39b,399,37a,30s,2uv,278,2we,3ei,31x,34i,3ai,32h,32f,30l,2vl,2mu,2ss,323,365,2yk,35v,38p,37f,378,3di,3bn,3av,35p,2z3,37o,34e,2xo,35f,2tz,32e,2xk,34a,3ex,2uj,39o,38p,387,3ei,3b5,33p,33q,3am,2zo,373,2qr,36s,3dn,37z,3cd,33d,35x,3fs,3h6,3ig,3lj,347,39m,3cn,3e5,3hr,3it,3fy,3bx,3cf,3km,3b7,37j,39p,2yx,3b7,3f6,308,309,307,3es,3ei,2zf,38n,3cd,35m,3am,38s,3df,3ef,380,35f,39v,335,364,32t,34x,35l,3a5,37t,3cu,37z,3d8,2wk,369,3bn,3i4,2zr,2tb,37x,3bz,3cs,3e5,3ic,3c7,3gi,3dm,38k,37o,3gd,3n6,3j0,353,2za,3b5,3jr,388,3gh,3db,31i,3b4,33k,3d1,3cf,3bh,37y,3g2,39a,387,394,32j,31m,325,3f4,3h7,3ep,3bo,3c0,3e7,39j,3ch,338,354,33d,31t,33g,2sz,33s,326,34s,35y,33x,37a,31a,30f,3a2,3dy,328,2x1,332,3gb,2v6,38k,3da,3je,30u,38g,330,399,32i,30e,3cl,38b,3ef,336,37b,3d7,30u,36w,3aj,372,39x,389,39o,3g2,32x,38g,35l,32t,2zw,327,32m,30f,39w,3d2,35d,2qm,37r,341,356,37p,35b,34q,33v,38y,39c,3ae,37a,2x8,32x,3e5,3cc,3bk,37k,38l,3cu,3fu,3dx,3d1,3bc,3ip,305,3b8,3af,39u,3am,37k,32o,36p,38o,2jl,2ob,2hd,2cu,2b1,2e3,2by,2jj,2jo,2wu,3e7,36v,37b,3ca,2m9,3al,36k,34g,396,39w,2tk,2xh,393,364,3cm,37x,2il,2l7,2vt,36r,2u2,2ft,33x,31a,347,3a4,385,39b,35i,2zi,2td,3c8,34i,382,3by,336,3br,38z,38i,37i,39p,38q,373,3br,36d,33p,391,3aj,3dk,3b8,3fh,3d6,3bm,377,3e2,2nk,2v0,31k,37a,3eu,378,33t,2z9,3ax,3gh,33r,3dn,342,37q,3dn,3fw,oj"
+  },
+  {
+   "key": "15_121",
+   "bbox": [
+    121.0,
+    15.0,
+    121.5,
+    15.5
+   ],
+   "file": "places3-15_121.bin",
+   "size": 63383,
+   "rawBytes": 138521,
+   "count": 1994,
+   "first": 992471,
+   "blocks": "149,38w,2z6,2u6,2xa,333,2vq,3ap,390,2yj,31i,2zg,34q,32g,315,360,1wm"
+  },
+  {
+   "key": "15_121.5",
+   "bbox": [
+    121.5,
+    15.0,
+    122.0,
+    15.5
+   ],
+   "file": "places3-15_121.5.bin",
+   "size": 448,
+   "rawBytes": 867,
+   "count": 10,
+   "first": 994465,
+   "blocks": "35,9b"
+  },
+  {
+   "key": "15.5_119.5",
+   "bbox": [
+    119.5,
+    15.5,
+    120.0,
+    16.0
+   ],
+   "file": "places3-15.5_119.5.bin",
+   "size": 33012,
+   "rawBytes": 75822,
+   "count": 1133,
+   "first": 994475,
+   "blocks": "uy,2o3,2q8,2nr,2yy,2w3,2td,2tq,2ov,2d1"
+  },
+  {
+   "key": "15.5_120",
+   "bbox": [
+    120.0,
+    15.5,
+    120.5,
+    16.0
+   ],
+   "file": "places3-15.5_120.bin",
+   "size": 164194,
+   "rawBytes": 367612,
+   "count": 5378,
+   "first": 995608,
+   "blocks": "1eq,2si,30a,374,2p2,2l2,31l,2sy,2nc,2u3,2xg,2xl,386,2km,32d,3bw,35e,3aw,34q,34e,35f,38i,35g,2ue,2zu,2ro,2xz,33u,2yr,2z9,2z8,2r4,36k,381,2kn,2t2,391,2z8,2v2,30k,2wu,30s,33w,3t"
+  },
+  {
+   "key": "15.5_120.5",
+   "bbox": [
+    120.5,
+    15.5,
+    121.0,
+    16.0
+   ],
+   "file": "places3-15.5_120.5.bin",
+   "size": 401485,
+   "rawBytes": 866123,
+   "count": 12734,
+   "first": 1000986,
+   "blocks": "1wj,30f,2y3,39f,3au,38k,3bu,372,2wb,2l2,2im,31t,31p,367,2sk,2od,2zc,2pt,2st,2yv,3b6,30b,32d,2yr,38d,35c,3ex,2v6,35t,3dy,3fw,3ho,35c,36s,39b,353,34a,378,386,2tl,3du,2zb,317,3eh,3cu,3d9,35u,3b1,3af,3c0,2yr,3a2,31s,375,32v,2xw,369,37m,3ae,35o,37r,2zh,356,3gi,39f,34j,2zi,3c8,2xa,30m,2ul,2w9,31w,37u,3ba,31f,3fk,2tu,2pp,2cl,2n0,37l,2xs,346,34y,2w2,34o,31w,2ym,39d,30l,35s,2y2,3da,2zq,2z8,2of,35d,2ro,3ke,1qe"
+  },
+  {
+   "key": "15.5_121",
+   "bbox": [
+    121.0,
+    15.5,
+    121.5,
+    16.0
+   ],
+   "file": "places3-15.5_121.bin",
+   "size": 74483,
+   "rawBytes": 165091,
+   "count": 2431,
+   "first": 1013720,
+   "blocks": "18v,2zm,2vr,2m4,2np,35e,2t7,341,32h,31g,34i,34b,2xl,2x4,2tc,2zg,2s9,34t,31g,31n"
+  },
+  {
+   "key": "15.5_121.5",
+   "bbox": [
+    121.5,
+    15.5,
+    122.0,
+    16.0
+   ],
+   "file": "places3-15.5_121.5.bin",
+   "size": 36881,
+   "rawBytes": 84231,
+   "count": 1311,
+   "first": 1016151,
+   "blocks": "tj,2o9,2kb,2j6,2mx,2q7,2rk,2tz,2ou,2n9,2qh,u1"
+  },
+  {
+   "key": "16_119.5",
+   "bbox": [
+    119.5,
+    16.0,
+    120.0,
+    16.5
+   ],
+   "file": "places3-16_119.5.bin",
+   "size": 76527,
+   "rawBytes": 174221,
+   "count": 2580,
+   "first": 1017462,
+   "blocks": "11g,2x7,31c,2m2,2qx,2nm,2uc,2oa,38w,32n,30t,313,2to,31h,31r,2mh,2pu,2q1,2ss,2t2,2y7,lx"
+  },
+  {
+   "key": "16_120",
+   "bbox": [
+    120.0,
+    16.0,
+    120.5,
+    16.5
+   ],
+   "file": "places3-16_120.bin",
+   "size": 304149,
+   "rawBytes": 655633,
+   "count": 9812,
+   "first": 1020042,
+   "blocks": "1l2,2po,38h,2yz,3cd,35s,35a,2ug,2ql,35e,32i,2rz,2r9,2w1,2q8,2ze,35p,31n,350,301,2tg,318,375,36y,36u,37t,3d5,352,359,36d,34g,372,2xr,35k,34l,3ca,33n,35n,399,2ya,2xr,2x6,31q,2qi,2n6,2ye,344,39g,32q,2u5,319,3ax,30k,2yo,32g,347,2xi,2ui,35v,39s,31p,2s0,2n4,2oo,34m,36w,35j,2yn,2ym,2vz,336,37p,303,31p,310,390,2zq,24c"
+  },
+  {
+   "key": "16_120.5",
+   "bbox": [
+    120.5,
+    16.0,
+    121.0,
+    16.5
+   ],
+   "file": "places3-16_120.5.bin",
+   "size": 534820,
+   "rawBytes": 1135030,
+   "count": 16843,
+   "first": 1029854,
+   "blocks": "1r4,36t,2tv,3cr,3j9,33f,38u,367,3a8,38m,397,2yq,2xr,32o,2yg,2sk,2s1,35i,31t,2x5,2po,37b,37i,2vj,38s,301,2tj,2pk,32s,35m,3bg,33o,2uf,33e,3aq,32a,35m,33z,2z2,30a,38f,3dl,39w,3ak,3fl,35d,39p,33l,38u,38w,3ay,3ba,31a,321,36z,38n,32v,31m,39w,32y,36l,396,3ba,3dh,3bn,36b,30g,398,34k,32q,2y1,32g,36a,33i,322,35b,2ze,391,324,35q,30x,397,37k,2vv,309,31i,3ag,3fv,3at,356,2t3,3c5,37l,2ws,2sr,2wp,33v,36p,335,37a,39w,30d,34s,3ay,2zy,2ng,34f,360,32z,2x9,32p,364,2yu,30w,339,30b,3au,3cn,30z,36w,368,36q,362,323,2zy,2z6,3bx,2yr,387,38q,38q,3ao,1xx"
+  },
+  {
+   "key": "16_121",
+   "bbox": [
+    121.0,
+    16.0,
+    121.5,
+    16.5
+   ],
+   "file": "places3-16_121.bin",
+   "size": 55780,
+   "rawBytes": 124209,
+   "count": 1792,
+   "first": 1046697,
+   "blocks": "14y,34j,2nq,2uz,2xw,328,320,355,2qu,2yq,2yg,358,2ut,36b,37p"
+  },
+  {
+   "key": "16_121.5",
+   "bbox": [
+    121.5,
+    16.0,
+    122.0,
+    16.5
+   ],
+   "file": "places3-16_121.5.bin",
+   "size": 18414,
+   "rawBytes": 43337,
+   "count": 626,
+   "first": 1048489,
+   "blocks": "rd,2t4,2rv,2tz,2pg,2br"
+  },
+  {
+   "key": "16_122",
+   "bbox": [
+    122.0,
+    16.0,
+    122.5,
+    16.5
+   ],
+   "file": "places3-16_122.bin",
+   "size": 6845,
+   "rawBytes": 16519,
+   "count": 243,
+   "first": 1049115,
+   "blocks": "fl,2dy,2gm"
+  },
+  {
+   "key": "16.5_120",
+   "bbox": [
+    120.0,
+    16.5,
+    120.5,
+    17.0
+   ],
+   "file": "places3-16.5_120.bin",
+   "size": 167437,
+   "rawBytes": 363730,
+   "count": 5454,
+   "first": 1049358,
+   "blocks": "1d4,2v6,31b,38l,2mi,2nb,2vb,2yd,2ze,2zw,327,31n,34a,3bj,34m,339,35e,36v,3dk,3ac,38d,35a,34b,2zm,2y0,2z0,2x2,2t9,356,2v3,2xx,2u3,361,31y,2lm,2lo,2vs,2xo,2w8,2x2,341,2x9,2vx,1y7"
+  },
+  {
+   "key": "16.5_120.5",
+   "bbox": [
+    120.5,
+    16.5,
+    121.0,
+    17.0
+   ],
+   "file": "places3-16.5_120.5.bin",
+   "size": 35903,
+   "rawBytes": 79733,
+   "count": 1227,
+   "first": 1054812,
+   "blocks": "z7,2kj,2l2,2p7,2v5,2vk,2rk,2m2,302,2wu,1u5"
+  },
+  {
+   "key": "16.5_121",
+   "bbox": [
+    121.0,
+    16.5,
+    121.5,
+    17.0
+   ],
+   "file": "places3-16.5_121.bin",
+   "size": 80800,
+   "rawBytes": 178739,
+   "count": 2619,
+   "first": 1056039,
+   "blocks": "187,311,2pk,2ye,2r7,30f,2w1,37a,3a3,2vp,318,30s,2xv,2zu,32y,2v5,34k,2wj,2wz,2yc,2wr,1no"
+  },
+  {
+   "key": "16.5_121.5",
+   "bbox": [
+    121.5,
+    16.5,
+    122.0,
+    17.0
+   ],
+   "file": "places3-16.5_121.5.bin",
+   "size": 208062,
+   "rawBytes": 454517,
+   "count": 6710,
+   "first": 1058658,
+   "blocks": "1jg,31c,3bj,2wq,32j,329,2nn,39t,2qk,2oi,2wl,2s0,2yg,35k,31f,32s,38h,33p,3cx,333,34m,351,33z,36w,33l,391,308,35a,365,316,2sz,313,35c,34o,2wv,38w,316,33n,33d,2y1,306,2z8,2nn,2fq,2x8,2ym,33w,32f,36i,33o,32p,2vb,315,1g5"
+  },
+  {
+   "key": "16.5_122",
+   "bbox": [
+    122.0,
+    16.5,
+    122.5,
+    17.0
+   ],
+   "file": "places3-16.5_122.bin",
+   "size": 2942,
+   "rawBytes": 7089,
+   "count": 101,
+   "first": 1065368,
+   "blocks": "9w,1zu"
+  },
+  {
+   "key": "17_120",
+   "bbox": [
+    120.0,
+    17.0,
+    120.5,
+    17.5
+   ],
+   "file": "places3-17_120.bin",
+   "size": 55971,
+   "rawBytes": 125446,
+   "count": 1906,
+   "first": 1065469,
+   "blocks": "11x,2zg,2lq,2dd,2r2,31l,344,2yf,2y4,32g,2w6,2q9,2hx,2qp,2wq,2iu"
+  },
+  {
+   "key": "17_120.5",
+   "bbox": [
+    120.5,
+    17.0,
+    121.0,
+    17.5
+   ],
+   "file": "places3-17_120.5.bin",
+   "size": 37094,
+   "rawBytes": 83411,
+   "count": 1337,
+   "first": 1067375,
+   "blocks": "yb,2k6,2gu,2om,2rn,30x,2jg,2nk,2hi,2k5,2ih,1et"
+  },
+  {
+   "key": "17_121",
+   "bbox": [
+    121.0,
+    17.0,
+    121.5,
+    17.5
+   ],
+   "file": "places3-17_121.bin",
+   "size": 30264,
+   "rawBytes": 71603,
+   "count": 1025,
+   "first": 1068712,
+   "blocks": "vv,2mm,2lv,2qg,326,2ui,2vt,2sn,2v5,1n"
+  },
+  {
+   "key": "17_121.5",
+   "bbox": [
+    121.5,
+    17.0,
+    122.0,
+    17.5
+   ],
+   "file": "places3-17_121.5.bin",
+   "size": 91128,
+   "rawBytes": 202974,
+   "count": 2993,
+   "first": 1069737,
+   "blocks": "1b8,2zr,30m,2x8,2rv,2ns,34g,337,344,373,2wk,324,35s,30i,2re,2yz,367,2xa,2wj,2g0,2u8,2u9,2wm,2vd,1cb"
+  },
+  {
+   "key": "17_122",
+   "bbox": [
+    122.0,
+    17.0,
+    122.5,
+    17.5
+   ],
+   "file": "places3-17_122.bin",
+   "size": 1853,
+   "rawBytes": 4161,
+   "count": 63,
+   "first": 1072730,
+   "blocks": "7y,17j"
+  },
+  {
+   "key": "17.5_120",
+   "bbox": [
+    120.0,
+    17.5,
+    120.5,
+    18.0
+   ],
+   "file": "places3-17.5_120.bin",
+   "size": 100999,
+   "rawBytes": 218929,
+   "count": 3373,
+   "first": 1072793,
+   "blocks": "17z,2zx,2ux,2kb,2r8,2ko,2x8,2z8,32g,33v,35l,2tw,35z,2xh,2za,2vy,2yl,2x6,2p0,2va,30p,2no,2xg,2uv,36y,2pm,2uk,19u"
+  },
+  {
+   "key": "17.5_120.5",
+   "bbox": [
+    120.5,
+    17.5,
+    121.0,
+    18.0
+   ],
+   "file": "places3-17.5_120.5.bin",
+   "size": 40621,
+   "rawBytes": 90276,
+   "count": 1398,
+   "first": 1076166,
+   "blocks": "124,2w2,2mi,2m1,2ln,36n,2ss,2ml,2qz,2sx,2ps,2od"
+  },
+  {
+   "key": "17.5_121",
+   "bbox": [
+    121.0,
+    17.5,
+    121.5,
+    18.0
+   ],
+   "file": "places3-17.5_121.bin",
+   "size": 11095,
+   "rawBytes": 24837,
+   "count": 386,
+   "first": 1077564,
+   "blocks": "kq,2l1,2nl,2nl,3a"
+  },
+  {
+   "key": "17.5_121.5",
+   "bbox": [
+    121.5,
+    17.5,
+    122.0,
+    18.0
+   ],
+   "file": "places3-17.5_121.5.bin",
+   "size": 140778,
+   "rawBytes": 310927,
+   "count": 4626,
+   "first": 1077950,
+   "blocks": "193,2yw,2u5,2z4,2nb,31n,2wk,2pw,2uf,2yd,31j,36g,36f,32j,304,2yh,30m,306,2zg,31x,30l,2v5,2xn,2wi,33d,2vv,2xs,2yk,2yv,2t0,2vc,329,31o,33y,30q,2xn,31j,j4"
+  },
+  {
+   "key": "17.5_122",
+   "bbox": [
+    122.0,
+    17.5,
+    122.5,
+    18.0
+   ],
+   "file": "places3-17.5_122.bin",
+   "size": 112,
+   "rawBytes": 134,
+   "count": 2,
+   "first": 1082576,
+   "blocks": "15,1z"
+  },
+  {
+   "key": "18_120",
+   "bbox": [
+    120.0,
+    18.0,
+    120.5,
+    18.5
+   ],
+   "file": "places3-18_120.bin",
+   "size": 2496,
+   "rawBytes": 5924,
+   "count": 83,
+   "first": 1082578,
+   "blocks": "98,1o4"
+  },
+  {
+   "key": "18_120.5",
+   "bbox": [
+    120.5,
+    18.0,
+    121.0,
+    18.5
+   ],
+   "file": "places3-18_120.5.bin",
+   "size": 172534,
+   "rawBytes": 369833,
+   "count": 5637,
+   "first": 1082661,
+   "blocks": "1ej,36f,34j,36a,2ra,2nc,35i,2az,2ok,2o9,30b,356,33i,317,3an,32f,2zv,31x,2yj,30w,37b,389,33x,2xu,306,32o,33k,330,2yq,36b,37w,2o4,2wt,354,31i,31f,2s7,2l1,2zz,2vz,2pa,370,306,2yo,35x,5t"
+  },
+  {
+   "key": "18_121",
+   "bbox": [
+    121.0,
+    18.0,
+    121.5,
+    18.5
+   ],
+   "file": "places3-18_121.bin",
+   "size": 17706,
+   "rawBytes": 40052,
+   "count": 596,
+   "first": 1088298,
+   "blocks": "p2,2pb,2v7,2r0,2qe,1ww"
+  },
+  {
+   "key": "18_121.5",
+   "bbox": [
+    121.5,
+    18.0,
+    122.0,
+    18.5
+   ],
+   "file": "places3-18_121.5.bin",
+   "size": 47914,
+   "rawBytes": 109328,
+   "count": 1659,
+   "first": 1088894,
+   "blocks": "11y,2rs,2iz,2ng,2kc,2ti,2tp,2yj,2ma,2qk,2x7,2pt,2uj,2ye"
+  },
+  {
+   "key": "18_122",
+   "bbox": [
+    122.0,
+    18.0,
+    122.5,
+    18.5
+   ],
+   "file": "places3-18_122.bin",
+   "size": 9135,
+   "rawBytes": 21112,
+   "count": 310,
+   "first": 1090553,
+   "blocks": "it,2nx,2q5,14w"
+  },
+  {
+   "key": "18.5_120.5",
+   "bbox": [
+    120.5,
+    18.5,
+    121.0,
+    19.0
+   ],
+   "file": "places3-18.5_120.5.bin",
+   "size": 19631,
+   "rawBytes": 47157,
+   "count": 711,
+   "first": 1090863,
+   "blocks": "oa,2hb,2oe,2ml,2ho,2jj,1nk"
+  },
+  {
+   "key": "18.5_121",
+   "bbox": [
+    121.0,
+    18.5,
+    121.5,
+    19.0
+   ],
+   "file": "places3-18.5_121.bin",
+   "size": 14353,
+   "rawBytes": 33079,
+   "count": 496,
+   "first": 1091574,
+   "blocks": "n4,2mw,2u6,2og,2a3"
+  },
+  {
+   "key": "18.5_121.5",
+   "bbox": [
+    121.5,
+    18.5,
+    122.0,
+    19.0
+   ],
+   "file": "places3-18.5_121.5.bin",
+   "size": 491,
+   "rawBytes": 888,
+   "count": 11,
+   "first": 1092070,
+   "blocks": "3m,a1"
+  },
+  {
+   "key": "18.5_122",
+   "bbox": [
+    122.0,
+    18.5,
+    122.5,
+    19.0
+   ],
+   "file": "places3-18.5_122.bin",
+   "size": 1357,
+   "rawBytes": 2874,
+   "count": 45,
+   "first": 1092081,
+   "blocks": "5c,wd"
+  },
+  {
+   "key": "19_121",
+   "bbox": [
+    121.0,
+    19.0,
+    121.5,
+    19.5
+   ],
+   "file": "places3-19_121.bin",
+   "size": 622,
+   "rawBytes": 1243,
+   "count": 20,
+   "first": 1092126,
+   "blocks": "2y,ec"
+  },
+  {
+   "key": "19_121.5",
+   "bbox": [
+    121.5,
+    19.0,
+    122.0,
+    19.5
+   ],
+   "file": "places3-19_121.5.bin",
+   "size": 191,
+   "rawBytes": 229,
+   "count": 4,
+   "first": 1092146,
+   "blocks": "19,42"
+  },
+  {
+   "key": "19_122",
+   "bbox": [
+    122.0,
+    19.0,
+    122.5,
+    19.5
+   ],
+   "file": "places3-19_122.bin",
+   "size": 77,
+   "rawBytes": 78,
+   "count": 1,
+   "first": 1092150,
+   "blocks": "15,10"
+  },
+  {
+   "key": "19.5_121.5",
+   "bbox": [
+    121.5,
+    19.5,
+    122.0,
+    20.0
+   ],
+   "file": "places3-19.5_121.5.bin",
+   "size": 116,
+   "rawBytes": 128,
+   "count": 2,
+   "first": 1092151,
+   "blocks": "1e,1u"
+  },
+  {
+   "key": "20_121.5",
+   "bbox": [
+    121.5,
+    20.0,
+    122.0,
+    20.5
+   ],
+   "file": "places3-20_121.5.bin",
+   "size": 11546,
+   "rawBytes": 26057,
+   "count": 410,
+   "first": 1092153,
+   "blocks": "k6,2m1,2gf,2mf,np"
+  },
+  {
+   "key": "20_122",
+   "bbox": [
+    122.0,
+    20.0,
+    122.5,
+    20.5
+   ],
+   "file": "places3-20_122.bin",
+   "size": 58,
+   "rawBytes": 56,
+   "count": 1,
+   "first": 1092563,
+   "blocks": "q,w"
+  },
+  {
+   "key": "20.5_121.5",
+   "bbox": [
+    121.5,
+    20.5,
+    122.0,
+    21.0
+   ],
+   "file": "places3-20.5_121.5.bin",
+   "size": 1064,
+   "rawBytes": 2033,
+   "count": 31,
+   "first": 1092564,
+   "blocks": "5i,o2"
+  }
+ ],
+ "count": 1092595,
+ "size": 34709029,
+ "rawBytes": 74742959,
+ "sources": [
+  {
+   "dataset": "meta",
+   "license": "CDLA-Permissive-2.0",
+   "count": 1044259
+  },
+  {
+   "dataset": "Foursquare",
+   "license": "Apache-2.0",
+   "count": 35902
+  },
+  {
+   "dataset": "Microsoft",
+   "license": "CDLA-Permissive-2.0",
+   "count": 6259
+  },
+  {
+   "dataset": "AllThePlaces",
+   "license": "CC0-1.0",
+   "count": 5504
+  },
+  {
+   "dataset": "Uberall",
+   "license": "CDLA-Permissive-2.0",
+   "count": 622
+  },
+  {
+   "dataset": "PinMeTo",
+   "license": "CDLA-Permissive-2.0",
+   "count": 31
+  },
+  {
+   "dataset": "DAC",
+   "license": "CDLA-Permissive-2.0",
+   "count": 17
+  },
+  {
+   "dataset": "OpenTravel",
+   "license": "CDLA-Permissive-2.0",
+   "count": 1
+  }
+ ],
+ "tiles": [
+  {
+   "key": "4.5_116.5",
+   "bbox": [
+    116.5,
+    4.5,
+    117.0,
+    5.0
+   ],
+   "file": "places-4.5_116.5.bin",
+   "size": 200,
+   "rawBytes": 300,
+   "count": 4
+  },
+  {
+   "key": "4.5_117",
+   "bbox": [
+    117.0,
+    4.5,
+    117.5,
+    5.0
+   ],
+   "file": "places-4.5_117.bin",
+   "size": 409,
+   "rawBytes": 627,
+   "count": 10
+  },
+  {
+   "key": "4.5_117.5",
+   "bbox": [
+    117.5,
+    4.5,
+    118.0,
+    5.0
+   ],
+   "file": "places-4.5_117.5.bin",
+   "size": 1223,
+   "rawBytes": 2616,
+   "count": 39
+  },
+  {
+   "key": "4.5_118",
+   "bbox": [
+    118.0,
+    4.5,
+    118.5,
+    5.0
+   ],
+   "file": "places-4.5_118.bin",
+   "size": 12423,
+   "rawBytes": 29121,
+   "count": 475
+  },
+  {
+   "key": "4.5_118.5",
+   "bbox": [
+    118.5,
+    4.5,
+    119.0,
+    5.0
+   ],
+   "file": "places-4.5_118.5.bin",
+   "size": 1560,
+   "rawBytes": 3092,
+   "count": 47
+  },
+  {
+   "key": "4.5_119",
+   "bbox": [
+    119.0,
+    4.5,
+    119.5,
+    5.0
+   ],
+   "file": "places-4.5_119.bin",
+   "size": 952,
+   "rawBytes": 1952,
+   "count": 26
+  },
+  {
+   "key": "4.5_119.5",
+   "bbox": [
+    119.5,
+    4.5,
+    120.0,
+    5.0
+   ],
+   "file": "places-4.5_119.5.bin",
+   "size": 575,
+   "rawBytes": 999,
+   "count": 15
+  },
+  {
+   "key": "4.5_125",
+   "bbox": [
+    125.0,
+    4.5,
+    125.5,
+    5.0
+   ],
+   "file": "places-4.5_125.bin",
+   "size": 434,
+   "rawBytes": 843,
+   "count": 15
+  },
+  {
+   "key": "5_116.5",
+   "bbox": [
+    116.5,
+    5.0,
+    117.0,
+    5.5
+   ],
+   "file": "places-5_116.5.bin",
+   "size": 1228,
+   "rawBytes": 2456,
+   "count": 38
+  },
+  {
+   "key": "5_117",
+   "bbox": [
+    117.0,
+    5.0,
+    117.5,
+    5.5
+   ],
+   "file": "places-5_117.bin",
+   "size": 388,
+   "rawBytes": 645,
+   "count": 10
+  },
+  {
+   "key": "5_117.5",
+   "bbox": [
+    117.5,
+    5.0,
+    118.0,
+    5.5
+   ],
+   "file": "places-5_117.5.bin",
+   "size": 1914,
+   "rawBytes": 3895,
+   "count": 54
+  },
+  {
+   "key": "5_118",
+   "bbox": [
+    118.0,
+    5.0,
+    118.5,
+    5.5
+   ],
+   "file": "places-5_118.bin",
+   "size": 46109,
+   "rawBytes": 120354,
+   "count": 1888
+  },
+  {
+   "key": "5_118.5",
+   "bbox": [
+    118.5,
+    5.0,
+    119.0,
+    5.5
+   ],
+   "file": "places-5_118.5.bin",
+   "size": 2010,
+   "rawBytes": 4392,
+   "count": 73
+  },
+  {
+   "key": "5_119",
+   "bbox": [
+    119.0,
+    5.0,
+    119.5,
+    5.5
+   ],
+   "file": "places-5_119.bin",
+   "size": 2784,
+   "rawBytes": 6608,
+   "count": 109
+  },
+  {
+   "key": "5_119.5",
+   "bbox": [
+    119.5,
+    5.0,
+    120.0,
+    5.5
+   ],
+   "file": "places-5_119.5.bin",
+   "size": 7670,
+   "rawBytes": 20393,
+   "count": 315
+  },
+  {
+   "key": "5_120",
+   "bbox": [
+    120.0,
+    5.0,
+    120.5,
+    5.5
+   ],
+   "file": "places-5_120.bin",
+   "size": 1198,
+   "rawBytes": 2649,
+   "count": 37
+  },
+  {
+   "key": "5_120.5",
+   "bbox": [
+    120.5,
+    5.0,
+    121.0,
+    5.5
+   ],
+   "file": "places-5_120.5.bin",
+   "size": 160,
+   "rawBytes": 242,
+   "count": 3
+  },
+  {
+   "key": "5_125",
+   "bbox": [
+    125.0,
+    5.0,
+    125.5,
+    5.5
+   ],
+   "file": "places-5_125.bin",
+   "size": 1269,
+   "rawBytes": 2753,
+   "count": 35
+  },
+  {
+   "key": "5.5_116.5",
+   "bbox": [
+    116.5,
+    5.5,
+    117.0,
+    6.0
+   ],
+   "file": "places-5.5_116.5.bin",
+   "size": 367,
+   "rawBytes": 701,
+   "count": 10
+  },
+  {
+   "key": "5.5_117",
+   "bbox": [
+    117.0,
+    5.5,
+    117.5,
+    6.0
+   ],
+   "file": "places-5.5_117.bin",
+   "size": 7194,
+   "rawBytes": 17186,
+   "count": 281
+  },
+  {
+   "key": "5.5_117.5",
+   "bbox": [
+    117.5,
+    5.5,
+    118.0,
+    6.0
+   ],
+   "file": "places-5.5_117.5.bin",
+   "size": 14974,
+   "rawBytes": 37556,
+   "count": 591
+  },
+  {
+   "key": "5.5_118",
+   "bbox": [
+    118.0,
+    5.5,
+    118.5,
+    6.0
+   ],
+   "file": "places-5.5_118.bin",
+   "size": 103978,
+   "rawBytes": 277593,
+   "count": 4234
+  },
+  {
+   "key": "5.5_118.5",
+   "bbox": [
+    118.5,
+    5.5,
+    119.0,
+    6.0
+   ],
+   "file": "places-5.5_118.5.bin",
+   "size": 242,
+   "rawBytes": 311,
+   "count": 4
+  },
+  {
+   "key": "5.5_120.5",
+   "bbox": [
+    120.5,
+    5.5,
+    121.0,
+    6.0
+   ],
+   "file": "places-5.5_120.5.bin",
+   "size": 2430,
+   "rawBytes": 5520,
+   "count": 92
+  },
+  {
+   "key": "5.5_121",
+   "bbox": [
+    121.0,
+    5.5,
+    121.5,
+    6.0
+   ],
+   "file": "places-5.5_121.bin",
+   "size": 2316,
+   "rawBytes": 5650,
+   "count": 87
+  },
+  {
+   "key": "5.5_124.5",
+   "bbox": [
+    124.5,
+    5.5,
+    125.0,
+    6.0
+   ],
+   "file": "places-5.5_124.5.bin",
+   "size": 8723,
+   "rawBytes": 23076,
+   "count": 334
+  },
+  {
+   "key": "5.5_125",
+   "bbox": [
+    125.0,
+    5.5,
+    125.5,
+    6.0
+   ],
+   "file": "places-5.5_125.bin",
+   "size": 18229,
+   "rawBytes": 51309,
+   "count": 747
+  },
+  {
+   "key": "5.5_125.5",
+   "bbox": [
+    125.5,
+    5.5,
+    126.0,
+    6.0
+   ],
+   "file": "places-5.5_125.5.bin",
+   "size": 1727,
+   "rawBytes": 4238,
+   "count": 57
+  },
+  {
+   "key": "5.5_126.5",
+   "bbox": [
+    126.5,
+    5.5,
+    127.0,
+    6.0
+   ],
+   "file": "places-5.5_126.5.bin",
+   "size": 269,
+   "rawBytes": 468,
+   "count": 9
+  },
+  {
+   "key": "6_116.5",
+   "bbox": [
+    116.5,
+    6.0,
+    117.0,
+    6.5
+   ],
+   "file": "places-6_116.5.bin",
+   "size": 421,
+   "rawBytes": 692,
+   "count": 9
+  },
+  {
+   "key": "6_117",
+   "bbox": [
+    117.0,
+    6.0,
+    117.5,
+    6.5
+   ],
+   "file": "places-6_117.bin",
+   "size": 1630,
+   "rawBytes": 3487,
+   "count": 51
+  },
+  {
+   "key": "6_117.5",
+   "bbox": [
+    117.5,
+    6.0,
+    118.0,
+    6.5
+   ],
+   "file": "places-6_117.5.bin",
+   "size": 378,
+   "rawBytes": 675,
+   "count": 12
+  },
+  {
+   "key": "6_118",
+   "bbox": [
+    118.0,
+    6.0,
+    118.5,
+    6.5
+   ],
+   "file": "places-6_118.bin",
+   "size": 175,
+   "rawBytes": 306,
+   "count": 3
+  },
+  {
+   "key": "6_120.5",
+   "bbox": [
+    120.5,
+    6.0,
+    121.0,
+    6.5
+   ],
+   "file": "places-6_120.5.bin",
+   "size": 2514,
+   "rawBytes": 5316,
+   "count": 86
+  },
+  {
+   "key": "6_121",
+   "bbox": [
+    121.0,
+    6.0,
+    121.5,
+    6.5
+   ],
+   "file": "places-6_121.bin",
+   "size": 7636,
+   "rawBytes": 19302,
+   "count": 312
+  },
+  {
+   "key": "6_121.5",
+   "bbox": [
+    121.5,
+    6.0,
+    122.0,
+    6.5
+   ],
+   "file": "places-6_121.5.bin",
+   "size": 588,
+   "rawBytes": 1203,
+   "count": 17
+  },
+  {
+   "key": "6_122",
+   "bbox": [
+    122.0,
+    6.0,
+    122.5,
+    6.5
+   ],
+   "file": "places-6_122.bin",
+   "size": 1183,
+   "rawBytes": 2542,
+   "count": 40
+  },
+  {
+   "key": "6_124",
+   "bbox": [
+    124.0,
+    6.0,
+    124.5,
+    6.5
+   ],
+   "file": "places-6_124.bin",
+   "size": 8346,
+   "rawBytes": 22031,
+   "count": 329
+  },
+  {
+   "key": "6_124.5",
+   "bbox": [
+    124.5,
+    6.0,
+    125.0,
+    6.5
+   ],
+   "file": "places-6_124.5.bin",
+   "size": 100498,
+   "rawBytes": 270749,
+   "count": 3914
+  },
+  {
+   "key": "6_125",
+   "bbox": [
+    125.0,
+    6.0,
+    125.5,
+    6.5
+   ],
+   "file": "places-6_125.bin",
+   "size": 265658,
+   "rawBytes": 719667,
+   "count": 10331
+  },
+  {
+   "key": "6_125.5",
+   "bbox": [
+    125.5,
+    6.0,
+    126.0,
+    6.5
+   ],
+   "file": "places-6_125.5.bin",
+   "size": 10887,
+   "rawBytes": 30267,
+   "count": 434
+  },
+  {
+   "key": "6_126",
+   "bbox": [
+    126.0,
+    6.0,
+    126.5,
+    6.5
+   ],
+   "file": "places-6_126.bin",
+   "size": 1877,
+   "rawBytes": 4450,
+   "count": 67
+  },
+  {
+   "key": "6.5_116.5",
+   "bbox": [
+    116.5,
+    6.5,
+    117.0,
+    7.0
+   ],
+   "file": "places-6.5_116.5.bin",
+   "size": 1737,
+   "rawBytes": 3631,
+   "count": 55
+  },
+  {
+   "key": "6.5_117",
+   "bbox": [
+    117.0,
+    6.5,
+    117.5,
+    7.0
+   ],
+   "file": "places-6.5_117.bin",
+   "size": 5569,
+   "rawBytes": 13250,
+   "count": 220
+  },
+  {
+   "key": "6.5_117.5",
+   "bbox": [
+    117.5,
+    6.5,
+    118.0,
+    7.0
+   ],
+   "file": "places-6.5_117.5.bin",
+   "size": 72,
+   "rawBytes": 72,
+   "count": 1
+  },
+  {
+   "key": "6.5_118.5",
+   "bbox": [
+    118.5,
+    6.5,
+    119.0,
+    7.0
+   ],
+   "file": "places-6.5_118.5.bin",
+   "size": 190,
+   "rawBytes": 262,
+   "count": 3
+  },
+  {
+   "key": "6.5_121.5",
+   "bbox": [
+    121.5,
+    6.5,
+    122.0,
+    7.0
+   ],
+   "file": "places-6.5_121.5.bin",
+   "size": 16801,
+   "rawBytes": 43375,
+   "count": 669
+  },
+  {
+   "key": "6.5_122",
+   "bbox": [
+    122.0,
+    6.5,
+    122.5,
+    7.0
+   ],
+   "file": "places-6.5_122.bin",
+   "size": 156754,
+   "rawBytes": 429877,
+   "count": 6427
+  },
+  {
+   "key": "6.5_123.5",
+   "bbox": [
+    123.5,
+    6.5,
+    124.0,
+    7.0
+   ],
+   "file": "places-6.5_123.5.bin",
+   "size": 160,
+   "rawBytes": 252,
+   "count": 2
+  },
+  {
+   "key": "6.5_124",
+   "bbox": [
+    124.0,
+    6.5,
+    124.5,
+    7.0
+   ],
+   "file": "places-6.5_124.bin",
+   "size": 16787,
+   "rawBytes": 45127,
+   "count": 643
+  },
+  {
+   "key": "6.5_124.5",
+   "bbox": [
+    124.5,
+    6.5,
+    125.0,
+    7.0
+   ],
+   "file": "places-6.5_124.5.bin",
+   "size": 110925,
+   "rawBytes": 300766,
+   "count": 4404
+  },
+  {
+   "key": "6.5_125",
+   "bbox": [
+    125.0,
+    6.5,
+    125.5,
+    7.0
+   ],
+   "file": "places-6.5_125.bin",
+   "size": 133347,
+   "rawBytes": 351613,
+   "count": 5274
+  },
+  {
+   "key": "6.5_125.5",
+   "bbox": [
+    125.5,
+    6.5,
+    126.0,
+    7.0
+   ],
+   "file": "places-6.5_125.5.bin",
+   "size": 7174,
+   "rawBytes": 19199,
+   "count": 271
+  },
+  {
+   "key": "6.5_126",
+   "bbox": [
+    126.0,
+    6.5,
+    126.5,
+    7.0
+   ],
+   "file": "places-6.5_126.bin",
+   "size": 45990,
+   "rawBytes": 132148,
+   "count": 1982
+  },
+  {
+   "key": "7_117",
+   "bbox": [
+    117.0,
+    7.0,
+    117.5,
+    7.5
+   ],
+   "file": "places-7_117.bin",
+   "size": 941,
+   "rawBytes": 1975,
+   "count": 31
+  },
+  {
+   "key": "7_118",
+   "bbox": [
+    118.0,
+    7.0,
+    118.5,
+    7.5
+   ],
+   "file": "places-7_118.bin",
+   "size": 248,
+   "rawBytes": 442,
+   "count": 6
+  },
+  {
+   "key": "7_118.5",
+   "bbox": [
+    118.5,
+    7.0,
+    119.0,
+    7.5
+   ],
+   "file": "places-7_118.5.bin",
+   "size": 75,
+   "rawBytes": 86,
+   "count": 1
+  },
+  {
+   "key": "7_121.5",
+   "bbox": [
+    121.5,
+    7.0,
+    122.0,
+    7.5
+   ],
+   "file": "places-7_121.5.bin",
+   "size": 3727,
+   "rawBytes": 9002,
+   "count": 128
+  },
+  {
+   "key": "7_122",
+   "bbox": [
+    122.0,
+    7.0,
+    122.5,
+    7.5
+   ],
+   "file": "places-7_122.bin",
+   "size": 9355,
+   "rawBytes": 24395,
+   "count": 358
+  },
+  {
+   "key": "7_122.5",
+   "bbox": [
+    122.5,
+    7.0,
+    123.0,
+    7.5
+   ],
+   "file": "places-7_122.5.bin",
+   "size": 3224,
+   "rawBytes": 8773,
+   "count": 130
+  },
+  {
+   "key": "7_123",
+   "bbox": [
+    123.0,
+    7.0,
+    123.5,
+    7.5
+   ],
+   "file": "places-7_123.bin",
+   "size": 3324,
+   "rawBytes": 8737,
+   "count": 133
+  },
+  {
+   "key": "7_123.5",
+   "bbox": [
+    123.5,
+    7.0,
+    124.0,
+    7.5
+   ],
+   "file": "places-7_123.5.bin",
+   "size": 88,
+   "rawBytes": 92,
+   "count": 1
+  },
+  {
+   "key": "7_124",
+   "bbox": [
+    124.0,
+    7.0,
+    124.5,
+    7.5
+   ],
+   "file": "places-7_124.bin",
+   "size": 90123,
+   "rawBytes": 242887,
+   "count": 3485
+  },
+  {
+   "key": "7_124.5",
+   "bbox": [
+    124.5,
+    7.0,
+    125.0,
+    7.5
+   ],
+   "file": "places-7_124.5.bin",
+   "size": 61599,
+   "rawBytes": 170275,
+   "count": 2637
+  },
+  {
+   "key": "7_125",
+   "bbox": [
+    125.0,
+    7.0,
+    125.5,
+    7.5
+   ],
+   "file": "places-7_125.bin",
+   "size": 134268,
+   "rawBytes": 354924,
+   "count": 5253
+  },
+  {
+   "key": "7_125.5",
+   "bbox": [
+    125.5,
+    7.0,
+    126.0,
+    7.5
+   ],
+   "file": "places-7_125.5.bin",
+   "size": 960423,
+   "rawBytes": 2447945,
+   "count": 36142
+  },
+  {
+   "key": "7_126",
+   "bbox": [
+    126.0,
+    7.0,
+    126.5,
+    7.5
+   ],
+   "file": "places-7_126.bin",
+   "size": 10966,
+   "rawBytes": 27941,
+   "count": 398
+  },
+  {
+   "key": "7_126.5",
+   "bbox": [
+    126.5,
+    7.0,
+    127.0,
+    7.5
+   ],
+   "file": "places-7_126.5.bin",
+   "size": 5672,
+   "rawBytes": 15329,
+   "count": 219
+  },
+  {
+   "key": "7.5_116.5",
+   "bbox": [
+    116.5,
+    7.5,
+    117.0,
+    8.0
+   ],
+   "file": "places-7.5_116.5.bin",
+   "size": 184,
+   "rawBytes": 222,
+   "count": 2
+  },
+  {
+   "key": "7.5_117",
+   "bbox": [
+    117.0,
+    7.5,
+    117.5,
+    8.0
+   ],
+   "file": "places-7.5_117.bin",
+   "size": 1295,
+   "rawBytes": 2930,
+   "count": 46
+  },
+  {
+   "key": "7.5_122",
+   "bbox": [
+    122.0,
+    7.5,
+    122.5,
+    8.0
+   ],
+   "file": "places-7.5_122.bin",
+   "size": 9882,
+   "rawBytes": 26797,
+   "count": 407
+  },
+  {
+   "key": "7.5_122.5",
+   "bbox": [
+    122.5,
+    7.5,
+    123.0,
+    8.0
+   ],
+   "file": "places-7.5_122.5.bin",
+   "size": 40048,
+   "rawBytes": 112923,
+   "count": 1692
+  },
+  {
+   "key": "7.5_123",
+   "bbox": [
+    123.0,
+    7.5,
+    123.5,
+    8.0
+   ],
+   "file": "places-7.5_123.bin",
+   "size": 90218,
+   "rawBytes": 248245,
+   "count": 3732
+  },
+  {
+   "key": "7.5_123.5",
+   "bbox": [
+    123.5,
+    7.5,
+    124.0,
+    8.0
+   ],
+   "file": "places-7.5_123.5.bin",
+   "size": 30411,
+   "rawBytes": 84973,
+   "count": 1269
+  },
+  {
+   "key": "7.5_124",
+   "bbox": [
+    124.0,
+    7.5,
+    124.5,
+    8.0
+   ],
+   "file": "places-7.5_124.bin",
+   "size": 31066,
+   "rawBytes": 84697,
+   "count": 1246
+  },
+  {
+   "key": "7.5_124.5",
+   "bbox": [
+    124.5,
+    7.5,
+    125.0,
+    8.0
+   ],
+   "file": "places-7.5_124.5.bin",
+   "size": 34264,
+   "rawBytes": 95116,
+   "count": 1458
+  },
+  {
+   "key": "7.5_125",
+   "bbox": [
+    125.0,
+    7.5,
+    125.5,
+    8.0
+   ],
+   "file": "places-7.5_125.bin",
+   "size": 76572,
+   "rawBytes": 210811,
+   "count": 3245
+  },
+  {
+   "key": "7.5_125.5",
+   "bbox": [
+    125.5,
+    7.5,
+    126.0,
+    8.0
+   ],
+   "file": "places-7.5_125.5.bin",
+   "size": 51256,
+   "rawBytes": 145001,
+   "count": 2101
+  },
+  {
+   "key": "7.5_126",
+   "bbox": [
+    126.0,
+    7.5,
+    126.5,
+    8.0
+   ],
+   "file": "places-7.5_126.bin",
+   "size": 27603,
+   "rawBytes": 78061,
+   "count": 1141
+  },
+  {
+   "key": "7.5_126.5",
+   "bbox": [
+    126.5,
+    7.5,
+    127.0,
+    8.0
+   ],
+   "file": "places-7.5_126.5.bin",
+   "size": 6169,
+   "rawBytes": 16422,
+   "count": 241
+  },
+  {
+   "key": "8_117",
+   "bbox": [
+    117.0,
+    8.0,
+    117.5,
+    8.5
+   ],
+   "file": "places-8_117.bin",
+   "size": 958,
+   "rawBytes": 2046,
+   "count": 33
+  },
+  {
+   "key": "8_117.5",
+   "bbox": [
+    117.5,
+    8.0,
+    118.0,
+    8.5
+   ],
+   "file": "places-8_117.5.bin",
+   "size": 89,
+   "rawBytes": 92,
+   "count": 1
+  },
+  {
+   "key": "8_122",
+   "bbox": [
+    122.0,
+    8.0,
+    122.5,
+    8.5
+   ],
+   "file": "places-8_122.bin",
+   "size": 1121,
+   "rawBytes": 2317,
+   "count": 32
+  },
+  {
+   "key": "8_122.5",
+   "bbox": [
+    122.5,
+    8.0,
+    123.0,
+    8.5
+   ],
+   "file": "places-8_122.5.bin",
+   "size": 22783,
+   "rawBytes": 63762,
+   "count": 1002
+  },
+  {
+   "key": "8_123",
+   "bbox": [
+    123.0,
+    8.0,
+    123.5,
+    8.5
+   ],
+   "file": "places-8_123.bin",
+   "size": 34144,
+   "rawBytes": 95178,
+   "count": 1456
+  },
+  {
+   "key": "8_123.5",
+   "bbox": [
+    123.5,
+    8.0,
+    124.0,
+    8.5
+   ],
+   "file": "places-8_123.5.bin",
+   "size": 106302,
+   "rawBytes": 287629,
+   "count": 4397
+  },
+  {
+   "key": "8_124",
+   "bbox": [
+    124.0,
+    8.0,
+    124.5,
+    8.5
+   ],
+   "file": "places-8_124.bin",
+   "size": 152894,
+   "rawBytes": 407416,
+   "count": 6093
+  },
+  {
+   "key": "8_124.5",
+   "bbox": [
+    124.5,
+    8.0,
+    125.0,
+    8.5
+   ],
+   "file": "places-8_124.5.bin",
+   "size": 334739,
+   "rawBytes": 888167,
+   "count": 13102
+  },
+  {
+   "key": "8_125",
+   "bbox": [
+    125.0,
+    8.0,
+    125.5,
+    8.5
+   ],
+   "file": "places-8_125.bin",
+   "size": 52592,
+   "rawBytes": 145836,
+   "count": 2240
+  },
+  {
+   "key": "8_125.5",
+   "bbox": [
+    125.5,
+    8.0,
+    126.0,
+    8.5
+   ],
+   "file": "places-8_125.5.bin",
+   "size": 12812,
+   "rawBytes": 33731,
+   "count": 492
+  },
+  {
+   "key": "8_126",
+   "bbox": [
+    126.0,
+    8.0,
+    126.5,
+    8.5
+   ],
+   "file": "places-8_126.bin",
+   "size": 38291,
+   "rawBytes": 107817,
+   "count": 1648
+  },
+  {
+   "key": "8.5_117",
+   "bbox": [
+    117.0,
+    8.5,
+    117.5,
+    9.0
+   ],
+   "file": "places-8.5_117.bin",
+   "size": 3878,
+   "rawBytes": 9606,
+   "count": 139
+  },
+  {
+   "key": "8.5_117.5",
+   "bbox": [
+    117.5,
+    8.5,
+    118.0,
+    9.0
+   ],
+   "file": "places-8.5_117.5.bin",
+   "size": 13533,
+   "rawBytes": 38063,
+   "count": 540
+  },
+  {
+   "key": "8.5_118",
+   "bbox": [
+    118.0,
+    8.5,
+    118.5,
+    9.0
+   ],
+   "file": "places-8.5_118.bin",
+   "size": 648,
+   "rawBytes": 1150,
+   "count": 14
+  },
+  {
+   "key": "8.5_123",
+   "bbox": [
+    123.0,
+    8.5,
+    123.5,
+    9.0
+   ],
+   "file": "places-8.5_123.bin",
+   "size": 79625,
+   "rawBytes": 214256,
+   "count": 3285
+  },
+  {
+   "key": "8.5_123.5",
+   "bbox": [
+    123.5,
+    8.5,
+    124.0,
+    9.0
+   ],
+   "file": "places-8.5_123.5.bin",
+   "size": 17556,
+   "rawBytes": 48515,
+   "count": 746
+  },
+  {
+   "key": "8.5_124",
+   "bbox": [
+    124.0,
+    8.5,
+    124.5,
+    9.0
+   ],
+   "file": "places-8.5_124.bin",
+   "size": 17391,
+   "rawBytes": 46585,
+   "count": 696
+  },
+  {
+   "key": "8.5_124.5",
+   "bbox": [
+    124.5,
+    8.5,
+    125.0,
+    9.0
+   ],
+   "file": "places-8.5_124.5.bin",
+   "size": 102689,
+   "rawBytes": 273192,
+   "count": 4170
+  },
+  {
+   "key": "8.5_125",
+   "bbox": [
+    125.0,
+    8.5,
+    125.5,
+    9.0
+   ],
+   "file": "places-8.5_125.bin",
+   "size": 47186,
+   "rawBytes": 126186,
+   "count": 1942
+  },
+  {
+   "key": "8.5_125.5",
+   "bbox": [
+    125.5,
+    8.5,
+    126.0,
+    9.0
+   ],
+   "file": "places-8.5_125.5.bin",
+   "size": 141724,
+   "rawBytes": 389988,
+   "count": 5789
+  },
+  {
+   "key": "8.5_126",
+   "bbox": [
+    126.0,
+    8.5,
+    126.5,
+    9.0
+   ],
+   "file": "places-8.5_126.bin",
+   "size": 23818,
+   "rawBytes": 68731,
+   "count": 1028
+  },
+  {
+   "key": "9_117.5",
+   "bbox": [
+    117.5,
+    9.0,
+    118.0,
+    9.5
+   ],
+   "file": "places-9_117.5.bin",
+   "size": 4397,
+   "rawBytes": 10488,
+   "count": 156
+  },
+  {
+   "key": "9_118",
+   "bbox": [
+    118.0,
+    9.0,
+    118.5,
+    9.5
+   ],
+   "file": "places-9_118.bin",
+   "size": 12372,
+   "rawBytes": 33045,
+   "count": 491
+  },
+  {
+   "key": "9_118.5",
+   "bbox": [
+    118.5,
+    9.0,
+    119.0,
+    9.5
+   ],
+   "file": "places-9_118.5.bin",
+   "size": 4693,
+   "rawBytes": 11443,
+   "count": 163
+  },
+  {
+   "key": "9_122.5",
+   "bbox": [
+    122.5,
+    9.0,
+    123.0,
+    9.5
+   ],
+   "file": "places-9_122.5.bin",
+   "size": 21190,
+   "rawBytes": 57674,
+   "count": 889
+  },
+  {
+   "key": "9_123",
+   "bbox": [
+    123.0,
+    9.0,
+    123.5,
+    9.5
+   ],
+   "file": "places-9_123.bin",
+   "size": 185976,
+   "rawBytes": 493894,
+   "count": 7535
+  },
+  {
+   "key": "9_123.5",
+   "bbox": [
+    123.5,
+    9.0,
+    124.0,
+    9.5
+   ],
+   "file": "places-9_123.5.bin",
+   "size": 26254,
+   "rawBytes": 71324,
+   "count": 1127
+  },
+  {
+   "key": "9_124.5",
+   "bbox": [
+    124.5,
+    9.0,
+    125.0,
+    9.5
+   ],
+   "file": "places-9_124.5.bin",
+   "size": 24637,
+   "rawBytes": 68126,
+   "count": 1071
+  },
+  {
+   "key": "9_125",
+   "bbox": [
+    125.0,
+    9.0,
+    125.5,
+    9.5
+   ],
+   "file": "places-9_125.bin",
+   "size": 4152,
+   "rawBytes": 10236,
+   "count": 151
+  },
+  {
+   "key": "9_125.5",
+   "bbox": [
+    125.5,
+    9.0,
+    126.0,
+    9.5
+   ],
+   "file": "places-9_125.5.bin",
+   "size": 40430,
+   "rawBytes": 109055,
+   "count": 1673
+  },
+  {
+   "key": "9_126",
+   "bbox": [
+    126.0,
+    9.0,
+    126.5,
+    9.5
+   ],
+   "file": "places-9_126.bin",
+   "size": 25296,
+   "rawBytes": 69460,
+   "count": 1031
+  },
+  {
+   "key": "9.5_118",
+   "bbox": [
+    118.0,
+    9.5,
+    118.5,
+    10.0
+   ],
+   "file": "places-9.5_118.bin",
+   "size": 1819,
+   "rawBytes": 4005,
+   "count": 57
+  },
+  {
+   "key": "9.5_118.5",
+   "bbox": [
+    118.5,
+    9.5,
+    119.0,
+    10.0
+   ],
+   "file": "places-9.5_118.5.bin",
+   "size": 141584,
+   "rawBytes": 391237,
+   "count": 5674
+  },
+  {
+   "key": "9.5_119",
+   "bbox": [
+    119.0,
+    9.5,
+    119.5,
+    10.0
+   ],
+   "file": "places-9.5_119.bin",
+   "size": 510,
+   "rawBytes": 1073,
+   "count": 14
+  },
+  {
+   "key": "9.5_121",
+   "bbox": [
+    121.0,
+    9.5,
+    121.5,
+    10.0
+   ],
+   "file": "places-9.5_121.bin",
+   "size": 354,
+   "rawBytes": 641,
+   "count": 9
+  },
+  {
+   "key": "9.5_122",
+   "bbox": [
+    122.0,
+    9.5,
+    122.5,
+    10.0
+   ],
+   "file": "places-9.5_122.bin",
+   "size": 18572,
+   "rawBytes": 52284,
+   "count": 792
+  },
+  {
+   "key": "9.5_122.5",
+   "bbox": [
+    122.5,
+    9.5,
+    123.0,
+    10.0
+   ],
+   "file": "places-9.5_122.5.bin",
+   "size": 46434,
+   "rawBytes": 128129,
+   "count": 1952
+  },
+  {
+   "key": "9.5_123",
+   "bbox": [
+    123.0,
+    9.5,
+    123.5,
+    10.0
+   ],
+   "file": "places-9.5_123.bin",
+   "size": 90888,
+   "rawBytes": 244356,
+   "count": 3920
+  },
+  {
+   "key": "9.5_123.5",
+   "bbox": [
+    123.5,
+    9.5,
+    124.0,
+    10.0
+   ],
+   "file": "places-9.5_123.5.bin",
+   "size": 237399,
+   "rawBytes": 628640,
+   "count": 9654
+  },
+  {
+   "key": "9.5_124",
+   "bbox": [
+    124.0,
+    9.5,
+    124.5,
+    10.0
+   ],
+   "file": "places-9.5_124.bin",
+   "size": 74551,
+   "rawBytes": 202155,
+   "count": 3253
+  },
+  {
+   "key": "9.5_124.5",
+   "bbox": [
+    124.5,
+    9.5,
+    125.0,
+    10.0
+   ],
+   "file": "places-9.5_124.5.bin",
+   "size": 9193,
+   "rawBytes": 23009,
+   "count": 373
+  },
+  {
+   "key": "9.5_125",
+   "bbox": [
+    125.0,
+    9.5,
+    125.5,
+    10.0
+   ],
+   "file": "places-9.5_125.bin",
+   "size": 54747,
+   "rawBytes": 152304,
+   "count": 2227
+  },
+  {
+   "key": "9.5_125.5",
+   "bbox": [
+    125.5,
+    9.5,
+    126.0,
+    10.0
+   ],
+   "file": "places-9.5_125.5.bin",
+   "size": 31930,
+   "rawBytes": 86774,
+   "count": 1317
+  },
+  {
+   "key": "9.5_126",
+   "bbox": [
+    126.0,
+    9.5,
+    126.5,
+    10.0
+   ],
+   "file": "places-9.5_126.bin",
+   "size": 32948,
+   "rawBytes": 92720,
+   "count": 1474
+  },
+  {
+   "key": "10_118.5",
+   "bbox": [
+    118.5,
+    10.0,
+    119.0,
+    10.5
+   ],
+   "file": "places-10_118.5.bin",
+   "size": 2930,
+   "rawBytes": 7142,
+   "count": 105
+  },
+  {
+   "key": "10_119",
+   "bbox": [
+    119.0,
+    10.0,
+    119.5,
+    10.5
+   ],
+   "file": "places-10_119.bin",
+   "size": 13560,
+   "rawBytes": 35966,
+   "count": 548
+  },
+  {
+   "key": "10_119.5",
+   "bbox": [
+    119.5,
+    10.0,
+    120.0,
+    10.5
+   ],
+   "file": "places-10_119.5.bin",
+   "size": 576,
+   "rawBytes": 1081,
+   "count": 16
+  },
+  {
+   "key": "10_121.5",
+   "bbox": [
+    121.5,
+    10.0,
+    122.0,
+    10.5
+   ],
+   "file": "places-10_121.5.bin",
+   "size": 3447,
+   "rawBytes": 7760,
+   "count": 116
+  },
+  {
+   "key": "10_122",
+   "bbox": [
+    122.0,
+    10.0,
+    122.5,
+    10.5
+   ],
+   "file": "places-10_122.bin",
+   "size": 1373,
+   "rawBytes": 2868,
+   "count": 42
+  },
+  {
+   "key": "10_122.5",
+   "bbox": [
+    122.5,
+    10.0,
+    123.0,
+    10.5
+   ],
+   "file": "places-10_122.5.bin",
+   "size": 66517,
+   "rawBytes": 178752,
+   "count": 2730
+  },
+  {
+   "key": "10_123",
+   "bbox": [
+    123.0,
+    10.0,
+    123.5,
+    10.5
+   ],
+   "file": "places-10_123.bin",
+   "size": 67623,
+   "rawBytes": 179681,
+   "count": 2769
+  },
+  {
+   "key": "10_123.5",
+   "bbox": [
+    123.5,
+    10.0,
+    124.0,
+    10.5
+   ],
+   "file": "places-10_123.5.bin",
+   "size": 1386779,
+   "rawBytes": 3523832,
+   "count": 52399
+  },
+  {
+   "key": "10_124",
+   "bbox": [
+    124.0,
+    10.0,
+    124.5,
+    10.5
+   ],
+   "file": "places-10_124.bin",
+   "size": 77552,
+   "rawBytes": 204578,
+   "count": 3217
+  },
+  {
+   "key": "10_124.5",
+   "bbox": [
+    124.5,
+    10.0,
+    125.0,
+    10.5
+   ],
+   "file": "places-10_124.5.bin",
+   "size": 62782,
+   "rawBytes": 168162,
+   "count": 2655
+  },
+  {
+   "key": "10_125",
+   "bbox": [
+    125.0,
+    10.0,
+    125.5,
+    10.5
+   ],
+   "file": "places-10_125.bin",
+   "size": 25604,
+   "rawBytes": 70991,
+   "count": 1081
+  },
+  {
+   "key": "10_125.5",
+   "bbox": [
+    125.5,
+    10.0,
+    126.0,
+    10.5
+   ],
+   "file": "places-10_125.5.bin",
+   "size": 8265,
+   "rawBytes": 22262,
+   "count": 327
+  },
+  {
+   "key": "10_126",
+   "bbox": [
+    126.0,
+    10.0,
+    126.5,
+    10.5
+   ],
+   "file": "places-10_126.bin",
+   "size": 2840,
+   "rawBytes": 7040,
+   "count": 100
+  },
+  {
+   "key": "10.5_119",
+   "bbox": [
+    119.0,
+    10.5,
+    119.5,
+    11.0
+   ],
+   "file": "places-10.5_119.bin",
+   "size": 7597,
+   "rawBytes": 20204,
+   "count": 300
+  },
+  {
+   "key": "10.5_119.5",
+   "bbox": [
+    119.5,
+    10.5,
+    120.0,
+    11.0
+   ],
+   "file": "places-10.5_119.5.bin",
+   "size": 4600,
+   "rawBytes": 11125,
+   "count": 168
+  },
+  {
+   "key": "10.5_120",
+   "bbox": [
+    120.0,
+    10.5,
+    120.5,
+    11.0
+   ],
+   "file": "places-10.5_120.bin",
+   "size": 200,
+   "rawBytes": 283,
+   "count": 4
+  },
+  {
+   "key": "10.5_120.5",
+   "bbox": [
+    120.5,
+    10.5,
+    121.0,
+    11.0
+   ],
+   "file": "places-10.5_120.5.bin",
+   "size": 261,
+   "rawBytes": 516,
+   "count": 7
+  },
+  {
+   "key": "10.5_121",
+   "bbox": [
+    121.0,
+    10.5,
+    121.5,
+    11.0
+   ],
+   "file": "places-10.5_121.bin",
+   "size": 2510,
+   "rawBytes": 5633,
+   "count": 97
+  },
+  {
+   "key": "10.5_121.5",
+   "bbox": [
+    121.5,
+    10.5,
+    122.0,
+    11.0
+   ],
+   "file": "places-10.5_121.5.bin",
+   "size": 38465,
+   "rawBytes": 105457,
+   "count": 1559
+  },
+  {
+   "key": "10.5_122",
+   "bbox": [
+    122.0,
+    10.5,
+    122.5,
+    11.0
+   ],
+   "file": "places-10.5_122.bin",
+   "size": 94727,
+   "rawBytes": 242552,
+   "count": 3825
+  },
+  {
+   "key": "10.5_122.5",
+   "bbox": [
+    122.5,
+    10.5,
+    123.0,
+    11.0
+   ],
+   "file": "places-10.5_122.5.bin",
+   "size": 761877,
+   "rawBytes": 1949180,
+   "count": 29165
+  },
+  {
+   "key": "10.5_123",
+   "bbox": [
+    123.0,
+    10.5,
+    123.5,
+    11.0
+   ],
+   "file": "places-10.5_123.bin",
+   "size": 105644,
+   "rawBytes": 277603,
+   "count": 4250
+  },
+  {
+   "key": "10.5_123.5",
+   "bbox": [
+    123.5,
+    10.5,
+    124.0,
+    11.0
+   ],
+   "file": "places-10.5_123.5.bin",
+   "size": 42024,
+   "rawBytes": 111485,
+   "count": 1756
+  },
+  {
+   "key": "10.5_124",
+   "bbox": [
+    124.0,
+    10.5,
+    124.5,
+    11.0
+   ],
+   "file": "places-10.5_124.bin",
+   "size": 55997,
+   "rawBytes": 146075,
+   "count": 2354
+  },
+  {
+   "key": "10.5_124.5",
+   "bbox": [
+    124.5,
+    10.5,
+    125.0,
+    11.0
+   ],
+   "file": "places-10.5_124.5.bin",
+   "size": 53581,
+   "rawBytes": 144969,
+   "count": 2264
+  },
+  {
+   "key": "10.5_125",
+   "bbox": [
+    125.0,
+    10.5,
+    125.5,
+    11.0
+   ],
+   "file": "places-10.5_125.bin",
+   "size": 14504,
+   "rawBytes": 36640,
+   "count": 586
+  },
+  {
+   "key": "10.5_125.5",
+   "bbox": [
+    125.5,
+    10.5,
+    126.0,
+    11.0
+   ],
+   "file": "places-10.5_125.5.bin",
+   "size": 2229,
+   "rawBytes": 5760,
+   "count": 84
+  },
+  {
+   "key": "11_119",
+   "bbox": [
+    119.0,
+    11.0,
+    119.5,
+    11.5
+   ],
+   "file": "places-11_119.bin",
+   "size": 33381,
+   "rawBytes": 96698,
+   "count": 1558
+  },
+  {
+   "key": "11_119.5",
+   "bbox": [
+    119.5,
+    11.0,
+    120.0,
+    11.5
+   ],
+   "file": "places-11_119.5.bin",
+   "size": 3570,
+   "rawBytes": 8472,
+   "count": 124
+  },
+  {
+   "key": "11_120",
+   "bbox": [
+    120.0,
+    11.0,
+    120.5,
+    11.5
+   ],
+   "file": "places-11_120.bin",
+   "size": 228,
+   "rawBytes": 343,
+   "count": 5
+  },
+  {
+   "key": "11_120.5",
+   "bbox": [
+    120.5,
+    11.0,
+    121.0,
+    11.5
+   ],
+   "file": "places-11_120.5.bin",
+   "size": 1143,
+   "rawBytes": 2599,
+   "count": 39
+  },
+  {
+   "key": "11_121.5",
+   "bbox": [
+    121.5,
+    11.0,
+    122.0,
+    11.5
+   ],
+   "file": "places-11_121.5.bin",
+   "size": 138,
+   "rawBytes": 176,
+   "count": 2
+  },
+  {
+   "key": "11_122",
+   "bbox": [
+    122.0,
+    11.0,
+    122.5,
+    11.5
+   ],
+   "file": "places-11_122.bin",
+   "size": 30251,
+   "rawBytes": 80239,
+   "count": 1272
+  },
+  {
+   "key": "11_122.5",
+   "bbox": [
+    122.5,
+    11.0,
+    123.0,
+    11.5
+   ],
+   "file": "places-11_122.5.bin",
+   "size": 83707,
+   "rawBytes": 224025,
+   "count": 3500
+  },
+  {
+   "key": "11_123",
+   "bbox": [
+    123.0,
+    11.0,
+    123.5,
+    11.5
+   ],
+   "file": "places-11_123.bin",
+   "size": 31125,
+   "rawBytes": 83415,
+   "count": 1310
+  },
+  {
+   "key": "11_123.5",
+   "bbox": [
+    123.5,
+    11.0,
+    124.0,
+    11.5
+   ],
+   "file": "places-11_123.5.bin",
+   "size": 47532,
+   "rawBytes": 130609,
+   "count": 1990
+  },
+  {
+   "key": "11_124",
+   "bbox": [
+    124.0,
+    11.0,
+    124.5,
+    11.5
+   ],
+   "file": "places-11_124.bin",
+   "size": 53877,
+   "rawBytes": 145317,
+   "count": 2276
+  },
+  {
+   "key": "11_124.5",
+   "bbox": [
+    124.5,
+    11.0,
+    125.0,
+    11.5
+   ],
+   "file": "places-11_124.5.bin",
+   "size": 144036,
+   "rawBytes": 368426,
+   "count": 5651
+  },
+  {
+   "key": "11_125",
+   "bbox": [
+    125.0,
+    11.0,
+    125.5,
+    11.5
+   ],
+   "file": "places-11_125.bin",
+   "size": 92817,
+   "rawBytes": 244331,
+   "count": 3765
+  },
+  {
+   "key": "11_125.5",
+   "bbox": [
+    125.5,
+    11.0,
+    126.0,
+    11.5
+   ],
+   "file": "places-11_125.5.bin",
+   "size": 15615,
+   "rawBytes": 41313,
+   "count": 635
+  },
+  {
+   "key": "11.5_119.5",
+   "bbox": [
+    119.5,
+    11.5,
+    120.0,
+    12.0
+   ],
+   "file": "places-11.5_119.5.bin",
+   "size": 1492,
+   "rawBytes": 3176,
+   "count": 48
+  },
+  {
+   "key": "11.5_120",
+   "bbox": [
+    120.0,
+    11.5,
+    120.5,
+    12.0
+   ],
+   "file": "places-11.5_120.bin",
+   "size": 16438,
+   "rawBytes": 44347,
+   "count": 721
+  },
+  {
+   "key": "11.5_121",
+   "bbox": [
+    121.0,
+    11.5,
+    121.5,
+    12.0
+   ],
+   "file": "places-11.5_121.bin",
+   "size": 420,
+   "rawBytes": 781,
+   "count": 11
+  },
+  {
+   "key": "11.5_121.5",
+   "bbox": [
+    121.5,
+    11.5,
+    122.0,
+    12.0
+   ],
+   "file": "places-11.5_121.5.bin",
+   "size": 77767,
+   "rawBytes": 239768,
+   "count": 3660
+  },
+  {
+   "key": "11.5_122",
+   "bbox": [
+    122.0,
+    11.5,
+    122.5,
+    12.0
+   ],
+   "file": "places-11.5_122.bin",
+   "size": 104167,
+   "rawBytes": 276373,
+   "count": 4365
+  },
+  {
+   "key": "11.5_122.5",
+   "bbox": [
+    122.5,
+    11.5,
+    123.0,
+    12.0
+   ],
+   "file": "places-11.5_122.5.bin",
+   "size": 65742,
+   "rawBytes": 177604,
+   "count": 2764
+  },
+  {
+   "key": "11.5_123",
+   "bbox": [
+    123.0,
+    11.5,
+    123.5,
+    12.0
+   ],
+   "file": "places-11.5_123.bin",
+   "size": 7071,
+   "rawBytes": 18447,
+   "count": 280
+  },
+  {
+   "key": "11.5_123.5",
+   "bbox": [
+    123.5,
+    11.5,
+    124.0,
+    12.0
+   ],
+   "file": "places-11.5_123.5.bin",
+   "size": 6813,
+   "rawBytes": 17736,
+   "count": 261
+  },
+  {
+   "key": "11.5_124",
+   "bbox": [
+    124.0,
+    11.5,
+    124.5,
+    12.0
+   ],
+   "file": "places-11.5_124.bin",
+   "size": 23149,
+   "rawBytes": 61424,
+   "count": 944
+  },
+  {
+   "key": "11.5_124.5",
+   "bbox": [
+    124.5,
+    11.5,
+    125.0,
+    12.0
+   ],
+   "file": "places-11.5_124.5.bin",
+   "size": 38335,
+   "rawBytes": 105767,
+   "count": 1644
+  },
+  {
+   "key": "11.5_125",
+   "bbox": [
+    125.0,
+    11.5,
+    125.5,
+    12.0
+   ],
+   "file": "places-11.5_125.bin",
+   "size": 32341,
+   "rawBytes": 86642,
+   "count": 1330
+  },
+  {
+   "key": "11.5_125.5",
+   "bbox": [
+    125.5,
+    11.5,
+    126.0,
+    12.0
+   ],
+   "file": "places-11.5_125.5.bin",
+   "size": 611,
+   "rawBytes": 1073,
+   "count": 16
+  },
+  {
+   "key": "12_119.5",
+   "bbox": [
+    119.5,
+    12.0,
+    120.0,
+    12.5
+   ],
+   "file": "places-12_119.5.bin",
+   "size": 4984,
+   "rawBytes": 12586,
+   "count": 189
+  },
+  {
+   "key": "12_120",
+   "bbox": [
+    120.0,
+    12.0,
+    120.5,
+    12.5
+   ],
+   "file": "places-12_120.bin",
+   "size": 12155,
+   "rawBytes": 30853,
+   "count": 505
+  },
+  {
+   "key": "12_120.5",
+   "bbox": [
+    120.5,
+    12.0,
+    121.0,
+    12.5
+   ],
+   "file": "places-12_120.5.bin",
+   "size": 1824,
+   "rawBytes": 4029,
+   "count": 53
+  },
+  {
+   "key": "12_121",
+   "bbox": [
+    121.0,
+    12.0,
+    121.5,
+    12.5
+   ],
+   "file": "places-12_121.bin",
+   "size": 31865,
+   "rawBytes": 87943,
+   "count": 1300
+  },
+  {
+   "key": "12_121.5",
+   "bbox": [
+    121.5,
+    12.0,
+    122.0,
+    12.5
+   ],
+   "file": "places-12_121.5.bin",
+   "size": 20782,
+   "rawBytes": 56868,
+   "count": 836
+  },
+  {
+   "key": "12_122",
+   "bbox": [
+    122.0,
+    12.0,
+    122.5,
+    12.5
+   ],
+   "file": "places-12_122.bin",
+   "size": 8998,
+   "rawBytes": 23776,
+   "count": 359
+  },
+  {
+   "key": "12_122.5",
+   "bbox": [
+    122.5,
+    12.0,
+    123.0,
+    12.5
+   ],
+   "file": "places-12_122.5.bin",
+   "size": 6582,
+   "rawBytes": 16572,
+   "count": 244
+  },
+  {
+   "key": "12_123",
+   "bbox": [
+    123.0,
+    12.0,
+    123.5,
+    12.5
+   ],
+   "file": "places-12_123.bin",
+   "size": 9789,
+   "rawBytes": 25704,
+   "count": 408
+  },
+  {
+   "key": "12_123.5",
+   "bbox": [
+    123.5,
+    12.0,
+    124.0,
+    12.5
+   ],
+   "file": "places-12_123.5.bin",
+   "size": 38309,
+   "rawBytes": 104622,
+   "count": 1622
+  },
+  {
+   "key": "12_124",
+   "bbox": [
+    124.0,
+    12.0,
+    124.5,
+    12.5
+   ],
+   "file": "places-12_124.bin",
+   "size": 11516,
+   "rawBytes": 29293,
+   "count": 430
+  },
+  {
+   "key": "12_124.5",
+   "bbox": [
+    124.5,
+    12.0,
+    125.0,
+    12.5
+   ],
+   "file": "places-12_124.5.bin",
+   "size": 48535,
+   "rawBytes": 130700,
+   "count": 1963
+  },
+  {
+   "key": "12_125",
+   "bbox": [
+    125.0,
+    12.0,
+    125.5,
+    12.5
+   ],
+   "file": "places-12_125.bin",
+   "size": 15538,
+   "rawBytes": 40945,
+   "count": 636
+  },
+  {
+   "key": "12_125.5",
+   "bbox": [
+    125.5,
+    12.0,
+    126.0,
+    12.5
+   ],
+   "file": "places-12_125.5.bin",
+   "size": 690,
+   "rawBytes": 1469,
+   "count": 20
+  },
+  {
+   "key": "12.5_120",
+   "bbox": [
+    120.0,
+    12.5,
+    120.5,
+    13.0
+   ],
+   "file": "places-12.5_120.bin",
+   "size": 66,
+   "rawBytes": 68,
+   "count": 1
+  },
+  {
+   "key": "12.5_120.5",
+   "bbox": [
+    120.5,
+    12.5,
+    121.0,
+    13.0
+   ],
+   "file": "places-12.5_120.5.bin",
+   "size": 11613,
+   "rawBytes": 33108,
+   "count": 462
+  },
+  {
+   "key": "12.5_121",
+   "bbox": [
+    121.0,
+    12.5,
+    121.5,
+    13.0
+   ],
+   "file": "places-12.5_121.bin",
+   "size": 25650,
+   "rawBytes": 69563,
+   "count": 1050
+  },
+  {
+   "key": "12.5_121.5",
+   "bbox": [
+    121.5,
+    12.5,
+    122.0,
+    13.0
+   ],
+   "file": "places-12.5_121.5.bin",
+   "size": 9032,
+   "rawBytes": 23446,
+   "count": 358
+  },
+  {
+   "key": "12.5_122",
+   "bbox": [
+    122.0,
+    12.5,
+    122.5,
+    13.0
+   ],
+   "file": "places-12.5_122.bin",
+   "size": 18171,
+   "rawBytes": 48967,
+   "count": 760
+  },
+  {
+   "key": "12.5_122.5",
+   "bbox": [
+    122.5,
+    12.5,
+    123.0,
+    13.0
+   ],
+   "file": "places-12.5_122.5.bin",
+   "size": 146,
+   "rawBytes": 197,
+   "count": 2
+  },
+  {
+   "key": "12.5_123",
+   "bbox": [
+    123.0,
+    12.5,
+    123.5,
+    13.0
+   ],
+   "file": "places-12.5_123.bin",
+   "size": 6145,
+   "rawBytes": 15192,
+   "count": 223
+  },
+  {
+   "key": "12.5_123.5",
+   "bbox": [
+    123.5,
+    12.5,
+    124.0,
+    13.0
+   ],
+   "file": "places-12.5_123.5.bin",
+   "size": 44459,
+   "rawBytes": 118433,
+   "count": 1805
+  },
+  {
+   "key": "12.5_124",
+   "bbox": [
+    124.0,
+    12.5,
+    124.5,
+    13.0
+   ],
+   "file": "places-12.5_124.bin",
+   "size": 63907,
+   "rawBytes": 167941,
+   "count": 2579
+  },
+  {
+   "key": "12.5_124.5",
+   "bbox": [
+    124.5,
+    12.5,
+    125.0,
+    13.0
+   ],
+   "file": "places-12.5_124.5.bin",
+   "size": 17305,
+   "rawBytes": 46517,
+   "count": 696
+  },
+  {
+   "key": "12.5_125",
+   "bbox": [
+    125.0,
+    12.5,
+    125.5,
+    13.0
+   ],
+   "file": "places-12.5_125.bin",
+   "size": 6313,
+   "rawBytes": 15501,
+   "count": 231
+  },
+  {
+   "key": "13_120",
+   "bbox": [
+    120.0,
+    13.0,
+    120.5,
+    13.5
+   ],
+   "file": "places-13_120.bin",
+   "size": 1449,
+   "rawBytes": 3180,
+   "count": 44
+  },
+  {
+   "key": "13_120.5",
+   "bbox": [
+    120.5,
+    13.0,
+    121.0,
+    13.5
+   ],
+   "file": "places-13_120.5.bin",
+   "size": 22603,
+   "rawBytes": 60672,
+   "count": 910
+  },
+  {
+   "key": "13_121",
+   "bbox": [
+    121.0,
+    13.0,
+    121.5,
+    13.5
+   ],
+   "file": "places-13_121.bin",
+   "size": 83568,
+   "rawBytes": 225979,
+   "count": 3368
+  },
+  {
+   "key": "13_121.5",
+   "bbox": [
+    121.5,
+    13.0,
+    122.0,
+    13.5
+   ],
+   "file": "places-13_121.5.bin",
+   "size": 27716,
+   "rawBytes": 73384,
+   "count": 1152
+  },
+  {
+   "key": "13_122",
+   "bbox": [
+    122.0,
+    13.0,
+    122.5,
+    13.5
+   ],
+   "file": "places-13_122.bin",
+   "size": 11279,
+   "rawBytes": 29727,
+   "count": 460
+  },
+  {
+   "key": "13_122.5",
+   "bbox": [
+    122.5,
+    13.0,
+    123.0,
+    13.5
+   ],
+   "file": "places-13_122.5.bin",
+   "size": 6359,
+   "rawBytes": 15882,
+   "count": 225
+  },
+  {
+   "key": "13_123",
+   "bbox": [
+    123.0,
+    13.0,
+    123.5,
+    13.5
+   ],
+   "file": "places-13_123.bin",
+   "size": 87675,
+   "rawBytes": 235654,
+   "count": 3707
+  },
+  {
+   "key": "13_123.5",
+   "bbox": [
+    123.5,
+    13.0,
+    124.0,
+    13.5
+   ],
+   "file": "places-13_123.5.bin",
+   "size": 238510,
+   "rawBytes": 617589,
+   "count": 9668
+  },
+  {
+   "key": "13_124",
+   "bbox": [
+    124.0,
+    13.0,
+    124.5,
+    13.5
+   ],
+   "file": "places-13_124.bin",
+   "size": 6511,
+   "rawBytes": 16981,
+   "count": 246
+  },
+  {
+   "key": "13.5_120",
+   "bbox": [
+    120.0,
+    13.5,
+    120.5,
+    14.0
+   ],
+   "file": "places-13.5_120.bin",
+   "size": 2348,
+   "rawBytes": 5131,
+   "count": 76
+  },
+  {
+   "key": "13.5_120.5",
+   "bbox": [
+    120.5,
+    13.5,
+    121.0,
+    14.0
+   ],
+   "file": "places-13.5_120.5.bin",
+   "size": 165094,
+   "rawBytes": 436502,
+   "count": 6810
+  },
+  {
+   "key": "13.5_121",
+   "bbox": [
+    121.0,
+    13.5,
+    121.5,
+    14.0
+   ],
+   "file": "places-13.5_121.bin",
+   "size": 541505,
+   "rawBytes": 1393381,
+   "count": 21026
+  },
+  {
+   "key": "13.5_121.5",
+   "bbox": [
+    121.5,
+    13.5,
+    122.0,
+    14.0
+   ],
+   "file": "places-13.5_121.5.bin",
+   "size": 174167,
+   "rawBytes": 456395,
+   "count": 6796
+  },
+  {
+   "key": "13.5_122",
+   "bbox": [
+    122.0,
+    13.5,
+    122.5,
+    14.0
+   ],
+   "file": "places-13.5_122.bin",
+   "size": 59487,
+   "rawBytes": 158387,
+   "count": 2457
+  },
+  {
+   "key": "13.5_122.5",
+   "bbox": [
+    122.5,
+    13.5,
+    123.0,
+    14.0
+   ],
+   "file": "places-13.5_122.5.bin",
+   "size": 28150,
+   "rawBytes": 75734,
+   "count": 1162
+  },
+  {
+   "key": "13.5_123",
+   "bbox": [
+    123.0,
+    13.5,
+    123.5,
+    14.0
+   ],
+   "file": "places-13.5_123.bin",
+   "size": 236535,
+   "rawBytes": 622370,
+   "count": 9484
+  },
+  {
+   "key": "13.5_123.5",
+   "bbox": [
+    123.5,
+    13.5,
+    124.0,
+    14.0
+   ],
+   "file": "places-13.5_123.5.bin",
+   "size": 19903,
+   "rawBytes": 54345,
+   "count": 854
+  },
+  {
+   "key": "13.5_124",
+   "bbox": [
+    124.0,
+    13.5,
+    124.5,
+    14.0
+   ],
+   "file": "places-13.5_124.bin",
+   "size": 32414,
+   "rawBytes": 88467,
+   "count": 1373
+  },
+  {
+   "key": "14_120",
+   "bbox": [
+    120.0,
+    14.0,
+    120.5,
+    14.5
+   ],
+   "file": "places-14_120.bin",
+   "size": 19990,
+   "rawBytes": 54464,
+   "count": 781
+  },
+  {
+   "key": "14_120.5",
+   "bbox": [
+    120.5,
+    14.0,
+    121.0,
+    14.5
+   ],
+   "file": "places-14_120.5.bin",
+   "size": 1875145,
+   "rawBytes": 4675291,
+   "count": 68204
+  },
+  {
+   "key": "14_121",
+   "bbox": [
+    121.0,
+    14.0,
+    121.5,
+    14.5
+   ],
+   "file": "places-14_121.bin",
+   "size": 2285647,
+   "rawBytes": 5687080,
+   "count": 83409
+  },
+  {
+   "key": "14_121.5",
+   "bbox": [
+    121.5,
+    14.0,
+    122.0,
+    14.5
+   ],
+   "file": "places-14_121.5.bin",
+   "size": 76804,
+   "rawBytes": 194387,
+   "count": 3026
+  },
+  {
+   "key": "14_122",
+   "bbox": [
+    122.0,
+    14.0,
+    122.5,
+    14.5
+   ],
+   "file": "places-14_122.bin",
+   "size": 14790,
+   "rawBytes": 38261,
+   "count": 597
+  },
+  {
+   "key": "14_122.5",
+   "bbox": [
+    122.5,
+    14.0,
+    123.0,
+    14.5
+   ],
+   "file": "places-14_122.5.bin",
+   "size": 82803,
+   "rawBytes": 224615,
+   "count": 3348
+  },
+  {
+   "key": "14_123",
+   "bbox": [
+    123.0,
+    14.0,
+    123.5,
+    14.5
+   ],
+   "file": "places-14_123.bin",
+   "size": 5910,
+   "rawBytes": 14809,
+   "count": 227
+  },
+  {
+   "key": "14_124",
+   "bbox": [
+    124.0,
+    14.0,
+    124.5,
+    14.5
+   ],
+   "file": "places-14_124.bin",
+   "size": 2645,
+   "rawBytes": 6363,
+   "count": 99
+  },
+  {
+   "key": "14.5_120",
+   "bbox": [
+    120.0,
+    14.5,
+    120.5,
+    15.0
+   ],
+   "file": "places-14.5_120.bin",
+   "size": 268678,
+   "rawBytes": 697320,
+   "count": 10574
+  },
+  {
+   "key": "14.5_120.5",
+   "bbox": [
+    120.5,
+    14.5,
+    121.0,
+    15.0
+   ],
+   "file": "places-14.5_120.5.bin",
+   "size": 2942799,
+   "rawBytes": 7106320,
+   "count": 107352
+  },
+  {
+   "key": "14.5_121",
+   "bbox": [
+    121.0,
+    14.5,
+    121.5,
+    15.0
+   ],
+   "file": "places-14.5_121.bin",
+   "size": 6031113,
+   "rawBytes": 14645694,
+   "count": 221751
+  },
+  {
+   "key": "14.5_121.5",
+   "bbox": [
+    121.5,
+    14.5,
+    122.0,
+    15.0
+   ],
+   "file": "places-14.5_121.5.bin",
+   "size": 35456,
+   "rawBytes": 96766,
+   "count": 1460
+  },
+  {
+   "key": "14.5_122",
+   "bbox": [
+    122.0,
+    14.5,
+    122.5,
+    15.0
+   ],
+   "file": "places-14.5_122.bin",
+   "size": 2649,
+   "rawBytes": 6836,
+   "count": 107
+  },
+  {
+   "key": "15_119.5",
+   "bbox": [
+    119.5,
+    15.0,
+    120.0,
+    15.5
+   ],
+   "file": "places-15_119.5.bin",
+   "size": 26735,
+   "rawBytes": 71764,
+   "count": 1065
+  },
+  {
+   "key": "15_120",
+   "bbox": [
+    120.0,
+    15.0,
+    120.5,
+    15.5
+   ],
+   "file": "places-15_120.bin",
+   "size": 45943,
+   "rawBytes": 124702,
+   "count": 1937
+  },
+  {
+   "key": "15_120.5",
+   "bbox": [
+    120.5,
+    15.0,
+    121.0,
+    15.5
+   ],
+   "file": "places-15_120.5.bin",
+   "size": 1239373,
+   "rawBytes": 3129661,
+   "count": 46744
+  },
+  {
+   "key": "15_121",
+   "bbox": [
+    121.0,
+    15.0,
+    121.5,
+    15.5
+   ],
+   "file": "places-15_121.bin",
+   "size": 50817,
+   "rawBytes": 134533,
+   "count": 1994
+  },
+  {
+   "key": "15_121.5",
+   "bbox": [
+    121.5,
+    15.0,
+    122.0,
+    15.5
+   ],
+   "file": "places-15_121.5.bin",
+   "size": 419,
+   "rawBytes": 847,
+   "count": 10
+  },
+  {
+   "key": "15.5_119.5",
+   "bbox": [
+    119.5,
+    15.5,
+    120.0,
+    16.0
+   ],
+   "file": "places-15.5_119.5.bin",
+   "size": 27389,
+   "rawBytes": 73556,
+   "count": 1133
+  },
+  {
+   "key": "15.5_120",
+   "bbox": [
+    120.0,
+    15.5,
+    120.5,
+    16.0
+   ],
+   "file": "places-15.5_120.bin",
+   "size": 133851,
+   "rawBytes": 356856,
+   "count": 5378
+  },
+  {
+   "key": "15.5_120.5",
+   "bbox": [
+    120.5,
+    15.5,
+    121.0,
+    16.0
+   ],
+   "file": "places-15.5_120.5.bin",
+   "size": 328403,
+   "rawBytes": 840655,
+   "count": 12734
+  },
+  {
+   "key": "15.5_121",
+   "bbox": [
+    121.0,
+    15.5,
+    121.5,
+    16.0
+   ],
+   "file": "places-15.5_121.bin",
+   "size": 60503,
+   "rawBytes": 160229,
+   "count": 2431
+  },
+  {
+   "key": "15.5_121.5",
+   "bbox": [
+    121.5,
+    15.5,
+    122.0,
+    16.0
+   ],
+   "file": "places-15.5_121.5.bin",
+   "size": 30181,
+   "rawBytes": 81609,
+   "count": 1311
+  },
+  {
+   "key": "16_119.5",
+   "bbox": [
+    119.5,
+    16.0,
+    120.0,
+    16.5
+   ],
+   "file": "places-16_119.5.bin",
+   "size": 61892,
+   "rawBytes": 169061,
+   "count": 2580
+  },
+  {
+   "key": "16_120",
+   "bbox": [
+    120.0,
+    16.0,
+    120.5,
+    16.5
+   ],
+   "file": "places-16_120.bin",
+   "size": 245519,
+   "rawBytes": 636009,
+   "count": 9812
+  },
+  {
+   "key": "16_120.5",
+   "bbox": [
+    120.5,
+    16.0,
+    121.0,
+    16.5
+   ],
+   "file": "places-16_120.5.bin",
+   "size": 433572,
+   "rawBytes": 1101344,
+   "count": 16843
+  },
+  {
+   "key": "16_121",
+   "bbox": [
+    121.0,
+    16.0,
+    121.5,
+    16.5
+   ],
+   "file": "places-16_121.bin",
+   "size": 45346,
+   "rawBytes": 120625,
+   "count": 1792
+  },
+  {
+   "key": "16_121.5",
+   "bbox": [
+    121.5,
+    16.0,
+    122.0,
+    16.5
+   ],
+   "file": "places-16_121.5.bin",
+   "size": 15488,
+   "rawBytes": 42085,
+   "count": 626
+  },
+  {
+   "key": "16_122",
+   "bbox": [
+    122.0,
+    16.0,
+    122.5,
+    16.5
+   ],
+   "file": "places-16_122.bin",
+   "size": 6330,
+   "rawBytes": 16033,
+   "count": 243
+  },
+  {
+   "key": "16.5_120",
+   "bbox": [
+    120.0,
+    16.5,
+    120.5,
+    17.0
+   ],
+   "file": "places-16.5_120.bin",
+   "size": 135200,
+   "rawBytes": 352822,
+   "count": 5454
+  },
+  {
+   "key": "16.5_120.5",
+   "bbox": [
+    120.5,
+    16.5,
+    121.0,
+    17.0
+   ],
+   "file": "places-16.5_120.5.bin",
+   "size": 29730,
+   "rawBytes": 77279,
+   "count": 1227
+  },
+  {
+   "key": "16.5_121",
+   "bbox": [
+    121.0,
+    16.5,
+    121.5,
+    17.0
+   ],
+   "file": "places-16.5_121.bin",
+   "size": 64767,
+   "rawBytes": 173501,
+   "count": 2619
+  },
+  {
+   "key": "16.5_121.5",
+   "bbox": [
+    121.5,
+    16.5,
+    122.0,
+    17.0
+   ],
+   "file": "places-16.5_121.5.bin",
+   "size": 167604,
+   "rawBytes": 441097,
+   "count": 6710
+  },
+  {
+   "key": "16.5_122",
+   "bbox": [
+    122.0,
+    16.5,
+    122.5,
+    17.0
+   ],
+   "file": "places-16.5_122.bin",
+   "size": 2874,
+   "rawBytes": 6887,
+   "count": 101
+  },
+  {
+   "key": "17_120",
+   "bbox": [
+    120.0,
+    17.0,
+    120.5,
+    17.5
+   ],
+   "file": "places-17_120.bin",
+   "size": 45482,
+   "rawBytes": 121634,
+   "count": 1906
+  },
+  {
+   "key": "17_120.5",
+   "bbox": [
+    120.5,
+    17.0,
+    121.0,
+    17.5
+   ],
+   "file": "places-17_120.5.bin",
+   "size": 30480,
+   "rawBytes": 80737,
+   "count": 1337
+  },
+  {
+   "key": "17_121",
+   "bbox": [
+    121.0,
+    17.0,
+    121.5,
+    17.5
+   ],
+   "file": "places-17_121.bin",
+   "size": 25115,
+   "rawBytes": 69553,
+   "count": 1025
+  },
+  {
+   "key": "17_121.5",
+   "bbox": [
+    121.5,
+    17.0,
+    122.0,
+    17.5
+   ],
+   "file": "places-17_121.5.bin",
+   "size": 73263,
+   "rawBytes": 196988,
+   "count": 2993
+  },
+  {
+   "key": "17_122",
+   "bbox": [
+    122.0,
+    17.0,
+    122.5,
+    17.5
+   ],
+   "file": "places-17_122.bin",
+   "size": 1794,
+   "rawBytes": 4035,
+   "count": 63
+  },
+  {
+   "key": "17.5_120",
+   "bbox": [
+    120.0,
+    17.5,
+    120.5,
+    18.0
+   ],
+   "file": "places-17.5_120.bin",
+   "size": 81697,
+   "rawBytes": 212183,
+   "count": 3373
+  },
+  {
+   "key": "17.5_120.5",
+   "bbox": [
+    120.5,
+    17.5,
+    121.0,
+    18.0
+   ],
+   "file": "places-17.5_120.5.bin",
+   "size": 33525,
+   "rawBytes": 87480,
+   "count": 1398
+  },
+  {
+   "key": "17.5_121",
+   "bbox": [
+    121.0,
+    17.5,
+    121.5,
+    18.0
+   ],
+   "file": "places-17.5_121.bin",
+   "size": 9820,
+   "rawBytes": 24065,
+   "count": 386
+  },
+  {
+   "key": "17.5_121.5",
+   "bbox": [
+    121.5,
+    17.5,
+    122.0,
+    18.0
+   ],
+   "file": "places-17.5_121.5.bin",
+   "size": 113469,
+   "rawBytes": 301675,
+   "count": 4626
+  },
+  {
+   "key": "17.5_122",
+   "bbox": [
+    122.0,
+    17.5,
+    122.5,
+    18.0
+   ],
+   "file": "places-17.5_122.bin",
+   "size": 96,
+   "rawBytes": 130,
+   "count": 2
+  },
+  {
+   "key": "18_120",
+   "bbox": [
+    120.0,
+    18.0,
+    120.5,
+    18.5
+   ],
+   "file": "places-18_120.bin",
+   "size": 2439,
+   "rawBytes": 5758,
+   "count": 83
+  },
+  {
+   "key": "18_120.5",
+   "bbox": [
+    120.5,
+    18.0,
+    121.0,
+    18.5
+   ],
+   "file": "places-18_120.5.bin",
+   "size": 139443,
+   "rawBytes": 358559,
+   "count": 5637
+  },
+  {
+   "key": "18_121",
+   "bbox": [
+    121.0,
+    18.0,
+    121.5,
+    18.5
+   ],
+   "file": "places-18_121.bin",
+   "size": 14920,
+   "rawBytes": 38860,
+   "count": 596
+  },
+  {
+   "key": "18_121.5",
+   "bbox": [
+    121.5,
+    18.0,
+    122.0,
+    18.5
+   ],
+   "file": "places-18_121.5.bin",
+   "size": 39148,
+   "rawBytes": 106010,
+   "count": 1659
+  },
+  {
+   "key": "18_122",
+   "bbox": [
+    122.0,
+    18.0,
+    122.5,
+    18.5
+   ],
+   "file": "places-18_122.bin",
+   "size": 8110,
+   "rawBytes": 20492,
+   "count": 310
+  },
+  {
+   "key": "18.5_120.5",
+   "bbox": [
+    120.5,
+    18.5,
+    121.0,
+    19.0
+   ],
+   "file": "places-18.5_120.5.bin",
+   "size": 16492,
+   "rawBytes": 45735,
+   "count": 711
+  },
+  {
+   "key": "18.5_121",
+   "bbox": [
+    121.0,
+    18.5,
+    121.5,
+    19.0
+   ],
+   "file": "places-18.5_121.bin",
+   "size": 12508,
+   "rawBytes": 32087,
+   "count": 496
+  },
+  {
+   "key": "18.5_121.5",
+   "bbox": [
+    121.5,
+    18.5,
+    122.0,
+    19.0
+   ],
+   "file": "places-18.5_121.5.bin",
+   "size": 467,
+   "rawBytes": 866,
+   "count": 11
+  },
+  {
+   "key": "18.5_122",
+   "bbox": [
+    122.0,
+    18.5,
+    122.5,
+    19.0
+   ],
+   "file": "places-18.5_122.bin",
+   "size": 1313,
+   "rawBytes": 2784,
+   "count": 45
+  },
+  {
+   "key": "19_121",
+   "bbox": [
+    121.0,
+    19.0,
+    121.5,
+    19.5
+   ],
+   "file": "places-19_121.bin",
+   "size": 590,
+   "rawBytes": 1203,
+   "count": 20
+  },
+  {
+   "key": "19_121.5",
+   "bbox": [
+    121.5,
+    19.0,
+    122.0,
+    19.5
+   ],
+   "file": "places-19_121.5.bin",
+   "size": 169,
+   "rawBytes": 221,
+   "count": 4
+  },
+  {
+   "key": "19_122",
+   "bbox": [
+    122.0,
+    19.0,
+    122.5,
+    19.5
+   ],
+   "file": "places-19_122.bin",
+   "size": 73,
+   "rawBytes": 76,
+   "count": 1
+  },
+  {
+   "key": "19.5_121.5",
+   "bbox": [
+    121.5,
+    19.5,
+    122.0,
+    20.0
+   ],
+   "file": "places-19.5_121.5.bin",
+   "size": 106,
+   "rawBytes": 124,
+   "count": 2
+  },
+  {
+   "key": "20_121.5",
+   "bbox": [
+    121.5,
+    20.0,
+    122.0,
+    20.5
+   ],
+   "file": "places-20_121.5.bin",
+   "size": 9956,
+   "rawBytes": 25237,
+   "count": 410
+  },
+  {
+   "key": "20_122",
+   "bbox": [
+    122.0,
+    20.0,
+    122.5,
+    20.5
+   ],
+   "file": "places-20_122.bin",
+   "size": 52,
+   "rawBytes": 54,
+   "count": 1
+  },
+  {
+   "key": "20.5_121.5",
+   "bbox": [
+    121.5,
+    20.5,
+    122.0,
+    21.0
+   ],
+   "file": "places-20.5_121.5.bin",
+   "size": 1027,
+   "rawBytes": 1971,
+   "count": 31
+  }
+ ]
+}

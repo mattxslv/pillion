@@ -1,0 +1,41 @@
+{
+ "format": 1,
+ "name": "Luzon (Batangas to Baguio)",
+ "bbox": [
+  13.6,
+  119.9,
+  16.5,
+  121.95
+ ],
+ "cellDeg": 0.01,
+ "compressed": true,
+ "built": "2026-12-27",
+ "source": "area.osm.pbf",
+ "attribution": "© OpenStreetMap contributors (ODbL)",
+ "index": {
+  "file": "index.txt",
+  "size": 1000122
+ },
+ "parts": [
+  {
+   "file": "part0.bin",
+   "size": 94371418
+  },
+  {
+   "file": "part1.bin",
+   "size": 94369512
+  },
+  {
+   "file": "part2.bin",
+   "size": 2171125
+  }
+ ],
+ "totalBytes": 191912177,
+ "cells": 37642,
+ "roads": 727612,
+ "areas": 5355538,
+ "skipped_small": 135388,
+ "waterways": 38355,
+ "rails": 411,
+ "relation_rings": 17536
+}

@@ -1,0 +1,10 @@
+Landmark data: (c) OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright
+Extract: philippines-latest.osm.pbf (Geofabrik GmbH download of OpenStreetMap data), built 2026-12-27.
+Changes: filtered to named landmarks and arrival features, outlines simplified (5.0 m), fields reduced.
+Wikidata coordinates and labels: CC0 1.0 (https://www.wikidata.org/wiki/Wikidata:Licensing).
+Suspect-coordinate table derived from Overture Maps Places (CDLA-Permissive-2.0 / Apache-2.0 / CC0-1.0), (c) Overture Maps Foundation.
+
+Licence: the landmark pack (landmarks-*.bin, landmarks-manifest.json) contains information from OpenStreetMap, which
+is made available here under the Open Database License (ODbL) 1.0: https://opendatacommons.org/licenses/odbl/1-0/ . (c) OpenStreetMap contributors,
+https://www.openstreetmap.org/copyright . The Overture-derived suspect-coordinate table is covered by PLACES-LICENSE.txt (Overture source
+licences, CDLA-Permissive-2.0 and Apache-2.0 texts, Foursquare NOTICE).
