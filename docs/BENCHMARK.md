@@ -12,7 +12,7 @@ commit `31733d9` (branch `acc/qa` before any rework), navcore.js sha256 prefix `
 node tools/search/share_flow_test.js                               # 19 share cases, fake network (CI)
 node tools/search/lifecycle_test.js --json out.json                # 17 lifecycle cases, fake network + fake clock
 node tools/search/bench/run.js --label <name>                      # 259-case benchmark, record/replay HTTP cache
-node tools/search/bench/compare.js tools/search/bench/results/baseline-record/results.json tools/search/bench/results/<name>/results.json
+node tools/search/bench/compare.js tools/search/bench/results/baseline/results.json tools/search/bench/results/<name>/results.json
 node tools/search/share_eval.js . ../ovt/ph tools/search/share_links.tsv url out.json   # 61 Google links (oracle), live
 ```
 
