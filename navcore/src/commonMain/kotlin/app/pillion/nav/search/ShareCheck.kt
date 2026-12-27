@@ -14,7 +14,9 @@ object ShareCheck {
     /** A place-name word from the share, found as a town/district at [pos]; matches must be within [radiusKm]. */
     class Anchor(val word: String, val pos: LatLng, val radiusKm: Double,
                  /** The place's own bounds (minLat, minLon, maxLat, maxLon) when the geocoder gave them: used instead of the radius. */
-                 val bounds: DoubleArray? = null) {
+                 val bounds: DoubleArray? = null,
+                 /** Where the lookup came from ("photon" / "nominatim"; both OpenStreetMap) and the OSM place type. */
+                 val source: String = "photon", val placeType: String = "") {
         /** Inside the bounds (padded by ~300 m: a shop at the town's edge), else within [radiusKm] of the centre. */
         fun contains(p: LatLng): Boolean {
             val b = bounds

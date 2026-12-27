@@ -53,10 +53,12 @@ carries its Philippine subset.
 - **Whole words only**: "onestop" still finds "One-Stop", but a word inside another ("eight" in "Heights")
   no longer matches (`PlaceText.joinedWordsHit`).
 - **Areas** ("Cubao, Quezon City"): the OpenStreetMap place itself.
-- **Not sure** (the same place at two spots > 1 km apart in one source, another source putting the same brand
-  elsewhere with nothing agreeing, unmatched words, place lookup failed) → routed to the nearest, dash toast
-  "Several found: nearest one, check it" / "Check the place", and the other candidates appear in the app
-  panel as **"Shared X: not sure — did you mean?"** (one tap routes there; `PhoneNav.shareChoices`).
+- **Confidence** (since 2026-12-27, [CONFIDENCE.md](CONFIDENCE.md), contract [DESTINATION_MODEL.md](DESTINATION_MODEL.md)):
+  every found place gets evidence dimensions and a classification. Only VERIFIED places (a picked point, a
+  personal place, or a uniquely named place on which two independent upstreams agree; Nominatim + Photon count
+  as one, OpenStreetMap) go to the dash's route choice. Chains without a branch, areas, disagreeing sources,
+  single-source matches and address fallbacks wait for the rider on the iPhone (state needs_choice /
+  needs_confirmation, dash: "Check destination on iPhone"); the candidates are also in `PhoneNav.shareChoices`.
 - **Address only** (the business is in no open data): Metro Manila OpenStreetMap has almost no house numbers,
   so the shared address is matched against the STREET field of the pack first: other shops listed at the
   same house number and street give the exact spot ("≈ 119 Visayas Ave (at Wealth Tea)",
