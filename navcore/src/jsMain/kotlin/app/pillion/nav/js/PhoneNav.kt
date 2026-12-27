@@ -654,9 +654,13 @@ class PhoneNav {
             return
         }
         busy("Opening shared place…", name.ifEmpty { "Map link" })
-        fun handle(final: String?) {
+        fun handle(resolved: String?) {
             if (dest !== r) { NavHost.log("nav: shared link opened after a newer request: dropped"); return }
-            NavHost.log("nav: shared link -> ${ShortLinks.redact(final ?: url)}")   // [lifecycle] no coordinates in logs
+            // NavHost.resolve contract: null = network failure (retry later), "" = the link opened but leads to no
+            // Maps place (consent page, other site, HTTP 404 / expired link: retrying won't help), else the target URL.
+            val notMaps = resolved != null && resolved.isEmpty()
+            val final = resolved?.ifEmpty { null }
+            NavHost.log("nav: shared link -> ${if (notMaps) "(not a map place)" else ShortLinks.redact(final ?: url)}")   // [lifecycle] no coordinates in logs
             val link = MapLinks.parse(final ?: url)
             val d = link?.directions
             if (d != null) {
@@ -680,7 +684,8 @@ class PhoneNav {
                 // [lifecycle] A bare short link that could not be (or may not be) opened: ask the rider to type it.
                 // Coordinator: a link that could not be opened is a network failure (the app retries it when the
                 // connection is back), not missing information; the message still offers typing the name.
-                if (final == null && ShortLinks.isShort(url) && ShortLinks.enabled()) requestError(r, ErrorCode.NETWORK_UNAVAILABLE,
+                if (notMaps) requestError(r, ErrorCode.MISSING_INFO, "Couldn't open the shared link: type the place name or address.")
+                else if (final == null && ShortLinks.isShort(url) && ShortLinks.enabled()) requestError(r, ErrorCode.NETWORK_UNAVAILABLE,
                     "Couldn't open the shared link (no internet, or Google didn't answer). Waypoint tries again when online, or type the place name or address.")
                 else if (final == null && ShortLinks.isShort(url)) requestError(r, ErrorCode.MISSING_INFO,
                     "Shared links are not opened (setting). Type the place name or address.")
@@ -800,13 +805,13 @@ class PhoneNav {
         if (dest !== r) return
         val c = r.selected ?: return
         val to = r.arrival?.pos ?: c.pos
-        val from = fixOf(lat, lon) ?: lastPos?.takeIf { lastPosAt > 0 }
+        val from = fixOf(lat, lon) ?: lastPos?.takeIf { lastPosAt > 0 } ?: r.routeFrom
         if (from == null) {
             r.setError(ErrorCode.GPS_UNAVAILABLE, "Waiting for GPS to route to ${c.name.take(30)}")
             waitForFix(c.name, forever = true) { if (dest === r) { r.clearError(); routeTo(r, Double.NaN, Double.NaN) } }
             return
         }
-        r.state = "confirmed"; r.routeTarget = to
+        r.state = "confirmed"; r.routeTarget = to; r.routeFrom = from
         val onFail: (String, String) -> Unit = { code, msg -> if (dest === r) r.setError(code, msg) }
         if (r.via.isNotEmpty()) { navigateDirect(r.via, to, from, r.simulate, c.label(), onFail); return }
         navigate("${to.lat},${to.lon}", from.lat, from.lon, r.simulate, c.label(), onFail = onFail,
@@ -847,13 +852,27 @@ class PhoneNav {
     fun chooseCandidate(reqId: String, candidateId: String) {
         val r = current(reqId) ?: return
         val c = r.candidates.firstOrNull { it.id == candidateId } ?: run { NavHost.log("nav: no candidate $candidateId"); return }
+        // The one already selected (a tap on its own pin): nothing changes (keeps the state and the chosen entrance).
+        if (r.selected === c) return
+        pointChanged(r)
         r.selected = c
         r.classification = c.classification; r.kind = c.kind; r.reasons = c.reasons.toList(); r.confidence = c.dims
         r.clearError()
-        r.state = "needs_confirmation"
         r.arrival = null
+        if (r.riderConfirmed) { r.state = "confirmed"; planArrival(r) { routeTo(r, Double.NaN, Double.NaN) }; return }
+        r.state = "needs_confirmation"
         planArrival(r) {}
         dashWaitForRider(r)
+    }
+
+    /**
+     * The destination point of [r] changes (another candidate, a moved pin, another entrance / arrival point): the
+     * dash's route choice for the old point goes, and pending route / arrival-check answers for it are dropped.
+     */
+    private fun pointChanged(r: DestRequest) {
+        requestGen++
+        if (preview != null) { preview = null; if (target == null) freeRide() }
+        r.routeTarget = null
     }
 
     /** The rider placed / moved the pin: a rider-verified point (kind personal), arrival "manual". */
@@ -864,13 +883,16 @@ class PhoneNav {
             listOf(SourceRef("personal", "pin", pos, "personal")), r.selected?.category ?: "", r.selected?.street ?: "", r.selected?.city ?: "")
         Confidence.assess(c)
         c.id = "pin"
+        pointChanged(r)
         r.candidates.removeAll { it.id == "pin" }
         r.candidates += c
         r.selected = c
         r.classification = c.classification; r.kind = c.kind; r.reasons = c.reasons.toList(); r.confidence = c.dims
         r.clearError()
-        r.state = "needs_confirmation"
         r.arrival = LandmarkArrival.manual(pos, pos, "Your pin")
+        // Already confirmed (or riding there): the rider's own pin is the destination now, re-routed at once.
+        if (r.riderConfirmed) { r.state = "confirmed"; routeTo(r, Double.NaN, Double.NaN); return }
+        r.state = "needs_confirmation"
         dashWaitForRider(r)
     }
 
@@ -878,14 +900,19 @@ class PhoneNav {
     fun chooseEntrance(reqId: String, entranceId: String) {
         val r = current(reqId) ?: return
         val a = r.arrival ?: return
-        DestinationPlugins.arrival.choose(a, entranceId)?.let { r.arrival = it; r.selected?.arrival = it.confidence }
+        val chosen = DestinationPlugins.arrival.choose(a, entranceId) ?: return
+        pointChanged(r)
+        r.arrival = chosen; r.selected?.arrival = chosen.confidence
+        if (r.riderConfirmed) routeTo(r, Double.NaN, Double.NaN)
     }
 
     /** The rider set the arrival point by hand. */
     fun setArrival(reqId: String, lat: Double, lon: Double) {
         val r = current(reqId) ?: return
+        pointChanged(r)
         r.arrival = LandmarkArrival.manual(r.selected?.pos ?: LatLng(lat, lon), LatLng(lat, lon), "Your arrival point")
         r.selected?.arrival = 1.0
+        if (r.riderConfirmed) routeTo(r, Double.NaN, Double.NaN)
     }
 
     /**
@@ -986,9 +1013,12 @@ class PhoneNav {
     /** Runs once the first GPS fix arrives (a share or search that came before it); see [waitForFix]. */
     private var afterFix: (() -> Unit)? = null
     private var afterFixDeadline = 0.0
+    /** Called when the 30 s wait for a fix ends without one (the request gets gps_unavailable). */
+    private var afterFixTimeout: (() -> Unit)? = null
 
     /** No position yet (the app was just opened by a share): wait up to 30 s for GPS instead of failing. */
-    private fun waitForFix(label: String, forever: Boolean = false, action: () -> Unit) {
+    private fun waitForFix(label: String, forever: Boolean = false, onTimeout: (() -> Unit)? = null, action: () -> Unit) {
+        afterFixTimeout = onTimeout
         say("waiting for GPS…")
         busy("Waiting for GPS…", label.take(40))
         afterFix = action
@@ -1099,7 +1129,8 @@ class PhoneNav {
         val from = if (!lat.isNaN() && !lon.isNaN()) LatLng(lat, lon) else lastPos
         val gen = ++requestGen
         if (from == null) {
-            waitForFix(label.ifEmpty { query }) { navigate(query, Double.NaN, Double.NaN, simulate, label, fallbacks, onFound, onFail, arrival, startNow, onCheck) }; return
+            waitForFix(label.ifEmpty { query }, onTimeout = { onFail?.invoke(ErrorCode.GPS_UNAVAILABLE, "No GPS position: go outside and try again") }) {
+                navigate(query, Double.NaN, Double.NaN, simulate, label, fallbacks, onFound, onFail, arrival, startNow, onCheck) }; return
         }
         viaPoints = ArrayList()
         // Go again on the same destination while choosing = start the selected route.
@@ -1262,7 +1293,7 @@ class PhoneNav {
         lastPos = LatLng(lat, lon); lastPosAt = Date.now()
         passVia(LatLng(lat, lon))
         // A destination asked for before the first fix (e.g. a share that just opened the app) goes on now.
-        afterFix?.let { a -> afterFix = null; a() }
+        afterFix?.let { a -> afterFix = null; afterFixTimeout = null; a() }
         if (courseDeg >= 0 && speedMps > 2) lastHeading = courseDeg
         if (liveT0 < 0) liveT0 = timeMs
         val compass = if (compassDeg == undefined || compassDeg.isNaN()) -1.0 else compassDeg
@@ -1310,7 +1341,17 @@ class PhoneNav {
     /** Frames per second the host aims for (its pacing cap, 6 on the NMAX); 0 = no cap. Set by the app. */
     var targetFps = 6.0
     private var firstFrameAt = 0.0
+    /** Set by the app: true while frames are streamed to the dash (only those frames steer the map detail). */
+    var streaming = true
+    fun setStreaming(on: Boolean) { streaming = on }
+    private var lastSteerFrame = 0.0
+
     private fun steerDetail(nowMs: Double) {
+        // Frames rendered while nothing is streamed to the dash (background keep-alive about once a second) say nothing
+        // about the dash's frame rate: not counted. Same for a frame long after the previous one (> 500 ms).
+        val gap = nowMs - lastSteerFrame
+        lastSteerFrame = nowMs
+        if (!streaming || gap > 500) { rateT0 = 0.0; rateFrames = 0; return }
         if (firstFrameAt == 0.0) firstFrameAt = nowMs
         if (rateT0 == 0.0 || nowMs < rateT0) { rateT0 = nowMs; rateFrames = 0; return }
         rateFrames++
@@ -1337,6 +1378,7 @@ class PhoneNav {
         OfflinePlaces.tick(nowMs); LandmarkPack.tick(nowMs); Online.tick(nowMs)
         if (afterFix != null && Date.now() > afterFixDeadline) {
             afterFix = null; say("no GPS position (30 s)"); fail("No GPS position: go outside and share again")
+            afterFixTimeout?.let { t -> afterFixTimeout = null; t() }
         }
         val c = canvas?.takeIf { it.width == width && it.height == height } ?: JsCanvas(width, height).also { canvas = it }
         val themeObj = if (isNight(nowMs)) DashTheme.NIGHT else DashTheme.DAY

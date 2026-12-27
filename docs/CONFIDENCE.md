@@ -339,3 +339,27 @@ Remaining non-OK cases (wire1), by cause — none silent:
 Latency: p50 1.6–1.7 s, p90 3.0–3.4 s with replayed (recorded) server times — slightly above the 1.5 / 3 s target;
 ~1 s is the two OSM servers, ~0.3 s the landmark position checks (≤ 4 per request), ~0.17 s the landmark name
 lookup. Not measured on the iPhone (JavaScriptCore without JIT: expect slower offline parts).
+
+## 7. Wave 3: review fixes (`../work-review/REVIEW.md`)
+
+| # | fix (Kotlin) | test |
+|---|---|---|
+| 1 | `PersonalPlaces.match`: a name / alias that is a bare chain name ("Jollibee") gives at most a WEAK match; `ShareResolver`: a strong match whose saved position is outside the request's stated towns (admin polygons), or whose saved address lacks the shared street, is not taken (nor offered) | share_flow #1 ×3, ConfidenceTest.wave3ReviewFixes |
+| 2 | `chooseCandidate` / `setManualPin` / `chooseEntrance` / `setArrival` call `pointChanged`: the dash route choice is cleared, `requestGen` bumped (pending route / arrival-check answers for the old point dropped); when the rider had confirmed, the new point is re-routed at once (from the last fix, else where the request's last route started) | share_flow #2, "setManualPin after confirming" |
+| 3 | landmarks of the requested name are searched only around the found records (top 3) and the stated towns, never around the rider | (no landmark pack in the node fixtures; code path) |
+| 4 | the 30 s wait for a fix calls the caller's timeout: Home / Work (`state error`, `gps_unavailable`) and picked suggestions (`gps_unavailable`) | lifecycle "30 s without a fix…" |
+| 5 | `ShortLinks.redact` also removes coordinate pairs in path segments (`/maps/place/<lat,lon>`, `/maps/search/<lat>,+<lon>`, `/maps/dir/…`), `q=loc:…` and `%2C` forms; `ShortLinks.redactText` for logged search text | share_flow #5 |
+| 7 | `MapLinks.parseGoogle`: with `ftid` / `cid` / a `!1s0x…` place id, coordinates in `?q=` or `/maps/place/` are Google's business position: dropped; the share is searched by its name, no name → `missing_info`. Genuine pins (`/maps/search/lat,lon`, `?q=lat,lon` without ids) unchanged | share_flow #7 ×4, ConfidenceTest |
+| 9 | `chooseCandidate` for the selected candidate is a no-op | share_flow #9 |
+| 10 | short link result: see the contract below; "" → `missing_info` "Couldn't open the shared link: type the place name or address." (not retried) | lifecycle "short link to a non-Maps page…" |
+| 11 | `PhoneNav.setStreaming(on)` (`streaming`, default true): only frames streamed to the dash steer the map detail; a frame > 500 ms after the previous one is not counted either | share_flow #11 |
+| 13 | landmark merge keeps every evidence field (`DestCandidate.withSources`); the host test uses the landmark's outline (`containsPoint`: inside or ≤ 150 m of the outline, 250 m of a point) | ConfidenceTest.wave3ReviewFixes |
+
+**`NavHost.resolve(url, cb)` contract (Swift `ShortLinkResolver` must implement the same):** `cb(null)` = network
+failure (no answer, timeout, offline) → `network_unavailable`, retried by the queue; `cb("")` = the link was opened
+but does not lead to a Google Maps place (consent page, another site, HTTP 4xx such as an expired link) →
+`missing_info`, not retried; `cb(url)` = the Maps target URL. Swift should also call `setStreaming(false)` while it
+only pumps keep-alive frames and `setStreaming(true)` while streaming to the dash (without it, frames > 500 ms apart
+are ignored anyway).
+
+Latency: position checks and the landmark name lookup now run for the top 3 candidates (was 4 / 6 + rider).

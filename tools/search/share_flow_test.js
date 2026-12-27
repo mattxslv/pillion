@@ -97,6 +97,7 @@ vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(jsFile, 'utf8'), ctx);
 const nav = new (vm.runInContext('navcore.app.pillion.nav.js.PhoneNav', ctx))();
 nav.load(fs.readFileSync(path.join(root, 'phonejs', 'qc.roads.txt'), 'utf8'), fs.readFileSync(path.join(root, 'phonejs', 'qc.route.txt'), 'utf8'));
+let ticker2 = null;
 const ticker = setInterval(() => { try { nav.frame(Date.now(), 480, 234); } catch (e) {} }, 200);   // deadlines run from the frame loop
 
 const QC = [14.676, 121.0437];
@@ -220,9 +221,12 @@ const codes = r => (r.info.reasons || []).map(x => x.code);
   nav.confirmDestination(vk.reqId, QC[0], QC[1]);
   await sleep(100);
   check('confirmDestination -> routed to the chosen candidate', near(dest && [dest.lat, dest.lon], [pick.lat, pick.lon], 5) && ['confirmed', 'navigating'].includes(info().state), JSON.stringify(dest));
+  dest = null;
   nav.setManualPin(vk.reqId, 14.64, 121.07);
   i2 = info();
-  check('setManualPin -> rider pin selected (kind personal, arrival manual), waits for confirmation', i2.selected === 'pin' && i2.kind === 'personal' && i2.arrival?.type === 'manual' && i2.state === 'needs_confirmation', JSON.stringify(i2).slice(0, 200));
+  check('setManualPin after confirming -> the rider pin is the destination, re-routed (stays confirmed, arrival manual)',
+    i2.selected === 'pin' && i2.kind === 'personal' && i2.arrival?.type === 'manual' && i2.state === 'confirmed' && near(dest && [dest.lat, dest.lon], [14.64, 121.07], 5),
+    JSON.stringify(i2).slice(0, 200) + ' ' + JSON.stringify(dest));
   nav.cancelDestination(vk.reqId);
   check('cancelDestination -> idle', info().state === 'idle', nav.destinationInfo().slice(0, 120));
 
@@ -293,6 +297,58 @@ const codes = r => (r.info.reasons || []).map(x => x.code);
   r = await share('Wing2x Korean Chicken · Google Maps\nhttps://maps.app.goo.gl/W?g_st=com.google.maps.preview.copy');
   check('"X · Google Maps" and g_st query stripped (no unmatched words)', near(r.found, PLACES.wing, 50) && !codes(r).includes('unmatched_words'), brief(r));
 
+  // ---- wave 3 (review fixes) ----
+  // #2 / #9: a VERIFIED destination's route choice is on the dash; moving the pin clears it (Go can't start the old one).
+  r = await share('https://maps.app.goo.gl/W');
+  const w = r.info;
+  check('(setup) VERIFIED share -> route choice on the dash', w.classification === 'VERIFIED' && !!dest, brief(r));
+  nav.chooseCandidate(w.reqId, w.selected);
+  check('#9 chooseCandidate on the already selected candidate -> no change', info().state === w.state && info().selected === w.selected && JSON.stringify(info().arrival) === JSON.stringify(w.arrival), nav.destinationInfo().slice(0, 160));
+  dest = null;
+  nav.setManualPin(w.reqId, 14.66, 121.04);
+  const pinned = info();
+  nav.command('start');
+  check('#2 setManualPin on an unconfirmed VERIFIED request -> needs_confirmation, old route choice gone (Start does nothing, no route)',
+    pinned.state === 'needs_confirmation' && pinned.route == null && !dest, JSON.stringify(pinned).slice(0, 160));
+  nav.cancelDestination(w.reqId);
+
+  // #7: a Google business link (?q=lat,lon with ftid) is not a dropped pin: its coordinates are ignored.
+  r = await share('Wing2x Korean Chicken\nhttps://maps.google.com/?q=14.6001,121.0002&ftid=0x3397b7:0x1234');
+  check('#7 ?q=lat,lon + ftid with a name -> searched by name (Google coordinates ignored)', near(r.found, PLACES.wing, 50) && r.info.kind !== 'coordinate', brief(r));
+  r = await share('https://maps.google.com/?q=14.6001,121.0002&ftid=0x3397b7:0x1234');
+  check('#7 ?q=lat,lon + ftid without a name -> missing_info', !r.found && r.info.error?.code === 'missing_info', brief(r));
+  r = await share('https://www.google.com/maps/place/14.6001,121.0002/data=!4m2!3m1!1s0x3397b7:0x1234');
+  check('#7 /maps/place/<lat,lon> with a !1s0x place id -> not a pin (missing_info)', !r.found && r.info.error?.code === 'missing_info', brief(r));
+  r = await share('https://www.google.com/maps?q=14.6531,121.049');
+  check('#7 a genuine ?q=lat,lon pin (no ftid / cid) still works', near(r.dest, [14.6531, 121.049], 5) && r.info.kind === 'coordinate', brief(r));
+
+  // #5: coordinates in links are never logged.
+  r = await share('https://www.google.com/maps/place/14.6567,121.0302/@14.6,121.0,17z');
+  r = await share('https://www.google.com/maps/search/14.6567,+121.0302');
+  r = await share('https://maps.google.com/?q=loc:14.6567%2C121.0302&ftid=0x1:0x2');
+  check('#5 no coordinate pair from a link in the log', !logs.concat().some(l => /shared link|searching/.test(l) && /14\.65|121\.03/.test(l)),
+    logs.filter(l => /shared link|searching/.test(l)).join(' | ').slice(0, 300));
+
+  // #1: a saved place whose alias is a chain name does not take over a share of that chain.
+  nav.setPersonalPlaces(JSON.stringify([{ id: 'pj', name: 'Jollibee Commonwealth', aliases: ['Jollibee'], lat: PLACES.jbComm[0], lon: PLACES.jbComm[1], address: 'Commonwealth Avenue' }]));
+  r = await submit('pj-1', 'Jollibee\nCongressional Avenue, Quezon City');
+  check('#1 chain alias of a saved place -> no personal VERIFIED take-over', r.info.kind !== 'personal' || r.info.classification !== 'VERIFIED', brief(r));
+  r = await submit('pj-2', 'Jollibee');
+  check('#1 bare chain with a saved branch -> still a choice (the saved branch only offered)', r.state === 'needs_choice', brief(r));
+  nav.setPersonalPlaces(JSON.stringify([{ id: 'pt', name: 'Tito Boy Garage', lat: 14.66, lon: 121.05, address: 'Commonwealth Avenue' }]));
+  r = await submit('pt-1', 'Tito Boy Garage\nCongressional Avenue, Quezon City');
+  check('#1 saved place name but the share gives another street -> not taken as the saved place (VERIFIED)', !(r.info.kind === 'personal' && r.info.classification === 'VERIFIED'), brief(r));
+  nav.setPersonalPlaces('[]');
+
+  // #11: background keep-alive frames (1 s apart, not streaming) do not lower the dash map detail.
+  clearInterval(ticker);
+  nav.setStreaming(false);
+  const d0 = nav.mapDetail; let t = Date.now();
+  for (let k = 0; k < 60; k++) { t += 1000; try { nav.frame(t, 480, 234); } catch (e) {} }
+  check('#11 frames while not streaming (1 s apart) keep the map detail', nav.mapDetail === d0, `detail ${d0} -> ${nav.mapDetail}`);
+  nav.setStreaming(true);
+  ticker2 = setInterval(() => { try { nav.frame(Date.now(), 480, 234); } catch (e) {} }, 200);
+
   // Personal verified places: a name / alias match wins, no network needed.
   check('setPersonalPlaces', nav.setPersonalPlaces(JSON.stringify([{ id: 'p1', name: 'Tito Boy Garage', aliases: ['bahay ni tito'], lat: 14.66, lon: 121.05,
     arrival: { lat: 14.6601, lon: 121.0502 }, verifiedAt: '2026-12-01' }])) === 1 && JSON.parse(nav.personalPlaces()).length === 1, nav.personalPlaces());
@@ -309,7 +365,7 @@ const codes = r => (r.info.reasons || []).map(x => x.code);
   await sleep(100);
   check('the first fix then routes it (error cleared)', near(dest && [dest.lat, dest.lon], PLACES.wing, 50) && info().error?.code !== 'gps_unavailable', JSON.stringify(dest) + nav.destinationInfo().slice(0, 100));
 
-  clearInterval(ticker);
+  clearInterval(ticker); clearInterval(ticker2);
   const failed = results.filter(x => !x[0]).length;
   console.log(`\n${results.length - failed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
