@@ -447,6 +447,9 @@ object ShareResolver {
             }
         }
 
+        val streetOnlyWords: Set<String> = (addr?.streetWords?.flatMap { PlaceText.tokens(it) }?.toSet() ?: emptySet()) -
+            hints.flatMap { PlaceText.tokens(it) }.toSet() -
+            PlaceText.tokens(req.name.ifEmpty { qs.firstOrNull()?.substringBefore(",") ?: "" }).toSet()   // (a word of the NAME stays required)
         var searchQuery: (Int) -> Unit = {}
         var areasWarm = false
         fun tryQuery(qi: Int) {
@@ -574,7 +577,9 @@ object ShareResolver {
                         return
                     }
                     val cl = clusters[ci]
-                    val missing = cl.missing
+                    // [acc5] Words only in the shared STREET name ("Tagaytay-Nasugbu Road", "Quezon Avenue") are not
+                    // place requirements: the street is matched by the branch logic, not as a town. Town words stay.
+                    val missing = cl.missing.filter { it !in streetOnlyWords }
                     if (missing.isEmpty()) { credible += build(cl, NameMatch.FULL, emptyList(), addr); check(ci + 1); return }
                     // Place lookups are sequential network calls: only the best MAX_PARTIAL partial matches are
                     // checked (by rank, so the cut is deterministic); full matches are all kept (chain branches).
@@ -603,6 +608,16 @@ object ShareResolver {
                         when (ShareCheck.verdict(cl.first.pos, an)) {
                             ShareCheck.Verdict.ACCEPT -> {
                                 val inside = an.filter { it.contains(cl.first.pos) }
+                                // [acc5] Accepted by a place circle only (the admin polygons were inconclusive, e.g. on a
+                                // boundary road such as EDSA) while the record's OWN city is another town: another branch.
+                                val recTown = cl.places.map { it.city }.firstOrNull { it.isNotBlank() }
+                                val stated = (hints + inside.map { it.word }).map { PhAddress.adminKey(it) }.toSet()
+                                if (recTown != null && PhAddress.adminKey(recTown) !in stated &&
+                                    (try { OfflinePlaces.findAdmin(recTown, emptyList(), setOf(AdminAreas.CITY)) } catch (e: Throwable) { emptyList() }).isNotEmpty()) {
+                                    log("rejected ${cl.first.label()} (${cl.first.source}): its address says $recTown, not ${inside.joinToString { it.word }}")
+                                    if (rejectedBy == null) rejectedBy = inside.firstOrNull() ?: an.firstOrNull()
+                                    check(ci + 1); return@anchors
+                                }
                                 val verified = missing.filter { m -> inside.any { a -> a.word.split(' ').contains(m) || ShareCheck.ALIASES[m] == a.word } }
                                 val rest = missing - verified.toSet()
                                 log("in ${inside.joinToString { it.word }}: ${cl.first.label()} (${cl.first.source})")
@@ -653,6 +668,20 @@ object ShareResolver {
                 .filter { ar -> aa.chain(ar).drop(1).any { PhAddress.adminKey(it.name) in ck || it.altNames.any { n -> PhAddress.adminKey(n) in ck } } }
         }
         if (found.isEmpty()) return emptyList()
+        // [acc5] The share states a town: same-named areas elsewhere are not the place ("San Agustin Village, Biñan" is
+        // no QC / Davao barangay); the name search then runs, limited to that town. (Context words naming no admin
+        // area are ignored.)
+        if (ctx.isNotEmpty()) {
+            val aa = OfflinePlaces.adminAreas()!!
+            val known = ctx.filter { c -> (try { OfflinePlaces.findAdmin(c, emptyList(), setOf(AdminAreas.CITY, AdminAreas.PROVINCE)) } catch (e: Throwable) { emptyList() }).isNotEmpty() }
+            if (known.isNotEmpty()) {
+                val ck = known.map { PhAddress.adminKey(it) }.toSet()
+                val inside = found.filter { ar -> aa.chain(ar).any { PhAddress.adminKey(it.name) in ck || it.altNames.any { n -> PhAddress.adminKey(n) in ck } } ||
+                    known.any { k -> ((try { DestinationPlugins.evidence.adminMatch(k, ar.center, emptyList()) } catch (e: Throwable) { null }) ?: 0) > 0 } }
+                if (inside.isEmpty()) { log("areas named \"$head\" lie outside ${known.joinToString()}: not used"); return emptyList() }
+                found = inside
+            }
+        }
         // Distinct places: a district point near a barangay of the same name is one place; keep the first of each.
         val out = ArrayList<AdminArea>()
         for (a in found) {

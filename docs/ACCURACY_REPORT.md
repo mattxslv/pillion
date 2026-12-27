@@ -238,3 +238,14 @@ CI runs on GitHub's free public-repo runners.
 ## 15. CI for `6172889`
 
 See the release notes of `waypoint-test-2026-12-21` for the CI run that built the published IPA.
+
+## 16. Follow-up round (2026-12-27, after the report)
+
+Search update (navcore.js; the app downloads it, no new IPA needed), bench `results/acc5-replay` vs `merged-timer-replay`: 257/259 identical, **2 fixed, 0 regressed**; adversarial set identical (WRONG-silent 0).
+- Words only in the shared street name ("Tagaytay-Nasugbu Road") are no longer required as towns; words of the place name stay required.
+- A record accepted only by a place circle (admin polygons inconclusive, e.g. on EDSA) whose own city field names another town is rejected → **b070** Security Bank EDSA Makati: wrong branch → branch choice.
+- Areas named like the request but outside the town it states are not offered; the name search runs instead → **b258** San Agustin Village, Biñan: fixed.
+- Tried and **reverted**: "<place> motorcycle parking" → search the place (made 4 cases silently wrong: the arrival planner does not reach the moto parking 300–800 m away); moving a record into a same-named OSM outline (ping-ponged between two outlines at b178, fixed nothing).
+- Totals now: dev 72.5% correct, WRONG-silent 0; holdout 69.5%, WRONG-silent 1 (b178, disputed).
+
+App (IPA from `4db49ac`): "Remember this place" toggle on Start (personal verified place; on by default after a check / choice / moved pin; never for areas or approximate addresses) and "Report to OpenStreetMap" (anonymous OSM note at the point, opens Safari) on unverified results.

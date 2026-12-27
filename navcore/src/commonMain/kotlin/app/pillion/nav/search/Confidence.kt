@@ -177,8 +177,8 @@ class DestCandidate(
     var containsPoint: ((LatLng) -> Boolean)? = null
 
     /** The same candidate with other [sources], keeping every piece of evidence (landmark merge). */
-    fun withSources(src: List<SourceRef>): DestCandidate {
-        val n = DestCandidate(name, pos, kind, nameMatch, src, category, street, city, barangay, province, missing)
+    fun withSources(src: List<SourceRef>, at: LatLng = pos): DestCandidate {
+        val n = DestCandidate(name, at, kind, nameMatch, src, category, street, city, barangay, province, missing)
         n.id = id; n.branch = branch; n.building = building; n.property = property; n.alternatives += alternatives
         n.adminInside = adminInside; n.verifiedWords += verifiedWords; n.addressAgreement = addressAgreement; n.centroid = centroid
         n.freshness = freshness; n.arrival = arrival; n.personalId = personalId; n.verifiedAt = verifiedAt; n.distanceKm = distanceKm
