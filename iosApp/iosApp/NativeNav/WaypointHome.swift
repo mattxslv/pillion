@@ -365,11 +365,12 @@ struct WaypointSettings: View {
                             .buttonStyle(.borderedProminent).tint(session.running ? .red : .green)
                     }
                     Toggle("Start by itself when the bike connects", isOn: $session.autoStart)
+                    Toggle("Notice the bike while the app is closed", isOn: $session.wakeForBike)
                     Toggle("Location pill in the Dynamic Island", isOn: $session.showLocationPill)
                     Picker("Mode", selection: $session.mode) {
                         ForEach(NativeNavSession.Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
-                } header: { Text("Navigation") } footer: { Text("Live GPS guides you for real. Demo ride simulates a trip from where you are (parked test).") }
+                } header: { Text("Navigation") } footer: { Text("In the background with no bike and no route, Waypoint turns its location off and sleeps, like Google Maps. \"Notice the bike\" uses iOS's low-power wake-ups when you move (needs Location: Always); off = open Waypoint when you get on the bike. Live GPS guides you for real; Demo ride simulates a trip (parked test).") }
                 Section {
                     Picker("Appearance", selection: $appearance) {
                         Text("Automatic").tag("auto"); Text("Light").tag("light"); Text("Dark").tag("dark")

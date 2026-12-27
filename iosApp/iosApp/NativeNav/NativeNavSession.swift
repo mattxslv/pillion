@@ -58,13 +58,25 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     /// the map 5 times a second all day while waiting for the bike.
     private(set) var riding = false              // main thread
     private var powerSet = false                 // main thread
+    /// ASLEEP (2026-12-28, like Google Maps): in the background with no dash, no route and no request, all location
+    /// updates stop, so iOS suspends the app and it uses no battery. It wakes when opened, when the bike's
+    /// accessory connects (if iOS delivers it), or, with "Notice the bike while closed", on iOS's low-power
+    /// significant-location-change wake-ups (cell towers; needs Location "Always").
+    private var asleep = false                   // main thread
+    private var awakeUntil = Date.distantPast    // guarded by lock: no sleep before this (just started / woken)
+    private var wakeTask: UIBackgroundTaskIdentifier = .invalid   // main thread
+
+    /// Wake up for the bike while the app is closed (significant location changes only: very little battery).
+    @Published var wakeForBike = UserDefaults.standard.object(forKey: "nativenav.wakeForBike") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(wakeForBike, forKey: "nativenav.wakeForBike") }
+    }
     private var lastDashSeen = Date.distantPast  // guarded by lock
     static let idleAfterDash: TimeInterval = 120
 
     /// Main thread.
     private func setPower(riding r: Bool, why: String) {
         guard running, r != riding || !powerSet else { return }
-        riding = r; powerSet = true
+        riding = r; powerSet = true; asleep = false
         lm.delegate = self
         lm.allowsBackgroundLocationUpdates = true
         lm.showsBackgroundLocationIndicator = showLocationPill
@@ -83,6 +95,40 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         lm.startUpdatingLocation()
         if CLLocationManager.significantLocationChangeMonitoringAvailable() { lm.startMonitoringSignificantLocationChanges() }
         navLog("power: \(r ? "RIDING (navigation GPS)" : "IDLE (coarse location, no drawing)") - \(why)")
+    }
+
+    /// Main thread. Background, nothing to do: no location at all (iOS suspends the app). See [asleep].
+    private func sleepPower(why: String) {
+        guard running, !asleep else { return }
+        asleep = true; riding = false; powerSet = false
+        lm.stopUpdatingLocation(); lm.stopUpdatingHeading()
+        let canWake = wakeForBike && lm.authorizationStatus == .authorizedAlways && CLLocationManager.significantLocationChangeMonitoringAvailable()
+        if canWake { lm.startMonitoringSignificantLocationChanges() } else { lm.stopMonitoringSignificantLocationChanges() }
+        navLog("power: ASLEEP (no location\(canWake ? ", wakes on significant moves" : "")) - \(why)")
+    }
+
+    /// Main thread. Stay up [seconds] to look for the dash (start, location wake-up, accessory connected).
+    private func stayAwake(_ seconds: TimeInterval, why: String) {
+        lock.lock(); awakeUntil = max(awakeUntil, Date().addingTimeInterval(seconds)); lock.unlock()
+        if wakeTask == .invalid {
+            wakeTask = UIApplication.shared.beginBackgroundTask(withName: "look for the bike") { [weak self] in self?.endWakeTask() }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self = self else { return }
+            self.lock.lock(); let until = self.awakeUntil; self.lock.unlock()
+            if Date() >= until { self.endWakeTask() }
+        }
+        if asleep { navLog("awake for \(Int(seconds)) s - \(why)") }
+    }
+    private func endWakeTask() {
+        guard wakeTask != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(wakeTask); wakeTask = .invalid
+    }
+
+    /// Main thread: something needs the app running in the background (a route, a destination being found).
+    private func rideWork() -> Bool {
+        let m = HomeModel.shared
+        return m.navMode || m.routeActive || m.pendingTrip != nil || backgroundTask != .invalid
     }
 
     /// App launch (main thread): start by itself when Auto start is on.
@@ -829,10 +875,12 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         lock.lock(); appState = st0; lock.unlock()
         powerSet = false
         setPower(riding: dashPresent() || st0 == "foreground", why: "start (\(st0))")
-        // The bike connecting while we run in the background: logged (the 3 s poll then connects).
+        stayAwake(30, why: "start")
+        // The bike connecting while we run in the background: stay up so the poll connects.
         EAAccessoryManager.shared().registerForLocalNotifications()
-        observers.append(NotificationCenter.default.addObserver(forName: .EAAccessoryDidConnect, object: nil, queue: .main) { _ in
+        observers.append(NotificationCenter.default.addObserver(forName: .EAAccessoryDidConnect, object: nil, queue: .main) { [weak self] _ in
             navLog("accessory connected")
+            self?.stayAwake(60, why: "accessory connected")
         })
         observeAppState()
         let m = mode, n = themeMode
@@ -847,7 +895,8 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         guard running else { return }
         running = false
         riderStopped = true
-        lm.stopUpdatingLocation(); lm.stopUpdatingHeading(); lm.stopMonitoringSignificantLocationChanges(); riding = false; powerSet = false
+        lm.stopUpdatingLocation(); lm.stopUpdatingHeading(); lm.stopMonitoringSignificantLocationChanges(); riding = false; powerSet = false; asleep = false
+        endWakeTask()
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         observers.removeAll()
         conn?.close()
@@ -1084,6 +1133,8 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let l = locations.last else { return }
+        // A significant-move wake-up while asleep: look for the bike for a while.
+        if asleep && running { stayAwake(30, why: "significant location change") }
         lock.lock()
         let f = CLLocationLike(timeMs: l.timestamp.timeIntervalSince1970 * 1000, lat: l.coordinate.latitude,
                                lon: l.coordinate.longitude, speed: l.speed, course: l.course, accuracy: l.horizontalAccuracy,
@@ -1151,14 +1202,18 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             guard let next = c else {
                 if !waitingLogged { waitingLogged = true; navLog("waiting for bike (\(accs.count) accessories)") }
                 setStatus("waiting for bike — dash in NAV mode, StreetCross closed, mirroring stopped")
-                lock.lock(); let st = appState; let seen = lastDashSeen; lock.unlock()
+                lock.lock(); let st = appState; let seen = lastDashSeen; let awake = awakeUntil; lock.unlock()
                 let onScreen = st == "foreground" || st == "unlocked"
                 if onScreen {
                     // App on screen (searching a destination before the ride): accurate GPS.
                     DispatchQueue.main.async { if !self.riding { self.setPower(riding: true, why: "app on screen") } }
-                } else if Date().timeIntervalSince(seen) > Self.idleAfterDash {
-                    // Background and no dash for 2 minutes (bike off, parked): IDLE power.
-                    DispatchQueue.main.async { if self.riding { self.setPower(riding: false, why: "no dash for \(Int(Self.idleAfterDash)) s, app in background") } }
+                } else if Date().timeIntervalSince(seen) > Self.idleAfterDash && Date() > awake {
+                    // Background and no dash for 2 minutes (bike off, parked): a route still running keeps the GPS
+                    // (like Google Maps); otherwise ASLEEP: no location, iOS suspends the app (no battery use).
+                    DispatchQueue.main.async {
+                        if self.rideWork() { if !self.riding { self.setPower(riding: true, why: "route running in the background") } }
+                        else { self.sleepPower(why: "app in the background: no dash, no route") }
+                    }
                 }
                 if onScreen {
                     // App on screen: keep the in-app preview alive (lets you check the screen without the bike).
