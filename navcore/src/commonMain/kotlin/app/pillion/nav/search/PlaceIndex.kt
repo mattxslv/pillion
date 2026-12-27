@@ -259,7 +259,7 @@ class PlaceIndex(private val text: String, private val minLat: Double, private v
             val km = if (near == null) 0.0 else Geo.distance(near, pos) / 1000.0
             val addr = listOf(f[1], city).filter { it.isNotEmpty() }.distinct().joinToString(", ")
             found += Place(f[0], addr, cats.getOrNull(f[3].toIntOrNull() ?: -1) ?: "", pos, source, f[4].toIntOrNull() ?: 5, -km, false,
-                street = f[1], city = city)
+                street = f[1], city = city, upstream = NameIndex.upstreamOf(f))   // geocode hook: format-3 upstream letter
         }
         return found.sortedWith(Place.RANK).take(limit)
     }
@@ -309,7 +309,8 @@ class PlaceIndex(private val text: String, private val minLat: Double, private v
             val km = if (near == null) 0.0 else Geo.distance(near, pos) / 1000.0
             val score = sc + conf * 0.6 - PlaceText.distancePenalty(km)
             val addr = listOf(f[1], city).filter { it.isNotEmpty() }.distinct().joinToString(", ")
-            found += Place(f[0], addr, cat, pos, source, conf, score, nameHit, missing, street = f[1], city = city)
+            found += Place(f[0], addr, cat, pos, source, conf, score, nameHit, missing, street = f[1], city = city,
+                upstream = NameIndex.upstreamOf(f))   // geocode hook: format-3 upstream letter (meta / foursquare...)
         }
         found.sortWith(Place.RANK)
         return PlaceText.dedupe(found.take(limit * 4)).take(limit)

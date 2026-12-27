@@ -16,6 +16,8 @@ Writes:
                                  #cities <TAB> city0 <TAB> city1 ...
                                  #cats <TAB> category0 <TAB> ...
                                  name <TAB> street <TAB> cityIndex <TAB> catIndex <TAB> confidence 0-9 <TAB> latE5 <TAB> lonE5
+                                 [<TAB> upstream letter, format 3 only: m meta, f foursquare, s microsoft,
+                                  a alltheplaces, u uberall, p pinmeto, d dac, o opentravel]
                                latE5 = round((lat - minLat) * 1e5), lonE5 = round((lon - minLon) * 1e5).
   <out>/PLACES-LICENSE.txt     attribution and licences
 With --tiles and --format 3 (default): places3-<lat>_<lon>.bin (the same text in deflated blocks of --lpb lines) +
@@ -32,15 +34,12 @@ import argparse, json, math, os, re, sys, time, unicodedata, zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-LICENSE_TEXT = """Places data: (c) Overture Maps Foundation, https://overturemaps.org
-Overture Maps Places, release {release}. Each record keeps its source's licence:
-{licences}
-CDLA-Permissive-2.0: https://cdla.dev/permissive-2-0/
-Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0
-CC0-1.0: https://creativecommons.org/publicdomain/zero/1.0/
-Changes: filtered to the box {bbox}, confidence >= {min_conf}, not permanently closed, duplicates merged,
-fields reduced to name, street, city, category, confidence and position.
-"""
+from pack_licenses import places_license  # noqa: E402
+
+
+# Overture sources[].dataset -> one-letter code in format-3 tile lines (keep in sync with NameIndex.UPSTREAM).
+UPSTREAM_CODE = {"meta": "m", "foursquare": "f", "microsoft": "s", "alltheplaces": "a", "uberall": "u",
+                 "pinmeto": "p", "dac": "d", "opentravel": "o"}
 
 
 def fold(s):
@@ -118,8 +117,13 @@ def main():
 
         for key, nm, street, city, conf, cat, lat, lon, src, lic in sorted(items):
             lic_count[(src, lic)] = lic_count.get((src, lic), 0) + 1
-            lines.append("\t".join([nm, street, idx(cities, city), idx(cats, cat), str(min(9, int(conf * 10))),
-                                    str(round((lat - oy) * 1e5)), str(round((lon - ox) * 1e5))]))
+            row = [nm, street, idx(cities, city), idx(cats, cat), str(min(9, int(conf * 10))),
+                   str(round((lat - oy) * 1e5)), str(round((lon - ox) * 1e5))]
+            if a.format == 3:
+                # 8th field: the Overture upstream dataset as one letter (NameIndex.UPSTREAM), so the confidence
+                # layer can tell Overture-Foursquare from Overture-Meta. Format 2 keeps 7 fields.
+                row.append(UPSTREAM_CODE.get((src or "").lower(), ""))
+            lines.append("\t".join(row))
         head = ["#cities\t" + "\t".join(cities), "#cats\t" + "\t".join(cats)]
         return "\n".join(head + lines) + "\n"
 
@@ -171,11 +175,8 @@ def main():
     with open(os.path.join(a.out, "places-manifest.json"), "w", encoding="utf-8") as f:
         json.dump(man, f, indent=1)
     with open(os.path.join(a.out, "PLACES-LICENSE.txt"), "w", encoding="utf-8") as f:
-        f.write(LICENSE_TEXT.format(release=a.release, bbox=a.bbox, min_conf=a.min_conf,
-                                    licences="\n".join(f"  {s}: {l} ({n} places)" for (s, l), n in lic_list)))
-        if a.format == 3 and a.tiles > 0 and a.admin:
-            from name_index import ADMIN_LICENSE
-            f.write(ADMIN_LICENSE)
+        f.write(places_license(a.release, a.bbox, a.min_conf, lic_list, admin=bool(a.format == 3 and a.tiles > 0 and a.admin),
+                               upstream_kept=a.format == 3 and a.tiles > 0))
     print(f"{len(lines)} places, {len(text) / 1e6:.1f} MB text, {len(blob) / 1e6:.1f} MB compressed -> {a.out}")
 
 

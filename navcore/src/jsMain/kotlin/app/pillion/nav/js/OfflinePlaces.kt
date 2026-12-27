@@ -471,12 +471,13 @@ object OfflineGeo {
         return JSON.stringify(o)
     }
 
-    /** Nationwide name-index matches only (no nearby tile scan): JSON [{name,address,category,lat,lon,score}]. */
+    /** Nationwide name-index matches only (no nearby tile scan): JSON [{name,address,category,lat,lon,score,upstream}]. */
     fun searchNationwide(query: String, lat: Double, lon: Double, limit: Int, exact: Boolean): String {
         val near = if (lat.isNaN() || lon.isNaN()) null else LatLng(lat, lon)
         return JSON.stringify(OfflinePlaces.searchNationwide(query, near, limit, exact).map { p ->
             val o: dynamic = js("({})")
             o.name = p.name; o.address = p.address; o.category = p.category; o.lat = p.pos.lat; o.lon = p.pos.lon; o.score = p.score
+            o.upstream = p.upstream
             o
         }.toTypedArray())
     }

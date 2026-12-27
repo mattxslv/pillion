@@ -7,6 +7,7 @@ Reads an OSM extract (.osm.pbf or .osm) and writes a pack the app downloads once
   <out>/manifest.json   what to download (parts, sizes, bbox, build date)
   <out>/index.txt       one line per cell: "<latCell> <lonCell> <part> <offset> <length>"
   <out>/part<N>.bin     concatenated raw-DEFLATE cell blobs (each part < 90 MB so GitHub can serve it)
+  <out>/MAP-LICENSE.txt ODbL notice (Contains information from OpenStreetMap... ODbL 1.0 + link)
 
 A cell is 0.01° × 0.01° (~1.1 km). Each cell holds every road / area touching it (full geometry, so a road
 crossing cells is repeated; the app merges cells by OSM id and node position). Cell text format (UTF-8):
@@ -25,7 +26,7 @@ in hundreds of cells.
 Coordinates are integers in 1e-6 degrees; after the first point, deltas to the previous point.
 --raw writes uncompressed blobs (for the desktop simulator).
 """
-import argparse, json, math, os, time, zlib
+import argparse, json, math, os, sys, time, zlib
 import osmium
 
 DRIVABLE = {"motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street",
@@ -311,6 +312,11 @@ def main():
         "totalBytes": len(idx) + sum(p["size"] for p in parts), "cells": len(index), **h.stats,
     }
     json.dump(manifest, open(os.path.join(a.out, "manifest.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    # ODbL 4.2 notice next to the pack (docs/DATA_SOURCES.md 2.1); text shared with the places tools.
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "places"))
+    from pack_licenses import map_license
+    with open(os.path.join(a.out, "MAP-LICENSE.txt"), "w", encoding="utf-8") as f:
+        f.write(map_license(os.path.basename(a.input), manifest["built"], a.bbox))
     print(json.dumps({k: manifest[k] for k in ("cells", "roads", "areas", "skipped_small", "totalBytes")}),
           "raw text MB %.1f" % (raw_total / 1e6))
 
