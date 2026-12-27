@@ -3,16 +3,24 @@ import UniformTypeIdentifiers
 
 /// Share-sheet target "Waypoint Nav": Google Maps (or any app) → Share → Waypoint Nav.
 ///
-/// Hands the shared text/link to the main app without needing it in the foreground:
-///  1. writes it to the App Group container (`navshare.txt`),
-///  2. posts a Darwin notification the running app listens for (it is usually already running in the
-///     background, connected to the dash), and
-///  3. asks iOS to open `waypointnav://share` so the app starts if it was not running.
-/// The main app routes it and shows the route choice on the dash (start with double + on the bike).
+/// Saves the shared place for the main app (docs/SHARE_LIFECYCLE.md):
+///  1. waits for every representation of the share (attributed text, plain text, URL; at most `loadTimeout`,
+///     then keeps what arrived),
+///  2. writes ONE request file to the App Group queue (`requests/req-….json`, temp file + rename) BEFORE the
+///     extension is closed, so two quick shares can't overwrite each other,
+///  3. posts a Darwin notification: a running app (e.g. connected to the dash in the background) takes the
+///     request at once; a suspended or closed app takes it the next time it runs or is opened.
+/// A share extension cannot launch its app (Apple supports that only for Today widgets / iMessage apps), so
+/// the card tells the rider to open Waypoint to confirm the destination. The old responder-chain
+/// `openURL:` call was an unsupported private-API trick and was removed (2026-12-27).
 final class ShareViewController: UIViewController {
     static let darwinName = "app.pillion.navshare"
+    /// Item providers that don't answer by then are skipped (the rest is saved).
+    static let loadTimeout: TimeInterval = 4
 
     private let label = UILabel()
+    private var collected = false   // main thread
+    private var closing = false     // main thread
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -21,89 +29,96 @@ final class ShareViewController: UIViewController {
         card.backgroundColor = UIColor(red: 0.06, green: 0.42, blue: 0.23, alpha: 1)
         card.layer.cornerRadius = 18
         card.translatesAutoresizingMaskIntoConstraints = false
-        label.text = "Sending to Waypoint…"
+        label.text = "Saving to Waypoint…"
         label.textColor = .white
         label.font = .boldSystemFont(ofSize: 17)
         label.textAlignment = .center
-        label.numberOfLines = 2
+        label.numberOfLines = 0
         label.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(card); card.addSubview(label)
         NSLayoutConstraint.activate([
             card.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             card.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            card.widthAnchor.constraint(equalToConstant: 260),
-            card.heightAnchor.constraint(equalToConstant: 90),
+            card.widthAnchor.constraint(equalToConstant: 280),
+            card.heightAnchor.constraint(greaterThanOrEqualToConstant: 90),
             label.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
             label.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
-            label.centerYAnchor.constraint(equalTo: card.centerYAnchor),
+            label.topAnchor.constraint(equalTo: card.topAnchor, constant: 16),
+            label.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -16),
         ])
-        collect { [weak self] text in self?.deliver(text) }
+        collect { [weak self] parts in self?.deliver(parts) }
     }
 
-    /// Gathers the shared text and any URL into one string ("Name\nAddress\nhttps://…").
-    private func collect(_ done: @escaping (String) -> Void) {
+    /// Text of every representation, in a FIXED order (attributed text, then each attachment's plain text and
+    /// URL by index) whatever order the loads finish in; `done` runs once on the main thread.
+    private func collect(_ done: @escaping ([String]) -> Void) {
         let items = (extensionContext?.inputItems as? [NSExtensionItem]) ?? []
-        var parts: [String] = []
-        let group = DispatchGroup()
-        let lock = NSLock()
+        class Slots { var values: [String?] = [] }
+        let slots = Slots()
+        var loads: [(slot: Int, provider: NSItemProvider, type: String)] = []
         for item in items {
-            if let t = item.attributedContentText?.string, !t.isEmpty { parts.append(t) }
+            if let t = item.attributedContentText?.string, !t.isEmpty { slots.values.append(t) }
             for p in item.attachments ?? [] {
-                for type in [UTType.url.identifier, UTType.plainText.identifier] where p.hasItemConformingToTypeIdentifier(type) {
-                    group.enter()
-                    p.loadItem(forTypeIdentifier: type, options: nil) { obj, _ in
-                        var s: String?
-                        if let u = obj as? URL { s = u.absoluteString } else if let t = obj as? String { s = t }
-                        if let s = s, !s.isEmpty { lock.lock(); parts.append(s); lock.unlock() }
-                        group.leave()
-                    }
+                for type in [UTType.plainText.identifier, UTType.url.identifier] where p.hasItemConformingToTypeIdentifier(type) {
+                    slots.values.append(nil)
+                    loads.append((slot: slots.values.count - 1, provider: p, type: type))
                 }
             }
         }
-        group.notify(queue: .main) {
-            // De-duplicate (the URL often appears both in the text and as an attachment).
-            var seen = Set<String>(); var lines: [String] = []
-            for part in parts { for l in part.components(separatedBy: .newlines) {
-                let t = l.trimmingCharacters(in: .whitespaces)
-                if !t.isEmpty && !seen.contains(t) && !lines.contains(where: { $0.contains(t) }) { seen.insert(t); lines.append(t) }
-            } }
-            done(lines.joined(separator: "\n"))
+        let lock = NSLock()
+        let group = DispatchGroup()
+        for l in loads {
+            group.enter()
+            l.provider.loadItem(forTypeIdentifier: l.type, options: nil) { obj, _ in
+                var s: String?
+                if let u = obj as? URL { s = u.isFileURL ? nil : u.absoluteString }
+                else if let t = obj as? String { s = t }
+                else if let a = obj as? NSAttributedString { s = a.string }
+                else if let d = obj as? Data { s = String(data: d, encoding: .utf8) }
+                if let s = s, !s.isEmpty { lock.lock(); slots.values[l.slot] = s; lock.unlock() }
+                group.leave()
+            }
         }
+        let finish: () -> Void = { [weak self] in
+            guard let self = self, !self.collected else { return }
+            self.collected = true
+            lock.lock(); let parts = slots.values.compactMap { $0 }; lock.unlock()
+            done(parts)
+        }
+        group.notify(queue: .main, execute: finish)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.loadTimeout, execute: finish)
     }
 
-    private func deliver(_ text: String) {
-        guard !text.isEmpty else { finish("Nothing to send"); return }
-        if let dir = AppGroup.container {
-            try? text.write(to: dir.appendingPathComponent("navshare.txt"), atomically: true, encoding: .utf8)
+    private func deliver(_ parts: [String]) {
+        let text = ShareText.combine(parts)
+        guard ShareText.isUsable(text) else {
+            close("No place in this share\nShare a place from Google Maps (not a map view), or type it in Waypoint", after: 2.2)
+            return
         }
+        guard let dir = AppGroup.requestsDir else {
+            close("Couldn't save to Waypoint\nIts shared storage (App Group) is missing: re-install / re-sign the app", after: 3)
+            return
+        }
+        let req = PendingRequest(text: text, receivedAt: Date().timeIntervalSince1970, source: .share)
+        do {
+            try PendingQueue(dir: dir).save(req)
+        } catch {
+            close("Couldn't save to Waypoint\n\(error.localizedDescription)", after: 3)
+            return
+        }
+        // Saved first, then the nudge: a running app reads the file the moment it gets this.
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
                                              CFNotificationName(Self.darwinName as CFString), nil, nil, true)
-        // Escape "+", "&" and "=" too: plus codes ("H4PJ+5P2") must survive the query string.
-        var allowed = CharacterSet.urlQueryAllowed; allowed.remove(charactersIn: "+&=")
-        let q = text.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
-        if let url = URL(string: "waypointnav://share?t=\(q)") { openContainingApp(url) }
-        finish("Sent to Waypoint \u{2713}\nCheck your dash")
+        close("Saved to Waypoint \u{2713}\nOpen Waypoint to confirm the destination", after: 1.4)
     }
 
-    /// Extensions can't call UIApplication.open directly; walk the responder chain to the app object.
-    private func openContainingApp(_ url: URL) {
-        let sel = NSSelectorFromString("openURL:options:completionHandler:")
-        var r: UIResponder? = self
-        while let cur = r {
-            if cur.responds(to: sel), NSStringFromClass(type(of: cur)).contains("Application") {
-                typealias OpenFn = @convention(c) (AnyObject, Selector, URL, NSDictionary, Any?) -> Void
-                let fn = unsafeBitCast(cur.method(for: sel), to: OpenFn.self)
-                fn(cur, sel, url, NSDictionary(), nil)
-                return
-            }
-            r = cur.next
-        }
-    }
-
-    private func finish(_ msg: String) {
+    /// Shows [msg], then closes the share sheet (the request is already on disk by then).
+    private func close(_ msg: String, after delay: TimeInterval) {
         label.text = msg
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
-            self?.extensionContext?.completeRequest(returningItems: nil)
+        guard !closing else { return }
+        closing = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            self?.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
         }
     }
 }

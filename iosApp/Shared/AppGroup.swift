@@ -29,4 +29,8 @@ enum AppGroup {
     static var container: URL? {
         id.flatMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }
     }
+
+    /// Destination request queue shared by the share extension and the app (PendingQueue in
+    /// PendingRequests.swift, docs/SHARE_LIFECYCLE.md). nil when the App Group is unavailable.
+    static var requestsDir: URL? { container?.appendingPathComponent("requests", isDirectory: true) }
 }
