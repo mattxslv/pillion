@@ -12,6 +12,9 @@
 //   OK            within 250 m of Google's pin, no warning     OK-flagged     within 250 m, "check" warning shown
 //   WRONG-flagged > 250 m, warning shown                        WRONG-silent   > 250 m, NO warning (the bad case)
 //   NONE          no destination (message shown)                NO-TRUTH       link has no pin to compare
+// Destination contract (docs/DESTINATION_MODEL.md): a request left waiting for the rider (state needs_choice /
+// needs_confirmation) is "flagged" and has no route; its position is the selected candidate, else the first
+// (nearest) one. "inList" = Google's pin is within 250 m of ANY candidate offered.
 const fs = require('fs'), vm = require('vm'), zlib = require('zlib'), path = require('path');
 const [repo, packDir, linksFile, mode = 'url', outFile] = process.argv.slice(2);
 const files = new Proxy({}, { get(_, n) { const f = path.join(packDir, String(n).replace(/^map-/, '')); return fs.existsSync(f) ? fs.readFileSync(f) : undefined; } });
@@ -57,7 +60,7 @@ const dist = (a, b, c, d) => { const x = rad(d - b) * Math.cos(rad((a + c) / 2))
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   const c = { OK: 0, 'OK-flagged': 0, 'WRONG-flagged': 0, 'WRONG-silent': 0, NONE: 0, 'NO-TRUTH': 0 };
-  const rows = []; const lat = []; let routed = 0, routeFail = 0, snapFar = 0;
+  const rows = []; const lat = []; let routed = 0, routeFail = 0, snapFar = 0, inListN = 0; const states = {};
   for (const [label, url, riderLat, riderLon] of links) {
     const m = url.match(/!3d(-?[\d.]+)!4d(-?[\d.]+)/); const truth = m ? [+m[1], +m[2]] : null;
     const name = decodeURIComponent((url.match(/\/place\/([^/]+)/) || [, ''])[1].replace(/\+/g, ' '));
@@ -66,27 +69,37 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const text = mode === 'text' ? `${name}\n${url}` : url;
     const t0 = Date.now();
     n.navigateShared(text, +(riderLat || RIDER[0]), +(riderLon || RIDER[1]), true);
-    while (Date.now() - t0 < 40000 && !dest && !/no place|not found|failed|couldn|nothing to|took too long/i.test(n.status)) await sleep(50);
+    const st = () => { try { return JSON.parse(n.destinationInfo()) } catch (e) { return {} } };
+    while (Date.now() - t0 < 40000 && !dest && !['needs_choice', 'needs_confirmation', 'unresolved', 'error'].includes(st().state) &&
+      !/no place|not found|failed|couldn|nothing to|took too long/i.test(n.status)) await sleep(50);
     const tResolved = Date.now() - t0;
     if (dest) { const t1 = Date.now(); while (Date.now() - t1 < 25000 && !route) await sleep(50); }
-    const flagged = logs.some(l => /NOT SURE|words not in its name|APPROXIMATE|lookup failed|could not be checked/.test(l));
+    const info = st();
+    const cands = info.candidates || [];
+    const sel = cands.find(c => c.id === info.selected) || cands[0];
+    const waiting = info.state === 'needs_choice' || info.state === 'needs_confirmation';
+    const pos = dest || (sel && { lat: sel.lat, lon: sel.lon });
+    const flagged = waiting || logs.some(l => /NOT SURE|words not in its name|APPROXIMATE|lookup failed|could not be checked/.test(l));
+    const inList = !!truth && cands.some(c => dist(c.lat, c.lon, truth[0], truth[1]) < 250);
     let cat, d = null;
-    if (!dest) cat = 'NONE';
+    if (!pos) cat = 'NONE';
     else if (!truth) cat = 'NO-TRUTH';
-    else { d = dist(dest.lat, dest.lon, truth[0], truth[1]); cat = d < 250 ? (flagged ? 'OK-flagged' : 'OK') : (flagged ? 'WRONG-flagged' : 'WRONG-silent'); }
+    else { d = dist(pos.lat, pos.lon, truth[0], truth[1]); cat = d < 250 ? (flagged ? 'OK-flagged' : 'OK') : (flagged ? 'WRONG-flagged' : 'WRONG-silent'); }
+    states[info.state] = (states[info.state] || 0) + 1; if (inList) inListN++;
     c[cat]++; lat.push(tResolved);
     let snap = null;
     if (dest && route && route.end) { snap = dist(dest.lat, dest.lon, route.end[0], route.end[1]); routed++; if (snap > 150) snapFar++; }
     else if (dest) routeFail++;
     const found = (logs.filter(l => /share (found|APPROX)/.test(l)).pop() || '').replace('nav: share ', '');
-    rows.push({ label, name, cat, distM: d && Math.round(d), latencyMs: tResolved, route: route && route.km != null ? { km: +route.km.toFixed(1), min: Math.round(route.min), snapM: Math.round(snap) } : route, status: n.status, found });
-    console.log(`${cat.padEnd(13)} ${d == null ? '      ' : (d < 1000 ? `${Math.round(d)} m`.padStart(6) : `${(d / 1000).toFixed(1)}km`.padStart(6))} ${String(tResolved).padStart(5)} ms ${route && route.km != null ? `${route.km.toFixed(1)} km snap ${Math.round(snap)} m` : dest ? 'ROUTE FAIL ' + JSON.stringify(route) : ''}`.padEnd(60),
+    rows.push({ label, name, cat, state: info.state, classification: info.classification, kind: info.kind, reasons: (info.reasons || []).map(r => r.code),
+      candidates: cands.length, inList, distM: d && Math.round(d), latencyMs: tResolved, route: route && route.km != null ? { km: +route.km.toFixed(1), min: Math.round(route.min), snapM: Math.round(snap) } : route, status: n.status, found });
+    console.log(`${(info.state || '').slice(0, 11).padEnd(11)} ${cat.padEnd(13)} ${d == null ? '      ' : (d < 1000 ? `${Math.round(d)} m`.padStart(6) : `${(d / 1000).toFixed(1)}km`.padStart(6))} ${String(tResolved).padStart(5)} ms ${route && route.km != null ? `${route.km.toFixed(1)} km snap ${Math.round(snap)} m` : dest ? 'ROUTE FAIL ' + JSON.stringify(route) : ''}`.padEnd(60),
       label.padEnd(18), name.slice(0, 40).padEnd(40), '|', (found || n.status).slice(0, 80));
     if (process.env.V && !cat.startsWith('OK')) for (const l of logs.filter(l => /share|Photon|Nominatim|timed out/.test(l))) console.log('        ', l.slice(0, 190));
     await sleep(1200);   // Nominatim 1 req/s
   }
   lat.sort((a, b) => a - b);
-  const summary = { ...c, total: links.length, routed, routeFail, snapOver150m: snapFar, latencyMedianMs: lat[lat.length >> 1], latencyP90Ms: lat[Math.floor(lat.length * 0.9)], mode, date: new Date().toISOString().slice(0, 10) };
+  const summary = { ...c, total: links.length, states: JSON.stringify(states), truthInCandidates: inListN, routed, routeFail, snapOver150m: snapFar, latencyMedianMs: lat[lat.length >> 1], latencyP90Ms: lat[Math.floor(lat.length * 0.9)], mode, date: new Date().toISOString().slice(0, 10) };
   console.log('\n' + Object.entries(summary).map(([k, v]) => `${k} ${v}`).join('  '));
   if (outFile) fs.writeFileSync(outFile, JSON.stringify({ summary, rows }, null, 1));
   process.exit(0);

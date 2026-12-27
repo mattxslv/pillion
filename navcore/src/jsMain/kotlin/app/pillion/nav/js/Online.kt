@@ -65,7 +65,8 @@ object Online {
      * the named place itself, so they are only an approximate fallback for a shop search.
      */
     private fun scored(query: String, near: LatLng?, name: String, street: String, city: String, cat: String,
-                       pos: LatLng, source: String, poi: Boolean, exact: Boolean = false): Place? {
+                       pos: LatLng, source: String, poi: Boolean, exact: Boolean = false,
+                       id: String = "", barangay: String = "", province: String = ""): Place? {
         val tokens = PlaceText.tokens(query)
         var missing = emptyList<String>()
         val (sc, nameHit) = if (exact) {
@@ -80,7 +81,8 @@ object Online {
         // bounded by the Philippines instead (a branch in Davao is 980 km from Manila).
         if (exact) { if (!inPhilippines(pos)) return null } else if (!query.contains(',') && km > 300) return null
         val addr = listOf(street, city).filter { it.isNotEmpty() && it != name }.distinct().joinToString(", ")
-        return Place(name, addr, cat, pos, source, 6, sc + 3.6 - PlaceText.distancePenalty(km), nameHit && poi, missing)
+        return Place(name, addr, cat, pos, source, 6, sc + 3.6 - PlaceText.distancePenalty(km), nameHit && poi, missing,
+            id = id, upstream = "osm", street = street, city = city, barangay = barangay, province = province)
     }
 
     private var lastNominatim = 0.0
@@ -119,6 +121,11 @@ object Online {
     private val downUntil = HashMap<String, Double>()
     private fun hostOf(url: String) = url.substringAfter("://").substringBefore('/')
     fun isDown(url: String): Boolean = (downUntil[hostOf(url)] ?: 0.0) > kotlin.js.Date.now()
+    /**
+     * Forget which search servers failed: a NEW destination request (the rider shares / retries) tries them again,
+     * so a failure is never kept as "not found" (the 30 s skip only spares the steps of one request).
+     */
+    fun resetSearchDown() { downUntil.remove(hostOf(photon)); downUntil.remove(hostOf(nominatim)) }
     fun markResult(url: String, code: Int) {
         if (code == 200) downUntil.remove(hostOf(url))
         else { downUntil[hostOf(url)] = kotlin.js.Date.now() + 30_000; NavHost.log("nav: ${hostOf(url)} unavailable (HTTP $code), skipped for 30 s") }
@@ -135,14 +142,26 @@ object Online {
     }
 
     /** Photon results for [query] near [near] (cb gets an empty list on any failure). */
-    fun photonSearch(query: String, near: LatLng?, exact: Boolean = false, timeoutMs: Int = 12_000, cb: (List<Place>) -> Unit) {
+    fun photonSearch(query: String, near: LatLng?, exact: Boolean = false, timeoutMs: Int = 12_000, cb: (List<Place>) -> Unit) =
+        photonQuery(query, near, exact, timeoutMs) { list, _ -> cb(list) }
+
+    /** OpenStreetMap object id as "node/123" (Photon writes N/W/R, Nominatim node/way/relation). */
+    private fun osmId(type: String?, id: dynamic): String {
+        if (type == null || id == null || id == undefined) return ""
+        val t = when (type.lowercase()) { "n", "node" -> "node"; "w", "way" -> "way"; "r", "relation" -> "relation"; else -> type.lowercase() }
+        return "$t/${id.toString()}"
+    }
+
+    /** Photon results; cb(places, failed): failed = no answer / error, which is NOT the same as "no match". */
+    fun photonQuery(query: String, near: LatLng?, exact: Boolean = false, timeoutMs: Int = 12_000, cb: (List<Place>, Boolean) -> Unit) {
         var url = "${photon}api/?limit=10&q=${enc(query)}"
         if (near != null) url += "&lat=${near.lat}&lon=${near.lon}"
         if (exact) url += "&bbox=$PH_BBOX"
-        if (isDown(url)) { cb(emptyList()); return }
+        if (isDown(url)) { cb(emptyList(), true); return }
         fetchWithin(url, timeoutMs) { body, code ->
             markResult(url, code)
             val out = ArrayList<Place>()
+            var failed = false
             if (body != null && code == 200) try {
                 val fs = JSON.parse<dynamic>(body).features
                 for (i in 0 until (fs.length as Int)) {
@@ -152,42 +171,60 @@ object Online {
                     val city = (p.city as String?) ?: (p.district as String?) ?: ""
                     val cat = ((p.osm_value as String?) ?: "").replace('_', ' ')
                     scored(query, near, nm, street, city, cat, LatLng((c[1] as Number).toDouble(), (c[0] as Number).toDouble()),
-                        "OpenStreetMap (Photon)", (p.osm_key as String?) !in NOT_POI, exact)?.let { out += it }
+                        "OpenStreetMap (Photon)", (p.osm_key as String?) !in NOT_POI, exact,
+                        id = osmId(p.osm_type as String?, p.osm_id), barangay = (p.locality as String?) ?: (p.district as String?) ?: "",
+                        province = (p.state as String?) ?: (p.county as String?) ?: "")?.let { out += it }
                 }
-            } catch (e: Throwable) { NavHost.log("nav: Photon: bad reply") }
-            else NavHost.log("nav: Photon search failed (HTTP $code)")
-            cb(out.sortedByDescending { it.score })
+            } catch (e: Throwable) { NavHost.log("nav: Photon: bad reply"); failed = true }
+            else { NavHost.log("nav: Photon search failed (HTTP $code)"); failed = true }
+            cb(out.sortedWith(Place.RANK), failed)
         }
     }
 
     /** Nominatim results (not for search-as-you-type: its usage policy forbids autocomplete). */
-    fun nominatimSearch(query: String, near: LatLng?, exact: Boolean = false, timeoutMs: Int = 12_000, cb: (List<Place>) -> Unit) {
+    fun nominatimSearch(query: String, near: LatLng?, exact: Boolean = false, timeoutMs: Int = 12_000, cb: (List<Place>) -> Unit) =
+        nominatimQuery(query, near, exact, timeoutMs, waitForSlot = false) { list, _ -> cb(list) }
+
+    /**
+     * Nominatim results; cb(places, failed). [waitForSlot]: wait for the next 1-request-per-second slot (within
+     * [timeoutMs]) instead of skipping, so whether Nominatim contributes never depends on request timing.
+     */
+    fun nominatimQuery(query: String, near: LatLng?, exact: Boolean = false, timeoutMs: Int = 12_000, waitForSlot: Boolean = true,
+                       cb: (List<Place>, Boolean) -> Unit) {
         var url = "${nominatim}search?format=jsonv2&addressdetails=1&limit=8&q=${enc(query)}"
         if (exact) url += "&countrycodes=ph"
-        // Usage policy: at most one request per second (a share may search twice in a row).
-        if (!nominatimSlot()) { NavHost.log("nav: Nominatim skipped (1 request/s)"); cb(emptyList()); return }
         if (near != null) {
             val d = 0.5
             url += "&viewbox=${near.lon - d},${near.lat + d},${near.lon + d},${near.lat - d}"
         }
-        if (isDown(url)) { cb(emptyList()); return }
+        if (isDown(url)) { cb(emptyList(), true); return }
+        // Usage policy: at most one request per second (a share may search twice in a row).
+        if (!nominatimSlot()) {
+            if (!waitForSlot || timeoutMs < 1200) { NavHost.log("nav: Nominatim skipped (1 request/s)"); cb(emptyList(), true); return }
+            after(1150) { nominatimQuery(query, near, exact, timeoutMs - 1150, true, cb) }
+            return
+        }
         fetchWithin(url, timeoutMs) { body, code ->
             markResult(url, code)
             val out = ArrayList<Place>()
+            var failed = false
             if (body != null && code == 200) try {
                 val arr = JSON.parse<dynamic>(body)
                 for (i in 0 until (arr.length as Int)) {
                     val r = arr[i]; val a = r.address
                     val nm = (r.name as String?)?.takeIf { it.isNotEmpty() } ?: (r.display_name as String).substringBefore(",")
                     val street = if (a == null) "" else listOfNotNull(a.house_number as String?, a.road as String?).joinToString(" ")
-                    val city = if (a == null) "" else ((a.city as String?) ?: (a.town as String?) ?: (a.suburb as String?) ?: "")
+                    val city = if (a == null) "" else ((a.city as String?) ?: (a.town as String?) ?: (a.municipality as String?) ?: (a.suburb as String?) ?: "")
+                    val brgy = if (a == null) "" else ((a.quarter as String?) ?: (a.village as String?) ?: (a.neighbourhood as String?) ?: "")
+                    val prov = if (a == null) "" else ((a.province as String?) ?: (a.state as String?) ?: "")
                     val cat = ((r.type as String?) ?: "").replace('_', ' ')
                     scored(query, near, nm, street, city, cat, LatLng((r.lat as String).toDouble(), (r.lon as String).toDouble()),
-                        "OpenStreetMap", (r.category as String?) !in NOT_POI, exact)?.let { out += it }
+                        "OpenStreetMap", (r.category as String?) !in NOT_POI, exact,
+                        id = osmId(r.osm_type as String?, r.osm_id), barangay = brgy, province = prov)?.let { out += it }
                 }
-            } catch (e: Throwable) { NavHost.log("nav: Nominatim: bad reply") }
-            else NavHost.log("nav: Nominatim search failed (HTTP $code)")
-            cb(out.sortedByDescending { it.score })
+            } catch (e: Throwable) { NavHost.log("nav: Nominatim: bad reply"); failed = true }
+            else { NavHost.log("nav: Nominatim search failed (HTTP $code)"); failed = true }
+            cb(out.sortedWith(Place.RANK), failed)
         }
     }
 

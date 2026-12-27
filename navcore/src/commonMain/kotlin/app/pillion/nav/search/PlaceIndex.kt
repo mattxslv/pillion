@@ -19,8 +19,29 @@ class Place(
     val nameMatch: Boolean = true,
     /** Shared-place matching only: distinctive query words found nowhere in this place (see [ShareCheck]). */
     val missing: List<String> = emptyList(),
+    /** Source record id when known ("node/123" for OpenStreetMap), for provenance (see [Confidence]). */
+    val id: String = "",
+    /** Upstream data provider ("osm", "meta", "foursquare"...; "" = derive from [source], see [Confidence.upstreamOf]). */
+    val upstream: String = "",
+    /** Address parts when the source gives them separately ([address] is "street, city"). */
+    val street: String = "",
+    val city: String = "",
+    val barangay: String = "",
+    val province: String = "",
 ) {
     fun label(): String = if (address.isEmpty()) name else "$name, $address"
+
+    /** Same place with another score (keeps every other field). */
+    fun withScore(s: Double) = Place(name, address, category, pos, source, confidence, s, nameMatch, missing, id, upstream, street, city, barangay, province)
+
+    companion object {
+        /**
+         * Deterministic ranking order: score, then stable keys (source, name, position), so equal scores never
+         * depend on which network answer arrived first.
+         */
+        val RANK: Comparator<Place> = compareByDescending<Place> { it.score }.thenBy { it.source }.thenBy { it.name }
+            .thenBy { it.pos.lat }.thenBy { it.pos.lon }
+    }
 }
 
 /** Text helpers shared by every search source. */
@@ -237,9 +258,10 @@ class PlaceIndex(private val text: String, private val minLat: Double, private v
             val city = cities.getOrNull(f[2].toIntOrNull() ?: -1) ?: ""
             val km = if (near == null) 0.0 else Geo.distance(near, pos) / 1000.0
             val addr = listOf(f[1], city).filter { it.isNotEmpty() }.distinct().joinToString(", ")
-            found += Place(f[0], addr, cats.getOrNull(f[3].toIntOrNull() ?: -1) ?: "", pos, source, f[4].toIntOrNull() ?: 5, -km, false)
+            found += Place(f[0], addr, cats.getOrNull(f[3].toIntOrNull() ?: -1) ?: "", pos, source, f[4].toIntOrNull() ?: 5, -km, false,
+                street = f[1], city = city)
         }
-        return found.sortedByDescending { it.score }.take(limit)
+        return found.sortedWith(Place.RANK).take(limit)
     }
 
     /** Best matches for [query] near [near] (or anywhere), at most [limit], duplicates merged. */
@@ -287,9 +309,9 @@ class PlaceIndex(private val text: String, private val minLat: Double, private v
             val km = if (near == null) 0.0 else Geo.distance(near, pos) / 1000.0
             val score = sc + conf * 0.6 - PlaceText.distancePenalty(km)
             val addr = listOf(f[1], city).filter { it.isNotEmpty() }.distinct().joinToString(", ")
-            found += Place(f[0], addr, cat, pos, source, conf, score, nameHit, missing)
+            found += Place(f[0], addr, cat, pos, source, conf, score, nameHit, missing, street = f[1], city = city)
         }
-        found.sortByDescending { it.score }
+        found.sortWith(Place.RANK)
         return PlaceText.dedupe(found.take(limit * 4)).take(limit)
     }
 }
