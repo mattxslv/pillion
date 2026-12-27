@@ -1,0 +1,830 @@
+{
+ "summary": {
+  "OK": 22,
+  "OK-flagged": 7,
+  "WRONG-flagged": 9,
+  "WRONG-silent": 5,
+  "NONE": 11,
+  "NO-TRUTH": 7,
+  "total": 61,
+  "routed": 50,
+  "routeFail": 0,
+  "snapOver150m": 0,
+  "latencyMedianMs": 837,
+  "latencyP90Ms": 8260,
+  "mode": "url",
+  "date": "2026-12-26"
+ },
+ "rows": [
+  {
+   "label": "2XRKE2hzjnDJQHp98",
+   "name": "SEC Motosupply Fairview",
+   "cat": "NONE",
+   "distM": null,
+   "latencyMs": 14536,
+   "route": null,
+   "status": "couldn't find \"SEC Motosupply Fairview\" in Fairview",
+   "found": ""
+  },
+  {
+   "label": "2u5eKBeKecE4n3Qc6",
+   "name": "Manila East Veterinary Care (MEVC)",
+   "cat": "WRONG-flagged",
+   "distM": 2026,
+   "latencyMs": 3627,
+   "route": {
+    "km": 9.5,
+    "min": 36,
+    "snapM": 5
+   },
+   "status": "3 routes to Manila East Veterinary Care — choose, then Go / Start",
+   "found": "found: Manila East Veterinary Care, E. Rodriguez Sr. Street, Quezon City (Overture Maps); words not in its name: [mevc]"
+  },
+  {
+   "label": "3batbbZGD5SR6k4Z7",
+   "name": "Motorino Pizza - BGC",
+   "cat": "NONE",
+   "distM": null,
+   "latencyMs": 3049,
+   "route": null,
+   "status": "couldn't find \"Motorino Pizza - BGC\" in Bonifacio global city",
+   "found": ""
+  },
+  {
+   "label": "4uYxGxeukoR87jVd7",
+   "name": "SEC Motosupply Main Branch 10th Ave Caloocan",
+   "cat": "NONE",
+   "distM": null,
+   "latencyMs": 142,
+   "route": null,
+   "status": "no place found for \"SEC Motosupply Main Branch 1\"",
+   "found": ""
+  },
+  {
+   "label": "5C4uEEkLogzcnqJaA",
+   "name": "SEC Motosupply Lipa",
+   "cat": "OK",
+   "distM": 29,
+   "latencyMs": 2996,
+   "route": {
+    "km": 86.5,
+    "min": 161,
+    "snapM": 1
+   },
+   "status": "3 routes to SEC Motosupply - Lipa — choose, then Go / Start",
+   "found": "found: SEC Motosupply - Lipa, Sec Motosupply, J. P. Laurel Ave 87, Lipa City (Overture Maps), in lipa"
+  },
+  {
+   "label": "5DfBENVrgiq49Eeu5",
+   "name": "Tartufo Ristorante - BGC",
+   "cat": "OK",
+   "distM": 1,
+   "latencyMs": 1804,
+   "route": {
+    "km": 19.6,
+    "min": 71,
+    "snapM": 13
+   },
+   "status": "3 routes to Tartufo Ristorante — choose, then Go / Start",
+   "found": "found: Tartufo Ristorante, G/F, One Maridien 9th Avenue, corner 27th Street, Taguig City (Overture Maps), in bonifacio global city"
+  },
+  {
+   "label": "6Uy43GM3Kqafkqb76",
+   "name": "",
+   "cat": "NO-TRUTH",
+   "distM": null,
+   "latencyMs": 62,
+   "route": {
+    "km": 9.6,
+    "min": 35,
+    "snapM": 19
+   },
+   "status": "3 routes to 14.7216002 — choose, then Go / Start",
+   "found": ""
+  },
+  {
+   "label": "7kW2RF7CQRQEeTPj9",
+   "name": "Wealth Tea - Visayas Avenue, 119 Visayas Ave, Project 8, Quezon City, 1116 Metro Manila",
+   "cat": "NO-TRUTH",
+   "distM": null,
+   "latencyMs": 13059,
+   "route": {
+    "km": 0.4,
+    "min": 2,
+    "snapM": 17
+   },
+   "status": "1 route to ≈ 119 Visayas Ave (at Wealth Tea) — choose, then Go / Start",
+   "found": ""
+  },
+  {
+   "label": "8AqW9xVAmCS8qzvUA",
+   "name": "SEC Motosupply Pangasinan",
+   "cat": "OK",
+   "distM": 93,
+   "latencyMs": 3780,
+   "route": {
+    "km": 210.1,
+    "min": 423,
+    "snapM": 2
+   },
+   "status": "3 routes to SEC Motosupply - Pangasinan — choose, then Go / Start",
+   "found": "found: SEC Motosupply - Pangasinan, 144 Mayombo District ( Tapat ng Villaflor Hospital, Dagupan City (Overture Maps), in pangasinan"
+  },
+  {
+   "label": "8RbdhySNY4bQ2LJt8",
+   "name": "",
+   "cat": "NO-TRUTH",
+   "distM": null,
+   "latencyMs": 3533,
+   "route": {
+    "km": 26.4,
+    "min": 81,
+    "snapM": 9
+   },
+   "status": "26.3 km to The Fat Butcher - Paranaque (map download failed (HTTP 0); no map, guidance still works)",
+   "found": "found: Fat Frank's Steaks and Shakes, Dona Soledad Avenue, Opposite Parañaque Doctors Ho, Parañaque (Overture Maps); words not in its name: [butcher]"
+  },
+  {
+   "label": "Efj3NyQqQWup2YyG7",
+   "name": "SEC Motosupply Dasmariñas",
+   "cat": "WRONG-silent",
+   "distM": 3617,
+   "latencyMs": 120,
+   "route": {
+    "km": 55.8,
+    "min": 169,
+    "snapM": 6
+   },
+   "status": "3 routes to SEC Motosupply - Dasmariñas Cavite — choose, then Go / Start",
+   "found": "found: SEC Motosupply - Dasmariñas Cavite, Aguinaldo Hwy 1a, Dasmariñas (Overture Maps)"
+  },
+  {
+   "label": "Ez5a6xCtXnMg1soR9",
+   "name": "Café Eight",
+   "cat": "OK-flagged",
+   "distM": 4,
+   "latencyMs": 276,
+   "route": {
+    "km": 33.1,
+    "min": 106,
+    "snapM": 7
+   },
+   "status": "3 routes to Café Eight — choose, then Go / Start",
+   "found": "found: Café Eight, Filinvest City, 2609 Civic Dr, Muntinlupa (Overture Maps) — NOT SURE: also Eight Twentynine Cafe, P. Campa St 1001, Manila (Overture Maps)"
+  },
+  {
+   "label": "KCLn1cyEpTB8KzXa8",
+   "name": "Korean199 Unlimited",
+   "cat": "OK",
+   "distM": 11,
+   "latencyMs": 127,
+   "route": {
+    "km": 10.4,
+    "min": 37,
+    "snapM": 8
+   },
+   "status": "3 routes to Korean199 Unlimited — choose, then Go / Start",
+   "found": "found: Korean199 Unlimited, Don Mariano, Commonwealth Ave, Quezon City (Overture Maps)"
+  },
+  {
+   "label": "KeyepTSqDTzThKc98",
+   "name": "SEC Motosupply Noveleta",
+   "cat": "OK",
+   "distM": 27,
+   "latencyMs": 122,
+   "route": {
+    "km": 40.2,
+    "min": 124,
+    "snapM": 10
+   },
+   "status": "3 routes to SEC Motosupply - Noveleta Cavite — choose, then Go / Start",
+   "found": "found: SEC Motosupply - Noveleta Cavite, Magdiwang Highway, Noveleta (Overture Maps)"
+  },
+  {
+   "label": "NLs4EvbRsj92Hb4C9",
+   "name": "Four Seasons Buffet & Hotpot, Araneta Center Cubao",
+   "cat": "OK",
+   "distM": 4,
+   "latencyMs": 5750,
+   "route": {
+    "km": 7.4,
+    "min": 27,
+    "snapM": 2
+   },
+   "status": "3 routes to Four Seasons Buffet and Hotpot — choose, then Go / Start",
+   "found": "found: Four Seasons Buffet and Hotpot, Ground Floor, Manhattan Parkview, General Roxas Av, Quezon City (Overture Maps), in araneta, cubao"
+  },
+  {
+   "label": "QeT1zqpbH69A7SrZ9",
+   "name": "Storya Kitchen + Bar",
+   "cat": "OK",
+   "distM": 0,
+   "latencyMs": 8260,
+   "route": {
+    "km": 5.1,
+    "min": 20,
+    "snapM": 8
+   },
+   "status": "1 route to Storya Kitchen and Bar — choose, then Go / Start",
+   "found": "found: Storya Kitchen and Bar, Kalayaan Centerpointe Bldg, Kalayaan Ave, 1101 V., Quezon City (Overture Maps)"
+  },
+  {
+   "label": "RbiWt5MesnUojZoJ9",
+   "name": "SEC Motosupply Silang",
+   "cat": "OK",
+   "distM": 1,
+   "latencyMs": 90,
+   "route": {
+    "km": 61.7,
+    "min": 185,
+    "snapM": 4
+   },
+   "status": "3 routes to SEC Motosupply Silang — choose, then Go / Start",
+   "found": "found: SEC Motosupply Silang, Ground Floor, Mall, Premier Plaza, Silang (Overture Maps)"
+  },
+  {
+   "label": "RgafFMHTjV2MRQPi6",
+   "name": "Pizzeria Bosso",
+   "cat": "OK",
+   "distM": 1,
+   "latencyMs": 681,
+   "route": {
+    "km": 5.2,
+    "min": 20,
+    "snapM": 3
+   },
+   "status": "3 routes to Pizzeria Bosso — choose, then Go / Start",
+   "found": "found: Pizzeria Bosso, Brgy, 34 Sgt. Esguerra Ave, Quezon City (Overture Maps)"
+  },
+  {
+   "label": "SZpcDGcU8bEoor6x6",
+   "name": "SM City Novaliches",
+   "cat": "OK-flagged",
+   "distM": 61,
+   "latencyMs": 1009,
+   "route": {
+    "km": 6,
+    "min": 23,
+    "snapM": 51
+   },
+   "status": "1 route to SM City Novaliches — choose, then Go / Start",
+   "found": "found: SM City Novaliches, Quirino Highway, San Bartolome Novaliches, Quezon City (Overture Maps) — NOT SURE: also Shakey's SM Novaliches, Tandang Sora Ave, Quezon City (Overture Maps)"
+  },
+  {
+   "label": "TRJLnpjEbCB9Mwpq7",
+   "name": "SEC Motosupply Pangasinan",
+   "cat": "OK",
+   "distM": 93,
+   "latencyMs": 119,
+   "route": {
+    "km": 210.1,
+    "min": 423,
+    "snapM": 2
+   },
+   "status": "3 routes to SEC Motosupply - Pangasinan — choose, then Go / Start",
+   "found": "found: SEC Motosupply - Pangasinan, 144 Mayombo District ( Tapat ng Villaflor Hospital, Dagupan City (Overture Maps), in pangasinan"
+  },
+  {
+   "label": "VbhPQUUeuXQSFRRB6",
+   "name": "SEC Moto Outlet Mexico Pampanga",
+   "cat": "NONE",
+   "distM": null,
+   "latencyMs": 567,
+   "route": null,
+   "status": "no place found for \"SEC Moto Outlet Mexico Pampa\"",
+   "found": ""
+  },
+  {
+   "label": "WLLzJVj6udoPF7Hj7",
+   "name": "",
+   "cat": "NO-TRUTH",
+   "distM": null,
+   "latencyMs": 2955,
+   "route": {
+    "km": 10.7,
+    "min": 41,
+    "snapM": 10
+   },
+   "status": "3 routes to Grind Cafe and Restaurant - Marikina — choose, then Go / Start",
+   "found": "found: Grind Cafe and Restaurant - Marikina, Grind Cafe & Restaurant (Erano G. Manalo St. Conce, Marikina (Overture Maps); words not in its name: [1807]"
+  },
+  {
+   "label": "WySdg9bvf4wGiKMMA",
+   "name": "Muji Café SM North Towers",
+   "cat": "OK-flagged",
+   "distM": 87,
+   "latencyMs": 2090,
+   "route": {
+    "km": 3.7,
+    "min": 15,
+    "snapM": 16
+   },
+   "status": "2 routes to MUJI Coffee Counter — choose, then Go / Start",
+   "found": "found: MUJI Coffee Counter, SM North Towers, Quezon City (Overture Maps); words not in its name: [cafe]"
+  },
+  {
+   "label": "Wz4p9rk5zboxkvrb6",
+   "name": "",
+   "cat": "NO-TRUTH",
+   "distM": null,
+   "latencyMs": 1039,
+   "route": {
+    "km": 3.8,
+    "min": 16,
+    "snapM": 1
+   },
+   "status": "2 routes to 2nd Floor Pantry — choose, then Go / Start",
+   "found": "found: 2nd Floor Pantry, Building Delta UP Ayala Land Technohub, Quezon City (Overture Maps) — NOT SURE: also Virgo 2nd floor, Virgo St, Quezon City (Overture Maps)"
+  },
+  {
+   "label": "YyLxUnEkKoe4bWmv7",
+   "name": "SEC Motosupply Ilocos Sur",
+   "cat": "NONE",
+   "distM": null,
+   "latencyMs": 5493,
+   "route": null,
+   "status": "couldn't find \"SEC Motosupply Ilocos Sur\" in Ilocos sur",
+   "found": ""
+  },
+  {
+   "label": "Yz7zdoComdPxtpxC8",
+   "name": "La Spezia QC",
+   "cat": "OK",
+   "distM": 6,
+   "latencyMs": 10184,
+   "route": {
+    "km": 6.9,
+    "min": 27,
+    "snapM": 7
+   },
+   "status": "3 routes to La Spezia QC — choose, then Go / Start",
+   "found": "found: La Spezia QC, 90 Sct. Dr. Lazcano St, Quezon City (Overture Maps)"
+  },
+  {
+   "label": "aQcmeBJJLkYwVc8g9",
+   "name": "Al Dente",
+   "cat": "WRONG-flagged",
+   "distM": 50995,
+   "latencyMs": 1422,
+   "route": {
+    "km": 16.9,
+    "min": 54,
+    "snapM": 1
+   },
+   "status": "3 routes to Al Dente — choose, then Go / Start",
+   "found": "found: Al Dente, Forbes Town Road, Taguig (Overture Maps) — NOT SURE: also Al Dente Ristorante, 9th Ave 5, Taguig City (Overture Maps)"
+  },
+  {
+   "label": "akjCZcZPGvkrJaLM6",
+   "name": "La Piazza",
+   "cat": "WRONG-flagged",
+   "distM": 19701,
+   "latencyMs": 1296,
+   "route": {
+    "km": 6.7,
+    "min": 25,
+    "snapM": 13
+   },
+   "status": "3 routes to La Piazza — choose, then Go / Start",
+   "found": "found: La Piazza, Capitol Hills Drive, Quezon City (OpenStreetMap) — NOT SURE: also La Piazza, Entertainment City, New Seaside Dr, Parañaque (Overture Maps)"
+  },
+  {
+   "label": "asU4iUWxVyFfcNjC9",
+   "name": "SEC VALENZUELA",
+   "cat": "OK",
+   "distM": 1,
+   "latencyMs": 771,
+   "route": {
+    "km": 6.5,
+    "min": 25,
+    "snapM": 4
+   },
+   "status": "3 routes to SEC motosupply VALENZUELA — choose, then Go / Start",
+   "found": "found: SEC motosupply VALENZUELA, 4016 Gen. T. de Leon, Valenzuela (Overture Maps)"
+  },
+  {
+   "label": "atKGAytzXVcrezyv6",
+   "name": "SEC SJDM BULACAN",
+   "cat": "NONE",
+   "distM": null,
+   "latencyMs": 4280,
+   "route": null,
+   "status": "couldn't find \"SEC SJDM BULACAN\" in San jose del monte",
+   "found": ""
+  },
+  {
+   "label": "auK523bexHcVadgb6",
+   "name": "Salvatore Cuomo & Bar",
+   "cat": "OK",
+   "distM": 11,
+   "latencyMs": 237,
+   "route": {
+    "km": 15.3,
+    "min": 48,
+    "snapM": 16
+   },
+   "status": "3 routes to Salvatore Cuomo & Bar Philippines — choose, then Go / Start",
+   "found": "found: Salvatore Cuomo & Bar Philippines, G/F Uptown Parade, Taguig City (Overture Maps)"
+  },
+  {
+   "label": "beEtVgVtSWnSbs8j6",
+   "name": "Don Henrico's",
+   "cat": "WRONG-flagged",
+   "distM": 203438,
+   "latencyMs": 153,
+   "route": {
+    "km": 6.3,
+    "min": 23,
+    "snapM": 21
+   },
+   "status": "3 routes to Don Henrico's — choose, then Go / Start",
+   "found": "found: Don Henrico's, Toledo Building, Quezon City (Overture Maps) — NOT SURE: also Don Henrico's, 2/F, New Glorietta Mall, Ayala Center, Makati (Overture Maps)"
+  },
+  {
+   "label": "brdPpTYxwfNqwKzA7",
+   "name": "SEC Motosupply - FPJ Avenue (Roosevelt)",
+   "cat": "WRONG-flagged",
+   "distM": 7534,
+   "latencyMs": 126,
+   "route": {
+    "km": 8.5,
+    "min": 32,
+    "snapM": 1
+   },
+   "status": "3 routes to SEC Motosupply - FPJ Avenue — choose, then Go / Start",
+   "found": "found: SEC Motosupply - FPJ Avenue, Roosevelt 237, Quezon City (Overture Maps) — NOT SURE: also SEC Motosupply - FPJ Avenue, Roosevelt Ave 243, Quezon City (Overture Maps)"
+  },
+  {
+   "label": "cFXAnxfrEjX6kLna6",
+   "name": "CIBO - Greenbelt 5",
+   "cat": "OK",
+   "distM": 30,
+   "latencyMs": 88,
+   "route": {
+    "km": 17.3,
+    "min": 52,
+    "snapM": 16
+   },
+   "status": "3 routes to Cibo — choose, then Go / Start",
+   "found": "found: Cibo, 2F, 5 Greenbelt Dr, Makati (Overture Maps)"
+  },
+  {
+   "label": "csUG7v92rGEzh1nr9",
+   "name": "Pizzulu BGC",
+   "cat": "OK",
+   "distM": 6,
+   "latencyMs": 72,
+   "route": {
+    "km": 16.9,
+    "min": 54,
+    "snapM": 6
+   },
+   "status": "3 routes to Pizzulu BGC — choose, then Go / Start",
+   "found": "found: Pizzulu BGC, G/F, 8 Forbestown Road, 8 Forbestown Rd, Taguig City (Overture Maps)"
+  },
+  {
+   "label": "eo9adFVpvWLaJYxX8",
+   "name": "SEC Motosupply Balagtas",
+   "cat": "OK",
+   "distM": 76,
+   "latencyMs": 72,
+   "route": {
+    "km": 24.6,
+    "min": 64,
+    "snapM": 15
+   },
+   "status": "3 routes to SEC Motosupply - Balagtas Bulacan — choose, then Go / Start",
+   "found": "found: SEC Motosupply - Balagtas Bulacan, MacArthur Hwy 920, Balagtas (Overture Maps)"
+  },
+  {
+   "label": "g1qnpB7VLtoDyZdw9",
+   "name": "SEC Motosupply Davao",
+   "cat": "OK",
+   "distM": 1,
+   "latencyMs": 10957,
+   "route": {
+    "km": 1377,
+    "min": 2151,
+    "snapM": 23
+   },
+   "status": "3 routes to SEC Motosupply Davao — choose, then Go / Start",
+   "found": "found: SEC Motosupply Davao, Unit 3 Bldg 4, Brgy, Coronet Property, Quezon Blvd, Davao City (Overture Maps), in davao"
+  },
+  {
+   "label": "g44ajqVkqgaNqDfY7",
+   "name": "Eurotel Vivaldi Araneta",
+   "cat": "OK-flagged",
+   "distM": 137,
+   "latencyMs": 3012,
+   "route": {
+    "km": 6.8,
+    "min": 25,
+    "snapM": 14
+   },
+   "status": "3 routes to Eurotel Araneta — choose, then Go / Start",
+   "found": "found: Eurotel Araneta, Gen. Araneta Corner Gen. Roxas Street, Quezon City (Overture Maps); words not in its name: [vivaldi]"
+  },
+  {
+   "label": "gvwmcGdUT9HwJaS77",
+   "name": "",
+   "cat": "NONE",
+   "distM": null,
+   "latencyMs": 63,
+   "route": null,
+   "status": "no place in that link (a map view, not a place)",
+   "found": ""
+  },
+  {
+   "label": "jVpeaxNq7xcrUzBe6",
+   "name": "",
+   "cat": "NO-TRUTH",
+   "distM": null,
+   "latencyMs": 2630,
+   "route": {
+    "km": 16.9,
+    "min": 50,
+    "snapM": 14
+   },
+   "status": "3 routes to Turquesa Massage and SPA — choose, then Go / Start",
+   "found": "found: Turquesa Massage and SPA, 103 Perea, Makati (Overture Maps); words not in its name: [100, 1229]"
+  },
+  {
+   "label": "kAtwHugHK8b7uckX7",
+   "name": "SEC MOTOSUPPLY",
+   "cat": "WRONG-flagged",
+   "distM": 3733,
+   "latencyMs": 110,
+   "route": {
+    "km": 8.5,
+    "min": 32,
+    "snapM": 1
+   },
+   "status": "3 routes to SEC Motosupply - FPJ Avenue — choose, then Go / Start",
+   "found": "found: SEC Motosupply - FPJ Avenue, Roosevelt 237, Quezon City (Overture Maps) — NOT SURE: also SEC Motosupply - FPJ Avenue, Roosevelt Ave 243, Quezon City (Overture Maps)"
+  },
+  {
+   "label": "kPoN1wobctXZS1zy9",
+   "name": "Marugame Udon - Udon and Tempura",
+   "cat": "OK-flagged",
+   "distM": 26,
+   "latencyMs": 2703,
+   "route": {
+    "km": 4,
+    "min": 15,
+    "snapM": 37
+   },
+   "status": "2 routes to Marugame Udon — choose, then Go / Start",
+   "found": "found: Marugame Udon, G/F SM City North EDSA, Epifanio de los Santos Ave, Quezon City (Overture Maps); words not in its name: [tempura]"
+  },
+  {
+   "label": "mxHCydZNBfqDuNMi8",
+   "name": "",
+   "cat": "NONE",
+   "distM": null,
+   "latencyMs": 40049,
+   "route": null,
+   "status": "navigation stopped",
+   "found": ""
+  },
+  {
+   "label": "nDbJUZL1HZas7VdF7",
+   "name": "SEC Motosupply - Abad Santos Manila",
+   "cat": "NONE",
+   "distM": null,
+   "latencyMs": 16605,
+   "route": null,
+   "status": "couldn't find \"SEC Motosupply - Abad Santos\" in Abad santos",
+   "found": ""
+  },
+  {
+   "label": "oBPGKDd2VTaenVeE8",
+   "name": "SEC Motosupply Alabang",
+   "cat": "OK",
+   "distM": 2,
+   "latencyMs": 1686,
+   "route": {
+    "km": 32.5,
+    "min": 105,
+    "snapM": 1
+   },
+   "status": "3 routes to SEC Motosupply Alabang — choose, then Go / Start",
+   "found": "found: SEC Motosupply Alabang, Alabang Central, Market Dr, Muntinlupa (Overture Maps)"
+  },
+  {
+   "label": "pWGSuhbh8fFyEfGu7",
+   "name": "Cubao, Quezon City, Metro Manila",
+   "cat": "WRONG-silent",
+   "distM": 868,
+   "latencyMs": 59,
+   "route": {
+    "km": 7.3,
+    "min": 27,
+    "snapM": 6
+   },
+   "status": "3 routes to Cubao — choose, then Go / Start",
+   "found": "found: area cubao (OpenStreetMap place)"
+  },
+  {
+   "label": "pXuaFa7HLLRyff1Z8",
+   "name": "Vertis North",
+   "cat": "WRONG-flagged",
+   "distM": 2913,
+   "latencyMs": 454,
+   "route": {
+    "km": 1.4,
+    "min": 5,
+    "snapM": 12
+   },
+   "status": "2 routes to Vertis North — choose, then Go / Start",
+   "found": "found: Vertis North, Mindanao Avenue, Quezon City (Overture Maps) — NOT SURE: also Vertis North, Titan Vertis North, North Ave 7, Quezon City (Overture Maps)"
+  },
+  {
+   "label": "rT3DirMYtF4zodbp9",
+   "name": "SEC Motosupply General Trias",
+   "cat": "OK-flagged",
+   "distM": 1,
+   "latencyMs": 916,
+   "route": {
+    "km": 54.5,
+    "min": 170,
+    "snapM": 17
+   },
+   "status": "3 routes to SEC Motosupply General Trias — choose, then Go / Start",
+   "found": "found: SEC Motosupply General Trias, Arnaldo Hwy, General Trias (Overture Maps) — NOT SURE: also SEC Motosupply - Tejero General Trias, SEC Motosupply Tejero General Trias, general trias, General Trias (Overture Maps)"
+  },
+  {
+   "label": "rUbqBYTkjXp4uP8MA",
+   "name": "Sec Motosupply-San Pablo",
+   "cat": "WRONG-silent",
+   "distM": 711,
+   "latencyMs": 377,
+   "route": {
+    "km": 131.2,
+    "min": 381,
+    "snapM": 15
+   },
+   "status": "3 routes to Sec Motosupply - San Pablo — choose, then Go / Start",
+   "found": "found: Sec Motosupply - San Pablo, Puregold, Colago Avenue Brgy 1A, San Pablo City (Overture Maps)"
+  },
+  {
+   "label": "sbEYqsTTsuDVK9EW6",
+   "name": "Wing2x Korean Chicken",
+   "cat": "OK",
+   "distM": 46,
+   "latencyMs": 639,
+   "route": {
+    "km": 3.9,
+    "min": 16,
+    "snapM": 15
+   },
+   "status": "2 routes to Wing2X Korean Chicken — choose, then Go / Start",
+   "found": "found: Wing2X Korean Chicken, North Road, Quezon City (Overture Maps)"
+  },
+  {
+   "label": "teG8ceuNUyYHUw1c6",
+   "name": "SEC Motosupply Tabaco",
+   "cat": "OK",
+   "distM": 14,
+   "latencyMs": 4257,
+   "route": {
+    "km": 493.6,
+    "min": 943,
+    "snapM": 5
+   },
+   "status": "2 routes to SEC Motosupply Tabaco — choose, then Go / Start",
+   "found": "found: SEC Motosupply Tabaco, Tomas Cabiles St., San Juan, Tabaco City, Tabaco (Overture Maps), in tabaco"
+  },
+  {
+   "label": "tuYV3WTh4trX4var9",
+   "name": "Doña Faustina 2",
+   "cat": "OK",
+   "distM": 107,
+   "latencyMs": 5579,
+   "route": {
+    "km": 1.7,
+    "min": 7,
+    "snapM": 4
+   },
+   "status": "1 route to Iglesia Ni Cristo Lokal ng Doña Faustina Housing — choose, then Go / Start",
+   "found": "found: Iglesia Ni Cristo Lokal ng Doña Faustina Housing, Allan Bean St 2, Quezon City (Overture Maps)"
+  },
+  {
+   "label": "uS8yLsfn3N1cw1eL8",
+   "name": "SEC Motosupply Trece Martires Cavite",
+   "cat": "WRONG-silent",
+   "distM": 460,
+   "latencyMs": 111,
+   "route": {
+    "km": 57.2,
+    "min": 172,
+    "snapM": 64
+   },
+   "status": "3 routes to SEC Motosupply - Trece Cavite — choose, then Go / Start",
+   "found": "found: SEC Motosupply - Trece Cavite, V&C Building 2, Brgy. De Ocampo, Trece Martires City (Overture Maps)"
+  },
+  {
+   "label": "uaDgRmWXEUFs8X8r8",
+   "name": "Vikings, The Alley U.P. Town",
+   "cat": "WRONG-flagged",
+   "distM": 2703,
+   "latencyMs": 129,
+   "route": {
+    "km": 9.4,
+    "min": 35,
+    "snapM": 6
+   },
+   "status": "3 routes to Vikings The Alley UP Town Center — choose, then Go / Start",
+   "found": "found: Vikings The Alley UP Town Center, 2nd Level, Phase 2, U.P. Town Center, Ayala Mall,, Quezon City (Overture Maps) — NOT SURE: also The Alley By Vikings UP Town Center, Antipolo (Overture Maps)"
+  },
+  {
+   "label": "vs72i6PMHAjBrTL99",
+   "name": "",
+   "cat": "NONE",
+   "distM": null,
+   "latencyMs": 59,
+   "route": null,
+   "status": "no place in that link (a map view, not a place)",
+   "found": ""
+  },
+  {
+   "label": "x6rq8csZGagwbKdy8",
+   "name": "Italianni's",
+   "cat": "WRONG-flagged",
+   "distM": 10072,
+   "latencyMs": 64,
+   "route": {
+    "km": 3.8,
+    "min": 15,
+    "snapM": 22
+   },
+   "status": "3 routes to Italianni's — choose, then Go / Start",
+   "found": "found: Italianni's, 4th floor Trinoma Mall, North Ave, Cor Mindanao Av, Quezon City (Overture Maps) — NOT SURE: also Italianni's, UP Town Center, 216 Katipunan Ave, Quezon City (Overture Maps)"
+  },
+  {
+   "label": "xQ1kwy82YvDt4yga9",
+   "name": "SEC Motosupply Cabanatuan",
+   "cat": "WRONG-silent",
+   "distM": 1362,
+   "latencyMs": 2629,
+   "route": {
+    "km": 103.2,
+    "min": 201,
+    "snapM": 12
+   },
+   "status": "3 routes to SEC Motosupply Cabanatuan — choose, then Go / Start",
+   "found": "found: SEC Motosupply Cabanatuan, DISTRICT, AMJ BUILDING , ZULUETA, Maharlika Hwy, Cabanatuan City (Overture Maps), in cabanatuan"
+  },
+  {
+   "label": "xasAVWzriFUy5GUaA",
+   "name": "After Dark Restobar",
+   "cat": "OK",
+   "distM": 1,
+   "latencyMs": 529,
+   "route": {
+    "km": 3.6,
+    "min": 14,
+    "snapM": 11
+   },
+   "status": "3 routes to After Dark Restobar — choose, then Go / Start",
+   "found": "found: After Dark Restobar, Gemcord Building, Nueva Vizcaya Street, Quezon City (Overture Maps)"
+  },
+  {
+   "label": "yVVFQAtUmHpF3P1X8",
+   "name": "Commonwealth Market",
+   "cat": "OK-flagged",
+   "distM": 7,
+   "latencyMs": 138,
+   "route": {
+    "km": 9,
+    "min": 38,
+    "snapM": 9
+   },
+   "status": "3 routes to Commonwealth Market — choose, then Go / Start",
+   "found": "found: Commonwealth Market, Commonwealth Ave, Quezon City (Overture Maps) — NOT SURE: also VIP Payment Center - Commonwealth Market, Commonwealth Ave 19, Quezon City (Overture Maps)"
+  },
+  {
+   "label": "ykPxjFcfvwM2jj7i6",
+   "name": "Maming hiwalay",
+   "cat": "NONE",
+   "distM": null,
+   "latencyMs": 94,
+   "route": null,
+   "status": "no place found for \"Maming hiwalay\"",
+   "found": ""
+  },
+  {
+   "label": "z22VZ6uuKKzznJBe7",
+   "name": "",
+   "cat": "NO-TRUTH",
+   "distM": null,
+   "latencyMs": 837,
+   "route": {
+    "km": 3.7,
+    "min": 16,
+    "snapM": 5
+   },
+   "status": "1 route to Block 2 lot 13 narra street bernarty subdivision — choose, then Go / Start",
+   "found": "found: Block 2 lot 13 narra street bernarty subdivision, Blk 1 Lot 6 Bernarty Subdivision, Quezon City (Overture Maps) — NOT SURE: also Bk 5 lot 13 guijo street, Quezon City (Overture Maps)"
+  }
+ ]
+}
