@@ -68,7 +68,8 @@ Their preferences (learned the hard way):
 
 - Do not modify the motorcycle's firmware, ECU, smart key, ABS or electronics. Keep the original screen
   mirroring working.
-- No Google Maps / Google Places / Apple MapKit data or coordinates shown on our OSM-based maps; no scraping.
+- (Lifted by the owner 2026-12-28, personal use: shared Google/Apple links may use the place position in the
+  link, so the pin lands exactly where Google Maps shows it.) Still no scraping and no Google tiles.
 - No paid APIs, subscriptions, accounts or charges without telling the owner the exact cost and getting their
   explicit OK. Current free services: OpenFreeMap tiles, Photon, Nominatim, Valhalla (public), Overpass,
   Open-Meteo, Esri basemap tiles (dash overview). Keep all attributions (Settings > About, map credit).
@@ -96,11 +97,32 @@ Directions so the suggestion box covered every later screen; the suggestion box 
 search bar and its empty hint filled 340 pt; "Set your ho…" truncated on the chip. Check the next tour's
 screenshots for the screens the first one could not show (results, place card, route choice, navigation).
 
-CI (`.github/workflows/ios-nativenav-ipa.yml`): GitHub's macOS runners are often full (jobs cancelled
-after ~15 min queued with 0 steps). Both jobs therefore race three runner pools (matrix
-macos-15 / macos-15-intel / macos-14; free on a public repo); use whichever finishes first. Artifacts are
-suffixed with the runner: `waypoint-nativenav-ipa-<os>`, `ui-tour-<os>`, `sim-e2e-report-<os>`,
-`confirm-screen-shots-<os>`. If all three are cancelled, `gh run rerun <id> --failed`.
+CI: the IPA (`ios-nativenav-ipa.yml`) and the simulator tests + UI tour (`ios-nativenav-sim.yml`) are
+separate workflows. Each races two runner pools (macos-15, macos-15-intel; macos-14 is no longer supported);
+use whichever finishes first. Artifacts are suffixed with the runner: `waypoint-nativenav-ipa-<os>`,
+`ui-tour-<os>`, `sim-e2e-report-<os>`, `confirm-screen-shots-<os>`. Do NOT loop `gh run rerun`: a re-run
+joins the same concurrency group and cancels the queued jobs. On 2026-12-28 a re-run got stuck "pending"
+and could not be cancelled, so the IPA group was renamed `ios-ipa2-…`. Push a new commit or
+`workflow_dispatch` instead.
+
+Product direction (owner, 2026-12-28): Waypoint is a companion to Google Maps, not a replacement. Main flow:
+find a place in Google Maps, share it to Waypoint, open Waypoint, and the place is shown as a pin with its card
+(Directions / Save / Home / Work), with no auto-save or auto-route; then Drive with guidance on the dash. The
+share must ALWAYS land on Google's position. The owner declined hours / Call / reviews ("see it in Google Maps").
+
+Changes 2026-12-28 (all after the published ac5db90 IPA, none verified on the phone yet):
+- Share: `MapLinks.kt` uses Google's `!3d<lat>!4d<lon>` (directions `!1d<lon>!2d<lat>`, Apple `ll=`); links with
+  no position (`?q=name&ftid=`) still use the open-data name search. Live through the script hot update.
+  `WaypointHome.pinSharedIfReady()` turns a confirmed share into a place-card pin (`session.sharePinIds`).
+- Map style v2 (`phonejs/map-style2-day/night.json`, from `tools/mapstyle/make_style.py`): Google-like
+  coloured POI teardrop pins + labels per category (`wp-poi-<group>` drawn in `HomeMap.didFailToLoadImage`),
+  buildings from z15.5, pink heart pins for saved places, Home/Work markers. The old `map-style-*.json` files
+  stay for installed builds.
+- Saved places: rename + note (`SavedPlaceEditor`). Full-screen search page (`HomeSearchPage`). Sheet has two
+  heights. Nav camera: 2-D heading-up by default; two-finger tilt/pinch; rotate allowed.
+- Battery: `NativeNavSession` ASLEEP mode. In the background with no dash, no route and no request, it stops all
+  location so iOS suspends the app; it wakes via significant-location changes when Settings "Notice the bike
+  while the app is closed" is on and Location is Always.
 
 Script (navcore.js) changes need no reinstall: the app hot-updates from the branch on launch.
 
