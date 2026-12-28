@@ -38,6 +38,22 @@
  .srow b { display:block; font-size:15px; font-weight:600; }
  .srow small { color:var(--sub); font-size:12px; }
  .hint { color:var(--sub); padding:10px 0; font-size:14px; }
+ /* searching: a full-screen page under the search bar (Home / Work / Saved, recents, live suggestions) */
+ #spage { display:none; position:absolute; inset:0; z-index:5; background:var(--bg); }
+ body.searching #spage { display:block; }
+ body.searching #statusbar { z-index:7; }
+ body.searching #top { bottom:0; display:flex; flex-direction:column; }
+ body.searching #search { box-shadow:none; background:var(--chip); }
+ body.searching #sugg { display:block; flex:1; max-height:none; margin:8px -12px 0; border-radius:0; box-shadow:none; background:var(--bg); padding:0 16px 30px; }
+ .squick { display:flex; gap:6px; padding:8px 0 14px; }
+ .squick button { flex:1; min-width:0; display:flex; align-items:center; gap:8px; background:none; border:0; padding:0; color:var(--text); cursor:pointer; text-align:left; font:inherit; }
+ .squick .ic { flex:none; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:var(--chip); color:var(--accent); }
+ .squick .ic .ms { font-size:19px; font-variation-settings:'FILL' 1; }
+ .squick b { display:block; font-size:15px; font-weight:600; }
+ .squick small { display:block; color:var(--sub); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:clip; }
+ .ssep { height:8px; background:var(--sheet); margin:0 -16px; }
+ .shead { font-size:15px; font-weight:600; padding:16px 0 4px; }
+ .srow.heart .ms { color:#e53a5b; font-variation-settings:'FILL' 1; }
  #btns { position:absolute; right:14px; bottom:264px; z-index:4; display:flex; flex-direction:column; gap:12px; transition:opacity .2s; }
  .round { width:52px; height:52px; border-radius:50%; background:var(--card); box-shadow:0 2px 6px rgba(0,0,0,.25);
           display:flex; align-items:center; justify-content:center; cursor:pointer; color:var(--accent); border:0; padding:0; }
@@ -287,9 +303,10 @@
  <div id="phone">
   <div id="map"></div>
   <div id="statusbar"><span id="clock">20:42</span><span><span class="ms">signal_cellular_alt</span> <span class="ms">wifi</span> <span class="ms">battery_full</span></span></div>
+  <div id="spage"></div>
   <div id="top">
    <div id="search">
-    <span class="ms">search</span>
+    <span class="ms" id="sicon">search</span>
     <input id="q" placeholder="Where to?" autocomplete="off">
     <span class="ms" id="clear" style="display:none" title="Clear">close</span>
     <span id="gobtn" style="display:none"></span>
@@ -866,8 +883,10 @@ $('q').addEventListener('input', () => {
   clearTimeout(st); st = setTimeout(suggest, 200);
 });
 let searchOpen = false;
-$('q').addEventListener('focus', () => { searchOpen = true; suggest(); });
-$('q').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('q')) { searchOpen = false; $('sugg').style.display = 'none'; } }, 200));
+function setSearchPage(on) { document.body.classList.toggle('searching', on); $('sicon').textContent = on ? 'arrow_back' : 'search'; }
+$('q').addEventListener('focus', () => { searchOpen = true; setSearchPage(true); suggest(); });
+$('q').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('q')) { searchOpen = false; setSearchPage(false); $('sugg').style.display = 'none'; } }, 200));
+$('sicon').addEventListener('mousedown', e => { if (document.body.classList.contains('searching')) { e.preventDefault(); $('q').blur(); } });
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
 // ✕ in the search bar: clears the search; with results or a place card open, also closes them and goes back to you.
 $('clear').onclick = () => {
@@ -879,20 +898,48 @@ $('clear').onclick = () => {
 $('gobtn').onclick = go;
 function suggest() {
   const v = $('q').value.trim(), box = $('sugg'); searchOpen = true; box.style.display = 'block';
-  if (!v) {   // empty: recent destinations (or nothing)
-    if (!recents.length) { box.style.display = 'none'; return; }
-    box.innerHTML = '';
-    for (const r of recents) { const d = document.createElement('div'); d.className = 'srow'; d.innerHTML = '<span class="ms">history</span><div><b></b></div>';
-      d.querySelector('b').textContent = r; d.onmousedown = () => { box.style.display = 'none'; searchFor(r); }; box.appendChild(d); }
-    return;
-  }
+  if (!v) { searchHome(box); return; }
   let list = []; try { const [la, lo] = pos(); list = JSON.parse(nav.suggest(v, la, lo)) || []; } catch (e) {}
   showList(list, v, true);
   // Online suggestions (Photon) after a short pause, like the app (0.7 s there).
   clearTimeout(onlineT);
   if (v.length >= 3) onlineT = setTimeout(() => { const [la, lo] = pos(); nav.suggestOnline(v, la, lo, json => { if ($('q').value.trim() === v) { try { showList(JSON.parse(json) || [], v, false); } catch (e) {} } }); }, 450);
 }
-let onlineT = null;
+let onlineT = null, showSavedList = false;
+// Empty search page, like the app's HomeSearchPage: Home / Work / Saved, then recent searches.
+function searchHome(box) {
+  box.innerHTML = '';
+  const q = document.createElement('div'); q.className = 'squick';
+  const quick = (icon, title, sub, onPick, pink) => {
+    const b = document.createElement('button');
+    b.innerHTML = '<span class="ic"><span class="ms"></span></span><span style="min-width:0"><b></b><small></small></span>';
+    if (pink) { b.querySelector('.ic').style.background = '#e53a5b'; b.querySelector('.ic').style.color = '#fff'; }
+    b.querySelector('.ic .ms').textContent = icon; b.querySelector('b').textContent = title; b.querySelector('small').textContent = sub;
+    b.onmousedown = e => { e.preventDefault(); onPick(); }; q.appendChild(b);
+  };
+  const short = t => (t || '').split(',')[0].trim();
+  const leave = () => { $('q').blur(); };
+  quick('home', 'Home', home ? short(home.label) : 'Tap to set', () => { leave(); home ? goTo(home.where) : openPicker('home'); });
+  quick('work', 'Work', work ? short(work.label) : 'Tap to set', () => { leave(); work ? goTo(work.where) : openPicker('work'); });
+  quick('favorite', 'Saved', saved.length ? saved.length + ' place' + (saved.length === 1 ? '' : 's') : 'Add a place', () => {
+    if (!saved.length) { leave(); openPicker('add'); } else { showSavedList = !showSavedList; searchHome(box); }
+  }, true);
+  box.appendChild(q);
+  const row = (icon, title, sub, onPick, heart) => {
+    const d = document.createElement('div'); d.className = 'srow' + (heart ? ' heart' : '');
+    d.innerHTML = '<span class="ms"></span><div><b></b><small></small></div>';
+    d.querySelector('.ms').textContent = icon; d.querySelector('b').textContent = title; d.querySelector('small').textContent = sub;
+    d.onmousedown = e => { e.preventDefault(); onPick(); }; box.appendChild(d);
+  };
+  if (showSavedList) for (const p of saved) row('favorite', p.name, p.label, () => { leave(); goTo(p.where); }, true);
+  const sep = document.createElement('div'); sep.className = 'ssep'; box.appendChild(sep);
+  const h = document.createElement('div'); h.className = 'shead'; h.textContent = 'Recent'; box.appendChild(h);
+  if (!recents.length) { const e = document.createElement('div'); e.className = 'hint'; e.textContent = 'Places you search for show here.'; box.appendChild(e); }
+  for (const r of recents) {
+    const isSaved = saved.some(p => p.name.toLowerCase() === r.toLowerCase());
+    row(isSaved ? 'favorite' : 'history', r, isSaved ? 'Saved place' : '', () => { leave(); searchFor(r); }, isSaved);
+  }
+}
 function showList(list, v, searching) {
   const box = $('sugg'); if (!searchOpen || $('q').value.trim() !== v) return;
   box.style.display = 'block';
