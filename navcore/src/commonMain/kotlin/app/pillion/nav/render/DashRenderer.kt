@@ -1166,9 +1166,12 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                     val dx = max(0.0, max(b[0] - ctrX, ctrX - b[2])); val dy = max(0.0, max(b[1] - ctrY, ctrY - b[3]))
                     dx * dx + dy * dy <= farR.toDouble() * farR
                 }
-                // Only roads a motorcycle rides: no footpaths, pedestrian streets, alleys or driveways (the route
-                // line is drawn on its own, so a route through one still shows).
-                if ((rk >= 3 || near(b) || farOk) && rk >= 0 && !net.ways[i].pedestrian && inView(b, 24f)) vis.add(i)
+                // Only roads a motorcycle rides: no footpaths, alleys or driveways (the route line is drawn on its
+                // own, so a route through one still shows). Named pedestrian streets stay: in Metro Manila many
+                // are ordinary streets that bikes use (Google shows them as roads).
+                val w = net.ways[i]
+                val street = rk >= 0 || (w.pedestrian && w.name.isNotBlank())
+                if ((rk >= 3 || near(b) || farOk) && street && inView(b, 24f)) vis.add(i)
             }
             visible = vis
             // Level by level (tunnels, ground, bridges), each with its edges first, so a flyover is drawn over
