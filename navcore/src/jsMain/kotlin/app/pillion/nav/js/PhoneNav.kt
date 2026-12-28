@@ -276,6 +276,16 @@ class PhoneNav {
         val lm = try { LandmarkPack.status } catch (e: Throwable) { "" }
         return map + "\n" + places + (if (lm.isEmpty()) "" else "\n" + lm)
     }
+    /**
+     * Overall progress of the offline download (map + places) for the Settings progress bar: 0..1 while one is
+     * running, -1 when none is.
+     */
+    val downloadProgress: Double get() {
+        val total = OfflineMap.progressTotal + OfflinePlaces.progressTotal
+        if (total <= 0) return -1.0
+        return ((OfflineMap.progressHave + OfflinePlaces.progressHave) / total).coerceIn(0.0, 1.0)
+    }
+
     /** Offline map and the offline places pack (search) download together. */
     fun downloadMap() {
         OfflineMap.download { offlineCell = ""; NavHost.log("nav: offline map downloaded") }
@@ -862,7 +872,12 @@ class PhoneNav {
         if (d.errorCode != null && d.state != "needs_choice") r.setError(d.errorCode, d.message) else r.clearError()
         if (d.state == "unresolved") { requestError(r, d.errorCode ?: ErrorCode.NOT_FOUND, d.message); return }
         r.state = d.state
-        if (d.state == "confirmed") { planArrival(r) { routeTo(r, lat, lon) }; return }
+        if (d.state == "confirmed") {
+            // A shared place becomes a pin with its card on the phone; the rider taps Directions (owner 2026-12-28:
+            // no auto-route). Routing here would spend a Google route request that the app then throws away.
+            if (!autoRouteShares && (r.source == "share" || r.source == "url")) { say("found \"${(r.selected?.name ?: r.queryName).take(40)}\": waiting for Directions"); return }
+            planArrival(r) { routeTo(r, lat, lon) }; return
+        }
         // Not sure: nothing routes until the rider confirms on the iPhone. The candidates also go to the current
         // app's "Did you mean?" list (a tap routes there, see navigateToPlace).
         if (d.state == "needs_choice") r.setError(ErrorCode.AMBIGUOUS, d.message)
@@ -1493,6 +1508,9 @@ class PhoneNav {
     fun clearDestination() { target = null; say("idle") }
 
     /** Simulated ride along the test route (for parked bike tests). */
+    /** true = a confirmed shared place routes at once (the old flow: dash-only tests, phonejs/sim.html). */
+    var autoRouteShares = false
+
     /** Ride tests (phonejs/ridetest.js): reroute with the offline map only (no network, same answer every run). */
     var offlineOnly = false
 

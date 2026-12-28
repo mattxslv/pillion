@@ -589,6 +589,12 @@ extension ScriptEngine {
     func downloadMap() { nav?.invokeMethod("downloadMap", withArguments: []) }
     func deleteMap() { nav?.invokeMethod("deleteMap", withArguments: []) }
     var mapStatus: String { nav?.forProperty("mapStatus")?.toString().replacingOccurrences(of: "undefined", with: "") ?? "" }
+    /// Offline download progress 0...1, or -1 when none is running (or the script is older than the property).
+    var downloadProgress: Double {
+        guard let v = nav?.forProperty("downloadProgress"), v.isNumber else { return -1 }
+        let d = v.toDouble()
+        return d.isFinite ? d : -1
+    }
     /// "Did you mean?" choices after an unsure share (JSON, see PhoneNav.shareChoices); "" when none.
     var shareChoices: String { nav?.forProperty("shareChoices")?.toString().replacingOccurrences(of: "undefined", with: "") ?? "" }
 }

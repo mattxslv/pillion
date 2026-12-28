@@ -13,6 +13,8 @@ final class PhoneMapChoice: ObservableObject {
     static let googleKeyKey = "nativenav.script.googleKey"
 
     @Published private(set) var useGoogle = false
+    /// Which map the phone shows and why, for Settings (a rider could not tell why Google's map was not shown).
+    @Published private(set) var reason = ""
     private var online = true
     private let monitor = NWPathMonitor()
     private var providedKey: String?
@@ -38,6 +40,13 @@ final class PhoneMapChoice: ObservableObject {
             if providedKey == nil { _ = GMSServices.provideAPIKey(key); providedKey = key }
             if providedKey != key { ok = false }
         }
+        let why: String
+        if ok { why = "Showing Google's map" }
+        else if !wantsGoogle { why = "Showing Waypoint's map: Waypoint is chosen above" }
+        else if key.isEmpty { why = "Showing Waypoint's map: no Google key (enter it under Google routing)" }
+        else if !online { why = "Showing Waypoint's map: no internet connection" }
+        else { why = "Showing Waypoint's map: the key changed, close and reopen Waypoint to use it" }
+        if why != reason { reason = why }
         if ok != useGoogle {
             navLog("phone map: \(ok ? "Google" : "Waypoint") (choice \(wantsGoogle ? "Google" : "Waypoint"), key \(key.isEmpty ? "none" : "set"), \(online ? "online" : "offline"))")
             useGoogle = ok

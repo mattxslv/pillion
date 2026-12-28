@@ -833,8 +833,13 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             // instead of widening the card into the middle of the map, where the road ahead is).
             val margin = 12f; val rightX = w - margin; val top = margin
             val left = rightX - turnCardW
-            val hint = m.levelHint?.takeIf { it != m.street }
-            val ch = 44f + (if (hint != null) 14f else 0f)
+            // No "…" on the card (rider's rule): the street wraps to a second line, the level hint is short.
+            val hint = m.levelHint?.takeIf { it != m.street }?.let { shortLevelHint(it) }
+            val iconSize0 = 30f
+            val textMax0 = rightX - 8f - (left + 8f + iconSize0 + 8f)
+            val streetLines = wrap2(c, m.street.ifEmpty { m.type.label }, 12f, true, textMax0)
+            val hintLines = if (hint != null) wrap2(c, hint, 12f, true, textMax0) else emptyList()
+            val ch = 44f + 14f * (streetLines.size - 1) + 14f * hintLines.size
             val (d, unit0) = NavInfoPayloads.formatDistance(s.distanceToNextM)
             val num = if (unit0 == "m") d.toInt().toString() else d.toString()
             val unit = unit0
@@ -842,7 +847,6 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val textX = left + 8f + iconSize + 8f
             val textMax = rightX - 8f - textX
             val nw = c.textWidth(num, 20f, true)
-            val street = c.fit(m.street.ifEmpty { m.type.label }, 12f, true, textMax)
             val lanes = m.lanes
             val showLanes = lanes != null && s.distanceToNextM < 600
             val f = s.followingManeuver
@@ -855,9 +859,10 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             hIcon(c, m.type, left + 8f + iconSize / 2, top + 22f, iconSize, 0xFFFFFFFF.toInt(), m.roundaboutExit, t)
             hText(c, num, textX, top + 22f, 20f, ink(t), true, t)
             hText(c, unit, textX + nw + 3f, top + 22f, 12f, subInk(t), true, t)
-            hText(c, street, textX, top + 37f, 12f, ink(t), true, t)
-            // Level hint ("Take the flyover"): the one thing "keep left" does not tell you at an interchange.
-            if (hint != null) hText(c, c.fit(hint, 12f, true, textMax), textX, top + 51f, 12f, 0xFFFFD54F.toInt(), true, t)
+            streetLines.forEachIndexed { i, l -> hText(c, l, textX, top + 37f + 14f * i, 12f, ink(t), true, t) }
+            // Level hint ("Flyover"): the one thing "keep left" does not tell you at an interchange.
+            val hintY = top + 37f + 14f * streetLines.size
+            hintLines.forEachIndexed { i, l -> hText(c, l, textX, hintY + 14f * i, 12f, 0xFFFFD54F.toInt(), true, t) }
             // Lane arrows (when the router knows them): lanes for this turn bold, the others faint.
             if (showLanes) {
                 val lw = min(18f, (turnCardW - 12f) / lanes!!.size); val total = lanes.size * lw
@@ -1661,6 +1666,28 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         val y0 = floor(ty(ctr.lat + dLat)).toInt(); val y1 = floor(ty(ctr.lat - dLat)).toInt()
         if ((x1 - x0 + 1) * (y1 - y0 + 1) > 64) return
         for (y in y0..y1) for (x in x0..x1) node(x, y, z0)
+    }
+
+    /** Level hint for the small turn card: "Take the underpass" -> "Underpass" (the card is narrow). */
+    private fun shortLevelHint(h: String): String = when (h) {
+        app.pillion.nav.guidance.RouteLevels.FLYOVER -> "Flyover"
+        app.pillion.nav.guidance.RouteLevels.UNDERPASS -> "Underpass"
+        else -> h.removePrefix("Take the ").removePrefix("Stay at ").replaceFirstChar { it.uppercase() }
+    }
+
+    /** [s] on one line, or two lines broken between words; only a single word longer than the line is shortened. */
+    private fun wrap2(c: DashCanvas, s: String, size: Float, bold: Boolean, maxW: Float): List<String> {
+        if (c.textWidth(s, size, bold) <= maxW) return listOf(s)
+        val words = s.split(' ').filter { it.isNotEmpty() }
+        var first = ""; var i = 0
+        while (i < words.size) {
+            val next = if (first.isEmpty()) words[i] else "$first ${words[i]}"
+            if (c.textWidth(next, size, bold) > maxW) break
+            first = next; i++
+        }
+        if (first.isEmpty()) return listOf(c.fit(s, size, bold, maxW))
+        val rest = words.drop(i).joinToString(" ")
+        return if (rest.isEmpty()) listOf(first) else listOf(first, c.fit(rest, size, bold, maxW))
     }
 
     /** Liang–Barsky: parameter range [t0, t1] of segment (x0,y0)-(x1,y1) inside the rectangle, or null. */

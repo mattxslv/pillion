@@ -1,0 +1,80 @@
+// Share tests: what Google Maps on the iPhone shares -> where Waypoint puts the pin, through phonejs/navcore.js,
+// offline (the short link, Google's answer and the place search are stand-ins). Usage: node tools/phonejs/sharetest.js
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const dir = process.argv[2] || path.join(__dirname, '..', '..', 'phonejs');
+
+function app({ key, resolveTo, google }) {
+  const prefs = new Map(key ? [['googleKey', key]] : []), posts = [], logs = [];
+  const later = f => setTimeout(f, 0);
+  const ctx = { NavHost: {
+    submit() {}, submitTyped() {}, textWidth: (s, z) => s.length * z * 0.55,
+    log(s) { logs.push(s); },
+    fetch(url, cb) { later(() => cb(null, 0)); },                       // no open-data search (offline)
+    post(url, body, headers, cb) { posts.push({ url, body: JSON.parse(body), headers: JSON.parse(headers) }); later(() => google(cb, posts.at(-1))); },
+    resolve(url, cb) { later(() => cb(resolveTo)); },
+    getPref: k => prefs.has(k) ? prefs.get(k) : null, setPref: (k, v) => prefs.set(k, v),
+    fileSize: () => -1, deleteFile: () => false, readChunk: () => null, download: (u, n, cb) => later(() => cb(true, 0, 'offline')),
+  }, console, Date, Math, setTimeout, clearTimeout };
+  ctx.globalThis = ctx; vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(dir, 'navcore.js'), 'utf8'), ctx);
+  const nav = new ctx.navcore.app.pillion.nav.js.PhoneNav();
+  nav.load(fs.readFileSync(path.join(dir, 'qc.roads.txt'), 'utf8'), fs.readFileSync(path.join(dir, 'qc.route.txt'), 'utf8'));
+  nav.onLocation(Date.now(), 14.6760, 121.0437, 0, -1, 10, -1);          // rider near Quezon Memorial Circle
+  return { nav, posts, logs };
+}
+const settle = async nav => { for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 5)); nav.frame(Date.now(), 480, 234); } };
+const info = nav => JSON.parse(nav.destinationInfo() || '{}');
+const googleAt = (lat, lon) => (cb) => cb(JSON.stringify({ routes: [{ legs: [{ endLocation: { latLng: { latitude: lat, longitude: lon } } }] }] }), 200);
+const near = (a, b, m) => a != null && b != null && Math.hypot((a[0] - b[0]) * 110574, (a[1] - b[1]) * 107550) <= m;
+const pos = i => { const cs = i.candidates || []; const c = cs.find(x => x.id === i.selected) || cs[0]; return c ? [c.lat, c.lon] : null; };
+
+const ETON = [14.64363, 121.03718], CHICKEYS = [14.63218, 121.03528];
+const tests = [
+  { name: 'Eton Centris share (link has no position): pin on Google\'s spot, no "Which one?"',
+    share: 'Eton Centris\nhttps://maps.app.goo.gl/eton123',
+    opts: { key: 'test-key', resolveTo: 'https://maps.google.com/?q=Eton+Centris,+EDSA,+Diliman,+Quezon+City&ftid=0x3397b7c1:0x1234&entry=gps', google: googleAt(...ETON) },
+    check: (i, a) => [
+      ['state confirmed', i.state === 'confirmed', i.state],
+      ['pin within 5 m of Google\'s', near(pos(i), ETON, 5), JSON.stringify(pos(i))],
+      ['one Google request (no route request: the app waits for Directions)', a.posts.length === 1, a.posts.length],
+      ['asked Google for the link text', (a.posts[0]?.body?.destination?.address || '').includes('Eton Centris'), a.posts[0]?.body?.destination?.address],
+      ['cheapest tier (DRIVE, no traffic)', a.posts[0]?.body?.travelMode === 'DRIVE' && a.posts[0]?.body?.routingPreference === 'TRAFFIC_UNAWARE', a.posts[0]?.body?.travelMode],
+      ['only the end point asked for', a.posts[0]?.headers?.['X-Goog-FieldMask'] === 'routes.legs.endLocation', a.posts[0]?.headers?.['X-Goog-FieldMask']],
+      ['named "Eton Centris"', (i.label || i.displayName || '').includes('Eton'), i.label || i.displayName],
+    ] },
+  { name: 'Chickey\'s share: pin on Google\'s spot',
+    share: "Chickey's\nhttps://maps.app.goo.gl/ch1",
+    opts: { key: 'test-key', resolveTo: "https://maps.google.com/?q=Chickey's,+Sct.+Rallos+51,+Quezon+City&ftid=0x1:0x2", google: googleAt(...CHICKEYS) },
+    check: (i, a) => [['state confirmed', i.state === 'confirmed', i.state], ['pin within 5 m of Google\'s', near(pos(i), CHICKEYS, 5), JSON.stringify(pos(i))]] },
+  { name: 'Link WITH a position (!3d!4d): used directly, no Google request',
+    share: 'Eton Centris\nhttps://maps.app.goo.gl/eton2',
+    opts: { key: 'test-key', resolveTo: 'https://www.google.com/maps/place/Eton+Centris/@14.64,121.03,17z/data=!3m1!4b1!4m6!3m5!1s0x1:0x2!8m2!3d14.64363!4d121.03718', google: googleAt(0, 0) },
+    check: (i, a) => [['state confirmed', i.state === 'confirmed', i.state], ['pin from the link', near(pos(i), ETON, 5), JSON.stringify(pos(i))], ['no Google request', a.posts.length === 0, a.posts.length]] },
+  { name: 'No Google key: no Google request (open-data search as before)',
+    share: 'Eton Centris\nhttps://maps.app.goo.gl/eton3',
+    opts: { key: null, resolveTo: 'https://maps.google.com/?q=Eton+Centris,+Quezon+City&ftid=0x1:0x2', google: googleAt(0, 0) },
+    check: (i, a) => [['no Google request', a.posts.length === 0, a.posts.length], ['not pinned on a made-up spot', i.state !== 'confirmed' || !near(pos(i), [0, 0], 1000), i.state]] },
+  { name: 'Google fails (HTTP 403): falls back to the open-data search, no crash',
+    share: 'Eton Centris\nhttps://maps.app.goo.gl/eton4',
+    opts: { key: 'bad-key', resolveTo: 'https://maps.google.com/?q=Eton+Centris,+Quezon+City&ftid=0x1:0x2', google: cb => cb('{"error":{"status":"PERMISSION_DENIED"}}', 403) },
+    check: (i, a) => [['one Google request', a.posts.length === 1, a.posts.length], ['fell back (log)', a.logs.some(l => l.includes('Google lookup failed')), ''], ['not confirmed on a wrong spot', i.state !== 'confirmed', i.state]] },
+  { name: 'Google answer 400 km away: ignored',
+    share: 'Eton Centris\nhttps://maps.app.goo.gl/eton5',
+    opts: { key: 'test-key', resolveTo: 'https://maps.google.com/?q=Eton+Centris&ftid=0x1:0x2', google: googleAt(10.3, 123.9) },
+    check: (i, a) => [['not pinned in Cebu', !(i.state === 'confirmed' && near(pos(i), [10.3, 123.9], 1000)), JSON.stringify(pos(i))]] },
+];
+
+(async () => {
+  let failed = 0, total = 0;
+  for (const t of tests) {
+    const a = app(t.opts);
+    a.nav.navigateShared(t.share, 14.6760, 121.0437, false);
+    await settle(a.nav);
+    const i = info(a.nav);
+    console.log('\n' + t.name);
+    for (const [n, ok, v] of t.check(i, a)) { total++; if (!ok) failed++; console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${n}${ok ? '' : `  (got: ${v})`}`); }
+    if (t.check(i, a).some(c => !c[1])) console.log('  log: ' + a.logs.filter(l => /share|Google|nav: /.test(l)).slice(-8).join(' | '));
+  }
+  console.log(`\n${total - failed}/${total} share checks passed`);
+  process.exit(failed ? 1 : 0);
+})();

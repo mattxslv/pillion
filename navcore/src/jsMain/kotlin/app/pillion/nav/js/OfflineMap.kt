@@ -29,6 +29,10 @@ object OfflineMap {
     var name = ""; private set
     var ready = false; private set
     var status = ""; private set
+    /** Bytes downloaded / to download in the running download (Settings progress bar); total 0 = none running. */
+    var progressHave = 0.0; private set
+    var progressTotal = 0.0; private set
+    private var peekAt = 0.0
     private var downloading = false
     private var remoteInfo = ""                  // "Metro Manila, 120 MB (built 2026-12-19)" once fetched
 
@@ -73,12 +77,16 @@ object OfflineMap {
         return true
     }
 
-    private fun notDownloaded() = "Not downloaded" + (if (remoteInfo.isNotEmpty()) ": $remoteInfo" else " (tap Download)")
+    private fun notDownloaded() = "Not downloaded" + (if (remoteInfo.isNotEmpty() && remoteInfo != "…") ": $remoteInfo" else " (tap Download)")
 
     /** Fetch the remote manifest just to show the size before downloading. */
     fun peekRemote() {
+        // A size check that never answered (no signal, a stalled request) is tried again after 20 s instead of
+        // leaving Settings on "checking" for good (rider report 2026-12-28).
+        if (remoteInfo == "…" && kotlin.js.Date.now() - peekAt > 20_000) remoteInfo = ""
         if (remoteInfo.isNotEmpty() || ready || downloading || !supported()) return
-        remoteInfo = "…"
+        remoteInfo = "…"; peekAt = kotlin.js.Date.now()
+        if (status.isEmpty()) status = "Not downloaded (tap Download)"
         NavHost.fetch(baseUrl + "manifest.json") { body, code ->
             remoteInfo = try {
                 val m = JSON.parse<dynamic>(body!!)
@@ -93,12 +101,13 @@ object OfflineMap {
         if (!supported()) { status = "Needs the new app build"; return }
         if (downloading) return
         downloading = true
-        status = "Checking the map server…"
+        status = "Map: starting the download…"
+        progressHave = 0.0; progressTotal = 0.0
         NavHost.download(baseUrl + "manifest.json", local(MANIFEST) + ".new") { done, _, err ->
             if (!done) return@download
-            if (err != null) { downloading = false; status = "Download failed: $err"; return@download }
+            if (err != null) { downloading = false; status = "Map: download failed ($err). Tap Download to try again"; return@download }
             val m = try { JSON.parse<dynamic>(readText(local(MANIFEST) + ".new")!!) } catch (e: Throwable) {
-                downloading = false; status = "Map server gave a bad file"; return@download
+                downloading = false; status = "Map: the map server gave a bad file. Tap Download to try again"; return@download
             }
             val total = (m.totalBytes as Number).toDouble()
             val todo = ArrayList<Pair<String, Double>>()
@@ -109,26 +118,32 @@ object OfflineMap {
             val oldBuilt = try { JSON.parse<dynamic>(readText(local(MANIFEST))!!).built as String } catch (e: Throwable) { "" }
             val fresh = oldBuilt != (m.built as String)
             var have = 0.0
+            progressTotal = total
             fun next(i: Int) {
                 if (i >= todo.size) {
                     // Commit: the manifest goes last, so a half-finished download is never opened.
                     val text = readText(local(MANIFEST) + ".new")
                     NavHost.deleteFile(local(MANIFEST) + ".new")
-                    if (text == null) { downloading = false; status = "Download failed"; return }
+                    if (text == null) { downloading = false; progressTotal = 0.0; status = "Map: download failed. Tap Download to try again"; return }
                     NavHost.download(baseUrl + "manifest.json", local(MANIFEST)) { d2, _, e2 ->
                         if (!d2) return@download
-                        downloading = false
-                        if (e2 != null) { status = "Download failed: $e2"; return@download }
+                        downloading = false; progressTotal = 0.0
+                        if (e2 != null) { status = "Map: download failed ($e2). Tap Download to try again"; return@download }
                         if (open()) onReady()
                     }
                     return
                 }
                 val (file, size) = todo[i]
-                if (!fresh && NavHost.fileSize(local(file)) == size) { have += size; next(i + 1); return }
+                if (!fresh && NavHost.fileSize(local(file)) == size) { have += size; progressHave = have; next(i + 1); return }
                 NavHost.download(baseUrl + file, local(file)) { d, bytes, e ->
-                    if (!d) { status = "Downloading map ${((have + bytes) / 1e6).toInt()} / ${(total / 1e6).toInt()} MB…"; return@download }
-                    if (e != null) { downloading = false; status = "Download failed ($file): $e. Tap Download to resume"; return@download }
-                    have += size; next(i + 1)
+                    if (!d) {
+                        progressHave = have + bytes
+                        val pct = if (total > 0) (progressHave / total * 100).toInt() else 0
+                        status = "Map: downloading ${(progressHave / 1e6).toInt()} of ${(total / 1e6).toInt()} MB ($pct %)…"
+                        return@download
+                    }
+                    if (e != null) { downloading = false; progressTotal = 0.0; status = "Map: download stopped ($e). Tap Download to continue where it stopped"; return@download }
+                    have += size; progressHave = have; next(i + 1)
                 }
             }
             ready = false

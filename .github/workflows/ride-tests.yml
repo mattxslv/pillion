@@ -1,4 +1,4 @@
-name: Ride tests
+name: Ride, share and download tests
 
 # Simulated rides through phonejs/navcore.js (the script the phone hot-updates): false reroutes, the
 # "Recalculating" banner, arrival-time stability, back to the live map after arriving, wrong turns.
@@ -18,6 +18,9 @@ jobs:
   rides:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash   # -eo pipefail: a failing test fails the step even through | tee
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,6 +28,12 @@ jobs:
           node-version: 22
       - name: Ride tests (committed navcore.js)
         run: node tools/phonejs/ridetest.js phonejs | tee ride-tests.txt
+      - name: Share tests (Google Maps shares -> pin)
+        if: always()
+        run: node tools/phonejs/sharetest.js phonejs | tee -a ride-tests.txt
+      - name: Offline map download tests (status, progress)
+        if: always()
+        run: node tools/phonejs/downloadtest.js phonejs | tee -a ride-tests.txt
       - name: Summary
         if: always()
         run: |

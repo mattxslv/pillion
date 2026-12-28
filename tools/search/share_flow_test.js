@@ -97,6 +97,9 @@ vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(jsFile, 'utf8'), ctx);
 const nav = new (vm.runInContext('navcore.app.pillion.nav.js.PhoneNav', ctx))();
 nav.load(fs.readFileSync(path.join(root, 'phonejs', 'qc.roads.txt'), 'utf8'), fs.readFileSync(path.join(root, 'phonejs', 'qc.route.txt'), 'utf8'));
+// These cases check the whole pipeline down to the route; the app itself pins a confirmed share and waits for
+// Directions (autoRouteShares false, covered by tools/phonejs/sharetest.js).
+nav.autoRouteShares = true;
 let ticker2 = null;
 const ticker = setInterval(() => { try { nav.frame(Date.now(), 480, 234); } catch (e) {} }, 200);   // deadlines run from the frame loop
 

@@ -58,6 +58,9 @@ object OfflinePlaces {
     private var downloading = false
     private var meta = ""
     var status = ""; private set
+    /** Bytes downloaded / to download in the running download (Settings progress bar); total 0 = none running. */
+    var progressHave = 0.0; private set
+    var progressTotal = 0.0; private set
     var attribution = ""; private set
 
     private fun readText(file: String): String? {
@@ -496,8 +499,8 @@ object OfflinePlaces {
             if (!fin) return@download
             val m = try { JSON.parse<dynamic>(readText(local(MANIFEST) + ".new")!!) } catch (e: Throwable) { null }
             if (err != null || m == null || (m.file == null && m.tiles == null && m.tiles3 == null)) {
-                downloading = false; NavHost.deleteFile(local(MANIFEST) + ".new")
-                status = "Places: not available yet on the map server"; return@download
+                downloading = false; progressTotal = 0.0; NavHost.deleteFile(local(MANIFEST) + ".new")
+                status = if (err != null) "Places: download failed ($err). Tap Download to try again" else "Places: not available yet on the map server"; return@download
             }
             val old = manifest()
             val oldFiles = if (old == null) emptySet() else allFiles(old).map { it.first }.toSet()
@@ -505,13 +508,15 @@ object OfflinePlaces {
             val fs = allFiles(m)
             val todo = fs.filter { NavHost.fileSize(local(it.first)) != it.second }
             var i = 0
+            var doneBytes = 0.0
+            progressHave = 0.0; progressTotal = todo.sumOf { it.second }
             fun commit() {
                 // Files of the previous pack that the new one doesn't use.
                 for (f in oldFiles - fs.map { it.first }.toSet()) NavHost.deleteFile(local(f))
                 NavHost.download(base + MANIFEST, local(MANIFEST)) { d2, _, _ ->
                     if (!d2) return@download
                     NavHost.deleteFile(local(MANIFEST) + ".new")
-                    downloading = false
+                    downloading = false; progressTotal = 0.0
                     tiles = emptyList(); tilesFrom = ""; manifestSize = -2.0
                     refreshStatus(); done()
                 }
@@ -520,9 +525,14 @@ object OfflinePlaces {
                 if (i >= todo.size) { commit(); return }
                 val (file, size) = todo[i]
                 NavHost.download(base + file, local(file)) { d, bytes, e ->
-                    if (!d) { status = "Places: downloading part ${i + 1} of ${todo.size} (${(bytes / 1e6).toInt()} / ${(size / 1e6).toInt()} MB)…"; return@download }
-                    if (e != null) { downloading = false; status = "Places: download failed ($e), tap again to continue"; return@download }
-                    i++; next()
+                    if (!d) {
+                        progressHave = doneBytes + bytes
+                        val pct = if (progressTotal > 0) (progressHave / progressTotal * 100).toInt() else 0
+                        status = "Places: downloading ${(progressHave / 1e6).toInt()} of ${(progressTotal / 1e6).toInt()} MB ($pct %)…"
+                        return@download
+                    }
+                    if (e != null) { downloading = false; progressTotal = 0.0; status = "Places: download stopped ($e). Tap Download to continue"; return@download }
+                    doneBytes += size; progressHave = doneBytes; i++; next()
                 }
             }
             next()

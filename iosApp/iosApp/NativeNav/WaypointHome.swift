@@ -349,6 +349,9 @@ struct WaypointSettings: View {
     @ObservedObject private var model = HomeModel.shared
     @AppStorage("waypoint.appearance") private var appearance = "auto"
     @State private var mapStatus = ""
+    /// Offline download progress 0...1 from the script (downloadProgress), or -1 when nothing is downloading.
+    @State private var dlProgress: Double = -1
+    @ObservedObject private var mapChoice = PhoneMapChoice.shared
     @State private var bugNote = ""
     /// Result of "Home = here" / "Office = here", shown under the buttons.
     @State private var placeNote = ""
@@ -392,6 +395,10 @@ struct WaypointSettings: View {
                         Text("Google").tag("google"); Text("Waypoint").tag("ours")
                     }
                     .pickerStyle(.segmented)
+                    if !mapChoice.reason.isEmpty {
+                        Label(mapChoice.reason, systemImage: mapChoice.useGoogle ? "checkmark.circle.fill" : "info.circle")
+                            .font(.footnote).foregroundColor(mapChoice.useGoogle ? .green : .orange)
+                    }
                 } header: { Text("Phone map") } footer: { Text("Google's map needs your key and a connection. Without either, or with Waypoint chosen, the phone uses Waypoint's own map, which also works offline.") }
                 Section {
                     Picker("Appearance", selection: $appearance) {
@@ -444,7 +451,17 @@ struct WaypointSettings: View {
                 } header: { Text("Verified destinations") } footer: { Text("Places you confirmed on the destination check screen. Search uses them first; Waypoint never adds places by itself.") }
                 Section {
                     Text(mapStatus.isEmpty ? "Checking…" : mapStatus).font(.caption.monospaced())
-                    Button("Download / update map") { mapStatus = "Starting the download…"; NativeNavPanel.onScript { $0.downloadMap() } }
+                    if dlProgress >= 0 {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ProgressView(value: dlProgress).progressViewStyle(.linear)
+                            Text("\(Int(dlProgress * 100)) % downloaded").font(.caption.monospacedDigit()).foregroundColor(.secondary)
+                        }
+                    }
+                    Button(dlProgress >= 0 ? "Downloading…" : "Download / update map") {
+                        mapStatus = "Starting the download…"; dlProgress = 0
+                        NativeNavPanel.onScript { $0.downloadMap() }
+                    }
+                    .disabled(dlProgress >= 0)
                     Button("Delete map", role: .destructive) { mapStatus = "Deleting…"; NativeNavPanel.onScript { $0.deleteMap() } }
                 } header: { Text("Offline map and places") } footer: { Text("Downloads once over Wi-Fi (the map and the Philippine places list); afterwards everything works with no signal. Keep the app open while it downloads.") }
                 Section {
@@ -500,7 +517,12 @@ struct WaypointSettings: View {
                     // Empty = the script is not loaded or its status check failed: say so instead of "Checking…".
                     var s = e.mapStatus
                     if s.isEmpty { s = e.isReady ? "Map status unavailable (Settings › Share log, and send it)" : "The navigation script is not loaded (tap Update navigation script)" }
-                    DispatchQueue.main.async { statusAskedAt = nil; if mapStatus != s { mapStatus = s } }
+                    let p = e.downloadProgress
+                    DispatchQueue.main.async {
+                        statusAskedAt = nil
+                        if mapStatus != s { mapStatus = s }
+                        if dlProgress != p { withAnimation(.linear(duration: 0.4)) { dlProgress = p } }
+                    }
                 }
             }
         }
