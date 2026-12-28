@@ -20,6 +20,12 @@
  #phone { position:relative; flex:none; width:390px; height:844px; border-radius:46px; overflow:hidden; overflow:clip; border:10px solid #0b0b0c;
           box-shadow:0 20px 60px rgba(0,0,0,.5); background:var(--bg); color:var(--text); }
  #map { position:absolute; inset:0; }
+ #gmap { position:absolute; inset:0; display:none; }
+ /* Google map markers: a 0 x 0 box on the point, the picture placed around it (anchors like the MapLibre markers) */
+ .gm0 { position:relative; width:0; height:0; }
+ .gm0 > * { position:absolute; }
+ .gm0 .glab { width:max-content; max-width:117px; transform:translateY(-50%); font:700 13px -apple-system, "Segoe UI", system-ui, sans-serif; line-height:1.15; pointer-events:none; }
+ .gm0 .gsub { width:max-content; transform:translateY(-50%); font:400 11.5px -apple-system, "Segoe UI", system-ui, sans-serif; pointer-events:none; }
  #statusbar { position:absolute; top:0; left:0; right:0; height:44px; z-index:5; pointer-events:none;
               display:flex; justify-content:space-between; align-items:center; padding:0 28px; font-weight:600; font-size:15px; color:#111; }
  body.dark #statusbar { color:#fff; }
@@ -357,6 +363,7 @@
 <div id="wrap">
  <div id="phone">
   <div id="map"></div>
+  <div id="gmap"></div>
   <div id="statusbar"><span id="clock">20:42</span><span><span class="ms">signal_cellular_alt</span> <span class="ms">wifi</span> <span class="ms">battery_full</span></span></div>
   <div id="spage"></div>
   <div id="top">
@@ -448,6 +455,12 @@
      <div class="item"><input id="gkey" type="password" placeholder="Google Routes API key" autocomplete="off" spellcheck="false" style="flex:1;border:0;background:transparent;font:inherit;color:inherit;outline:none"></div>
     </div>
     <div class="note">With a key, routes come from Google's motorcycle routing with live traffic, like the Google Maps motorcycle tab. Without one, or if Google fails, Waypoint uses its free routing. The key stays on this phone.</div>
+
+    <div class="sec">Phone map</div>
+    <div class="group">
+     <div class="item"><div class="seg" id="phonemap"><button data-v="google" class="on">Google</button><button data-v="ours">Waypoint</button></div></div>
+    </div>
+    <div class="note">Google's map needs your key and a connection. Without either, or with Waypoint chosen, the phone uses Waypoint's own map, which also works offline.</div>
 
     <div class="sec">Appearance</div>
     <div class="group">
@@ -624,6 +637,263 @@ function meEl() {
   return d;
 }
 const me = new maplibregl.Marker({ element: meEl(), rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat([pos()[1], pos()[0]]).addTo(map);
+// ---- Google's own map (default when there is a key and a connection; the app's GoogleHomeMap). The MapLibre map
+// underneath keeps all its data, so switching either way is instant; Google mirrors the overlays. Zooms in this
+// file are MapLibre zooms (512 px tiles); Google's are one higher. Settings > Phone map: Google / Waypoint.
+const G = { on: false, map: null, loading: null, keyUsed: '', failed: false, proj: null, anim: null, lastSet: null, clickAt: 0,
+  alt: [], sel: [], done: null, bubs: [], res: [], saved: [], dest: [], place: null, flash: null, street: null, arrow: null, me: null };
+let gCancelLong = () => {};
+const gKey = () => (NavHost.getPref('googleKey') || '').trim();
+function gWant() { return (ls.wpPhoneMap || 'google') !== 'ours' && !!gKey() && navigator.onLine && !G.failed; }
+function gLoad() {
+  if (window.google && google.maps && google.maps.Map) return Promise.resolve();
+  if (G.loading) return G.loading;
+  G.keyUsed = gKey();
+  G.loading = new Promise((ok, bad) => {
+    window.__gmReady = ok;
+    window.gm_authFailure = () => { G.failed = true; log('Google map: the key was refused; Waypoint map instead'); gSync(); };
+    const sc = document.createElement('script');
+    sc.src = 'https://maps.googleapis.com/maps/api/js?key=' + encodeURIComponent(G.keyUsed) + '&v=weekly&libraries=marker&loading=async&callback=__gmReady';
+    sc.onerror = () => { G.loading = null; bad(new Error('could not load')); };
+    document.head.appendChild(sc);
+  });
+  return G.loading;
+}
+async function gSync() {
+  if (gWant() && !G.on) {
+    if (G.keyUsed && G.keyUsed !== gKey()) { log('Google map: reload the page to use the new key'); return; }
+    try { await gLoad(); } catch (e) { log('Google map ' + e.message + '; Waypoint map instead'); return; }
+    if (gWant() && !G.on) gCreate();
+  } else if (!gWant() && G.on) gDestroy();
+}
+function gCreate() {
+  const c = map.getCenter();
+  $('gmap').style.display = 'block';
+  G.map = new google.maps.Map($('gmap'), { center: { lat: c.lat, lng: c.lng }, zoom: map.getZoom() + 1, heading: map.getBearing(), tilt: map.getPitch(),
+    mapId: 'DEMO_MAP_ID', renderingType: google.maps.RenderingType.VECTOR,
+    colorScheme: dark ? google.maps.ColorScheme.DARK : google.maps.ColorScheme.LIGHT,
+    disableDefaultUI: true, gestureHandling: 'greedy', keyboardShortcuts: false, isFractionalZoomEnabled: true });
+  G.proj = new google.maps.OverlayView(); G.proj.onAdd = G.proj.draw = G.proj.onRemove = () => {}; G.proj.setMap(G.map);
+  G.on = true;
+  G.map.addListener('dragstart', () => {
+    gStopAnim(); gCancelLong(); $('q').blur();
+    if (navMode) { navBusyUntil = 0; navAdjusting = false; setNavFollow(false); }   // dragging frees the map until Re-centre
+    else gLowerSheet();
+  });
+  G.map.addListener('zoom_changed', gSavedLabels);
+  G.map.addListener('heading_changed', gMeTurn);
+  // Tap (HomeMap.onTap): pins / bubbles / routes handle their own clicks; a Google place opens its card; else close
+  G.map.addListener('click', e => {
+    $('q').blur();
+    if (e.placeId) e.stop();   // no Google info window: our place card instead
+    if (navMode || mapPickOn || Date.now() - justLong < 800 || Date.now() - G.clickAt < 400) return;
+    // (the name comes from the address lookup: Google's place names need the paid Places service here)
+    if (e.placeId) { openPlace(e.latLng.lat(), e.latLng.lng(), null, ''); return; }
+    if (pv) closePlace();
+  });
+  G.map.addListener('contextmenu', e => { if (navMode || mapPickOn) return; justLong = Date.now(); openPlace(e.latLng.lat(), e.latLng.lng(), null, ''); });
+  // everything drawn again on the new map
+  overlayV = -1; destKey = ''; doneKey = ''; G.lastSet = null;
+  drawResults(); drawSaved(); if (pv) gPlace(pv.lat, pv.lon);
+  if (nav) slow();
+}
+function gDestroy() {
+  const c = gCam();
+  map.jumpTo({ center: [c.lon, c.lat], zoom: c.zoom, bearing: c.bearing, pitch: c.pitch });
+  gStopAnim();
+  for (const k of ['alt', 'sel', 'bubs', 'res', 'saved', 'dest']) G[k] = [];
+  G.done = G.place = G.flash = G.street = G.arrow = G.me = null;
+  G.on = false; G.map = null; G.proj = null;
+  $('gmap').style.display = 'none'; $('gmap').innerHTML = '';
+}
+function gLowerSheet() { if (!navMode && sheetH > PEEK + 1 && curPanel() === 'home' && !tripMode) placeSheet(PEEK, true); }
+// camera
+const gMpp = (lat, z) => 40075016.686 * Math.cos(lat * Math.PI / 180) / (512 * Math.pow(2, z));   // metres per px, MapLibre zoom
+function gCam() { const c = G.map.getCenter(); return { lat: c.lat(), lon: c.lng(), zoom: G.map.getZoom() - 1, bearing: G.map.getHeading() || 0, pitch: G.map.getTilt() || 0 }; }
+function gSet(c) { G.lastSet = c; G.map.moveCamera({ center: { lat: c.lat, lng: c.lon }, zoom: c.zoom + 1, heading: c.bearing, tilt: c.pitch }); }
+function gStopAnim() { if (G.anim) { cancelAnimationFrame(G.anim); G.anim = null; } }
+function gEase(to, ms) {
+  gStopAnim();
+  const from = gCam(), t = { ...from, ...to }, t0 = performance.now();
+  const db = ((((t.bearing - from.bearing) % 360) + 540) % 360) - 180;
+  const step = now => {
+    const k = Math.min(1, (now - t0) / Math.max(1, ms)), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    gSet({ lat: from.lat + (t.lat - from.lat) * e, lon: from.lon + (t.lon - from.lon) * e, zoom: from.zoom + (t.zoom - from.zoom) * e,
+           bearing: from.bearing + db * e, pitch: from.pitch + (t.pitch - from.pitch) * e });
+    G.anim = k < 1 ? requestAnimationFrame(step) : null;
+  };
+  G.anim = requestAnimationFrame(step);
+}
+// HomeMap.fit on Google's map: the points inside the padding, up to maxZoom, north up and flat.
+function gFit(pts, pad, maxZoom, ms) {
+  const W = $('gmap').clientWidth, H = $('gmap').clientHeight;
+  const wx = lon => (lon + 180) / 360, wy = lat => { const q = Math.sin(lat * Math.PI / 180); return 0.5 - Math.log((1 + q) / (1 - q)) / (4 * Math.PI); };
+  let x0 = 1, x1 = 0, y0 = 1, y1 = 0;
+  for (const [lon, lat] of pts) { const x = wx(lon), y = wy(lat); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const aw = Math.max(1, W - pad.left - pad.right), ah = Math.max(1, H - pad.top - pad.bottom);
+  const z = Math.min(maxZoom, Math.log2(Math.min(aw / Math.max(1e-12, x1 - x0), ah / Math.max(1e-12, y1 - y0)) / 512));
+  const ws = 512 * Math.pow(2, z), cx = (x0 + x1) / 2 + (pad.right - pad.left) / 2 / ws, cy = (y0 + y1) / 2 + (pad.bottom - pad.top) / 2 / ws;
+  gEase({ lat: Math.atan(Math.sinh(Math.PI * (1 - 2 * cy))) * 180 / Math.PI, lon: cx * 360 - 180, zoom: z, bearing: 0, pitch: 0 }, ms);
+}
+function gPx2ll(x, y) { const pj = G.proj && G.proj.getProjection(); const ll = pj && pj.fromContainerPixelToLatLng(new google.maps.Point(x, y)); return ll ? { lat: ll.lat(), lng: ll.lng() } : null; }
+// The camera of whichever map is shown, in MapLibre terms (centre [lon, lat], MapLibre zoom).
+const cam = {
+  zoom: () => G.on ? G.map.getZoom() - 1 : map.getZoom(),
+  bearing: () => G.on ? (G.map.getHeading() || 0) : map.getBearing(),
+  height: () => G.on ? $('gmap').clientHeight : map.getContainer().clientHeight,
+  easeTo(o) {
+    if (!G.on) { map.easeTo(o); return; }
+    const t = {};
+    if (o.zoom != null) t.zoom = o.zoom; if (o.bearing != null) t.bearing = o.bearing; if (o.pitch != null) t.pitch = o.pitch;
+    if (o.center) {
+      const c = Array.isArray(o.center) ? o.center : [o.center.lng, o.center.lat];
+      t.lat = c[1]; t.lon = c[0];
+      // MapLibre's offset: the centre point shown that many px lower (north up)
+      if (o.offset && o.offset[1]) t.lat += o.offset[1] * gMpp(t.lat, t.zoom != null ? t.zoom : cam.zoom()) / 111320;
+    }
+    gEase(t, o.duration == null ? 500 : o.duration);
+  },
+  jumpTo(o) { if (!G.on) { map.jumpTo(o); return; } gStopAnim(); gSet({ lat: o.center[1], lon: o.center[0], zoom: o.zoom, bearing: o.bearing, pitch: o.pitch }); },
+};
+// navigation view: the rider's pinch zoom / tilt since our last camera become the new navigation zoom / tilt
+function gAdopt() {
+  if (!G.lastSet || G.anim) return;
+  const z = G.map.getZoom() - 1, t = G.map.getTilt() || 0;
+  if (Math.abs(z - G.lastSet.zoom) > 0.02) navZoom = Math.min(19, Math.max(13, z));
+  if (Math.abs(t - G.lastSet.pitch) > 0.5) navPitch = Math.min(60, Math.max(0, t));
+}
+// markers: a 0 x 0 box on the point with the picture placed around it
+function gMarker(lat, lon, kids, z) {
+  const w = document.createElement('div'); w.className = 'gm0'; for (const k of kids) w.appendChild(k);
+  return new google.maps.marker.AdvancedMarkerElement({ map: G.map, position: { lat, lng: lon }, content: w, zIndex: z || 0 });
+}
+function gDrop(m) { if (m) m.map = null; return null; }
+function gAt(el, left, top) { el.style.left = left + 'px'; el.style.top = top + 'px'; return el; }
+function gTap(el, fn) { el.style.cursor = 'pointer'; el.addEventListener('click', e => { e.stopPropagation(); G.clickAt = Date.now(); fn(); }); return el; }
+function gLabel(text, cls, color, left, top) {
+  const d = document.createElement('div'); d.className = cls; d.textContent = text; d.style.color = color;
+  const halo = dark ? 'rgba(20,40,62,0.95)' : 'rgba(255,255,255,0.97)';
+  d.style.textShadow = `0 0 2px ${halo}, 0 0 2px ${halo}, 0 0 2px ${halo}, 0 0 3px ${halo}`;
+  return gAt(d, left, top);
+}
+const gRedPin = (lat, lon, color) => { const cv = markerCanvas(color); return gMarker(lat, lon, [gAt(cv, -15, -38)], 50); };
+// routes (alternatives with casing, the chosen one, the ridden part), route-choice time bubbles
+function gRoutes(all, sel, bubs) {
+  if (!G.on) return;
+  for (const l of [...G.alt, ...G.sel]) l.setMap(null);
+  if (G.done) G.done.setMap(null);
+  G.bubs.forEach(gDrop); G.alt = []; G.sel = []; G.bubs = [];
+  const line = (r, color, w, z, i) => {
+    const l = new google.maps.Polyline({ map: G.map, path: r.map(p => ({ lat: p[0], lng: p[1] })), strokeColor: color, strokeOpacity: 1, strokeWeight: w, zIndex: z, clickable: i != null });
+    if (i != null) l.addListener('click', () => { if (overlay.choice) { G.clickAt = Date.now(); pickRoute(i); } });
+    return l;
+  };
+  for (const [r, i] of all) {
+    if (i === sel) G.sel.push(line(r, dark ? '#0A8FA6' : '#1F048F', 9, 3), line(r, dark ? '#00E8FF' : '#3C11F6', 6, 4));
+    else G.alt.push(line(r, dark ? '#0E2238' : '#3D3BCD', 9, 1, i), line(r, dark ? '#9DB2CE' : '#BDC6FF', 6, 2, i));
+  }
+  G.done = new google.maps.Polyline({ map: G.map, path: [], strokeColor: dark ? '#5D7591' : '#A9B8D0', strokeOpacity: 1, strokeWeight: 7, zIndex: 5, clickable: false });
+  for (const b of bubs) {
+    const cv = bubbleCanvas(b.text, b.sel), w = parseFloat(cv.style.width), h = parseFloat(cv.style.height);
+    G.bubs.push(gMarker(b.lat, b.lon, [gTap(gAt(cv, -w / 2, -h), () => pickRoute(b.i))], b.sel ? 31 : 30));
+  }
+}
+function gCut(done, rest) {
+  if (!G.on || !G.done) return;
+  const ll = q => ({ lat: q[0], lng: q[1] });
+  G.done.setPath(done ? done.map(ll) : []);
+  if (rest) for (const l of G.sel) l.setPath(rest.map(ll));
+}
+// search-result pins with the name (and the street for a repeated name) beside them
+function gResults() {
+  if (!G.on) return;
+  G.res.forEach(gDrop); G.res = [];
+  results.forEach((r, i) => {
+    const s = i === resultSel, cv = pinCanvas(pinIcon(r.category), s), w = parseFloat(cv.style.width), h = parseFloat(cv.style.height);
+    const kids = [gTap(gAt(cv, -w / 2, -h), () => selectResult(i, false)),
+      gLabel(r.name, 'glab', s ? (dark ? '#7FB2FF' : '#0F53FE') : (dark ? '#FFFFFF' : '#202124'), 13, -15.6)];
+    if (r.sub) kids.push(gLabel(r.sub, 'gsub', dark ? '#C9D3E0' : '#5F6368', 13.2, 0.6));
+    G.res.push(gMarker(r.lat, r.lon, kids, s ? 41 : 40));
+  });
+}
+// saved places (heart), Home, Work: teardrops, the name beside them from street level (zoom 14)
+function gSaved(list) {
+  if (!G.on) return;
+  G.saved.forEach(gDrop); G.saved = [];
+  const look = { saved: ['favorite', '#E53A5B'], home: ['home', '#1A73E8'], work: ['work', '#1A73E8'] };
+  for (const p of list) {
+    const cv = teardropCanvas(look[p.kind][0], look[p.kind][1], 1.15), w = parseFloat(cv.style.width), h = parseFloat(cv.style.height);
+    const lab = gLabel(p.name, 'glab gname', p.kind === 'saved' ? (dark ? '#FF8FB1' : '#D81B60') : (dark ? '#8AB4F8' : '#1A73E8'), 18.85, 0);
+    const pin = gTap(gAt(cv, -w / 2, -h / 2), () => {
+      const label = p.kind === 'home' ? (home ? home.label : '') : p.kind === 'work' ? (work ? work.label : '') : ((savedEntry(p.lat, p.lon) || {}).label || '');
+      openPlace(p.lat, p.lon, p.name, p.kind, label);
+    });
+    G.saved.push(gMarker(p.lat, p.lon, [pin, lab], 20));
+  }
+  gSavedLabels();
+}
+function gSavedLabels() { if (!G.on) return; const show = cam.zoom() >= 14; for (const m of G.saved) { const l = m.content.querySelector('.gname'); if (l) l.style.display = show ? '' : 'none'; } }
+function gDest(pts) { if (!G.on) return; G.dest.forEach(gDrop); G.dest = pts.map(c => gRedPin(c.lat, c.lon, '#ea4335')); }
+function gPlace(lat, lon) { if (!G.on) return; G.place = gDrop(G.place); if (lat != null) G.place = gRedPin(lat, lon, '#ea4335'); }
+function gFlash(lat, lon) {
+  if (!G.on) return;
+  G.flash = gDrop(G.flash); const m = G.flash = gRedPin(lat, lon, '#0f53fe');
+  setTimeout(() => { if (G.flash === m) G.flash = gDrop(G.flash); }, 3500);
+}
+// street bubble at the next turn (the pointer's tip on the turn), navigation arrow, position dot
+function gStreet(t) {
+  if (!G.on) return;
+  if (!t) { G.street = gDrop(G.street); return; }
+  const key = t.type + '|' + t.street;
+  if (!G.street || G.street.content.dataset.key !== key) {
+    G.street = gDrop(G.street);
+    const el = document.createElement('div'); el.className = 'streetbub'; el.style.left = '-21px'; el.style.bottom = '7px';
+    el.innerHTML = '<span class="ic"><span class="ms"></span></span><span></span>';
+    el.querySelector('.ms').textContent = TURN_ICON[t.type] || 'straight'; el.children[1].textContent = t.street;
+    G.street = gMarker(t.lat, t.lon, [el], 60); G.street.content.dataset.key = key;
+  } else G.street.position = { lat: t.lat, lng: t.lon };
+}
+function gArrow(p) {
+  if (!G.on) return;
+  if (!p) { G.arrow = gDrop(G.arrow); return; }
+  if (!G.arrow) G.arrow = gMarker(p.lat, p.lon, [gAt(arrowEl(), 0, 0)], 70);
+  G.arrow.position = { lat: p.lat, lng: p.lon };
+  G.arrow.content.firstChild.style.transform = 'rotate(' + (p.hd - (G.map.getHeading() || 0)) + 'deg)';
+}
+let gMeDeg = null;
+function gMe(lat, lon) {
+  if (!G.on) return;
+  if (!G.me) { G.me = gMarker(lat, lon, [gAt(meEl(), 0, 0)], 45); }   // above the place pins, like the MapLibre marker
+  G.me.position = { lat, lng: lon };
+  G.me.content.style.display = navMode ? 'none' : '';
+  gMeTurn();
+}
+function gMeTurn() {
+  if (!G.on || !G.me) return;
+  const d = G.me.content.firstChild;
+  d.querySelector('.cone').style.display = gMeDeg == null ? 'none' : 'block';
+  if (gMeDeg != null) d.style.transform = 'rotate(' + (gMeDeg - (G.map.getHeading() || 0)) + 'deg)';
+}
+{
+  // long press (touch 0.55 s, mouse 0.6 s) drops a pin; touching the map holds the navigation camera; a pinch or the
+  // wheel lowers the sheet like a drag (HomeMap.onGesture)
+  const el = $('gmap'); let t = null, sx = 0, sy = 0;
+  gCancelLong = () => { clearTimeout(t); t = null; };
+  el.addEventListener('pointerdown', e => {
+    if (navMode) navHold = true;
+    if (!e.isPrimary) { gCancelLong(); $('q').blur(); gLowerSheet(); return; }
+    if (!G.on || navMode || mapPickOn || e.button !== 0) return;
+    sx = e.clientX; sy = e.clientY; gCancelLong();
+    t = setTimeout(() => {
+      t = null; const r = el.getBoundingClientRect(), ll = gPx2ll(sx - r.left, sy - r.top);
+      if (ll) { justLong = Date.now(); openPlace(ll.lat, ll.lng, null, ''); }
+    }, e.pointerType === 'mouse' ? 600 : 550);
+  }, true);
+  el.addEventListener('pointermove', e => { if (t && (Math.abs(e.clientX - sx) > 8 || Math.abs(e.clientY - sy) > 8)) gCancelLong(); }, true);
+  window.addEventListener('pointerup', () => { gCancelLong(); navHold = false; }, true);
+  el.addEventListener('pointercancel', () => { gCancelLong(); navHold = false; }, true);
+  el.addEventListener('wheel', () => { gCancelLong(); $('q').blur(); gLowerSheet(); }, { passive: true, capture: true });
+}
 // Where the phone points: the compass when the browser has one, else the heading of the (simulated) ride.
 let compassDeg = null;
 window.addEventListener('deviceorientationabsolute', e => { if (e.alpha != null) compassDeg = (360 - e.alpha) % 360; });
@@ -632,6 +902,7 @@ function showHeading(gpsDeg) {
   const d = compassDeg != null ? compassDeg : (gpsDeg != null && gpsDeg >= 0 ? gpsDeg : null);
   me.getElement().querySelector('.cone').style.display = d == null ? 'none' : 'block';
   if (d != null) me.setRotation(d);
+  gMeDeg = d; gMeTurn();
 }
 // Map marker for a place / dropped pin / destination / just-saved place (HomeMap.markerImage): 30 x 40, tip at the point.
 function markerCanvas(color, w, h) {
@@ -745,7 +1016,7 @@ function kmFrom(lat, lon) { const r = riderCoord(); return r ? haversine(r.lat, 
 function slow() {
   let rider = pos(), hd = null;
   try { const st = JSON.parse(nav.debugState()); const p = (st.position || st.lastPos || '').split(','); if (p.length === 2 && +p[0]) rider = [+p[0], +p[1]]; hd = st.headingDeg; } catch (e) {}
-  me.setLngLat([rider[1], rider[0]]); showHeading(hd);
+  me.setLngLat([rider[1], rider[0]]); gMe(rider[0], rider[1]); showHeading(hd);
   const riding = routeActive && !overlay.choice;
   try { const st = JSON.parse(nav.debugState());
     const dir = st.headingDeg != null && st.headingDeg >= 0 ? ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(st.headingDeg / 45) % 8] + ' (' + st.headingDeg + '°)' : '–';
@@ -757,15 +1028,18 @@ function slow() {
   if (!simulate || nav.status.indexOf('NAVIG') < 0) feedPos();
   const o = JSON.parse(nav.mapOverlay());
   routeActive = (o.routes || []).some(r => r.length > 1); overlay = o; overlayVNow = o.v;
-  if (o.v !== overlayV && map.getSource('wp-sel')) {
+  if (o.v !== overlayV && (map.getSource('wp-sel') || G.on)) {
     overlayV = o.v;
+    const hasSrc = !!map.getSource('wp-sel');
     const f = (r, i) => ({ type: 'Feature', properties: { i }, geometry: { type: 'LineString', coordinates: r.map(p => [p[1], p[0]]) } });
     doneKey = '';   // a new route: the ridden part is cut again on the next tick
     const all = (o.routes || []).map((r, i) => [r, i]).filter(([r]) => r.length > 1);
-    map.getSource('wp-sel').setData({ type: 'FeatureCollection', features: all.filter(([, i]) => i === o.sel).map(([r, i]) => f(r, i)) });
-    map.getSource('wp-alt').setData({ type: 'FeatureCollection', features: all.filter(([, i]) => i !== o.sel).map(([r, i]) => f(r, i)) });
+    if (hasSrc) {
+      map.getSource('wp-sel').setData({ type: 'FeatureCollection', features: all.filter(([, i]) => i === o.sel).map(([r, i]) => f(r, i)) });
+      map.getSource('wp-alt').setData({ type: 'FeatureCollection', features: all.filter(([, i]) => i !== o.sel).map(([r, i]) => f(r, i)) });
+    }
     // bubbles only for a route choice with more than one route; each at a point where the routes differ
-    const bub = [];
+    const bub = [], gBub = [];
     if (o.choice && all.length > 1) all.forEach(([r, i]) => {
       const others = all.filter(([, k]) => k !== i).map(([x]) => x);
       // the point of this route farthest from the others (where the routes split), else its middle
@@ -776,9 +1050,11 @@ function slow() {
         if (d > bestD) { bestD = d; best = p; }
       }
       const inf = (o.info || [])[i] || {};
-      bub.push({ type: 'Feature', properties: { i, sel: i === o.sel, img: makeBubble(fmtMin(inf.min || 0), i === o.sel) }, geometry: { type: 'Point', coordinates: [best[1], best[0]] } });
+      gBub.push({ i, sel: i === o.sel, text: fmtMin(inf.min || 0), lat: best[0], lon: best[1] });
+      if (hasSrc) bub.push({ type: 'Feature', properties: { i, sel: i === o.sel, img: makeBubble(fmtMin(inf.min || 0), i === o.sel) }, geometry: { type: 'Point', coordinates: [best[1], best[0]] } });
     });
-    map.getSource('wp-bub').setData({ type: 'FeatureCollection', features: bub });
+    if (hasSrc) map.getSource('wp-bub').setData({ type: 'FeatureCollection', features: bub });
+    gRoutes(all, o.sel, gBub);
     const rkey = (o.routes || []).map(r => r.length).join(',');
     if (routeActive && rkey !== lastRouteKey && !navMode) fitPending = true;
     lastRouteKey = rkey;
@@ -857,8 +1133,8 @@ function slow() {
     }
     const pts = (sel ? [sel] : cands).filter(c => c.lat != null);
     const key = pts.map(c => c.lat + ',' + c.lon).join(';');
-    if (key !== destKey) { destKey = key; destMarkers.forEach(m => m.remove()); destMarkers = pts.map(c => pinMarker('#ea4335', [c.lon, c.lat])); }
-  } else if (destKey) { destKey = ''; destMarkers.forEach(m => m.remove()); destMarkers = []; }
+    if (key !== destKey) { destKey = key; destMarkers.forEach(m => m.remove()); destMarkers = pts.map(c => pinMarker('#ea4335', [c.lon, c.lat])); gDest(pts); }
+  } else if (destKey) { destKey = ''; destMarkers.forEach(m => m.remove()); destMarkers = []; gDest([]); }
   tripMode = has && trip;
   $('sheet').classList.toggle('trip', tripMode);
   // a new route: the route and the rider above the sheet (after the sheet has resized)
@@ -880,14 +1156,16 @@ function showRoute() {
 function fitPoints(pts, maxZoom) {
   if (!pts.length) return;
   if (pts.length === 1) { centerAboveSheet(pts[0], maxZoom); return; }
+  const pad = { top: 140, left: 50, right: 50, bottom: Math.min(sheetH, 480) + 40 };
+  if (G.on) { gFit(pts, pad, maxZoom, 800); return; }
   const b = pts.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(pts[0], pts[0]));
-  map.fitBounds(b, { padding: { top: 140, left: 50, right: 50, bottom: Math.min(sheetH, 480) + 40 }, maxZoom, duration: 800 });
+  map.fitBounds(b, { padding: pad, maxZoom, duration: 800 });
 }
 // Centre a point in the visible part of the map (above the sheet), north up (HomeMap.centerAboveSheet).
 function centerAboveSheet(ll, zoom) {
-  const h = map.getContainer().clientHeight; if (!h) return;
+  const h = cam.height(); if (!h) return;
   const targetY = (h - Math.min(sheetH, 480)) / 2 + 40;
-  map.easeTo({ center: ll, zoom: zoom == null ? map.getZoom() : zoom, bearing: 0, offset: [0, targetY - h / 2], duration: 600 });
+  cam.easeTo({ center: ll, zoom: zoom == null ? cam.zoom() : zoom, bearing: 0, offset: [0, targetY - h / 2], duration: 600 });
 }
 
 // ---- place chips: Home, Work, saved places, + Add
@@ -1008,8 +1286,8 @@ function flashPlace(where) {
   const c = spotCoord(where); if (!c) return;
   const ll = [c.lon, c.lat];
   if (flashMarker) flashMarker.remove();
-  const m = flashMarker = pinMarker('#0f53fe', ll);
-  map.easeTo({ center: ll, zoom: Math.max(map.getZoom(), 16), duration: 700 });
+  const m = flashMarker = pinMarker('#0f53fe', ll); gFlash(c.lat, c.lon);
+  cam.easeTo({ center: ll, zoom: Math.max(cam.zoom(), 16), duration: 700 });
   setTimeout(() => { if (flashMarker === m) { m.remove(); flashMarker = null; } }, 3500);
 }
 // Name of the place at a point (Photon reverse: free, no key): street / area, else the coordinates.
@@ -1065,7 +1343,7 @@ $('pkmap').onclick = () => {
   mpDone = async ok => {
     if (!ok) { showMapPick(false); return; }
     // the pin's tip: 60 px above the centre of the map
-    const r = map.getContainer().getBoundingClientRect(), c = map.unproject([r.width / 2, r.height / 2 - 60]);
+    const r = map.getContainer().getBoundingClientRect(), c = (G.on && gPx2ll(r.width / 2, r.height / 2 - 60)) || map.unproject([r.width / 2, r.height / 2 - 60]);
     $('mpok').textContent = 'Saving…'; $('mpok').disabled = true;
     const label = await placeName(c.lat, c.lng);
     $('mpok').disabled = false;
@@ -1256,8 +1534,15 @@ function pinIcon(cat) {
 // Pin image: teardrop in [color] with a white outline and a white icon, drawn on a canvas and given to the map.
 function makePin(icon, sel) {
   const id = (sel ? 'pinS2-' : 'pin2-') + icon; if (map.hasImage(id)) return id;
+  return toMapImage(id, pinCanvas(icon, sel));
+}
+// A canvas drawn at 2x given to the MapLibre style as an image.
+function toMapImage(id, cv) { map.addImage(id, cv.getContext('2d').getImageData(0, 0, cv.width, cv.height), { pixelRatio: 2 }); return id; }
+// (Google map markers use the canvases themselves, at their CSS size.)
+function sizedCanvas(w, h) { const cv = document.createElement('canvas'); cv.width = w * 2; cv.height = h * 2; cv.style.width = w + 'px'; cv.style.height = h + 'px'; cv.style.display = 'block'; return cv; }
+function pinCanvas(icon, sel) {
   const pr = 2, w = sel ? 28 : 22, h = sel ? 37 : 29, r = w / 2 - 1.5, cx = w / 2, cy = r + 1.5;
-  const cv = document.createElement('canvas'); cv.width = w * pr; cv.height = h * pr;
+  const cv = sizedCanvas(w, h);
   const g2 = cv.getContext('2d'); g2.scale(pr, pr);
   g2.shadowColor = 'rgba(0,0,0,.3)'; g2.shadowBlur = 2; g2.shadowOffsetY = 1;
   g2.beginPath(); g2.arc(cx, cy, r, Math.PI * 0.82, Math.PI * 2.18); g2.lineTo(cx, h - 1.5); g2.closePath();
@@ -1265,8 +1550,7 @@ function makePin(icon, sel) {
   g2.shadowColor = 'transparent'; g2.lineWidth = 1.3; g2.strokeStyle = '#ffffff'; g2.stroke();
   g2.fillStyle = '#ffffff'; g2.font = (sel ? 15 : 12) + 'px "Material Symbols Rounded"'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
   g2.fillText(icon, cx, cy + 0.5);
-  map.addImage(id, g2.getImageData(0, 0, cv.width, cv.height), { pixelRatio: pr });
-  return id;
+  return cv;
 }
 // Place pins of our map style ("wp-poi-<group>", tools/mapstyle/make_style.py), like HomeMap.poiPin in the app.
 const POI_GROUPS = { food: ['restaurant', '#F57C00'], cafe: ['local_cafe', '#F57C00'], shop: ['shopping_bag', '#4A7BE8'],
@@ -1275,9 +1559,12 @@ const POI_GROUPS = { food: ['restaurant', '#F57C00'], cafe: ['local_cafe', '#F57
   fun: ['theater_comedy', '#12B5CB'], civic: ['account_balance', '#4A7BE8'], other: ['location_on', '#4A7BE8'] };
 function teardrop(id, icon, color, k) {
   if (map.hasImage(id)) return id;
+  return toMapImage(id, teardropCanvas(icon, color, k));
+}
+function teardropCanvas(icon, color, k) {
   // Google-style: round head, 2 px white ring, short pointer, big white symbol, soft shadow (HomeMap.teardrop)
   const pr = 2, r = 11 * k, tip = 4 * k, w = 2 * r + 8, h = 2 * (r + tip + 4), cx = w / 2, cy = h / 2;
-  const cv = document.createElement('canvas'); cv.width = w * pr; cv.height = h * pr;
+  const cv = sizedCanvas(w, h);
   const g2 = cv.getContext('2d'); g2.scale(pr, pr);
   const shape = () => { g2.beginPath(); g2.arc(cx, cy, r, Math.PI * 0.62, Math.PI * 2.38); g2.lineTo(cx, cy + r + tip); g2.closePath(); };
   g2.shadowColor = 'rgba(0,0,0,.30)'; g2.shadowBlur = 3; g2.shadowOffsetY = 1;
@@ -1286,8 +1573,7 @@ function teardrop(id, icon, color, k) {
   g2.beginPath(); g2.arc(cx, cy, r - 2, 0, Math.PI * 2); g2.fillStyle = color; g2.fill();
   g2.fillStyle = '#ffffff'; g2.font = (14 * k) + 'px "Material Symbols Rounded"'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
   g2.fillText(icon, cx, cy + 0.5);
-  map.addImage(id, g2.getImageData(0, 0, cv.width, cv.height), { pixelRatio: pr });
-  return id;
+  return cv;
 }
 map.on('styleimagemissing', e => {
   if (!e.id.startsWith('wp-poi-')) return;
@@ -1297,10 +1583,13 @@ map.on('styleimagemissing', e => {
 // Time bubble: rounded label with a small pointer, blue/white (chosen) or white/dark (other route).
 function makeBubble(text, sel) {
   const id = 'bub-' + (sel ? 's-' : 'o-') + (dark ? 'd-' : 'l-') + text; if (map.hasImage(id)) return id;
+  return toMapImage(id, bubbleCanvas(text, sel));
+}
+function bubbleCanvas(text, sel) {
   const pr = 2, c0 = document.createElement('canvas').getContext('2d');
   c0.font = '600 13px -apple-system, "Segoe UI", system-ui, sans-serif';
   const tw = Math.ceil(c0.measureText(text).width), w = tw + 20, bh = 26, h = bh + 7;
-  const cv = document.createElement('canvas'); cv.width = w * pr; cv.height = h * pr;
+  const cv = sizedCanvas(w, h);
   const g2 = cv.getContext('2d'); g2.scale(pr, pr);
   g2.shadowColor = 'rgba(0,0,0,.3)'; g2.shadowBlur = 3; g2.shadowOffsetY = 1;
   g2.beginPath(); g2.roundRect(1, 1, w - 2, bh - 2, 8); g2.moveTo(w / 2 - 6, bh - 1); g2.lineTo(w / 2, h - 1); g2.lineTo(w / 2 + 6, bh - 1); g2.closePath();
@@ -1308,28 +1597,31 @@ function makeBubble(text, sel) {
   g2.shadowColor = 'transparent';
   g2.fillStyle = sel ? '#ffffff' : (dark ? '#e8eaed' : '#202124'); g2.font = c0.font; g2.textAlign = 'center'; g2.textBaseline = 'middle';
   g2.fillText(text, w / 2, bh / 2);
-  map.addImage(id, g2.getImageData(0, 0, cv.width, cv.height), { pixelRatio: pr });
-  return id;
+  return cv;
 }
 let pinFontReady = false;
 document.fonts.load('16px "Material Symbols Rounded"', 'local_cafe').then(() => { pinFontReady = true; drawResults(); drawSaved(); });
 function drawResults() {
-  const src = map.getSource('wp-res'); if (!src) return;
   if (results.length && !pinFontReady) return;   // drawn once the icon font is there (else the icon name shows as text)
+  gResults();
+  const src = map.getSource('wp-res'); if (!src) return;
   src.setData({ type: 'FeatureCollection', features: results.map((r, i) => ({ type: 'Feature',
     properties: { i, name: r.name, sub: r.sub || '', sel: i === resultSel, pin: makePin(pinIcon(r.category), i === resultSel) }, geometry: { type: 'Point', coordinates: [r.lon, r.lat] } })) });
 }
 // Saved places (heart), Home and Work on the map, when their spot is a position (HomeMap.drawSaved).
 function drawSaved() {
-  const src = map.getSource('wp-saved'); if (!src || !pinFontReady) return;
-  const img = { saved: teardrop('wp-mk-saved', 'favorite', '#E53A5B', 1.15), home: teardrop('wp-mk-home', 'home', '#1A73E8', 1.15),
-    work: teardrop('wp-mk-work', 'work', '#1A73E8', 1.15) };
-  const fs = [];
-  const add = (c, kind, name) => { if (c) fs.push({ type: 'Feature', properties: { img: img[kind], name, kind, lat: c.lat, lon: c.lon }, geometry: { type: 'Point', coordinates: [c.lon, c.lat] } }); };
+  if (!pinFontReady) return;
+  const list = [];
+  const add = (c, kind, name) => { if (c) list.push({ kind, name, lat: c.lat, lon: c.lon }); };
   for (const p of saved) add(spotCoord(p.where), 'saved', p.name);
   add(home && spotCoord(home.where), 'home', 'Home');
   add(work && spotCoord(work.where), 'work', 'Work');
-  src.setData({ type: 'FeatureCollection', features: fs });
+  gSaved(list);
+  const src = map.getSource('wp-saved'); if (!src) return;
+  const img = { saved: teardrop('wp-mk-saved', 'favorite', '#E53A5B', 1.15), home: teardrop('wp-mk-home', 'home', '#1A73E8', 1.15),
+    work: teardrop('wp-mk-work', 'work', '#1A73E8', 1.15) };
+  src.setData({ type: 'FeatureCollection', features: list.map(p => ({ type: 'Feature', properties: { img: img[p.kind], name: p.name, kind: p.kind, lat: p.lat, lon: p.lon },
+    geometry: { type: 'Point', coordinates: [p.lon, p.lat] } })) });
 }
 function selectResult(i, fromList) {
   resultSel = i;
@@ -1337,7 +1629,7 @@ function selectResult(i, fromList) {
   rows.forEach((d, k) => d.classList.toggle('sel', k === i));
   drawResults();
   const r = results[i]; if (!r) return;
-  centerAboveSheet([r.lon, r.lat], Math.max(map.getZoom(), 15));
+  centerAboveSheet([r.lon, r.lat], Math.max(cam.zoom(), 15));
   if (rows[i] && $('sheetbody').classList.contains('scrolls')) {
     // only the sheet scrolls (scrollIntoView would also scroll the phone frame and shift the whole screen)
     const b = $('sheetbody'), r = rows[i].getBoundingClientRect(), br = b.getBoundingClientRect();
@@ -1363,7 +1655,7 @@ async function openPlace(lat, lon, name, cat, address) {
   closeResults(); $('homebody').style.display = 'none'; $('placeview').style.display = 'block';
   pv = { lat, lon, name: name || 'Dropped pin', cat: cat || '', addr: address || '', dropped: !name, km: kmFrom(lat, lon) };
   if (pvMarker) pvMarker.remove();
-  pvMarker = pinMarker('#ea4335', [lon, lat]);
+  pvMarker = pinMarker('#ea4335', [lon, lat]); gPlace(lat, lon);
   renderPlace(); $('sheetbody').scrollTop = 0; syncSheet();
   setTimeout(() => { if (seq === pvSeq) centerAboveSheet([lon, lat]); }, 350);   // after the sheet resized
   if (address && name) return;
@@ -1387,7 +1679,7 @@ function renderPlace() {
   $('pvsave').innerHTML = e ? '<span class="ms">edit_square</span>Edit' : '<span class="ms outline">favorite</span>Save';
 }
 function closePlace() {
-  pvSeq++; pv = null; if (pvMarker) { pvMarker.remove(); pvMarker = null; }
+  pvSeq++; pv = null; if (pvMarker) { pvMarker.remove(); pvMarker = null; } gPlace(null);
   $('placeview').style.display = 'none'; if (!resultsQuery) $('homebody').style.display = 'block';
   syncSheet();
 }
@@ -1596,7 +1888,7 @@ function endTrip() {
 // Show my position: back to north-up and flat as well, at least street level (HomeMap.centerOnMe).
 function centerOnMe() {
   const r = riderCoord(); if (!r) return;
-  map.easeTo({ center: [r.lon, r.lat], bearing: 0, pitch: 0, zoom: Math.max(map.getZoom(), 15), duration: 600 });
+  cam.easeTo({ center: [r.lon, r.lat], bearing: 0, pitch: 0, zoom: Math.max(cam.zoom(), 15), duration: 600 });
 }
 $('dstart').onclick = () => log('start: ' + nav.command('start'));
 for (const b of document.querySelectorAll('#dashctl [data-cmd]')) b.onclick = () => log(b.dataset.cmd + ': ' + nav.command(b.dataset.cmd));
@@ -1629,9 +1921,17 @@ $('optHwy').onclick = toggleHwy; $('swHwy').onclick = toggleHwy;
 applyRouteOpts();
 // Google routing key (WaypointSettings googleKey): the script reads it as Prefs "googleKey".
 $('gkey').value = NavHost.getPref('googleKey') || '';
-$('gkey').oninput = () => NavHost.setPref('googleKey', $('gkey').value.trim());
+let gKeyT = null;
+$('gkey').oninput = () => { NavHost.setPref('googleKey', $('gkey').value.trim()); clearTimeout(gKeyT); gKeyT = setTimeout(gSync, 1000); };
+// Phone map (Settings): Google's map by default; Waypoint's own map when chosen, offline or without a key.
+function applyPhoneMap(v) { ls.wpPhoneMap = v; document.querySelectorAll('#phonemap button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); gSync(); }
+document.querySelectorAll('#phonemap button').forEach(b => b.onclick = () => applyPhoneMap(b.dataset.v));
+window.addEventListener('online', gSync); window.addEventListener('offline', gSync);
 $('setdl').onclick = () => nav.downloadMap();
-function setDark(d) { if (d === dark) return; dark = d; document.body.classList.toggle('dark', dark); map.setStyle(dark ? NIGHT : DAY, { diff: false }); }
+function setDark(d) {
+  if (d === dark) return; dark = d; document.body.classList.toggle('dark', dark); map.setStyle(dark ? NIGHT : DAY, { diff: false });
+  if (G.on) { gDestroy(); gCreate(); }   // Google's colour scheme is fixed when its map is made
+}
 $('dark').onclick = () => applyTheme(dark ? 'light' : 'dark');
 // Appearance: Automatic (follows the system / this browser) / Light / Dark; the phone map follows it.
 function applyTheme(v) {
@@ -1640,10 +1940,11 @@ function applyTheme(v) {
 }
 document.querySelectorAll('#theme button').forEach(b => b.onclick = () => applyTheme(b.dataset.v));
 applyTheme(ls.wpTheme || 'auto');
+applyPhoneMap(ls.wpPhoneMap || 'google');
 $('setupd').onclick = () => { const r = $('setupdres'); r.style.display = ''; r.firstChild.textContent = 'Downloading…';
   setTimeout(() => { r.firstChild.textContent = 'Updated ✓ (' + new Date().toTimeString().slice(0, 5) + ')'; }, 1200); };
 $('ride').onclick = () => { simulate = !simulate; $('ride').textContent = 'Simulated ride: ' + (simulate ? 'on' : 'off'); };
-$('here').onclick = () => navigator.geolocation.getCurrentPosition(p => { $('pos').value = p.coords.latitude.toFixed(5) + ',' + p.coords.longitude.toFixed(5); feedPos(); map.easeTo({ center: [p.coords.longitude, p.coords.latitude] }); }, e => log('location: ' + e.message));
+$('here').onclick = () => navigator.geolocation.getCurrentPosition(p => { $('pos').value = p.coords.latitude.toFixed(5) + ',' + p.coords.longitude.toFixed(5); feedPos(); cam.easeTo({ center: [p.coords.longitude, p.coords.latitude] }); }, e => log('location: ' + e.message));
 // ---- navigation view: follow camera (heading-up, flat by default, arrow low on the screen), turn card, "Then" box,
 // speed, street bubble
 const TURN_ICON = { LEFT: 'turn_left', RIGHT: 'turn_right', SLIGHT_LEFT: 'turn_slight_left', SLIGHT_RIGHT: 'turn_slight_right',
@@ -1660,7 +1961,7 @@ const fmtDist = m => m < 1000 ? (m < 100 ? Math.max(10, Math.round(m / 10) * 10)
 function navCam(p) {
   const pitch = navPitch, zoom = navZoom;
   const mpp = 40075016.686 * Math.cos(p.lat * Math.PI / 180) / (512 * Math.pow(2, zoom));   // metres per pixel at that zoom
-  const below = map.getContainer().clientHeight * 0.22;
+  const below = cam.height() * 0.22;
   const ahead = below * mpp / Math.cos(pitch * Math.PI / 180) * (pitch > 1 ? 0.8 : 1);
   const h = p.hd * Math.PI / 180;
   const lat = p.lat + ahead * Math.cos(h) / 111320, lon = p.lon + ahead * Math.sin(h) / (111320 * Math.cos(p.lat * Math.PI / 180));
@@ -1685,9 +1986,11 @@ function navFrame() {
   const p = navPose(performance.now()); if (!p) return;
   if (!navArrow) navArrow = new maplibregl.Marker({ element: arrowEl(), rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat([p.lon, p.lat]).addTo(map);
   navArrow.setLngLat([p.lon, p.lat]).setRotation(p.hd);
+  gArrow(p);
   if (!navFollow || navAdjusting || navHold || performance.now() < navBusyUntil) return;
+  if (G.on) gAdopt();
   if (navResumeGlide) { navResumeGlide = false; navGlide(350); return; }   // after a tilt / zoom: glide back onto the rider
-  map.jumpTo(navCam(p));
+  cam.jumpTo(navCam(p));
 }
 requestAnimationFrame(navFrame);
 // Glide into the navigation camera (Start, Re-centre), then the per-frame follow takes over.
@@ -1695,14 +1998,14 @@ function navGlide(ms) {
   const p = navPose(performance.now()); if (!p) return;
   setNavFollow(true);
   navBusyUntil = performance.now() + ms + 50;
-  map.easeTo({ ...navCam(p), duration: ms, essential: true });
+  cam.easeTo({ ...navCam(p), duration: ms, essential: true });
 }
 function setNavFollow(on) { navFollow = on; $('recenter').style.display = on || !navMode ? 'none' : 'flex'; }
 let doneKey = '', doneAt = 0;
 function updateDone(ni) {
-  const src = map.getSource('wp-done'), sel = map.getSource('wp-sel'); if (!src || !sel) return;
+  const src = map.getSource('wp-done'), sel = map.getSource('wp-sel'); if ((!src || !sel) && !G.on) return;
   const r = ((overlay.routes || [])[overlay.sel]) || [];
-  if (!ni.nav || r.length < 2 || !(ni.along > 0)) { if (doneKey) { doneKey = ''; src.setData({ type: 'FeatureCollection', features: [] }); } return; }
+  if (!ni.nav || r.length < 2 || !(ni.along > 0)) { if (doneKey) { doneKey = ''; if (src) src.setData({ type: 'FeatureCollection', features: [] }); gCut(null, null); } return; }
   // re-cutting re-lays out the whole line: at most once a second, not while the map is being moved (HomeMap.updateDone)
   const now = performance.now();
   if (doneKey && (now - doneAt < 1000 || !navFollow || navAdjusting)) return;
@@ -1714,15 +2017,18 @@ function updateDone(ni) {
   const cut = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
   const key = i + ':' + f.toFixed(2); if (key === doneKey) return; doneKey = key; doneAt = now;
   const ll = q => [q[1], q[0]];
-  src.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: r.slice(0, i + 1).map(ll).concat([ll(cut)]) } });
-  sel.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: [ll(cut)].concat(r.slice(i + 1).map(ll)) } });
+  if (src && sel) {
+    src.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: r.slice(0, i + 1).map(ll).concat([ll(cut)]) } });
+    sel.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: [ll(cut)].concat(r.slice(i + 1).map(ll)) } });
+  }
+  gCut(r.slice(0, i + 1).concat([cut]), [cut].concat(r.slice(i + 1)));
 }
 function navTick() {
   if (!nav) return;
   let ni; try { ni = JSON.parse(nav.navInfo()); } catch (e) { return; }
   if (ni.nav && !navMode && ni.lat != null) enterNav(ni); else if (!ni.nav && navMode) leaveNav();
   if (!navMode || ni.lat == null) return;
-  const hd = ni.heading >= 0 ? ni.heading : (navTo ? navTo.hd : map.getBearing());
+  const hd = ni.heading >= 0 ? ni.heading : (navTo ? navTo.hd : cam.bearing());
   const now = performance.now(), cur = navPose(now);
   if (!navTo || Math.abs(ni.lat - navTo.lat) > 1e-7 || Math.abs(ni.lon - navTo.lon) > 1e-7 || Math.abs(hd - navTo.hd) > 0.5) {
     navFrom = cur ? { ...cur, t: now - 100 } : null; navTo = { lat: ni.lat, lon: ni.lon, hd, t: now };
@@ -1757,7 +2063,8 @@ function navTick() {
         streetBub.getElement().innerHTML = '<span class="ic"><span class="ms"></span></span><span></span>';
         streetBub.getElement().querySelector('.ms').textContent = TURN_ICON[t.type] || 'straight'; streetBub.getElement().children[1].textContent = t.street;
       }
-    } else if (streetBub) { streetBub.remove(); streetBub = null; }
+      gStreet(t);
+    } else { if (streetBub) { streetBub.remove(); streetBub = null; } gStreet(null); }
   }
   if (ni.remainS != null) {
     const min = Math.max(1, Math.round(ni.remainS / 60)), eta = new Date(Date.now() + ni.remainS * 1000);
@@ -1768,7 +2075,7 @@ function navTick() {
 function enterNav(ni) {
   navMode = true; document.body.classList.add('navmode'); setNavFollow(true);
   navPitch = 0; navZoom = 17; navAdjusting = false; navResumeGlide = false;   // every trip starts flat (2-D)
-  me.getElement().style.display = 'none';
+  me.getElement().style.display = 'none'; if (G.me) G.me.content.style.display = 'none';
   navTo = { lat: ni.lat, lon: ni.lon, hd: ni.heading >= 0 ? ni.heading : 0, t: performance.now() }; navFrom = null;
   navGlide(1400);   // fly from the overview into the navigation view (no jump)
 }
@@ -1777,9 +2084,10 @@ function leaveNav() {
   document.body.classList.remove('navmode'); setNavFollow(true);
   if (navArrow) { navArrow.remove(); navArrow = null; }
   if (streetBub) { streetBub.remove(); streetBub = null; }
+  gArrow(null); gStreet(null);
   navFrom = navTo = null;
-  me.getElement().style.display = '';
-  map.easeTo({ pitch: 0, bearing: 0, zoom: 15, center: me.getLngLat(), padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 900 });
+  me.getElement().style.display = ''; if (G.me) G.me.content.style.display = '';
+  cam.easeTo({ pitch: 0, bearing: 0, zoom: 15, center: me.getLngLat(), padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 900 });
 }
 $('nvend').onclick = () => endTrip();
 $('recenter').onclick = () => navGlide(700);
