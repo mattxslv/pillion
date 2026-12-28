@@ -14,22 +14,23 @@ import json
 import sys
 
 # DAY: colours sampled from a Google Maps phone screenshot (Quezon City, Dec 2026): pale grey land, light
-# grey-blue streets and avenues without outlines, blue-grey highways (motorway / trunk), mint parks, pale yellow
+# grey-blue streets without outlines, blue-grey highways and main avenues, mint parks, pale yellow
 # commercial areas, pink hospitals, grey campuses. NIGHT: DashTheme.NIGHT (navcore DashTheme.kt).
 DAY = dict(bg="#F5F3F3", minor="#D8E0E7", major="#D3DCE5", casing="#D8E0E7", path="#E4E9EE",
-           highway="#8AA4C0", highway_casing="#7C97B5", commercial="#F8F0DE",
+           highway="#8AA4C0", highway_casing="#7C97B5", secondary="#AFC0D3", commercial="#F8F0DE",
            building="#E9EAEE", park="#C3F1D5", wood="#B7EBCB", water="#90DAEE", label="#525960",
            halo="rgba(255,255,255,0.96)", plaza="#EFECEC", rail="#C9CFD8", boundary="#B9A9C9",
            residential="#F5F3F3", school="#EFECEC", hospital="#FCE8E6", sand="#F3EFE3", major_label="#3D4F5E")
 NIGHT = dict(bg="#1C3B5A", minor="#6579AC", major="#7B88AE", casing="#4D5F8C", path="#3D5A77",
-             highway="#7B88AE", highway_casing="#4D5F8C", commercial="#1F405F",
+             highway="#7B88AE", highway_casing="#4D5F8C", secondary="#7B88AE", commercial="#1F405F",
              building="#264B6E", park="#1E4350", wood="#1A3C48", water="#12304F", label="#FFFFFF",
              halo="rgba(28,59,90,0.9)", plaza="#2A4A6A", rail="#4A6283", boundary="#6A6A9A",
              residential="#1F405F", school="#22425F", hospital="#2E4560", sand="#294866", major_label="#FFFFFF")
 
 MAJOR = ("motorway", "trunk_primary", "trunk", "primary")
-# Google colours highways (motorway, trunk) blue-grey and draws primary roads like the other avenues.
-HIGHWAY_CLASSES = ["motorway", "trunk"]
+# Like Google: highways and main avenues (motorway, trunk, primary: EDSA, Commonwealth, Quezon Ave) blue-grey,
+# secondary avenues (Luzon Ave, Tandang Sora) a lighter blue-grey, tertiary and smaller streets light grey.
+HIGHWAY_CLASSES = ["motorway", "trunk", "primary"]
 DROP = {"building-3d", "road_area_pattern", "natural_earth",
         "road_one_way_arrow", "road_one_way_arrow_opposite"}
 # place / building names one zoom earlier than liberty (like Google Maps); collisions keep them readable
@@ -131,6 +132,8 @@ def recolour(style, p):
                     paint["line-color"] = hw
                 elif "trunk_primary" in lid:
                     paint["line-color"] = ["match", ["get", "class"], HIGHWAY_CLASSES, hw, other]
+                elif "secondary_tertiary" in lid and not casing:
+                    paint["line-color"] = ["match", ["get", "class"], "secondary", p["secondary"], p["major"]]
                 elif casing:
                     paint["line-color"] = p["casing"]
                 elif any(m in lid for m in MAJOR):
