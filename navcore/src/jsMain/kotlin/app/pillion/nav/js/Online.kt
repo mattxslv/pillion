@@ -148,6 +148,42 @@ object Online {
         }
     }
 
+    class StreetHit(val name: String, val pos: LatLng, val area: String, val id: String)
+    private val ROAD_VALUES = setOf("residential", "primary", "secondary", "tertiary", "unclassified", "service", "living_street",
+        "trunk", "primary_link", "secondary_link", "tertiary_link", "road", "pedestrian", "track")
+    private val STREET_SUFFIX = setOf("street", "st", "avenue", "ave", "road", "rd", "drive", "dr", "lane", "ln", "boulevard", "blvd",
+        "extension", "ext", "highway", "hwy", "kalye", "daan", "corner", "cor")
+    private fun streetCore(s: String) = PlaceText.tokens(s).filter { it !in STREET_SUFFIX }
+
+    /**
+     * A ROAD named [street] (Photon, OpenStreetMap roads only): the same words apart from Street / Drive / St,
+     * nearest to [near]. For addresses whose house is not mapped: the street beats the subdivision's centre.
+     */
+    fun streetNamed(street: String, town: String, near: LatLng?, cb: (StreetHit?) -> Unit) {
+        val want = streetCore(street)
+        if (want.isEmpty()) { cb(null); return }
+        var url = "${photon}api/?limit=15&osm_tag=highway&q=${enc(listOf(street, town).filter { it.isNotEmpty() }.joinToString(", "))}"
+        if (near != null) url += "&lat=${near.lat}&lon=${near.lon}"
+        if (isDown(url)) { cb(null); return }
+        fetchWithin(url, 12_000) { body, code ->
+            markResult(url, code)
+            val hits = ArrayList<StreetHit>()
+            if (body != null && code == 200) try {
+                val fs = JSON.parse<dynamic>(body).features
+                for (i in 0 until (fs.length as Int)) {
+                    val p = fs[i].properties; val c = fs[i].geometry.coordinates
+                    if ((p.osm_value as String?) !in ROAD_VALUES) continue
+                    val nm = (p.name as String?) ?: continue
+                    if (streetCore(nm) != want) continue
+                    val pos = LatLng((c[1] as Number).toDouble(), (c[0] as Number).toDouble())
+                    if (!inPhilippines(pos)) continue
+                    hits += StreetHit(nm, pos, (p.city as String?) ?: (p.locality as String?) ?: "", osmId(p.osm_type as String?, p.osm_id))
+                }
+            } catch (e: Throwable) { NavHost.log("nav: Photon: bad reply") }
+            cb(if (near == null) hits.firstOrNull() else hits.minByOrNull { Geo.distance(near, it.pos) })
+        }
+    }
+
     /** Photon results for [query] near [near] (cb gets an empty list on any failure). */
     fun photonSearch(query: String, near: LatLng?, exact: Boolean = false, timeoutMs: Int = 12_000, cb: (List<Place>) -> Unit) =
         photonQuery(query, near, exact, timeoutMs) { list, _ -> cb(list) }

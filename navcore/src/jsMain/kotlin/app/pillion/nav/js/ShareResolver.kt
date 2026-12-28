@@ -56,6 +56,8 @@ object ShareResolver {
     var personal: List<PersonalPlace> = emptyList()
 
     private fun log(s: String) = NavHost.log("nav: share $s")
+    /** A name that is a house address: "73 Pablo Roman", "12-B Mabini St" (a number, then words). */
+    private val HOUSE_NAME = Regex("^\\d+[A-Za-z]?(-[A-Za-z0-9]+)?\\s+[^\\d\\s].*")
 
     // word -> anchor; null = "not a place". Only successful lookups are cached (a failure is never cached).
     private val anchorCache = HashMap<String, ShareCheck.Anchor?>()
@@ -285,7 +287,13 @@ object ShareResolver {
 
     private fun resolveNow(req: Request, near: LatLng?, alive: () -> Boolean, cbIn: (Outcome) -> Unit) {
         val qs = req.queries.map { it.trim() }.filter { it.isNotEmpty() && !app.pillion.nav.search.MapLinks.isPlaceholderName(it) }.distinct()
-        val address = req.address.trim()
+        // A share whose NAME is a house address (Google: "73 Pablo Roman" + "Executive Village, Las Piñas, ..."):
+        // the house number and street are in the name, so they belong in front of the address.
+        val address = req.address.trim().let { a ->
+            val n = req.name.trim()
+            if (a.isNotEmpty() && HOUSE_NAME.matches(n) && !HOUSE_NAME.matches(a.substringBefore(",").trim()) &&
+                !PlaceText.lowerFold(a).contains(PlaceText.lowerFold(n))) "$n, $a" else a
+        }
         val addr = if (address.isNotEmpty()) AddressText.parse(address) else null
         // Text that decides whether a branch is named: the name plus the street (or else the town) of the address.
         val requestText = listOf(req.name.ifEmpty { qs.firstOrNull()?.substringBefore(",") ?: "" },
@@ -388,6 +396,7 @@ object ShareResolver {
             return ms.none { it != null && it > 0 } && ms.any { it == 0 }
         }
         var fallbackWarm = false
+        var streetTried = false
         fun fallback() {
             if (!live()) return
             fellBack = true
@@ -407,7 +416,23 @@ object ShareResolver {
                     finish(listOf(c), "same address"); return
                 }
             }
-            // 2. The street itself (OpenStreetMap), the piece in the shared district when the street is long.
+            // 2a. A road of exactly that name (OpenStreetMap roads, "Pablo Roman" = "Pablo Roman Street", not
+            // "West Pablo Roman Drive" nor a bus stop called "Pablo Roman"), the piece nearest the shared town.
+            if (addr.street.isNotEmpty() && !streetTried) {
+                streetTried = true
+                Online.streetNamed(addr.street, addr.city.ifEmpty { addr.district }, townCentre ?: near) { hit ->
+                    if (!live()) return@streetNamed
+                    if (hit != null && !outsideHints(hit.pos)) {
+                        log("APPROXIMATE (the street, house not mapped): ${hit.name}, ${hit.area}")
+                        val c = DestCandidate("≈ ${hit.name}", hit.pos, PlaceKind.STREET, NameMatch.STREET_ONLY,
+                            listOf(SourceRef("osm", hit.id, hit.pos, "osm")), "street", hit.name, addr.city.ifEmpty { hit.area })
+                        finish(listOf(c), "street of the address"); return@streetNamed
+                    }
+                    fallback()
+                }
+                return
+            }
+            // 2b. The street itself (geocoder), the piece in the shared district when the street is long.
             val q = listOf(addr.number, addr.street).filter { it.isNotEmpty() }.joinToString(" ")
             val qd = if (addr.district.isNotEmpty()) "$q, ${addr.district}" else q
             Online.search(if (qd.isNotEmpty()) qd else address, townCentre) { pos, lbl ->
