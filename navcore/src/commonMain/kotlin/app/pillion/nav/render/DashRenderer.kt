@@ -2121,7 +2121,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         // white arrow. Grey when the GPS is lost.
         val night = t.name == "night"
         val discCol = if (lost) 0xB0DDE1E6.toInt() else if (night) 0xA82B6EBA.toInt() else 0xB8FFFFFF.toInt()
-        val arrow = if (lost) 0xFF7A8594.toInt() else if (night) 0xFFFFFFFF.toInt() else 0xFF0F53FE.toInt()
+        val arrow = if (lost) 0xFF7A8594.toInt() else if (night) 0xFFFFFFFF.toInt() else 0xFF1A73E8.toInt()   // day: the phone's navigation arrow blue
         disc(y, 22f, discCol)
         poly(floatArrayOf(0f, 13f, 0f, -13f), floatArrayOf(-15.5f, 12.5f, 5.5f, 12.5f), arrow)
     }
