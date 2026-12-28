@@ -183,8 +183,8 @@ struct HomeSearchPage: View {
                 } else {
                     ForEach(Array(session.suggestions.enumerated()), id: \.offset) { i, s in
                         row(icon: "mappin.and.ellipse", tint: nil, title: s.name,
-                            sub: [s.address, s.km >= 0 ? String(format: "%.1f km", s.km) : "", s.category].filter { !$0.isEmpty }.joined(separator: " · "),
-                            last: i == session.suggestions.count - 1) {
+                            sub: [s.address, s.category].filter { !$0.isEmpty }.joined(separator: " · "),
+                            last: i == session.suggestions.count - 1, km: s.km) {
                             typing.wrappedValue = false
                             // like Google Maps: a suggestion pins the place (card with Directions), it does not route yet
                             model.query = s.name; session.noteRecent(s.name)
@@ -204,7 +204,7 @@ struct HomeSearchPage: View {
                 ZStack { Circle().fill(bg).frame(width: 36, height: 36); Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundColor(fg) }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.system(size: 15, weight: .semibold)).foregroundColor(.primary)
-                    Text(sub).font(.caption).foregroundColor(.secondary).lineLimit(1).minimumScaleFactor(0.75)
+                    Text(sub).font(.caption).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }
@@ -214,13 +214,21 @@ struct HomeSearchPage: View {
         .buttonStyle(.plain)
     }
 
-    private func row(icon: String, tint: Color?, title: String, sub: String, last: Bool, action: @escaping () -> Void) -> some View {
+    /// A row: icon in a circle (with the distance under it, like Google Maps), title, sub line.
+    private func row(icon: String, tint: Color?, title: String, sub: String, last: Bool, km: Double? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(alignment: .center, spacing: 14) {
-                ZStack {
-                    Circle().fill(tint ?? Color(.secondarySystemBackground)).frame(width: 36, height: 36)
-                    Image(systemName: icon).font(.system(size: 15, weight: .medium)).foregroundColor(tint == nil ? .primary : .white)
+                VStack(spacing: 3) {
+                    ZStack {
+                        Circle().fill(tint ?? Color(.secondarySystemBackground)).frame(width: 36, height: 36)
+                        Image(systemName: icon).font(.system(size: 15, weight: .medium)).foregroundColor(tint == nil ? .primary : .white)
+                    }
+                    if let km = km, km >= 0 {
+                        Text(km < 10 ? String(format: "%.1f km", km) : String(format: "%.0f km", km))
+                            .font(.system(size: 11)).foregroundColor(.secondary).lineLimit(1).fixedSize()
+                    }
                 }
+                .frame(width: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.system(size: 16)).foregroundColor(.primary).fixedSize(horizontal: false, vertical: true)
                     if !sub.isEmpty { Text(sub).font(.system(size: 14)).foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true) }
@@ -231,7 +239,7 @@ struct HomeSearchPage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .overlay(last ? nil : Rectangle().fill(wpLine).frame(height: 0.5).padding(.leading, 66), alignment: .bottom)
+        .overlay(last ? nil : Rectangle().fill(wpLine).frame(height: 0.5).padding(.leading, 74), alignment: .bottom)
     }
 }
 
@@ -541,8 +549,12 @@ struct HomeHello: View {
     var body: some View {
         let line = model.helloLine
         VStack(alignment: .leading, spacing: 0) {
+            // greeting + its line as one block; the weather pill is centred on both lines
             HStack(alignment: .center) {
-                Text(model.greeting).font(.system(size: 24, weight: .bold)).tracking(-0.3)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(model.greeting).font(.system(size: 24, weight: .bold)).tracking(-0.3)
+                    Text(line.text).font(.system(size: 12, weight: line.rain ? .semibold : .regular)).foregroundColor(line.rain ? wpLink : .secondary)
+                }
                 Spacer()
                 Button { withAnimation { model.showWeatherHours.toggle() } } label: {
                     HStack(spacing: 6) {
@@ -563,7 +575,6 @@ struct HomeHello: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Weather")
             }
-            Text(line.text).font(.system(size: 12, weight: line.rain ? .semibold : .regular)).foregroundColor(line.rain ? wpLink : .secondary)
             if model.showWeatherHours, let w = model.weather {
                 VStack(spacing: 0) {
                     ForEach(Array(w.hours.enumerated()), id: \.offset) { _, h in

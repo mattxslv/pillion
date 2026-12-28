@@ -54,14 +54,16 @@
  .squick .ic { flex:none; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:var(--chip); color:var(--accent); }
  .squick .ic .ms { font-size:15px; font-weight:600; font-variation-settings:'FILL' 1; }
  .squick b { display:block; font-size:15px; font-weight:600; }
- .squick small { display:block; color:var(--sub); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:clip; }
+ .squick small { display:block; color:var(--sub); font-size:12px; overflow-wrap:anywhere; }
  .ssep { height:8px; background:var(--sheet); }
  .shead { font-size:15px; font-weight:600; padding:16px 16px 4px; }
  #sugg .hint { padding:10px 16px; }
  #sugg .hint.big { padding:16px; }
  /* search page rows (HomeSearchPage.row): icon in a 36 px circle, 16 / 14 px text, 0.5 px line inset 66 */
  .prow { position:relative; display:flex; align-items:center; gap:14px; padding:11px 16px; cursor:pointer; }
- .prow:not(:last-child)::after { content:''; position:absolute; left:66px; right:0; bottom:0; height:.5px; background:var(--line); }
+ .prow:not(:last-child)::after { content:''; position:absolute; left:74px; right:0; bottom:0; height:.5px; background:var(--line); }
+ .prow .lead { flex:none; width:44px; display:flex; flex-direction:column; align-items:center; gap:3px; }
+ .prow .km { font-size:11px; color:var(--sub); white-space:nowrap; }
  .prow .ic { flex:none; width:36px; height:36px; border-radius:50%; background:#f2f2f7; color:var(--text); display:flex; align-items:center; justify-content:center; }
  body.dark .prow .ic { background:#2c2c2e; }
  .prow .ic.pink, body.dark .prow .ic.pink { background:#e63b5c; color:#fff; }
@@ -106,8 +108,8 @@
  .chip b { display:block; font-size:15px; font-weight:600; }
  .chip b { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
  .chip small { display:block; color:var(--sub); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
- .hello { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:2px 0 0; }
- .hisub { margin:-2px 0 14px; }
+ .hello { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:2px 0 14px; }
+ .hisub { margin:0; }
  .hello .hi { font-size:24px; font-weight:700; letter-spacing:-.3px; }
  .hello .cap { font-size:13px; margin-top:2px; }
  .hisub.rain { color:#0a84ff; font-weight:600; }
@@ -272,7 +274,7 @@
  #ctxshade.on { display:block; }
  /* position: blue dot + translucent heading cone (where the phone points) */
  .medot { width:0; height:0; }
- .medot .cone { position:absolute; left:-36px; top:-36px; width:72px; height:72px; display:none; }
+ .medot .cone { position:absolute; left:-48px; top:-48px; width:96px; height:96px; display:none; }
  .medot .dot { position:absolute; left:-12px; top:-12px; box-sizing:border-box; width:24px; height:24px; border-radius:50%; background:#0a84ff; border:3px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.35); }
  #mappick .bar { position:absolute; left:12px; right:12px; bottom:28px; background:var(--card); border-radius:16px; padding:14px; box-shadow:0 4px 16px rgba(0,0,0,.25); pointer-events:auto; }
  #mappick .bar .t { font-weight:600; margin-bottom:4px; } #mappick .bar .cap { margin-bottom:10px; }
@@ -393,10 +395,9 @@
      </div>
     </div>
     <div class="hello">
-     <div class="hi" id="hi" style="min-width:0">Good evening</div>
+     <div style="min-width:0"><div class="hi" id="hi">Good evening</div><div class="cap hisub" id="hisub">Dash not connected</div></div>
      <button class="wx" id="wx" title="Weather"><span class="ms" id="wxic">cloud</span><span id="wxt">–°</span></button>
     </div>
-    <div class="cap hisub" id="hisub">Dash not connected</div>
     <div id="wxpop"></div>
     <div id="chips"></div>
     <h4>Nearby</h4>
@@ -591,9 +592,9 @@ const map = new maplibregl.Map({ container: 'map', style: DAY, center: [pos()[1]
 // Position: blue dot + translucent cone where the phone points (showsUserHeadingIndicator); hidden while navigating.
 function meEl() {
   const d = document.createElement('div'); d.className = 'medot';
-  d.innerHTML = '<svg class="cone" viewBox="0 0 72 72"><defs><radialGradient id="mecone" cx="36" cy="36" r="36" gradientUnits="userSpaceOnUse">' +
+  d.innerHTML = '<svg class="cone" viewBox="0 0 96 96"><defs><radialGradient id="mecone" cx="48" cy="48" r="46" gradientUnits="userSpaceOnUse">' +
     '<stop offset="0.2" stop-color="#0a84ff" stop-opacity="0.45"/><stop offset="1" stop-color="#0a84ff" stop-opacity="0"/></radialGradient></defs>' +
-    '<path d="M36 36 L18 4.8 A36 36 0 0 1 54 4.8 Z" fill="url(#mecone)"/></svg><div class="dot"></div>';
+    '<path d="M38 44 L18.4 12.8 A46 46 0 0 1 77.6 12.8 L58 44 Z" fill="url(#mecone)"/></svg><div class="dot"></div>';
   return d;
 }
 const me = new maplibregl.Marker({ element: meEl(), rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat([pos()[1], pos()[0]]).addTo(map);
@@ -1100,10 +1101,12 @@ function suggest() {
   }); }, 450);
 }
 // A row of the search page: icon in a 36 px circle (grey, or pink with a white heart), title, optional sub line.
-function prow(icon, title, sub, onPick, pink) {
+// A row: icon in a circle (with the distance under it, like Google Maps), title, sub line.
+function prow(icon, title, sub, onPick, pink, km) {
   const d = document.createElement('div'); d.className = 'prow';
-  d.innerHTML = '<span class="ic' + (pink ? ' pink' : '') + '"><span class="ms"></span></span><div class="tx"><div></div><small></small></div>';
+  d.innerHTML = '<span class="lead"><span class="ic' + (pink ? ' pink' : '') + '"><span class="ms"></span></span></span><div class="tx"><div></div><small></small></div>';
   d.querySelector('.ms').textContent = icon; d.querySelector('.tx div').textContent = title;
+  if (km != null && km >= 0) { const k = document.createElement('span'); k.className = 'km'; k.textContent = km < 10 ? km.toFixed(1) + ' km' : Math.round(km) + ' km'; d.querySelector('.lead').appendChild(k); }
   if (sub) d.querySelector('small').textContent = sub; else d.querySelector('small').remove();
   d.onmousedown = e => { e.preventDefault(); onPick(); };
   return d;
@@ -1153,10 +1156,10 @@ function showList(list, v, done) {
   const g = document.createElement('div');
   for (const s of list) {
     // like Google Maps: a suggestion pins the place (card with Directions), it does not route yet
-    g.appendChild(prow('pin_drop', s.name, [s.address, s.km >= 0 ? s.km.toFixed(1) + ' km' : '', s.category].filter(Boolean).join(' · '), () => {
+    g.appendChild(prow('pin_drop', s.name, [s.address, s.category].filter(Boolean).join(' · '), () => {
       setQuery(s.name); $('q').blur(); box.style.display = 'none'; addRecent(s.name);
       openPlace(s.lat, s.lon, s.name, s.category || '', s.address || '');
-    }));
+    }, false, s.km));
   }
   box.appendChild(g);
 }
@@ -1809,8 +1812,8 @@ function showHello() {
   if (wx && wx.current) {
     const [kind] = WMO(wx.current.weather_code), probs = (wx.hourly && wx.hourly.precipitation_probability) || [];
     const maxP = Math.max(0, ...probs.slice(0, 2));
-    if (kind === 'rain' || kind === 'storm') { text = 'Raining now — ride carefully'; rain = true; }
-    else if (maxP >= 50) { text = 'Rain likely within 2 hours (' + maxP + '%) — bring a raincoat'; rain = true; }
+    if (kind === 'rain' || kind === 'storm') { text = 'Raining now, ride carefully'; rain = true; }
+    else if (maxP >= 50) { text = 'Rain likely within 2 hours (' + maxP + '%), bring a raincoat'; rain = true; }
   }
   const sub = $('hisub');
   if (sub.textContent !== text) sub.textContent = text;

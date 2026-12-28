@@ -303,6 +303,12 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         failed = true
     }
 
+    /// Our own position puck: blue dot + wide Google-Maps-like cone (where the phone points).
+    func mapView(_ mapView: MLNMapView, viewFor annotation: MLNAnnotation) -> MLNAnnotationView? {
+        guard annotation is MLNUserLocation else { return nil }
+        return WaypointPuck(frame: CGRect(x: 0, y: 0, width: 96, height: 96))
+    }
+
     func mapView(_ mapView: MLNMapView, didUpdate userLocation: MLNUserLocation?) {
         guard !centeredOnUser, let c = userLocation?.location?.coordinate else { return }
         centeredOnUser = true
@@ -837,5 +843,55 @@ struct HomeMapContainer: View {
                     .onDisappear { dest.setMapVisible(false) }
             }
         }
+    }
+}
+
+/// Position puck like Google Maps: a blue dot with a white ring and a wide translucent cone that starts at the
+/// sides of the dot and fades out, turned to where the phone points (same shape as phonejs/home.html meEl).
+final class WaypointPuck: MLNUserLocationAnnotationView {
+    private let cone = UIImageView(image: WaypointPuck.coneImage)
+    private let dot = UIView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        cone.frame = bounds
+        cone.isHidden = true
+        addSubview(cone)
+        dot.frame = CGRect(x: bounds.midX - 12, y: bounds.midY - 12, width: 24, height: 24)
+        dot.backgroundColor = UIColor(hex: 0x0A84FF)
+        dot.layer.cornerRadius = 12
+        dot.layer.borderWidth = 3
+        dot.layer.borderColor = UIColor.white.cgColor
+        dot.layer.shadowColor = UIColor.black.cgColor
+        dot.layer.shadowOpacity = 0.35
+        dot.layer.shadowRadius = 2
+        dot.layer.shadowOffset = CGSize(width: 0, height: 1)
+        addSubview(dot)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func update() {
+        guard let map = mapView, let h = userLocation?.heading, h.headingAccuracy >= 0 else { cone.isHidden = true; return }
+        let deg = h.trueHeading >= 0 ? h.trueHeading : h.magneticHeading
+        cone.isHidden = false
+        cone.transform = CGAffineTransform(rotationAngle: CGFloat((deg - map.direction) * .pi / 180))
+    }
+
+    /// 96 x 96 pt, centre = the position: from the dot's sides (x 38 / 58, y 44) out to an arc of radius 46.
+    static let coneImage: UIImage = UIGraphicsImageRenderer(size: CGSize(width: 96, height: 96)).image { ctx in
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: 38, y: 44))
+        path.addLine(to: CGPoint(x: 18.4, y: 12.8))
+        path.addArc(withCenter: CGPoint(x: 48, y: 48), radius: 46, startAngle: CGFloat(-130 * Double.pi / 180),
+                    endAngle: CGFloat(-50 * Double.pi / 180), clockwise: true)
+        path.addLine(to: CGPoint(x: 58, y: 44))
+        path.close()
+        path.addClip()
+        let blue = UIColor(hex: 0x0A84FF)
+        let colors = [blue.withAlphaComponent(0.45).cgColor, blue.withAlphaComponent(0.45).cgColor, blue.withAlphaComponent(0).cgColor] as CFArray
+        guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 0.2, 1]) else { return }
+        ctx.cgContext.drawRadialGradient(g, startCenter: CGPoint(x: 48, y: 48), startRadius: 0, endCenter: CGPoint(x: 48, y: 48),
+                                         endRadius: 46, options: [])
     }
 }

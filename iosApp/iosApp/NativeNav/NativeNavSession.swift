@@ -1201,7 +1201,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             #endif
             guard let next = c else {
                 if !waitingLogged { waitingLogged = true; navLog("waiting for bike (\(accs.count) accessories)") }
-                setStatus("waiting for bike — dash in NAV mode, StreetCross closed, mirroring stopped")
+                setStatus("waiting for bike: dash in NAV mode, StreetCross closed, mirroring stopped")
                 lock.lock(); let st = appState; let seen = lastDashSeen; let awake = awakeUntil; lock.unlock()
                 let onScreen = st == "foreground" || st == "unlocked"
                 if onScreen {

@@ -476,9 +476,9 @@ final class HomeModel: ObservableObject {
     var helloLine: (text: String, rain: Bool) {
         if let w = weather {
             let kind = Self.weatherKind(w.code).kind
-            if kind == "rain" || kind == "storm" { return ("Raining now — ride carefully", true) }
+            if kind == "rain" || kind == "storm" { return ("Raining now, ride carefully", true) }
             let p = w.hours.prefix(2).map { $0.rain }.max() ?? 0
-            if p >= 50 { return ("Rain likely within 2 hours (\(p)%) — bring a raincoat", true) }
+            if p >= 50 { return ("Rain likely within 2 hours (\(p)%), bring a raincoat", true) }
         }
         let s = session.status.lowercased()
         let connected = s.contains("stream") || s.contains("frames") || s.contains("connected")
