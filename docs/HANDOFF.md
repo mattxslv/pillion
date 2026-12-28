@@ -73,6 +73,9 @@ Their preferences (learned the hard way):
 - No paid APIs, subscriptions, accounts or charges without telling the owner the exact cost and getting their
   explicit OK. Current free services: OpenFreeMap tiles, Photon, Nominatim, Valhalla (public), Overpass,
   Open-Meteo, Esri basemap tiles (dash overview). Keep all attributions (Settings > About, map credit).
+  Approved by the owner 2026-12-28 (told the cost: $15 per 1,000 after 1,000 free a month): optional Google Routes
+  API (TWO_WHEELER, traffic-aware) with the owner's own key entered in Settings, never in the repo or the IPA;
+  Valhalla stays the fallback. The owner knows Google's terms restrict this use and chose to accept the risk.
 - Never commit signing certificates, provisioning profiles or secrets.
 - Don't claim something works on the bike unless the owner tested it physically.
 

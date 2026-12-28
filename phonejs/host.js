@@ -16,6 +16,12 @@ globalThis.NavHost = {
   fetch(url, cb) {
     fetch(url).then(async r => cb(await r.text(), r.status)).catch(e => { log('fetch error ' + e); cb(null, 0); });
   },
+  post(url, body, headers, cb) {
+    fetch(url, { method: 'POST', body, headers: JSON.parse(headers) }).then(async r => cb(await r.text(), r.status)).catch(e => { log('post error ' + e); cb(null, 0); });
+  },
+  // Settings kept across reloads (the phone keeps them in UserDefaults).
+  getPref(k) { return localStorage.getItem('wpPref.' + k); },
+  setPref(k, v) { localStorage.setItem('wpPref.' + k, v); },
   // Offline map files, kept in memory for this page (the phone keeps them on disk). Compressed cells are
   // unpacked when a part finishes downloading, because the browser has no synchronous inflate.
   fileSize(n) { return mapFiles.has(n) ? mapFiles.get(n).byteLength : -1; },

@@ -15,6 +15,7 @@ import app.pillion.nav.route.ArrivalCheck
 import app.pillion.nav.route.ArrivalInput
 import app.pillion.nav.route.Lane
 import app.pillion.nav.route.Maneuver
+import app.pillion.nav.route.ManeuverType
 import app.pillion.nav.route.Route
 import app.pillion.nav.route.SnappedEdge
 import app.pillion.nav.route.ValhallaFixture
@@ -29,6 +30,8 @@ import app.pillion.nav.search.ShareCheck
  *  - Photon: place search, also used for search-as-you-type (fair use)
  *  - Valhalla (FOSSGIS public server): motorcycle routing
  *  - Overpass: road data along the route corridor (for drawing the map and offline rerouting)
+ * Optional, paid, owner-approved 2026-12-28: Google Routes API (two-wheeler, traffic-aware) when the rider has
+ * entered a key in Settings; Valhalla is the fallback whenever there is no key or Google fails.
  * Requests go through [NavHost.fetch] (async, Swift URLSession); callbacks run on the script queue.
  */
 object Online {
@@ -292,6 +295,116 @@ object Online {
                arrival: ArrivalCandidate? = null, cb: (List<Route>, String) -> Unit) {
         val arr = arrival ?: Arrival.plan(ArrivalInput(to)).chosen
         val end = LatLng(arr.lat, arr.lon)
+        val key = googleKey()
+        if (key == null) { valhallaRoutes(from, headingDeg, alternates, via, arr, end, cb); return }
+        googleRoutes(key, from, end, headingDeg, via) { rs, msg ->
+            if (rs.isEmpty()) {
+                NavHost.log("nav: Google routing failed ($msg): free routing instead")
+                valhallaRoutes(from, headingDeg, alternates, via, arr, end, cb)
+            } else cb(if (alternates > 0) rs.take(alternates + 1) else rs.take(1), "ok")
+        }
+    }
+
+    /** The rider's Google Routes API key (Settings, kept on the phone), or null: Valhalla only. */
+    private fun googleKey(): String? {
+        if (!(js("typeof NavHost.post === 'function'") as Boolean)) return null
+        return Prefs.get("googleKey")?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * Google Routes API computeRoutes: TWO_WHEELER (the Google Maps motorcycle tab), traffic-aware, the same
+     * avoid tolls / expressways options. Alternatives are always asked for (same price) and sorted by time, so
+     * the first route is the fastest, like the one picked in Google Maps. Google gives no lane data.
+     */
+    private fun googleRoutes(key: String, from: LatLng, end: LatLng, headingDeg: Double?, via: List<LatLng>,
+                             cb: (List<Route>, String) -> Unit) {
+        fun point(p: LatLng, extra: String = "") = """{"location":{"latLng":{"latitude":${p.lat},"longitude":${p.lon}}$extra}}"""
+        val h = if (headingDeg != null) ""","heading":${((headingDeg.toInt() % 360) + 360) % 360}""" else ""
+        val mid = if (via.isEmpty()) "" else
+            ""","intermediates":[${via.joinToString(",") { """{"via":true,${point(it).drop(1).dropLast(1)}}""" }}]"""
+        // Google refuses alternatives with intermediate points.
+        val alt = if (via.isEmpty()) ""","computeAlternativeRoutes":true""" else ""
+        val body = """{"origin":${point(from, h)},"destination":${point(end)}$mid,"travelMode":"TWO_WHEELER",""" +
+            """"routingPreference":"TRAFFIC_AWARE"$alt,"routeModifiers":{"avoidTolls":$avoidTolls,"avoidHighways":$avoidHighways},""" +
+            """"languageCode":"en","units":"METRIC"}"""
+        val fields = "routes.duration,routes.polyline.encodedPolyline,routes.legs.steps.startLocation," +
+            "routes.legs.steps.navigationInstruction,routes.travelAdvisory.tollInfo"
+        val headers = """{"Content-Type":"application/json","X-Goog-Api-Key":${JSON.stringify(key)},"X-Goog-FieldMask":"$fields"}"""
+        NavHost.post("https://routes.googleapis.com/directions/v2:computeRoutes", body, headers) { text, code ->
+            if (text == null) { cb(emptyList(), "no connection"); return@post }
+            val j = try { JSON.parse<dynamic>(text) } catch (e: Throwable) { null }
+            if (j == null || code != 200) { cb(emptyList(), "HTTP $code ${j?.error?.status ?: ""} ${j?.error?.message ?: ""}".trim()); return@post }
+            val list = j.routes
+            if (list == undefined || (list.length as Int) == 0) { cb(emptyList(), "no route"); return@post }
+            val out = ArrayList<Route>()
+            for (i in 0 until (list.length as Int)) {
+                try { out += parseGoogle(list[i], end) } catch (e: Throwable) { NavHost.log("nav: bad Google route: ${e.message}") }
+            }
+            out.sortBy { it.durationS ?: Double.MAX_VALUE }
+            NavHost.log("nav: Google routes: ${out.size} (${out.joinToString { "${(it.length / 100).toInt() / 10.0} km ${((it.durationS ?: 0.0) / 60).toInt()} min" }})")
+            cb(out, if (out.isEmpty()) "unreadable answer" else "ok")
+        }
+    }
+
+    private val googleOnto = Regex(" onto (.+)$")
+    private val googleOn = Regex(" on (.+?)(?: toward .*)?$")
+    private val googleExit = Regex("take the (\\d+)(?:st|nd|rd|th) exit")
+
+    fun parseGoogle(r: dynamic, requestedEnd: LatLng): Route {
+        val poly = Polyline(decodePolyline(r.polyline.encodedPolyline as String, 1e5))
+        val ms = ArrayList<Maneuver>()
+        var prevAlong = 0.0
+        var arriveType = ManeuverType.ARRIVE
+        val legs = r.legs
+        for (li in 0 until (legs.length as Int)) {
+            val steps = legs[li].steps ?: continue
+            for (k in 0 until (steps.length as Int)) {
+                val st = steps[k]
+                val ni = st.navigationInstruction
+                val text = ((ni?.instructions as String?) ?: "").split("\n")
+                val first = text.first().trim()
+                if (text.any { it.contains("Destination will be on the right") }) arriveType = ManeuverType.ARRIVE_RIGHT
+                if (text.any { it.contains("Destination will be on the left") }) arriveType = ManeuverType.ARRIVE_LEFT
+                val type = if (ms.isEmpty()) ManeuverType.DEPART else googleType(ni?.maneuver as String?)
+                val loc = st.startLocation?.latLng
+                val along = if (ms.isEmpty() || loc == undefined) 0.0 else
+                    poly.project(LatLng((loc.latitude as Number).toDouble(), (loc.longitude as Number).toDouble()), prevAlong).along
+                prevAlong = along
+                val street = (googleOnto.find(first) ?: googleOn.find(first))?.groupValues?.get(1)?.trim() ?: ""
+                val exit = googleExit.find(first)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                ms += Maneuver(along, type, street, first, exit)
+            }
+        }
+        if (ms.isEmpty()) ms += Maneuver(0.0, ManeuverType.DEPART, "", "Depart")
+        ms += Maneuver(poly.length, arriveType, "", "Arrive at your destination")
+        val secs = (r.duration as String?)?.removeSuffix("s")?.toDoubleOrNull()
+        val route = Route(poly, ms, durationS = secs, source = "google")
+        route.hasToll = r.travelAdvisory?.tollInfo != undefined
+        route.optionsMatter = true
+        route.snapM = Geo.distance(requestedEnd, poly.points.last())
+        return route
+    }
+
+    private fun googleType(m: String?): ManeuverType = when (m) {
+        "TURN_SLIGHT_LEFT" -> ManeuverType.SLIGHT_LEFT
+        "TURN_SLIGHT_RIGHT" -> ManeuverType.SLIGHT_RIGHT
+        "TURN_LEFT" -> ManeuverType.LEFT
+        "TURN_RIGHT" -> ManeuverType.RIGHT
+        "TURN_SHARP_LEFT" -> ManeuverType.SHARP_LEFT
+        "TURN_SHARP_RIGHT" -> ManeuverType.SHARP_RIGHT
+        "UTURN_LEFT" -> ManeuverType.UTURN_LEFT
+        "UTURN_RIGHT" -> ManeuverType.UTURN_RIGHT
+        "RAMP_LEFT" -> ManeuverType.EXIT_LEFT
+        "RAMP_RIGHT" -> ManeuverType.EXIT_RIGHT
+        "FORK_LEFT" -> ManeuverType.KEEP_LEFT
+        "FORK_RIGHT" -> ManeuverType.KEEP_RIGHT
+        "ROUNDABOUT_LEFT", "ROUNDABOUT_RIGHT" -> ManeuverType.ROUNDABOUT
+        "FERRY", "FERRY_TRAIN" -> ManeuverType.FERRY
+        else -> ManeuverType.CONTINUE
+    }
+
+    private fun valhallaRoutes(from: LatLng, headingDeg: Double?, alternates: Int, via: List<LatLng>,
+                               arr: ArrivalCandidate, end: LatLng, cb: (List<Route>, String) -> Unit) {
         val h = if (headingDeg != null) ""","heading":${headingDeg.toInt()},"heading_tolerance":60""" else ""
         // Valhalla only offers alternatives between two points.
         val alt = if (alternates > 0 && via.isEmpty()) ""","alternates":$alternates""" else ""
@@ -615,7 +728,9 @@ object Online {
         return if (nodes.isEmpty() || ways.isEmpty()) null else RoadNetwork(nodes, ways, areas, rails)
     }
 
-    fun decodePolyline6(s: String): List<LatLng> {
+    fun decodePolyline6(s: String): List<LatLng> = decodePolyline(s, 1e6)
+
+    fun decodePolyline(s: String, scale: Double): List<LatLng> {
         val out = ArrayList<LatLng>()
         var i = 0; var lat = 0L; var lon = 0L
         while (i < s.length) {
@@ -630,7 +745,7 @@ object Online {
                 val d = if (result and 1L != 0L) (result shr 1).inv() else result shr 1
                 if (which == 0) lat += d else lon += d
             }
-            out += LatLng(lat / 1e6, lon / 1e6)
+            out += LatLng(lat / scale, lon / scale)
         }
         return out
     }

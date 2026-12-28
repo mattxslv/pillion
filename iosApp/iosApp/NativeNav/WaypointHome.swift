@@ -354,6 +354,8 @@ struct WaypointSettings: View {
     @State private var placeNote = ""
     /// When the pending map-status question was sent to the script engine (nil = none pending).
     @State private var statusAskedAt: Date?
+    /// Read by the script as Prefs "googleKey" (ScriptEngine getPref).
+    @AppStorage("nativenav.script.googleKey") private var googleKey = ""
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -379,6 +381,10 @@ struct WaypointSettings: View {
                         ForEach(NativeNavSession.Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                 } header: { Text("Navigation") } footer: { Text("Motorcycles under 400 cc may not use expressways, so routes avoid them and tolls unless you turn this off. In the background with no bike and no route, Waypoint turns its location off and sleeps, like Google Maps. \"Notice the bike\" uses iOS's low-power wake-ups when you move (needs Location: Always); off = open Waypoint when you get on the bike. Live GPS guides you for real; Demo ride simulates a trip (parked test).") }
+                Section {
+                    SecureField("Google Routes API key", text: $googleKey)
+                        .autocapitalization(.none).disableAutocorrection(true)
+                } header: { Text("Google routing") } footer: { Text("With a key, routes come from Google's motorcycle routing with live traffic, like the Google Maps motorcycle tab. Without one, or if Google fails, Waypoint uses its free routing. The key stays on this phone.") }
                 Section {
                     Picker("Appearance", selection: $appearance) {
                         Text("Automatic").tag("auto"); Text("Light").tag("light"); Text("Dark").tag("dark")

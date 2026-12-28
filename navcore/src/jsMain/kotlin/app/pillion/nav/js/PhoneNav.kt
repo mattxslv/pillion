@@ -49,6 +49,8 @@ external object NavHost {
     fun log(s: String)
     /** Async HTTP GET; cb(body or null, httpStatus) runs later on the script queue. */
     fun fetch(url: String, cb: (String?, Int) -> Unit)
+    /** Async HTTP POST, [headers] a JSON object of header names to values (newer app builds only). */
+    fun post(url: String, body: String, headers: String, cb: (String?, Int) -> Unit)
     /** Follow redirects (e.g. maps.app.goo.gl short links); cb(final URL or null) on the script queue. */
     fun resolve(url: String, cb: (String?) -> Unit)
     // Files in the app's maps folder (newer app builds only; check OfflineMap.supported()).

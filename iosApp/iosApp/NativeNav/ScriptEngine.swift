@@ -124,6 +124,28 @@ final class ScriptEngine {
             }.resume()
         }
         host.setObject(fetch, forKeyedSubscript: "fetch" as NSString)
+        // Async POST (Google Routes API, when the rider entered a key). `headers` is a JSON object.
+        let post: @convention(block) (String, String, String, JSValue) -> Void = { [weak self] urlString, body, headers, cb in
+            guard let self = self, let url = URL(string: urlString) else { cb.call(withArguments: [NSNull(), 0]); return }
+            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+            req.httpMethod = "POST"
+            req.httpBody = body.data(using: .utf8)
+            req.setValue("WaypointNMAX/0.1 (personal navigation test)", forHTTPHeaderField: "User-Agent")
+            if let d = headers.data(using: .utf8), let h = (try? JSONSerialization.jsonObject(with: d)) as? [String: String] {
+                for (k, v) in h { req.setValue(v, forHTTPHeaderField: k) }
+            }
+            if let b = Bundle.main.bundleIdentifier { req.setValue(b, forHTTPHeaderField: "X-Ios-Bundle-Identifier") }
+            let id = self.hold(cb)
+            URLSession.shared.dataTask(with: req) { d, r, _ in
+                let code = (r as? HTTPURLResponse)?.statusCode ?? 0
+                let text: Any = d.flatMap { String(data: $0, encoding: .utf8) } ?? NSNull()
+                self.queue.async {
+                    let cb = self.release(id)
+                    self.timed("post callback \(url.host ?? "")") { cb?.call(withArguments: [text, code]) }
+                }
+            }.resume()
+        }
+        host.setObject(post, forKeyedSubscript: "post" as NSString)
         // [lifecycle] Google SHORT links only (maps.app.goo.gl, goo.gl/maps, g.co/kgs): read the redirect target,
         // never the page (ShortLinkResolver, docs/GOOGLE_SHARE_REVIEW.md §5). Any other URL - full Google and Apple
         // Maps links included - is not fetched: cb(null) and the script parses the link locally.

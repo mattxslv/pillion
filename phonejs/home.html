@@ -443,6 +443,12 @@
     </div>
     <div class="note">Motorcycles under 400 cc may not use expressways, so routes avoid them and tolls unless you turn this off. In the background with no bike and no route, Waypoint turns its location off and sleeps, like Google Maps. "Notice the bike" uses iOS's low-power wake-ups when you move (needs Location: Always); off = open Waypoint when you get on the bike. Live GPS guides you for real; Demo ride simulates a trip (parked test).</div>
 
+    <div class="sec">Google routing</div>
+    <div class="group">
+     <div class="item"><input id="gkey" type="password" placeholder="Google Routes API key" autocomplete="off" spellcheck="false" style="flex:1;border:0;background:transparent;font:inherit;color:inherit;outline:none"></div>
+    </div>
+    <div class="note">With a key, routes come from Google's motorcycle routing with live traffic, like the Google Maps motorcycle tab. Without one, or if Google fails, Waypoint uses its free routing. The key stays on this phone.</div>
+
     <div class="sec">Appearance</div>
     <div class="group">
      <div class="item"><div class="seg" id="theme"><button data-v="auto" class="on">Automatic</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
@@ -1621,6 +1627,9 @@ function toggleHwy() { routeOpts.hwy = !routeOpts.hwy; applyRouteOpts(); }
 $('optTolls').onclick = toggleTolls; $('swTolls').onclick = toggleTolls;
 $('optHwy').onclick = toggleHwy; $('swHwy').onclick = toggleHwy;
 applyRouteOpts();
+// Google routing key (WaypointSettings googleKey): the script reads it as Prefs "googleKey".
+$('gkey').value = NavHost.getPref('googleKey') || '';
+$('gkey').oninput = () => NavHost.setPref('googleKey', $('gkey').value.trim());
 $('setdl').onclick = () => nav.downloadMap();
 function setDark(d) { if (d === dark) return; dark = d; document.body.classList.toggle('dark', dark); map.setStyle(dark ? NIGHT : DAY, { diff: false }); }
 $('dark').onclick = () => applyTheme(dark ? 'light' : 'dark');
