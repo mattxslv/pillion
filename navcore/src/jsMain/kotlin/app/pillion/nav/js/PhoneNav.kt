@@ -1168,6 +1168,30 @@ class PhoneNav {
     }
 
     /**
+     * Search (Enter, the results list), like Google Maps: places of that name near the rider. Photon inside a box
+     * of [NEAR_KM] around the rider, nearest first, kept only when the name / address has every word typed, so
+     * "Starbucks Hiraya" still finds that one branch far away. Nothing near: the normal search ([suggestOnline]).
+     * No position: the normal search. cb(JSON) on the script queue.
+     */
+    fun searchPlaces(query: String, lat: Double, lon: Double, cb: (String) -> Unit) {
+        val near = nearOf(lat, lon)
+        val q = query.trim()
+        if (near == null || q.length < 3) { suggestOnline(query, lat, lon, cb); return }
+        val dLat = NEAR_KM / 111.32; val dLon = NEAR_KM / (111.32 * kotlin.math.cos(near.lat * kotlin.math.PI / 180))
+        val box = "${near.lon - dLon},${near.lat - dLat},${near.lon + dLon},${near.lat + dLat}"
+        val words = app.pillion.nav.search.PlaceText.lowerFold(q).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }
+        Online.photonQuery(q, near, bbox = box) { online, _ ->
+            val hits = online.filter { p ->
+                val text = app.pillion.nav.search.PlaceText.lowerFold(p.name + " " + p.address)
+                words.all { text.contains(it) } && app.pillion.nav.geo.Geo.distance(near, p.pos) <= NEAR_KM * 1000
+            }
+            if (hits.isEmpty()) { suggestOnline(query, lat, lon, cb); return@photonQuery }
+            NavHost.log("nav: \"$q\": ${hits.size} near (within $NEAR_KM km)")
+            cb(placesJson(app.pillion.nav.search.PlaceText.dedupe(hits.sortedBy { app.pillion.nav.geo.Geo.distance(near, it.pos) }).take(10), near))
+        }
+    }
+
+    /**
      * Nothing found: probably a typo ("starbuks"). Photon matches word beginnings, so search again with shorter
      * beginnings of the longest word (down to 4 letters, at most 3 tries) and keep only places whose name has a
      * word within a small edit distance of what was typed (1 for words up to 5 letters, else 2). General spelling
@@ -1246,6 +1270,8 @@ class PhoneNav {
      * not replace the newer destination (share A, then B, A's search finishing last used to win).
      */
     private var requestGen = 0
+    /** Radius of "near me" for search results (searchPlaces). */
+    private val NEAR_KM = 8.0
 
     private fun navigate(query: String, lat: Double, lon: Double, simulate: Boolean, label: String, fallbacks: List<String> = emptyList(),
                          onFound: ((LatLng, String) -> Unit)? = null, onFail: ((String, String) -> Unit)? = null,

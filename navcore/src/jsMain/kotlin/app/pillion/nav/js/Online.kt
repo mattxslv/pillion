@@ -154,10 +154,11 @@ object Online {
     }
 
     /** Photon results; cb(places, failed): failed = no answer / error, which is NOT the same as "no match". */
-    fun photonQuery(query: String, near: LatLng?, exact: Boolean = false, timeoutMs: Int = 12_000, cb: (List<Place>, Boolean) -> Unit) {
+    fun photonQuery(query: String, near: LatLng?, exact: Boolean = false, timeoutMs: Int = 12_000,
+                    bbox: String? = null, cb: (List<Place>, Boolean) -> Unit) {
         var url = "${photon}api/?limit=10&q=${enc(query)}"
         if (near != null) url += "&lat=${near.lat}&lon=${near.lon}"
-        if (exact) url += "&bbox=$PH_BBOX"
+        if (bbox != null) url += "&bbox=$bbox" else if (exact) url += "&bbox=$PH_BBOX"
         if (isDown(url)) { cb(emptyList(), true); return }
         fetchWithin(url, timeoutMs) { body, code ->
             markResult(url, code)

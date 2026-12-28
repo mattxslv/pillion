@@ -189,6 +189,12 @@ final class ScriptEngine {
         let cb: @convention(block) (String) -> Void = { done($0) }
         n.invokeMethod("suggestOnline", withArguments: [q, lat, lon, JSValue(object: cb, in: ctx) as Any])
     }
+    /// Search (results list): places of that name near the rider first (navcore searchPlaces).
+    func searchPlaces(_ q: String, lat: Double, lon: Double, done: @escaping (String) -> Void) {
+        guard let n = nav, n.hasProperty("searchPlaces"), let ctx = n.context else { suggestOnline(q, lat: lat, lon: lon, done: done); return }
+        let cb: @convention(block) (String) -> Void = { done($0) }
+        n.invokeMethod("searchPlaces", withArguments: [q, lat, lon, JSValue(object: cb, in: ctx) as Any])
+    }
     func preloadPlaces() { if let n = nav, n.hasProperty("preloadPlaces") { timed("preloadPlaces") { n.invokeMethod("preloadPlaces", withArguments: []) } } }
     var placesAttribution: String {
         guard let n = nav, n.hasProperty("placesAttribution") else { return "" }

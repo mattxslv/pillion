@@ -79,6 +79,8 @@ final class HomeModel: ObservableObject {
     }
     struct Weather: Equatable {
         var temp: Int, code: Int, isDay: Bool
+        /// Rain falling now (mm in the last 15 min, Open-Meteo "precipitation").
+        var precip: Double = 0
         var hours: [(time: String, temp: Int, rain: Int, code: Int)]
         static func == (a: Weather, b: Weather) -> Bool { a.temp == b.temp && a.code == b.code && a.isDay == b.isDay && a.hours.count == b.hours.count }
     }
@@ -426,7 +428,7 @@ final class HomeModel: ObservableObject {
         guard force || Date().timeIntervalSince(weatherAt) > 15 * 60 else { return }
         let c = riderCoord ?? CLLocationCoordinate2D(latitude: 14.6518, longitude: 121.0493)
         weatherAt = Date()
-        let s = String(format: "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,weather_code,is_day&hourly=precipitation_probability,temperature_2m,weather_code&forecast_hours=6&timezone=auto", c.latitude, c.longitude)
+        let s = String(format: "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,weather_code,is_day,precipitation&hourly=precipitation_probability,temperature_2m,weather_code&forecast_hours=6&timezone=auto", c.latitude, c.longitude)
         guard let url = URL(string: s) else { return }
         URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
             guard let data = data, let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
@@ -442,7 +444,7 @@ final class HomeModel: ObservableObject {
                               rain: i < rain.count ? rain[i] : 0, code: i < codes.count ? codes[i] : 0))
             }
             let w = Weather(temp: Int(((cur["temperature_2m"] as? Double) ?? 0).rounded()), code: (cur["weather_code"] as? Int) ?? 0,
-                            isDay: ((cur["is_day"] as? Int) ?? 1) == 1, hours: hours)
+                            isDay: ((cur["is_day"] as? Int) ?? 1) == 1, precip: (cur["precipitation"] as? NSNumber)?.doubleValue ?? 0, hours: hours)
             DispatchQueue.main.async { self?.weather = w }
         }.resume()
     }
@@ -452,7 +454,8 @@ final class HomeModel: ObservableObject {
         case 1...2: return ("partly", "Partly cloudy")
         case 3: return ("cloud", "Cloudy")
         case 4...48: return ("fog", "Fog")
-        case 49...67, 80...82: return ("rain", "Rain")
+        case 49...57: return ("cloud", "Light drizzle")   // forecast models call a grey sky drizzle: not a rain alert
+        case 58...67, 80...82: return ("rain", "Rain")
         case 68...77, 85...86: return ("rain", "Showers")
         case 95...99: return ("storm", "Thunderstorm")
         default: return ("cloud", "Cloudy")
@@ -476,7 +479,8 @@ final class HomeModel: ObservableObject {
     var helloLine: (text: String, rain: Bool) {
         if let w = weather {
             let kind = Self.weatherKind(w.code).kind
-            if kind == "rain" || kind == "storm" { return ("Raining now, ride carefully", true) }
+            // "Raining now" only when rain is actually falling (>= 0.3 mm in 15 min), not for a grey sky
+            if (kind == "rain" || kind == "storm") && w.precip >= 0.3 { return ("Raining now, ride carefully", true) }
             let p = w.hours.prefix(2).map { $0.rain }.max() ?? 0
             if p >= 50 { return ("Rain likely within 2 hours (\(p)%), bring a raincoat", true) }
         }

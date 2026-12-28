@@ -1199,7 +1199,8 @@ function go() {
   const [la, lo] = pos();
   if (/^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(v)) { closeResults(); nav.navigateTo(v, la, lo, simulate); return; }
   openResults(v, null);
-  nav.suggestOnline(v, la, lo, json => {
+  // places of that name near you first (navcore searchPlaces), like Google Maps
+  (nav.searchPlaces ? nav.searchPlaces.bind(nav) : nav.suggestOnline.bind(nav))(v, la, lo, json => {
     if (resultsQuery !== v) return;
     let list = []; try { list = JSON.parse(json) || []; } catch (e) {}
     if (!list.length) { closeResults(); nav.navigateTo(v, la, lo, simulate); return; }
@@ -1821,13 +1822,14 @@ setInterval(() => {
 
 // ---- greeting + weather (Open-Meteo: free, no key; attribution in Settings › About)
 function greet() { const h = new Date().getHours(); $('hi').textContent = h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; }
+// (51-57 drizzle: forecast models call a grey sky drizzle, so it is not a rain alert; HomeModel.weatherKind)
 const WMO = c => c === 0 ? ['clear', 'Clear'] : c <= 2 ? ['partly', 'Partly cloudy'] : c === 3 ? ['cloud', 'Cloudy'] : c <= 48 ? ['fog', 'Fog']
-  : c <= 67 || (c >= 80 && c <= 82) ? ['rain', 'Rain'] : c <= 77 ? ['rain', 'Showers'] : ['storm', 'Thunderstorm'];
+  : c <= 57 ? ['cloud', 'Light drizzle'] : c <= 67 || (c >= 80 && c <= 82) ? ['rain', 'Rain'] : c <= 77 ? ['rain', 'Showers'] : ['storm', 'Thunderstorm'];
 let wx = null;
 async function weather() {
   try {
     const [la, lo] = pos();
-    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,weather_code,is_day&hourly=precipitation_probability,temperature_2m,weather_code&forecast_hours=6&timezone=auto`);
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,weather_code,is_day,precipitation&hourly=precipitation_probability,temperature_2m,weather_code&forecast_hours=6&timezone=auto`);
     wx = await r.json(); showWeather();
   } catch (e) { log('weather: ' + e); }
 }
@@ -1856,7 +1858,8 @@ function showHello() {
   if (wx && wx.current) {
     const [kind] = WMO(wx.current.weather_code), probs = (wx.hourly && wx.hourly.precipitation_probability) || [];
     const maxP = Math.max(0, ...probs.slice(0, 2));
-    if (kind === 'rain' || kind === 'storm') { text = 'Raining now, ride carefully'; rain = true; }
+    // "Raining now" only when rain is actually falling (>= 0.3 mm in 15 min), not for a grey sky
+    if ((kind === 'rain' || kind === 'storm') && (wx.current.precipitation || 0) >= 0.3) { text = 'Raining now, ride carefully'; rain = true; }
     else if (maxP >= 50) { text = 'Rain likely within 2 hours (' + maxP + '%), bring a raincoat'; rain = true; }
   }
   const sub = $('hisub');

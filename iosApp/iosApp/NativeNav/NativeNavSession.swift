@@ -1043,7 +1043,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     }
 
     /// Search results for the home screen (Enter in the search bar): offline + online places, typo-tolerant
-    /// (PhoneNav.suggestOnline). `done` on the main thread; [] when nothing was found.
+    /// (PhoneNav.searchPlaces: near the rider first; older scripts suggestOnline). `done` on the main thread; [] when nothing was found.
     func searchPlaces(_ text: String, done: @escaping ([PlaceSuggestion]) -> Void) {
         let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { done([]); return }
@@ -1051,7 +1051,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         let lat = f?.coordinate.latitude ?? .nan, lon = f?.coordinate.longitude ?? .nan
         engine.queue.async {
             guard self.engine.isReady, self.engine.has("suggestOnline") else { DispatchQueue.main.async { done([]) }; return }
-            self.engine.suggestOnline(q, lat: lat, lon: lon) { json in
+            self.engine.searchPlaces(q, lat: lat, lon: lon) { json in
                 let list = (try? JSONDecoder().decode([PlaceSuggestion].self, from: Data(json.utf8))) ?? []
                 DispatchQueue.main.async { done(list) }
             }
