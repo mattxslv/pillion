@@ -664,26 +664,27 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         val dotsW = if (toastKind == ToastKind.ZOOM && !overview) dots * 9f + 8f else 0f
         val left0 = if (fullScreen && cardRight > 0f && cardLeft <= 0f) cardRight + 8f else 8f
         val right0 = if (fullScreen && cardLeft > 0f) cardLeft - 8f else w - 8f
-        // Long messages (e.g. a whole shared address) are cut with "…" so the pill stays on screen.
-        val maxTextW = right0 - left0 - (8f + 22f + 8f + dotsW + 14f)
-        var text = toast
-        if (c.textWidth(text, 13f, true) > maxTextW) {
-            while (text.length > 1 && c.textWidth(text + "…", 13f, true) > maxTextW) text = text.dropLast(1)
-            text = text.trimEnd() + "…"
-        }
-        // Low-key: a small translucent dark pill at the bottom left of the map (clear of the dash's +/- buttons
+        // Long messages (e.g. a whole shared address) wrap to a second line (no "…", rider's rule). Measured at the
+        // size it is drawn (11 px; it used to measure at 13 px and cut text that fitted).
+        val maxTextW = right0 - left0 - (8f + 16f + 6f + 10f + (if (dotsW > 0f) dots * 7f + 6f else 0f))
+        val lines = wrap2(c, toast, 11f, true, maxTextW)
+        val text = lines[0]
+        // Low-key: a small translucent dark pill at the bottom of the map (clear of the dash's +/- buttons
         // and of the turn card), 11 px text, zoom level as small dots.
-        val textW = c.textWidth(text, 11f, true)
+        val textW = lines.maxOf { c.textWidth(it, 11f, true) }
         val dotsW2 = if (dotsW > 0f) dots * 7f + 6f else 0f
         val pw = 8f + 16f + 6f + textW + dotsW2 + 10f
-        val ph = 22f
+        val ph = if (lines.size > 1) 36f else 22f
         val x = (w - pw) / 2                                                        // centred on the screen
         val y = c.height - dashBarH - 6f - ph + (1f - inA) * 6f                      // slides up as it appears
-        c.fillRoundRect(x, y, pw, ph, ph / 2, al(0x8C000000.toInt()))
+        c.fillRoundRect(x, y, pw, ph, 11f, al(0x8C000000.toInt()))
         val bx = x + 8f + 8f; val by = y + ph / 2
         c.fillCircle(bx, by, 8f, al(badgeCol))
         c.text(glyph, bx, by + 3.2f, if (glyph.length > 1) 7.5f else 10.5f, al(0xFFFFFFFF.toInt()), true, TextAlign.CENTER)
-        c.text(text, x + 8f + 16f + 6f, by + 3.8f, 11f, al(0xFFFFFFFF.toInt()), true)
+        if (lines.size > 1) {
+            c.text(lines[0], x + 8f + 16f + 6f, by - 3.2f, 11f, al(0xFFFFFFFF.toInt()), true)
+            c.text(lines[1], x + 8f + 16f + 6f, by + 10.8f, 11f, al(0xFFFFFFFF.toInt()), true)
+        } else c.text(text, x + 8f + 16f + 6f, by + 3.8f, 11f, al(0xFFFFFFFF.toInt()), true)
         if (dotsW > 0f) {
             val level = zoomStep + ZOOM_STEPS                                         // 0..dots-1
             var dx = x + 8f + 16f + 6f + textW + 8f
