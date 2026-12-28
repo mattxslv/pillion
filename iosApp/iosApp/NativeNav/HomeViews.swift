@@ -345,7 +345,7 @@ struct HomePlaceCard: View {
             HStack(alignment: .top) {
                 Text(entry?.name ?? place.name).font(.system(size: 22, weight: .bold)).fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                CloseCircle(size: 36, fill: Color(.secondarySystemGroupedBackground)) { model.closePlace(); HomeMap.shared.centerOnMe() }
+                CloseCircle(size: 36, fill: Color(.secondarySystemGroupedBackground)) { model.closePlace() }
             }
             Text([HomeModel.categoryName(place.category), place.km >= 0 ? String(format: "%.1f km away", place.km) : ""].filter { !$0.isEmpty }.joined(separator: " · "))
                 .font(.system(size: 14)).foregroundColor(.secondary)
