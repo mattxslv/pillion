@@ -36,7 +36,7 @@ DROP = {"building-3d", "road_area_pattern", "natural_earth",
         "road_one_way_arrow", "road_one_way_arrow_opposite"}
 # place / building names much earlier than liberty (15 / 16 / 17), like Google Maps: the best-known places
 # (top ranks: universities, malls, hospitals, landmarks) already from city zoom; collisions keep it readable
-MINZOOM = {"poi_r1": 12, "poi_r7": 14, "poi_r20": 15.5}
+MINZOOM = {"poi_r1": 12}
 
 # Google-Maps-like place pins (our own look; OpenStreetMap data): one colour per kind of place, the name in the
 # same colour, beside the pin. The pin images ("wp-poi-<group>") are drawn by the app (HomeMap.poiPin) and by
@@ -58,6 +58,13 @@ POI_GROUPS = [
     ("fun", ["cinema", "theatre", "museum", "art_gallery", "attraction", "music", "castle", "monument", "entertainment"], "#0B8A9B", "#7FE3F0"),
     ("civic", ["town_hall", "police", "fire_station", "post", "prison", "embassy"], "#3B5BDB", "#9DB6FF"),
 ]
+# Like Google Maps: food, shops / malls, banks, fuel, hospitals, hotels, churches and fun places win the space
+# (placed first) and show early even when OpenStreetMap ranks them low; offices, schools, clubhouses and the rest
+# only when zoomed well in. Places without a name are not drawn (a bare pin says nothing).
+# Minimum zoom per rank layer: (priority kinds, the others); poi_r1 (top-ranked) shows everything from 12.
+SPLIT_MINZOOM = {"poi_r7": (14, 16), "poi_r20": (14.5, 17)}
+PRIORITY_GROUPS = ("food", "cafe", "shop", "bank", "fuel", "health", "lodging", "worship", "fun")
+PRIORITY_CLASSES = [c for g, classes, _, _ in POI_GROUPS if g in PRIORITY_GROUPS for c in classes]
 
 
 def poi_layout(l, night):
@@ -74,11 +81,13 @@ def poi_layout(l, night):
     lay.pop("text-anchor", None)
     lay.pop("text-offset", None)
     lay["text-variable-anchor"] = ["left", "right"]
-    lay["text-radial-offset"] = 1.05
+    lay["text-radial-offset"] = 1.25   # clear of the 30 px pin
     lay["text-justify"] = "auto"
     lay["text-font"] = ["Noto Sans Regular"]
     lay["text-size"] = 12.5
     lay["text-max-width"] = 8
+    # placement order inside the layer: priority kinds first, then by OpenStreetMap rank
+    lay["symbol-sort-key"] = ["+", ["match", ["get", "class"], PRIORITY_CLASSES, 0, 100], ["coalesce", ["get", "rank"], 99]]
     paint = l.setdefault("paint", {})
     paint["text-color"] = col
     paint["icon-opacity"] = 1
@@ -152,6 +161,19 @@ def recolour(style, p):
                 paint["icon-opacity"] = 0.85
             if lid in ("poi_r1", "poi_r7", "poi_r20"):
                 poi_layout(l, p is NIGHT)
+            if lid in ("poi_r1", "poi_r7", "poi_r20"):
+                l["filter"] = ["all", l["filter"], ["has", "name"]]
+            if lid in SPLIT_MINZOOM:
+                # the priority kinds in their own layer above (placed first), the others later and from closer in
+                zp, zo = SPLIT_MINZOOM[lid]
+                major = copy.deepcopy(l)
+                major["id"] = lid + "_major"; major["minzoom"] = zp
+                major["filter"] = ["all", l["filter"], ["match", ["get", "class"], PRIORITY_CLASSES, True, False]]
+                l["filter"] = ["all", l["filter"], ["match", ["get", "class"], PRIORITY_CLASSES, False, True]]
+                l["minzoom"] = zo
+                out.append(l)
+                out.append(major)
+                continue
         out.append(l)
         if lid == "landuse_residential":
             # commercial / retail areas: pale yellow like Google (liberty has no such layer)

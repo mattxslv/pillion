@@ -698,17 +698,18 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
     /// Small teardrop pin (place pins, saved / Home / Work): coloured head with a white symbol and outline, short
     /// point. The head is at the image centre (the style anchors the icon at its centre).
     static func teardrop(_ symbol: String, _ color: UIColor, scale k: CGFloat) -> UIImage {
-        let r: CGFloat = 10 * k, tip: CGFloat = 5.5 * k, w = 2 * r + 4, h = 2 * (r + tip + 2)
+        // Google-style: round head, 2 pt white ring, short pointer, big white symbol, soft shadow
+        let r: CGFloat = 11 * k, tip: CGFloat = 4 * k, w = 2 * r + 8, h = 2 * (r + tip + 4)
         let cx = w / 2, cy = h / 2
         return UIGraphicsImageRenderer(size: CGSize(width: w, height: h)).image { ctx in
             let p = UIBezierPath()
-            p.addArc(withCenter: CGPoint(x: cx, y: cy), radius: r, startAngle: .pi * 0.72, endAngle: .pi * 2.28, clockwise: true)
+            p.addArc(withCenter: CGPoint(x: cx, y: cy), radius: r, startAngle: .pi * 0.62, endAngle: .pi * 2.38, clockwise: true)
             p.addLine(to: CGPoint(x: cx, y: cy + r + tip)); p.close()
-            ctx.cgContext.setShadow(offset: CGSize(width: 0, height: 0.8), blur: 1.6, color: UIColor.black.withAlphaComponent(0.28).cgColor)
-            color.setFill(); p.fill()
+            ctx.cgContext.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: UIColor.black.withAlphaComponent(0.30).cgColor)
+            UIColor.white.setFill(); p.fill()
             ctx.cgContext.setShadow(offset: .zero, blur: 0, color: nil)
-            UIColor.white.setStroke(); p.lineWidth = 1.2; p.stroke()
-            if let s = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 10 * k, weight: .bold))?
+            color.setFill(); UIBezierPath(ovalIn: CGRect(x: cx - (r - 2), y: cy - (r - 2), width: 2 * (r - 2), height: 2 * (r - 2))).fill()
+            if let s = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 11 * k, weight: .bold))?
                 .withTintColor(.white, renderingMode: .alwaysOriginal) {
                 s.draw(in: CGRect(x: cx - s.size.width / 2, y: cy - s.size.height / 2, width: s.size.width, height: s.size.height))
             }

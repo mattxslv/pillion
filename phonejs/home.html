@@ -1277,14 +1277,16 @@ const POI_GROUPS = { food: ['restaurant', '#F57C00'], cafe: ['local_cafe', '#F57
   fun: ['theater_comedy', '#12B5CB'], civic: ['account_balance', '#4A7BE8'], other: ['location_on', '#4A7BE8'] };
 function teardrop(id, icon, color, k) {
   if (map.hasImage(id)) return id;
-  const pr = 2, r = 10 * k, tip = 5.5 * k, w = 2 * r + 4, h = 2 * (r + tip + 2), cx = w / 2, cy = h / 2;
+  // Google-style: round head, 2 px white ring, short pointer, big white symbol, soft shadow (HomeMap.teardrop)
+  const pr = 2, r = 11 * k, tip = 4 * k, w = 2 * r + 8, h = 2 * (r + tip + 4), cx = w / 2, cy = h / 2;
   const cv = document.createElement('canvas'); cv.width = w * pr; cv.height = h * pr;
   const g2 = cv.getContext('2d'); g2.scale(pr, pr);
-  g2.shadowColor = 'rgba(0,0,0,.28)'; g2.shadowBlur = 1.6; g2.shadowOffsetY = 0.8;
-  g2.beginPath(); g2.arc(cx, cy, r, Math.PI * 0.72, Math.PI * 2.28); g2.lineTo(cx, cy + r + tip); g2.closePath();
-  g2.fillStyle = color; g2.fill();
-  g2.shadowColor = 'transparent'; g2.lineWidth = 1.2; g2.strokeStyle = '#ffffff'; g2.stroke();
-  g2.fillStyle = '#ffffff'; g2.font = (12 * k) + 'px "Material Symbols Rounded"'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
+  const shape = () => { g2.beginPath(); g2.arc(cx, cy, r, Math.PI * 0.62, Math.PI * 2.38); g2.lineTo(cx, cy + r + tip); g2.closePath(); };
+  g2.shadowColor = 'rgba(0,0,0,.30)'; g2.shadowBlur = 3; g2.shadowOffsetY = 1;
+  shape(); g2.fillStyle = '#ffffff'; g2.fill();
+  g2.shadowColor = 'transparent';
+  g2.beginPath(); g2.arc(cx, cy, r - 2, 0, Math.PI * 2); g2.fillStyle = color; g2.fill();
+  g2.fillStyle = '#ffffff'; g2.font = (14 * k) + 'px "Material Symbols Rounded"'; g2.textAlign = 'center'; g2.textBaseline = 'middle';
   g2.fillText(icon, cx, cy + 0.5);
   map.addImage(id, g2.getImageData(0, 0, cv.width, cv.height), { pixelRatio: pr });
   return id;
