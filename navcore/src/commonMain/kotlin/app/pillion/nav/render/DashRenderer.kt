@@ -434,27 +434,65 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
     private val turnCardW = 168f
     private var camT = 0L
 
-    /** Metres per pixel: zoom out with speed, zoom in approaching a maneuver. */
-    fun metersPerPixel(s: NavState): Double = autoMpp(s.speedMps, s.route != null, s.distanceToNextM)
+    // Auto zoom, after the Mapbox Navigation SDK following camera (FollowingFrameOptions), sized for a 480 x 234 dash:
+    //  - cruising: show the road ahead for the next ~11 s at the current (smoothed) speed, at least 80 m, at most 420 m;
+    //  - a turn inside that look-ahead: frame the route from the rider to the turn plus 60 m after it (Mapbox frames
+    //    100 m after a maneuver; less here, the screen is small), coalescing a second turn within 150 m of it, so the
+    //    map zooms out to show the coming turn and then in as the rider gets close;
+    //  - never closer than 0.72 m/px (street detail) nor further than 3.2 m/px (roads stay readable);
+    //  - no zoom change while the rider is turning; small changes (< 8 %) are ignored; zooming in is quicker than out.
+    private var speedEma = Double.NaN
+    private var zoomHold = Double.NaN
 
-    private fun autoMpp(speedMps: Double, hasRoute: Boolean, distToNext: Double): Double {
-        val bySpeed = 0.9 + (speedMps * 3.6).coerceIn(0.0, 80.0) / 80.0 * 1.6
-        val near = if (hasRoute && distToNext < 180) 0.85 + distToNext / 180 * (bySpeed - 0.85) else bySpeed
-        return near.coerceIn(0.8, 2.5)
+    private fun followMpp(sc: Scene, projection: LocalProjection, me: XY, upPx: Double, downPx: Double, halfW: Double, dt: Double): Double {
+        val v = sc.speedMps.coerceIn(0.0, 40.0)
+        speedEma = if (speedEma.isNaN()) v else speedEma + (v - speedEma) * (1 - exp(-dt / 2.0))
+        val lookAhead = (speedEma * 11.0).coerceIn(80.0, 420.0)
+        var target = lookAhead / upPx
+        val route = sc.routes.getOrNull(sc.selected)
+        val next = sc.next
+        if (route != null && next != null && sc.distToNext <= lookAhead * 1.4 &&
+            next.type != ManeuverType.CONTINUE && next.type != ManeuverType.DEPART) {
+            val pl = route.polyline
+            var end = next.along + 60.0
+            route.maneuvers.firstOrNull { it.along > next.along + 1.0 }?.let { f ->
+                if (f.along - next.along <= 150.0 && f.type != ManeuverType.CONTINUE) end = f.along + 60.0
+            }
+            end = min(end, pl.length)
+            val hr = Geo.toRad(sc.riderHeading); val sh = sin(hr); val ch = cos(hr)
+            var fit = 0.0
+            var a = sc.along
+            while (true) {
+                val q = projection.toXY(pl.pointAt(a))
+                val dx = q.x - me.x; val dy = q.y - me.y
+                val fwd = dx * sh + dy * ch; val side = dx * ch - dy * sh
+                fit = maxOf(fit, if (fwd >= 0) fwd / upPx else -fwd / downPx, abs(side) / halfW)
+                if (a >= end) break
+                a = min(end, a + 8.0)
+            }
+            target = fit * 1.1
+        }
+        target = target.coerceIn(0.72, 3.2)
+        val turning = !camHeading.isNaN() && abs(Geo.angleDiff(camHeading, sc.riderHeading)) > 20.0
+        if (zoomHold.isNaN()) zoomHold = target
+        else if (!turning && abs(ln(target / zoomHold)) > 0.08) zoomHold = target
+        return zoomHold
     }
 
     private fun updateCamera(sc: Scene, me: XY, projection: LocalProjection, mapX: Float, mapW: Float, h: Float) {
         val dt = if (camHeading.isNaN()) 0.0 else ((sc.timeMs - camT).coerceIn(0L, 1000L)) / 1000.0
         camT = sc.timeMs
         var tHeading = sc.riderHeading
-        // "Auto zoom" (step 0) follows speed and the next turn; a manual step is a fixed scale, so the map does
-        // not drift in and out on its own once the rider has chosen one.
-        var tMpp = if (zoomStep == 0) autoMpp(sc.speedMps, sc.routes.isNotEmpty(), sc.distToNext) else 1.45 * 1.4.pow(-zoomStep)
         var tOffX = 0.0; var tOffY = 0.0
         var tTilt = if (tilt) 1.0 else 0.0
         // The rider sits low on the map (Google: about a quarter up), so most of the screen shows the road ahead.
         var tAnchor = (h - dashBarH) * (if (tilt) 0.72f else if (fullScreen) 0.74f else 0.66f)
         var tAnchorX = mapX + mapW / 2
+        // "Auto zoom" (step 0) follows speed and the next turn; a manual step is a fixed scale, so the map does
+        // not drift in and out on its own once the rider has chosen one. (3D shows further ahead: more room up.)
+        var tMpp = if (zoomStep == 0) followMpp(sc, projection, me, (tAnchor - 18.0) * (if (tilt) 1.6 else 1.0),
+                max(20.0, (h - dashBarH) - tAnchor - 8.0), max(40.0, mapW / 2.0 - 16.0), dt)
+            else 1.45 * 1.4.pow(-zoomStep)
         if ((overview || sc.preview) && sc.routes.isNotEmpty()) {
             // Fit the rider + what is left of the route(s) between the cards. Try north-up and "trip runs
             // left to right" (the dash is wide and short) and keep whichever shows the route bigger.
@@ -506,7 +544,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         val maxStep = 120.0 * dt                                       // never faster than 120°/s
         camHeading = (camHeading + step.coerceIn(-maxStep, maxStep) + 360.0) % 360.0
         val kz = 1 - exp(-dt / 0.6)
-        camMpp *= (tMpp / camMpp).pow(kz)                              // ease zoom in log space
+        val kZoom = 1 - exp(-dt / (if (tMpp < camMpp) 0.8 else 1.4))   // in quicker than out (no pumping)
+        camMpp *= (tMpp / camMpp).pow(kZoom)                           // ease zoom in log space
         camOffX += (tOffX - camOffX) * kz; camOffY += (tOffY - camOffY) * kz
         camAnchorY += ((tAnchor - camAnchorY) * kz).toFloat()
         camAnchorX += ((tAnchorX - camAnchorX) * kz).toFloat()
