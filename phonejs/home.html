@@ -122,11 +122,15 @@
  #results { display:none; }
  #placeview { display:none; }
  .pv-title { font-size:22px; font-weight:700; line-height:1.2; }
- .pv-meta { color:var(--sub); font-size:14px; margin-top:4px; }
+ .pv-meta { color:var(--sub); font-size:14px; margin-top:3px; line-height:1.35; }
+ /* place card: title tight above its details, small grey close button, tinted secondary buttons */
+ #placeview .rhead { margin-bottom:0; }
+ #placeview .rhead button { width:32px; height:32px; background:rgba(118,118,128,.12); }
+ #placeview .rhead button .ms { font-size:19px; }
  /* one row, like Google Maps: Directions (filled) + Save / Edit + Copy */
  .pv-acts { display:flex; gap:8px; margin:12px 0 6px; }
  .pv-acts button { display:flex; align-items:center; justify-content:center; gap:6px; height:44px; border:0; border-radius:999px; padding:0 16px;
-                   font:inherit; font-size:15px; font-weight:600; cursor:pointer; background:var(--card); color:var(--accent); white-space:nowrap; flex:none; }
+                   font:inherit; font-size:15px; font-weight:600; cursor:pointer; background:color-mix(in srgb, var(--accent) 12%, transparent); color:var(--accent); white-space:nowrap; flex:none; }
  .pv-acts button.go { flex:1; background:var(--accent); color:#fff; }
  .pv-acts .ms { font-size:19px; }
  .pv-acts .ms.outline { font-variation-settings:'FILL' 0; }
@@ -1373,7 +1377,7 @@ function renderPlace() {
   if (!pv) return;
   const e = savedEntry(pv.lat, pv.lon);
   $('pvname').textContent = e ? e.name : pv.name;
-  $('pvmeta').textContent = [catName(pv.cat), pv.km >= 0 ? pv.km.toFixed(1) + ' km away' : ''].filter(Boolean).join(' · ');
+  $('pvmeta').textContent = [catName(pv.cat), pv.km >= 0 ? (pv.km < 10 ? pv.km.toFixed(1) : Math.round(pv.km)) + ' km away' : ''].filter(Boolean).join(' · ');
   // a dropped pin's name is the first part of its address: the line under it shows the rest (or the coordinates)
   $('pvaddr').textContent = !pv.addr ? 'Finding the address…' : !pv.dropped ? pv.addr
     : (pv.addr.split(',').slice(1).map(t => t.trim()).filter(Boolean).join(', ') || pv.lat.toFixed(5) + ', ' + pv.lon.toFixed(5));

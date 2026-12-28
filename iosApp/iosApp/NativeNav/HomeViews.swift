@@ -345,9 +345,9 @@ struct HomePlaceCard: View {
             HStack(alignment: .top) {
                 Text(entry?.name ?? place.name).font(.system(size: 22, weight: .bold)).fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                CloseCircle(size: 36, fill: Color(.secondarySystemGroupedBackground)) { model.closePlace() }
+                CloseCircle(size: 32, fill: Color(.tertiarySystemFill)) { model.closePlace() }
             }
-            Text([HomeModel.categoryName(place.category), place.km >= 0 ? String(format: "%.1f km away", place.km) : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+            Text([HomeModel.categoryName(place.category), place.km >= 0 ? String(format: place.km < 10 ? "%.1f km away" : "%.0f km away", place.km) : ""].filter { !$0.isEmpty }.joined(separator: " · "))
                 .font(.system(size: 14)).foregroundColor(.secondary)
             Text(addressLine).font(.system(size: 14)).foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -392,7 +392,7 @@ struct HomePlaceCard: View {
         Button(action: action) {
             Label(title, systemImage: icon).font(.system(size: 15, weight: .semibold)).lineLimit(1).fixedSize()
                 .padding(.horizontal, 16).frame(height: 44)
-                .background(Capsule().fill(Color(.secondarySystemGroupedBackground)))
+                .background(Capsule().fill(Color.accentColor.opacity(0.12)))
                 .foregroundColor(.accentColor)
         }
         .buttonStyle(.plain)
