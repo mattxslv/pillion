@@ -433,7 +433,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
     private var cardBottom = 0f
     /** Left edge of that card (the turn card sits top-right, clear of the dash's +/- buttons on the left). */
     private var cardLeft = 0f
-    private val turnCardW = 168f
+    private val turnCardW = 150f
     private var camT = 0L
 
     // Auto zoom, after the Mapbox Navigation SDK following camera (FollowingFrameOptions), sized for a 480 x 234 dash:
@@ -567,8 +567,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         cardLeft = 0f
         if (fullScreen && s.route == null) { cardRight = 0f; cardBottom = 0f }
         else if (fullScreen) {
-            cardLeft = c.width - turnCardW - 16f; cardRight = c.width.toFloat()
-            cardBottom = if (s.followingManeuver != null) 92f else 64f
+            cardLeft = c.width - turnCardW - 12f; cardRight = c.width.toFloat()
+            cardBottom = if (s.followingManeuver != null) 80f else 56f
         } else { cardRight = 0f; cardBottom = 0f }
         drawMap(c, theme, panelW, sc)
         if (fullScreen) drawCards(c, s, theme, clock) else drawPanel(c, s, theme, clock, panelW)
@@ -824,73 +824,59 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             onCard = false
             pill(c, w, h - dashBarH, t, listOf(distText(r.length) to t.barText, " trip \u00b7 ${clock.clock}" to t.barSubText))
         } else if (r != null && m != null) {
-            // Next turn, top-right. Same margin above and to the right of the card (4 px looked cramped on the dash).
-            val margin = 12f; val rightX = w - margin; val dy = margin - 4f
-            // Right-aligned: the block is as wide as its text, so short text hugs the right edge.
+            // Next turn, top-right, always the same small size (a long street name is shortened with dots
+            // instead of widening the card into the middle of the map, where the road ahead is).
+            val margin = 12f; val rightX = w - margin; val top = margin
+            val left = rightX - turnCardW
             val hint = m.levelHint?.takeIf { it != m.street }
-            val ch = 58f + (if (hint != null) 15f else 0f)
+            val ch = 44f + (if (hint != null) 14f else 0f)
             val (d, unit0) = NavInfoPayloads.formatDistance(s.distanceToNextM)
             val num = if (unit0 == "m") d.toInt().toString() else d.toString()
             val unit = unit0
-            val nw = c.textWidth(num, 26f, true)
-            // The card grows leftward to fit its text, so a street line gets up to 210 px (plenty for
-            // "Take the underpass" or most street names) before it is shortened with dots.
-            val street = c.fit(m.street.ifEmpty { m.type.label }, 13f, true, 210f)
-            val textW = maxOf(nw + (if (unit.isEmpty()) 0f else 3f + c.textWidth(unit, 14f, true)), c.textWidth(street, 13f, true),
-                if (hint != null) c.textWidth(hint, 13f, true) else 0f)
-            // Same gap around the arrow on all four sides; the text right edge keeps that gap too.
-            val iconSize = 44f; val secH = ch + 12f
-            val box = TurnIcons.inkBox(m.type, m.roundaboutExit)
-            val inkW = ((box[1] - box[0]) * iconSize).toFloat(); val inkH = ((box[3] - box[2]) * iconSize).toFloat()
-            val pad = (secH - inkH) / 2
-            val textX = rightX - pad - textW
-            val iconR = textX - 12f
-            val cx = iconR - inkW - pad + 8f          // card left edge = cx - 8
-            // Translucent green card behind the whole block (turn, lanes, "then"), sized to its content.
+            val iconSize = 30f
+            val textX = left + 8f + iconSize + 8f
+            val textMax = rightX - 8f - textX
+            val nw = c.textWidth(num, 20f, true)
+            val street = c.fit(m.street.ifEmpty { m.type.label }, 12f, true, textMax)
             val lanes = m.lanes
             val showLanes = lanes != null && s.distanceToNextM < 600
             val f = s.followingManeuver
             val showThen = f != null && (f.along - m.along) < 500 && !m.type.isArrival
-            var left = cx
-            if (showLanes) left = min(left, rightX - 6f - lanes!!.size * 20f)
             // The "Then" pill sits under the card on its own (not inside it).
-            val bottom = dy + 8f + ch + (if (showLanes) 26f else 0f) + 8f
+            val bottom = top + ch + (if (showLanes) 24f else 0f)
             val cardCol = (t.panelBg and 0x00FFFFFF) or (0xC8 shl 24)
-            roundedBox(c, left - 8f, margin, rightX - (left - 8f), bottom - margin, 0f, 0f, 0f, 0f, cardCol)   // square corners (rider's choice)
+            roundedBox(c, left, top, turnCardW, bottom - top, 0f, 0f, 0f, 0f, cardCol)   // square corners (rider's choice)
             onCard = true
-            // Big, bold arrow (Google-style).
-            hIcon(c, m.type, iconR - inkW / 2, margin + secH / 2, iconSize, 0xFFFFFFFF.toInt(), m.roundaboutExit, t)
-            hText(c, num, textX, 36f + dy, 26f, ink(t), true, t)
-            hText(c, unit, textX + nw + 3f, 36f + dy, 14f, subInk(t), true, t)
-            hText(c, street, textX, 57f + dy, 13f, ink(t), true, t)
+            hIcon(c, m.type, left + 8f + iconSize / 2, top + 22f, iconSize, 0xFFFFFFFF.toInt(), m.roundaboutExit, t)
+            hText(c, num, textX, top + 22f, 20f, ink(t), true, t)
+            hText(c, unit, textX + nw + 3f, top + 22f, 12f, subInk(t), true, t)
+            hText(c, street, textX, top + 37f, 12f, ink(t), true, t)
             // Level hint ("Take the flyover"): the one thing "keep left" does not tell you at an interchange.
-            if (hint != null) hText(c, hint, textX, 72f + dy, 13f, 0xFFFFD54F.toInt(), true, t)
-            var rowY = dy + 8f + ch
+            if (hint != null) hText(c, c.fit(hint, 12f, true, textMax), textX, top + 51f, 12f, 0xFFFFD54F.toInt(), true, t)
             // Lane arrows (when the router knows them): lanes for this turn bold, the others faint.
             if (showLanes) {
-                val lw = 20f; val total = lanes.size * lw
-                var lx = rightX - 6f - total
-                val ly = rowY + 14f
-                for (ln in lanes!!) {
+                val lw = min(18f, (turnCardW - 12f) / lanes!!.size); val total = lanes.size * lw
+                var lx = left + (turnCardW - total) / 2
+                val ly = top + ch + 11f
+                for (ln in lanes) {
                     val type = laneType(ln, m.type)
                     val col = if (ln.use) ink(t) else ((subInk(t) and 0x00FFFFFF) or (0x80 shl 24))
-                    if (ln.use) hIcon(c, type, lx + lw / 2, ly, 17f, col, 0, t)
-                    else TurnIcons.draw(c, type, lx + lw / 2, ly, 17f, col, 0)
+                    if (ln.use) hIcon(c, type, lx + lw / 2, ly, 15f, col, 0, t)
+                    else TurnIcons.draw(c, type, lx + lw / 2, ly, 15f, col, 0)
                     lx += lw
                 }
-                rowY += 26f
             }
             if (showThen) {
                 // Google's "Then" tab (on the right here): a darker green tab joined to the card's bottom-right edge (square top
                 // corners, round bottom ones), "Then" and the following turn's icon, no distance.
-                val lw = c.textWidth("Then", 15f, true)
-                val pw = 12f + lw + 8f + 20f + 12f
-                val tx = rightX - pw; val ty = bottom; val ph = 30f                   // under the card's right edge
+                val lw = c.textWidth("Then", 12f, true)
+                val pw = 10f + lw + 6f + 16f + 10f
+                val tx = rightX - pw; val ty = bottom; val ph = 24f                   // under the card's right edge
                 val tabCol = (blend(t.panelBg, 0xFF000000.toInt(), 0.3f) and 0x00FFFFFF) or (0xD4 shl 24)
                 roundedBox(c, tx, ty, pw, ph, 0f, 0f, 0f, 0f, tabCol)
                 val y2 = ty + ph / 2
-                hText(c, "Then", tx + 12f, y2 + 5.2f, 15f, ink(t), true, t)
-                hIcon(c, f!!.type, tx + 12f + lw + 8f + 10f, y2, 19f, ink(t), f.roundaboutExit, t)
+                hText(c, "Then", tx + 10f, y2 + 4.2f, 12f, ink(t), true, t)
+                hIcon(c, f!!.type, tx + 10f + lw + 6f + 8f, y2, 15f, ink(t), f.roundaboutExit, t)
             }
             onCard = false
             val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
