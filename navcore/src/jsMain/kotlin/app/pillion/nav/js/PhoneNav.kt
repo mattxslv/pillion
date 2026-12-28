@@ -1784,9 +1784,9 @@ class PhoneNav {
         renderer!!.satellite = false
         renderer!!.fullScreen = layout == "full"
         renderer!!.tripInDashBar = nowMs - autoBarAt < 3000
-        // Prefs "barMode": "trip" (default: turn card top right, trip line in the dash's bar) or "turn" (the next
-        // turn in the dash's bar at any distance and no turn card: more map at the top).
-        turnBarMode = Prefs.get("barMode") == "turn"
+        // Prefs "barMode": "turn" (default, owner 2026-12-28: the next turn in the dash's bar at any distance, no
+        // turn card, a small trip line top right) or "trip" (turn card top right, trip line in the dash's bar).
+        turnBarMode = Prefs.get("barMode") != "trip"
         renderer!!.hideTurnCard = turnBarMode
         renderer!!.destinationLabel = if (target != null) targetName.substringBefore(",") else ""
         steerDetail(nowMs)
@@ -2055,7 +2055,7 @@ class PhoneNav {
         // switches the bar to left alignment, and nothing switches it back. Then every shorter text sits at the
         // far left with the triangle in the corner (what the rider saw while navigating). So a too-wide text
         // goes first, the real one right after it: at the start, after a pause, and every 10 s.
-        val prime = text.isNotBlank() && (nowMs - stripPrimedAt > 10000 || nowMs - stripCallAt > 3000)
+        val prime = stripLeft && text.isNotBlank() && (nowMs - stripPrimedAt > 10000 || nowMs - stripCallAt > 3000)
         stripCallAt = nowMs
         if (prime) stripPrimedAt = nowMs
         val frames = if (prime) listOf(road("W".repeat(30)), road(text)) else listOf(road(text))
@@ -2074,6 +2074,9 @@ class PhoneNav {
      * the dash centres and clips it, so the words stay in the middle. Unverified on the bike.
      */
     var cornerTrick = false
+    /** Send a too-wide text first so the dash keeps its bar left-aligned (▲ in the corner). Off (owner
+     *  2026-12-28: text in the middle like the dash's own); every bar text stays within the bar's width. */
+    var stripLeft = false
 
     /** Bar text the bike's dash shows: plain, at most 30 bytes (the test strip "PILLION TEST hh:mm:ss" worked). */
     private fun stripSafe(t: String): String {
@@ -2192,7 +2195,7 @@ class PhoneNav {
         val (dv, du) = NavInfoPayloads.formatDistance(d)
         val dist = if (du == "m") "${dv.toInt()} m" else "$dv km"
         if (m != null && (turnBarMode || (showTurnsInBar && d < 800))) {
-            val arrow = stripArrow(m.type)
+            val arrow = if (turnBarMode) null else stripArrow(m.type)
             val what = if (m.type.isArrival) "Arrive" else m.type.label
             val head = (if (arrow != null) "$arrow " else "") + (if (d < 15) "$what now" else "$what in $dist")
             val f = s.followingManeuver
@@ -2201,12 +2204,14 @@ class PhoneNav {
                 val (fv, fu) = NavInfoPayloads.formatDistance(f.along - m.along)
                 val fd = if (fu == "m") "${fv.toInt()} m" else "$fv km"
                 val first = if (arrow != null) "$arrow ${if (d < 15) "now" else dist}" else head
-                val then = stripArrow(f.type)?.let { "$it $fd" } ?: "${f.type.label.lowercase()} $fd"
+                val then = (if (turnBarMode) null else stripArrow(f.type))?.let { "$it $fd" } ?: "${f.type.label.lowercase()} $fd"
                 return "$first \u00b7 then $then"
             }
             val onto = m.street
             val full = if (onto.isEmpty()) head else "$head \u00b7 $onto"
-            return if (full.length <= 34) full else if (arrow != null && onto.isNotEmpty()) "$arrow $dist \u00b7 $onto".take(34) else head
+            // The dash holds about 30 bytes; never cut with dots (owner): drop the street instead.
+            fun fits(t: String) = t.encodeToByteArray().size <= 30
+            return if (fits(full)) full else if (arrow != null && onto.isNotEmpty() && fits("$arrow $dist \u00b7 $onto")) "$arrow $dist \u00b7 $onto" else head
         }
         val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
         val time = if (mins < 60) "$mins min" else "${mins / 60} h ${mins % 60} min"

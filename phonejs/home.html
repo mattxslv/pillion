@@ -2260,14 +2260,14 @@ setInterval(() => {
 }, 166);
 // Exactly what the app does with strip mode "Auto" (NativeNavSession: once a second setStripRoadName(true) +
 // nativeFrames): the script then leaves the trip pill out of the picture, and the text goes to the dash's bar,
-// left-aligned with the triangle in the corner (the app primes that layout with a too-wide text).
+// centred with the dash's triangle just left of it.
 setInterval(() => {
   if (!engine) return;
   try {
     engine.stripText = null; engine.nativeFramesHex(simT);
     const t = (engine.dashStripText(simT) || '').trim();
-    $('nxbar').innerHTML = '<span style="position:absolute;left:10px;top:0">▲</span><span style="position:absolute;left:36px;right:8px;top:0;text-align:left;overflow:hidden;text-overflow:ellipsis"></span>';
-    $('nxbar').children[1].textContent = t;
+    // Like the dash: the triangle just left of the centred text (the app no longer forces left alignment).
+    $('nxbar').textContent = '▲ ' + t;
   } catch (e) {}
 }, 1000);
 

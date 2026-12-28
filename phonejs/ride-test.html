@@ -35,7 +35,7 @@
 <div class="row" style="margin-top:8px">
  Look <select id="theme"><option value="day">Day</option><option value="night">Night</option></select>
  <label><input type="checkbox" id="tilt"> 3D</label>
- Turn shown <select id="barmode"><option value="trip">Card top right, trip in the bar</option><option value="turn">In the bar, no card</option></select>
+ Turn shown <select id="barmode"><option value="turn">In the bar, no card</option><option value="trip">Card top right, trip in the bar</option></select>
  <label><input type="checkbox" id="traffic" checked> Sample traffic (orange / red on the route)</label>
  <label><input type="checkbox" id="dashframe" checked> Show the dash's own bar and +/- buttons</label>
 </div>
@@ -126,7 +126,10 @@ function dashOverlay(text) {
   g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
   g.fillStyle = '#0c0c0c'; g.fillRect(0, 188, 480, 46);
   g.fillStyle = '#fff'; g.font = '600 22px system-ui'; g.textBaseline = 'middle'; g.textAlign = 'left';
-  g.fillText('▲', 10, 212); g.fillText(text, 36, 212, 436);
+  // Like the dash: the triangle just left of the centred text; a text wider than the bar (436 px) goes left.
+  const tw = g.measureText(text).width, triW = g.measureText('▲ ').width;
+  if (tw > 436) { g.fillText('▲', 10, 212); g.fillText(text, 36, 212, 436); }
+  else { const x0 = (480 - (triW + tw)) / 2; g.fillText('▲ ' + text, x0, 212); }
   g.fillStyle = 'rgba(230,230,230,.85)';
   g.beginPath(); g.moveTo(29, 84); g.lineTo(49, 124); g.lineTo(9, 124); g.fill();
   g.beginPath(); g.moveTo(9, 132); g.lineTo(49, 132); g.lineTo(29, 172); g.fill();
