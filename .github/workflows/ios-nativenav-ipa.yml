@@ -73,7 +73,8 @@ jobs:
           if unzip -l iosApp/Waypoint.ipa | grep -Eiq '\.(mobileprovision|p12|cer|pem)$'; then echo "signing file in IPA"; exit 1; fi
           mkdir -p /tmp/ipa && unzip -q -o iosApp/Waypoint.ipa -d /tmp/ipa
           if grep -rIlE 'AIza[0-9A-Za-z_-]{35}' /tmp/ipa; then echo "Google key in IPA"; exit 1; fi
-          if grep -rlaE 'AIza[0-9A-Za-z_-]{35}' /tmp/ipa; then echo "Google key in IPA binary"; exit 1; fi
+          # The Google Maps SDK carries its own internal key (next to "mapsmobilesdks"): not ours, allowed.
+          if grep -raoE '.{0,200}AIza[0-9A-Za-z_-]{35}.{0,100}' /tmp/ipa | grep -av 'mapsmobilesdks' | grep -aq 'AIza'; then echo "Google key in IPA binary"; exit 1; fi
           echo "no signing files, no Google key"
       - name: Publish to the test release
         env:
