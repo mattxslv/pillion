@@ -257,7 +257,7 @@ class PhoneNav {
     private fun newSession(route: Route = baseRoute!!): NavigationSession {
         // Reroute: instant offline answer from the corridor map, refined by an online request.
         val provider = RouteProvider { from, to, h ->
-            if (target != null) requestOnlineReroute(from, h)
+            if (target != null && !offlineOnly) requestOnlineReroute(from, h)
             graph?.route(from, to, h)
         }
         return NavigationSession(provider, log = { NavHost.log(it) }).also { it.start(route); followed = route }
@@ -1493,6 +1493,26 @@ class PhoneNav {
     fun clearDestination() { target = null; say("idle") }
 
     /** Simulated ride along the test route (for parked bike tests). */
+    /** Ride tests (phonejs/ridetest.js): reroute with the offline map only (no network, same answer every run). */
+    var offlineOnly = false
+
+    /**
+     * Ride tests: navigate [routeText] (route fixture format; empty = the built-in test route) with fixes fed
+     * through [onLocation] exactly as on a real ride, to a real destination (so arrival, the dash bar and the
+     * phone's navigation view behave as in the app). [durationS] > 0 = the router's time for the whole route.
+     */
+    fun startTestRide(routeText: String, durationS: Double): String {
+        val route = if (routeText.isBlank()) baseRoute!! else ValhallaFixture.parse(routeText)
+        route.liveFromAlong = if (durationS > 0) 0.0 else -1.0
+        route.liveRemainingS = durationS
+        demo = null; parked = false; preview = null; offlineOnly = true
+        target = route.destination; targetName = "Test destination"
+        roads?.let { graph = GraphRouter(it) }
+        nav = newSession(route); liveT0 = -1.0
+        say("test ride: ${(route.length / 100).toInt() / 10.0} km")
+        return "${route.length.toInt()} m, ${route.maneuvers.size} maneuvers"
+    }
+
     fun startDemo(cruiseKmh: Double) {
         nav = newSession()
         demo = GpsSimulator(baseRoute!!.polyline, roads, GpsSimConfig(cruiseKmh = cruiseKmh))

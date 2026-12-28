@@ -1,0 +1,34 @@
+name: Ride tests
+
+# Simulated rides through phonejs/navcore.js (the script the phone hot-updates): false reroutes, the
+# "Recalculating" banner, arrival-time stability, back to the live map after arriving, wrong turns.
+# Same scenarios as http://localhost:8765/ride-test.html. Runs in about a minute on Linux; separate from
+# the iOS workflows, so it never cancels an IPA build.
+on:
+  push:
+    branches: [feature/nmax-native-navigation]
+    paths: ["phonejs/**", "tools/phonejs/**", "navcore/**", ".github/workflows/ride-tests.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ride-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rides:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Ride tests (committed navcore.js)
+        run: node tools/phonejs/ridetest.js phonejs | tee ride-tests.txt
+      - name: Summary
+        if: always()
+        run: |
+          echo '### Ride tests' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat ride-tests.txt >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"

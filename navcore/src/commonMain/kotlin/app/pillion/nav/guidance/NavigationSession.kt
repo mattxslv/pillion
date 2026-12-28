@@ -109,17 +109,29 @@ class NavigationSession(
     // up and down with every light, pace change or traffic refresh (rider report 2026-12-28). Kept across
     // reroutes; a change of more than [ETA_SNAP_MS] (a different route, a long jam) shows at once.
     private var shownArrivalMs = Double.NaN
+    private var displayArrivalMs = Double.NaN
     private var arrivalT = 0L
     private val ETA_SNAP_MS = 4 * 60_000.0
     private val ETA_TAU_S = 45.0
+
+    /** Since when the rider has been standing still (session clock), or -1 while moving. */
+    private var stillSinceMs = -1L
+    /** A normal red light is already in the route's time: the shown arrival holds that long before it slides later. */
+    private val ETA_HOLD_STILL_MS = 120_000L
 
     private fun smoothArrival(nowMs: Long, rawS: Double): Double {
         val raw = nowMs + rawS * 1000
         val dt = if (arrivalT == 0L) 0.0 else ((nowMs - arrivalT).coerceIn(0L, 5000L)) / 1000.0
         arrivalT = nowMs
+        val moving = (lastFix?.speedMps ?: 0.0) > 1.0
+        if (moving) stillSinceMs = -1L else if (stillSinceMs < 0) stillSinceMs = nowMs
+        val holding = !moving && nowMs - stillSinceMs < ETA_HOLD_STILL_MS && raw > shownArrivalMs
         shownArrivalMs = if (shownArrivalMs.isNaN() || abs(raw - shownArrivalMs) > ETA_SNAP_MS) raw
+            else if (holding) shownArrivalMs
             else shownArrivalMs + (raw - shownArrivalMs) * (1 - exp(-dt / ETA_TAU_S))
-        return max(0.0, (shownArrivalMs - nowMs) / 1000.0)
+        // Hysteresis: an estimate hovering on a minute boundary must not flicker the dash clock (20:22 / 20:23).
+        if (displayArrivalMs.isNaN() || abs(shownArrivalMs - displayArrivalMs) >= 40_000) displayArrivalMs = shownArrivalMs
+        return max(0.0, (displayArrivalMs - nowMs) / 1000.0)
     }
 
     fun start(route: Route) {
@@ -130,7 +142,7 @@ class NavigationSession(
     }
 
     fun stop() {
-        route = null; destination = null; tripStartMs = -1L; tripM = 0.0; shownArrivalMs = Double.NaN; arrivalT = 0L
+        route = null; destination = null; tripStartMs = -1L; tripM = 0.0; shownArrivalMs = Double.NaN; displayArrivalMs = Double.NaN; arrivalT = 0L
         event("navigation stopped")
     }
 
@@ -283,7 +295,10 @@ class NavigationSession(
                 gpsAge, rerouteCount, lastEvent,
             )
         }
-        val onRoute = offCount == 0
+        // A few seconds of GPS drift (under a flyover) keep the arrow on the route and show no "Recalculating": only a
+        // real departure (the reroute rule in [onFix]) does, and the banner stays a moment after a reroute.
+        val offLongEnough = offCount >= config.offRouteFixes && (f?.timeMs ?: 0L) - offSinceMs >= config.offRouteMinMs
+        val onRoute = !offLongEnough && nowMs - lastRerouteMs >= 2500
         // Glide between fixes: dead-reckon from the last fix (capped), so the map moves smoothly at
         // any frame rate instead of jumping once per GPS fix.
         val dt = if (shownT == 0L) 0.0 else ((nowMs - shownT).coerceIn(0L, 1000L)) / 1000.0

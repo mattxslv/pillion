@@ -1,0 +1,177 @@
+<!doctype html>
+<!-- Ride test lab: watch simulated rides through the SAME navcore.js the iPhone runs (GPS fed like the phone does),
+     with automatic checks. Same scenarios as `node tools/phonejs/ridetest.js`. Open: http://localhost:8765/ride-test.html -->
+<html><head><meta charset="utf-8"><title>Waypoint ride tests</title>
+<style>
+ body{font:14px system-ui,-apple-system,"Segoe UI",sans-serif;background:#16191d;color:#dde1e6;margin:18px}
+ h1{font-size:19px;margin:0 0 12px} h2{font-size:15px;margin:16px 0 6px;color:#aeb6c0}
+ .wrap{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+ .col{flex:1 1 440px;max-width:732px;min-width:0}
+ .col{display:flex;flex-direction:column;gap:8px}
+ #dash{width:100%;max-width:720px;height:auto;aspect-ratio:480/234;box-sizing:border-box;border:6px solid #000;border-bottom:0;border-radius:10px 10px 0 0;background:#000;display:block}
+ #strip{width:100%;max-width:720px;box-sizing:border-box;border:6px solid #000;border-top:0;border-radius:0 0 10px 10px;background:#000;color:#fff;
+   font:600 clamp(14px,3vw,22px) system-ui;padding:8px 0;text-align:center;min-height:30px;white-space:nowrap;overflow:hidden}
+ .stripLabel{font-size:12px;color:#8a939e}
+ select,button{font:inherit;border-radius:6px;border:0;padding:7px 12px}
+ select{background:#262b31;color:#fff;border:1px solid #3a4048}
+ button{background:#1a73e8;color:#fff;cursor:pointer} button.s{background:#3a4048} button:disabled{opacity:.5}
+ .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+ #desc{color:#aeb6c0;max-width:720px}
+ .stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:4px 18px;font-variant-numeric:tabular-nums}
+ .stats b{font-size:20px;display:block;color:#fff} .stats span{color:#8a939e;font-size:12px}
+ canvas.panel{background:#1f2328;border-radius:8px;width:100%;max-width:440px;height:auto}
+ table{border-collapse:collapse;max-width:720px} td{padding:4px 8px;border-bottom:1px solid #2a2f35;vertical-align:top}
+ .pass{color:#5fd38d;font-weight:700} .fail{color:#ff6b6b;font-weight:700} .info{color:#8ab4f8;font-weight:700}
+ #log{font:12px ui-monospace,monospace;height:150px;overflow:auto;background:#0f1114;padding:6px;border-radius:6px;white-space:pre-wrap;max-width:440px}
+ .legend{font-size:12px;color:#8a939e} .legend i{display:inline-block;width:10px;height:10px;border-radius:5px;margin:0 4px 0 10px;vertical-align:-1px}
+</style></head><body>
+<h1>Waypoint ride tests</h1>
+<div class="row">
+ <select id="sc"></select>
+ <button id="run">Ride</button><button class="s" id="pause" disabled>Pause</button>
+ Speed <select id="mult"><option value="1">1x (real time)</option><option value="2">2x</option><option value="5">5x</option><option value="10" selected>10x</option><option value="30">30x</option><option value="0">Max</option></select>
+ <button class="s" id="all">Run all scenarios</button>
+</div>
+<p id="desc"></p>
+<div class="wrap">
+ <div class="col">
+  <canvas id="dash" width="480" height="234"></canvas>
+  <div id="strip"> </div>
+  <div class="stripLabel">Top: the picture Waypoint sends to the dash. Bottom: the dash's own black bar (the trip / turn text it gets).</div>
+  <div class="stats">
+   <div><span>Ride time</span><b id="sT">0:00</b></div><div><span>Speed</span><b id="sV">0 km/h</b></div>
+   <div><span>Status</span><b id="sS">-</b></div><div><span>Arrival</span><b id="sA">-</b></div><div><span>Reroutes</span><b id="sR">0</b></div>
+  </div>
+  <h2>Checks</h2><table id="checks"><tr><td>Run a ride to see the checks.</td></tr></table>
+ </div>
+ <div class="col">
+  <h2 style="margin-top:0">Map of the ride</h2>
+  <canvas id="map" class="panel" width="440" height="330"></canvas>
+  <div class="legend"><i style="background:#5f6b7a"></i>route<i style="background:#ff6b6b"></i>GPS fixes sent<i style="background:#5fd38d"></i>real position</div>
+  <h2>Arrival time shown on the dash</h2>
+  <canvas id="eta" class="panel" width="440" height="170"></canvas>
+  <div class="legend">Minutes after the start. Flat or slowly moving = good; zig-zag = the up-down you saw. Red marks = reroutes.</div>
+  <h2>Events</h2><div id="log"></div>
+ </div>
+</div>
+<script src="host.js"></script>
+<script src="ridetest.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('dash'), g = cv.getContext('2d');
+const log = s => { const el = $('log'); el.textContent += s + '\n'; el.scrollTop = 1e9; };
+// Offline, like the Node runner: same answer every run (no route service, no place search).
+Object.assign(NavHost, { fetch(u, cb) { setTimeout(() => cb(null, 0), 0); }, post(u, b, h, cb) { setTimeout(() => cb(null, 0), 0); }, log() {} });
+let roadsText, routeText, ride = null, timer = null, paused = false, fixes = [];
+RideTest.SCENARIOS.forEach(s => $('sc').add(new Option(s.name, s.id)));
+const scenario = () => RideTest.SCENARIOS.find(s => s.id === $('sc').value);
+$('sc').onchange = () => { $('desc').textContent = scenario().desc; };
+$('sc').onchange();
+
+async function boot() {
+  const s = document.createElement('script'); s.src = 'navcore.js?t=' + Date.now();
+  await new Promise((ok, bad) => { s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  [roadsText, routeText] = await Promise.all(['qc.roads.txt', 'qc.route.txt'].map(f => fetch(f).then(r => r.text())));
+  log('navcore.js loaded. Pick a scenario and press Ride.');
+}
+function newNav() {
+  const nav = new navcore.app.pillion.nav.js.PhoneNav();
+  nav.load(roadsText, routeText);
+  // record every fix the app receives (for the map)
+  const on = nav.onLocation.bind(nav);
+  nav.onLocation = (t, la, lo, sp, co, acc, cmp) => { fixes.push([la, lo]); return on(t, la, lo, sp, co, acc, cmp); };
+  return nav;
+}
+function start(sc) {
+  stop(); fixes = []; $('log').textContent = '';
+  ride = new RideTest.Ride(newNav(), sc, routeText);
+  ride._ev = 0;
+  log(`${sc.name}: ${(ride.path.length / 1000).toFixed(1)} km`);
+  $('checks').innerHTML = '<tr><td>Riding…</td></tr>';
+  paused = false; $('pause').disabled = false; $('pause').textContent = 'Pause';
+  let last = performance.now();
+  timer = setInterval(() => {
+    const now = performance.now(), real = Math.min(250, now - last); last = now;
+    if (paused || !ride) return;
+    const m = +$('mult').value;
+    if (m === 0) { const t1 = performance.now(); while (!ride.done && performance.now() - t1 < 60) ride.step(1000); }
+    else ride.step(real * m);
+    show();
+    if (ride.done) finish();
+  }, 50);
+}
+function stop() { if (timer) clearInterval(timer); timer = null; $('pause').disabled = true; }
+function finish() { stop(); showChecks(ride.checks()); log('done'); }
+$('run').onclick = () => start(scenario());
+$('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; };
+
+function fmt(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function clock(ms) { const d = new Date(ms); return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }); }
+function show() {
+  draw();
+  const s = ride.samples[ride.samples.length - 1]; if (!s) return;
+  $('strip').textContent = s.strip.trim() || ' ';
+  $('sT').textContent = fmt(s.t); $('sV').textContent = s.kmh + ' km/h';
+  const st = { NAVIGATING: 'Guiding', OFF_ROUTE: 'Recalculating', REROUTING: 'Recalculating', ARRIVED: 'Arrived', IDLE: 'Live map', GPS_LOST: 'No GPS' }[s.status] || s.status;
+  $('sS').textContent = st; $('sS').style.color = st === 'Recalculating' ? '#ff6b6b' : '#fff';
+  $('sA').textContent = s.remainS != null ? clock(ride.t0 + s.arrivalMin * 60000) : '-';
+  $('sR').textContent = s.reroutes;
+  while (ride._ev < ride.events.length) { const e = ride.events[ride._ev++]; log(fmt(e.t) + '  ' + e.what); }
+  drawMap(); drawEta();
+}
+function showChecks(list) {
+  $('checks').innerHTML = list.map(c => `<tr><td class="${c.pass === null ? 'info' : c.pass ? 'pass' : 'fail'}">${c.pass === null ? 'INFO' : c.pass ? 'PASS' : 'FAIL'}</td><td>${c.name}</td><td>${c.detail}</td></tr>`).join('');
+}
+
+// --- ride map: route, fixes, real position (local metres, fit to the canvas)
+function drawMap() {
+  const c = $('map'), x = c.getContext('2d'), P = ride.path, W = c.width, H = c.height;
+  let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+  for (const q of P.xy) { minX = Math.min(minX, q[0]); maxX = Math.max(maxX, q[0]); minY = Math.min(minY, q[1]); maxY = Math.max(maxY, q[1]); }
+  const k = Math.min((W - 30) / (maxX - minX || 1), (H - 30) / (maxY - minY || 1));
+  const px = q => [15 + (q[0] - minX) * k + ((W - 30) - (maxX - minX) * k) / 2, H - 15 - (q[1] - minY) * k - ((H - 30) - (maxY - minY) * k) / 2];
+  x.clearRect(0, 0, W, H);
+  x.strokeStyle = '#5f6b7a'; x.lineWidth = 4; x.lineJoin = 'round'; x.beginPath();
+  P.xy.forEach((q, i) => { const [a, b] = px(q); i ? x.lineTo(a, b) : x.moveTo(a, b); }); x.stroke();
+  x.fillStyle = '#ff6b6b';
+  for (const f of fixes.slice(-400)) { const [a, b] = px(P.toXY(f[0], f[1])); x.fillRect(a - 1, b - 1, 2.5, 2.5); }
+  const tp = ride.truePos(), [a, b] = px(P.toXY(tp.ll[0], tp.ll[1]));
+  x.fillStyle = '#5fd38d'; x.beginPath(); x.arc(a, b, 6, 0, 7); x.fill();
+  x.fillStyle = '#8a939e'; x.font = '11px system-ui'; x.fillText(`${(P.length / 1000).toFixed(1)} km`, 8, 14);
+}
+// --- arrival time chart (minutes after the start, as the dash shows it)
+function drawEta() {
+  const c = $('eta'), x = c.getContext('2d'), W = c.width, H = c.height, S = ride.samples.filter(s => s.arrivalMin != null);
+  x.clearRect(0, 0, W, H);
+  if (S.length < 2) return;
+  const tMax = Math.max(60, ride.samples[ride.samples.length - 1].t);
+  let lo = Math.min(...S.map(s => s.arrivalMin)), hi = Math.max(...S.map(s => s.arrivalMin));
+  lo = Math.floor(lo - 1); hi = Math.ceil(hi + 1);
+  const X = t => 34 + t / tMax * (W - 44), Y = m => H - 18 - (m - lo) / (hi - lo) * (H - 30);
+  x.strokeStyle = '#2f353c'; x.fillStyle = '#8a939e'; x.font = '10px system-ui'; x.lineWidth = 1;
+  for (let m = lo; m <= hi; m += Math.max(1, Math.round((hi - lo) / 5))) { x.beginPath(); x.moveTo(34, Y(m)); x.lineTo(W - 10, Y(m)); x.stroke(); x.fillText(m + 'm', 4, Y(m) + 3); }
+  x.fillText('ride time ' + fmt(tMax), W - 90, H - 4);
+  x.strokeStyle = '#8ab4f8'; x.lineWidth = 2; x.beginPath();
+  S.forEach((s, i) => { const m = Math.round(s.arrivalMin); i ? x.lineTo(X(s.t), Y(m)) : x.moveTo(X(s.t), Y(m)); }); x.stroke();
+  x.fillStyle = '#ff6b6b';
+  for (const e of ride.events) if (e.what === 'rerouted') x.fillRect(X(e.t) - 1, 8, 2, H - 26);
+}
+
+// --- every scenario at full speed, one table
+$('all').onclick = async () => {
+  stop(); $('log').textContent = ''; const rows = [];
+  $('checks').innerHTML = '<tr><td>Running all scenarios…</td></tr>';
+  for (const sc of RideTest.SCENARIOS) {
+    fixes = [];
+    ride = new RideTest.Ride(newNav(), sc, routeText); ride._ev = 1e9;
+    while (!ride.done) { ride.step(30000); await new Promise(r => setTimeout(r, 0)); }
+    show();
+    const cs = ride.checks();
+    log(`${sc.name}: ${cs.filter(c => c.pass === false).length ? 'FAIL' : 'pass'}`);
+    rows.push(`<tr><td colspan="3" style="color:#fff;font-weight:600;padding-top:10px">${sc.name}</td></tr>`);
+    rows.push(...cs.map(c => `<tr><td class="${c.pass === null ? 'info' : c.pass ? 'pass' : 'fail'}">${c.pass === null ? 'INFO' : c.pass ? 'PASS' : 'FAIL'}</td><td>${c.name}</td><td>${c.detail}</td></tr>`));
+    $('checks').innerHTML = rows.join('');
+  }
+};
+boot().catch(e => log('boot failed: ' + e));
+</script></body></html>

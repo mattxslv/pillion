@@ -174,6 +174,23 @@ Session checkpoint 2026-12-28 ~15:30 (owner left to road-test):
 - Google key: the owner's personal project `waypoint-nav-ef53c8`; the key is in the owner's Settings and in their
   Cloud console (APIs & Services > Credentials). Never commit it.
 
+### Ride tests (2026-12-28 evening): test guidance changes without riding
+- `node tools/phonejs/ridetest.js` (about 12 s, offline): simulated rides through `phonejs/navcore.js` with GPS fed
+  through `PhoneNav.onLocation` like the phone (1 fix/s moving, a fix every 4 to 9 s standing still, noise, drift under
+  flyovers, a tunnel). Scenarios (`phonejs/ridetest.js` SCENARIOS): clean, red lights, flyovers + tunnel, very noisy
+  GPS, stop-and-go traffic, U-turn slot (generated next to EDSA), wrong turn. Checks: no false "Recalculating", no false
+  reroute, arrival time steady (no up-down), back to the live map within 12 s of arriving, wrong turn reroutes.
+  `--only lights,flyover`, `--log`. Exit code 1 on a failure. Run it after every navcore change, before pushing.
+- Watch them: `http://localhost:8765/ride-test.html` (dash picture + the dash's own black bar, ride map, arrival-time
+  chart, checks; 1x real time to Max, "Run all scenarios").
+- CI: `.github/workflows/ride-tests.yml` (Linux, separate from the IPA builds). Note `[skip ci]` skips it too.
+- Hook: `PhoneNav.startTestRide(routeText, durationS)` + `offlineOnly` (reroutes from the offline map only).
+- Proof it catches the real bugs: the 847cb6b guidance code fails 6 checks (6 false reroutes under flyovers, arrival
+  time jumping 9 min, up-down at lights and in traffic, a "Recalculating" flash at the U-turn); the current code passes 26/26.
+- Fixed with it: "Recalculating" now only for a real departure (>= 3 fixes and >= 6 s off), arrival time holds at a
+  red light (up to 2 min) and has 40 s hysteresis (it flickered 20:22 / 20:23 on a minute boundary).
+- Not covered yet: Google routes / live traffic refresh (needs the network), the phone UI (Swift).
+
 ## 7. Next steps
 
 0. Resume here (2026-12-28 evening): ask the owner how the road test went (share from Google Maps on 122f336,
