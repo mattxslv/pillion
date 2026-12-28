@@ -353,6 +353,7 @@
  .nxz { position:absolute; left:9px; width:40px; height:40px; background:rgba(230,230,230,.85); color:#333; font:700 22px system-ui; text-align:center; line-height:46px; clip-path:polygon(50% 0, 100% 100%, 0 100%); }
  .nxz.m { clip-path:polygon(0 0, 100% 0, 50% 100%); line-height:26px; }
  #nxin { top:122px; } #nxout { top:170px; }
+ .nxz { cursor:pointer; user-select:none; }
  #nmax.raw #nxtop, #nmax.raw #nxbar, #nmax.raw .nxz { display:none; }
  #side { width:380px; color:#ddd; font-size:13px; }
  #side h3 { margin:6px 0; color:#fff; }
@@ -569,6 +570,12 @@
    <div class="nxz" id="nxin">+</div><div class="nxz m" id="nxout">&minus;</div>
   </div></div>
   <label style="display:block;margin-top:4px;color:#aaa"><input type="checkbox" id="nxraw"> Show only our picture (without what the dash draws)</label>
+  <h3 style="margin-top:14px">Dash controls (the bike's switches)</h3>
+  <div id="dashctl">
+   <div><button data-cmd="zoomOut">Zoom &minus;</button><button data-cmd="zoomIn">Zoom +</button><button data-cmd="overview">Overview</button><button data-cmd="tilt">3D / 2D</button></div>
+   <div style="margin-top:4px"><button data-cmd="start">Start route</button><button data-cmd="stop">Stop</button><button data-cmd="home">Go home</button><button data-cmd="work">Go office</button><button data-cmd="map">Map only</button></div>
+   <div class="note" style="color:#aaa;margin-top:4px">Zoom &minus; / + are the bike's volume down / up switches (the triangles on the dash work too). Press + twice quickly for 3D, &minus; twice for 2D; while choosing a route, + / &minus; pick the route and + twice starts it.</div>
+  </div>
   <canvas id="dash" width="480" height="234" style="display:none"></canvas>
   <h3 style="margin-top:14px">Live location</h3>
   <div id="live" class="mono" style="color:#ddd;font-size:13px;line-height:1.7;background:#1e2228;border-radius:8px;padding:8px 10px">–</div>
@@ -1606,6 +1613,9 @@ function centerOnMe() {
   map.easeTo({ center: [r.lon, r.lat], bearing: 0, pitch: 0, zoom: Math.max(map.getZoom(), 15), duration: 600 });
 }
 $('dstart').onclick = () => log('start: ' + nav.command('start'));
+for (const b of document.querySelectorAll('#dashctl [data-cmd]')) b.onclick = () => log(b.dataset.cmd + ': ' + nav.command(b.dataset.cmd));
+$('nxin').onclick = () => log('zoomIn: ' + nav.command('zoomIn'));
+$('nxout').onclick = () => log('zoomOut: ' + nav.command('zoomOut'));
 $('faster').onclick = () => log(nav.command('faster'));
 $('slower').onclick = () => log(nav.command('slower'));
 $('dcheck').onclick = () => {
