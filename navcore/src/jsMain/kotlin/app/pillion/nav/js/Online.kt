@@ -346,7 +346,7 @@ object Online {
         }
     }
 
-    private val googleOnto = Regex(" onto (.+)$")
+    private val googleOnto = Regex(" (?:onto|to stay on) (.+)$")
     private val googleOn = Regex(" on (.+?)(?: toward .*)?$")
     private val googleExit = Regex("take the (\\d+)(?:st|nd|rd|th) exit")
 
@@ -361,6 +361,8 @@ object Online {
             for (k in 0 until (steps.length as Int)) {
                 val st = steps[k]
                 val ni = st.navigationInstruction
+                // "Continue onto <new name>": the same road, no turn to show on the dash.
+                if (ms.isNotEmpty() && ni?.maneuver == "NAME_CHANGE") continue
                 val text = ((ni?.instructions as String?) ?: "").split("\n")
                 val first = text.first().trim()
                 if (text.any { it.contains("Destination will be on the right") }) arriveType = ManeuverType.ARRIVE_RIGHT
@@ -370,7 +372,8 @@ object Online {
                 val along = if (ms.isEmpty() || loc == undefined) 0.0 else
                     poly.project(LatLng((loc.latitude as Number).toDouble(), (loc.longitude as Number).toDouble()), prevAlong).along
                 prevAlong = along
-                val street = (googleOnto.find(first) ?: googleOn.find(first))?.groupValues?.get(1)?.trim() ?: ""
+                // "Commonwealth Ave/Don Mariano Marcos Ave/Route 170/R-7": the first is the everyday name.
+                val street = (googleOnto.find(first) ?: googleOn.find(first))?.groupValues?.get(1)?.split("/")?.first()?.trim() ?: ""
                 val exit = googleExit.find(first)?.groupValues?.get(1)?.toIntOrNull() ?: 0
                 ms += Maneuver(along, type, street, first, exit)
             }
