@@ -169,6 +169,51 @@ object MapLinks {
             LatLng(it.groupValues[1].toDouble(), it.groupValues[2].toDouble())
         }?.takeIf { it.lat in -90.0..90.0 && it.lon in -180.0..180.0 }
 
+    /**
+     * One entry of Google's `geocode=` parameter: base64 protobuf with the position as field 2 (latitude) and
+     * field 3 (longitude), each a fixed32 in millionths of a degree ("FTLq3wAdOoI3Bw==" = 14.674482, 121.07833).
+     * Null for an empty or unreadable entry, or no position in it.
+     */
+    fun googleGeocodePoint(entry: String): LatLng? {
+        val b = base64(entry.trim()) ?: return null
+        var i = 0; var lat: Int? = null; var lon: Int? = null
+        fun fixed32(at: Int) = (b[at].toInt() and 0xFF) or ((b[at + 1].toInt() and 0xFF) shl 8) or
+            ((b[at + 2].toInt() and 0xFF) shl 16) or ((b[at + 3].toInt() and 0xFF) shl 24)
+        fun varint(): Long? {
+            var v = 0L; var shift = 0
+            while (i < b.size && shift < 64) { val x = b[i++].toInt() and 0xFF; v = v or ((x and 0x7F).toLong() shl shift); if (x < 0x80) return v; shift += 7 }
+            return null
+        }
+        while (i < b.size) {
+            val key = varint() ?: return null
+            val field = (key shr 3).toInt()
+            when ((key and 7).toInt()) {
+                0 -> varint() ?: return null
+                1 -> i += 8
+                2 -> { val n = varint() ?: return null; i += n.toInt() }
+                5 -> { if (i + 4 > b.size) return null; val v = fixed32(i); i += 4; if (field == 2) lat = v else if (field == 3) lon = v }
+                else -> return null
+            }
+        }
+        val la = (lat ?: return null) / 1e6; val lo = (lon ?: return null) / 1e6
+        return LatLng(la, lo).takeIf { la in -90.0..90.0 && lo in -180.0..180.0 && (la != 0.0 || lo != 0.0) }
+    }
+
+    private const val B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    /** Standard or URL-safe base64, padding optional; null when it is not base64. */
+    private fun base64(s: String): ByteArray? {
+        val t = s.trimEnd('=').replace(' ', '+').replace('-', '+').replace('_', '/')   // '+' read back as a space
+        if (t.isEmpty()) return null
+        val out = ArrayList<Byte>(t.length * 3 / 4)
+        var acc = 0; var bits = 0
+        for (ch in t) {
+            val v = B64.indexOf(ch); if (v < 0) return null
+            acc = (acc shl 6) or v; bits += 6
+            if (bits >= 8) { bits -= 8; out += ((acc shr bits) and 0xFF).toByte() }
+        }
+        return out.toByteArray()
+    }
+
     /** Directions link: the destination's position ("…!2m2!1d<lon>!2d<lat>…", the last waypoint). */
     private fun googleDirPoint(u: String): LatLng? =
         Regex("!1d(-?\\d{1,3}\\.\\d+)!2d(-?\\d{1,3}\\.\\d+)").findAll(u).lastOrNull()?.let {
@@ -183,11 +228,17 @@ object MapLinks {
             if (r.point != null) return r
             return googlePlacePoint(u)?.let { PlaceRef(text, it) } ?: r
         }
-        // Older style directions: maps.google.com/?saddr=…&daddr=<place>[+to:<next>] (`geocode=` is not used).
+        // Older style directions: maps.google.com/?saddr=…&daddr=<place>[+to:<next>]. Google Maps on the iPhone
+        // shares a route this way; `geocode=` then holds Google's own position of the start and each place, in
+        // order, so the destination is exact instead of searched by its address text.
         param(u, "daddr")?.let { d ->
             val places = d.split(" to:", "+to:").map { it.trim() }.filter { it.isNotEmpty() }
             if (places.isEmpty()) return null
-            return Shared(Provider.GOOGLE, null, Directions(places.dropLast(1).map { ref(it) }, ref(places.last()), u.contains("dirflg=2")))
+            val points = param(u, "geocode")?.split(';')?.map { googleGeocodePoint(it) } ?: emptyList()
+            // geocode = saddr;daddr parts: the last [places.size] entries are the places (when the counts match).
+            val placePoints = if (points.size >= places.size) points.takeLast(places.size) else List(places.size) { null }
+            val refs = places.mapIndexed { i, t -> val r = ref(t); if (r.point == null && placePoints[i] != null) PlaceRef(t, placePoints[i]) else r }
+            return Shared(Provider.GOOGLE, null, Directions(refs.dropLast(1), refs.last(), u.contains("dirflg=2")))
         }
         val path = decodeUrl(u.substringAfter("://").substringAfter('/', "").substringBefore('?').substringBefore('#'))
         if (path.startsWith("maps/dir") || path.contains("/maps/dir")) {
