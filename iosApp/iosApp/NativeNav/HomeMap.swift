@@ -210,10 +210,10 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
             if let f = firstLabel { style.insertLayer(l, below: f) } else { style.addLayer(l) }   // routes under the map's labels
         }
         let alt = src("wp-alt"), selS = src("wp-sel"), trafficS = src("wp-traffic"), done = src("wp-done")
-        line("wp-alt-casing", alt, dark ? UIColor(hex: 0x0E2238) : UIColor(hex: 0x3D3BCD), 9)   // light: Google Maps colours
-        line("wp-alt", alt, dark ? UIColor(hex: 0x9DB2CE) : UIColor(hex: 0xBDC6FF), 6)
-        line("wp-casing", selS, dark ? UIColor(hex: 0x0A8FA6) : UIColor(hex: 0x1F048F), 9)
-        line("wp-sel", selS, dark ? UIColor(hex: 0x00E8FF) : UIColor(hex: 0x3C11F6), 6)
+        line("wp-alt-casing", alt, dark ? UIColor(hex: 0x2B4A9A) : UIColor(hex: 0x3D3BCD), 9)   // light: Google Maps colours
+        line("wp-alt", alt, dark ? UIColor(hex: 0x9FB8F2) : UIColor(hex: 0xBDC6FF), 6)
+        line("wp-casing", selS, dark ? UIColor(hex: 0x0D3390) : UIColor(hex: 0x1F048F), 9)
+        line("wp-sel", selS, dark ? UIColor(hex: 0x4F8CFF) : UIColor(hex: 0x3C11F6), 6)
         // Google traffic on the chosen route: orange slow, red jammed (under the ridden part)
         line("wp-traffic", trafficS, Self.trafficSlow, 6)
         (style.layer(withIdentifier: "wp-traffic") as? MLNLineStyleLayer)?.lineColor =

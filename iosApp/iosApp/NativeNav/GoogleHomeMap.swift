@@ -273,12 +273,12 @@ final class GoogleHomeMap: NSObject, GMSMapViewDelegate, UIGestureRecognizerDele
         bubbles = []
         let all = routes.enumerated().filter { $0.element.count >= 2 }
         for (i, r) in all where i != sel {
-            routeLines.append(line(r, dark ? UIColor(hex: 0x0E2238) : UIColor(hex: 0x3D3BCD), 9, z: 1, tag: i))
-            routeLines.append(line(r, dark ? UIColor(hex: 0x9DB2CE) : UIColor(hex: 0xBDC6FF), 6, z: 2, tag: i))
+            routeLines.append(line(r, dark ? UIColor(hex: 0x2B4A9A) : UIColor(hex: 0x3D3BCD), 9, z: 1, tag: i))
+            routeLines.append(line(r, dark ? UIColor(hex: 0x9FB8F2) : UIColor(hex: 0xBDC6FF), 6, z: 2, tag: i))
         }
         if let r = all.first(where: { $0.offset == sel })?.element {
-            routeLines.append(line(r, dark ? UIColor(hex: 0x0A8FA6) : UIColor(hex: 0x1F048F), 9, z: 3))
-            let s = line(r, dark ? UIColor(hex: 0x00E8FF) : UIColor(hex: 0x3C11F6), 6, z: 4)
+            routeLines.append(line(r, dark ? UIColor(hex: 0x0D3390) : UIColor(hex: 0x1F048F), 9, z: 3))
+            let s = line(r, dark ? UIColor(hex: 0x4F8CFF) : UIColor(hex: 0x3C11F6), 6, z: 4)
             routeLines.append(s); selLine = s
             // Google traffic: orange slow, red jammed (under the ridden part)
             for t in traffic where t.count == 3 && t[0] >= 0 && t[1] < r.count && t[1] > t[0] {
