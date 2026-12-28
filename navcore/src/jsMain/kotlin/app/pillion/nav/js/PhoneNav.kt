@@ -1519,10 +1519,24 @@ class PhoneNav {
      * through [onLocation] exactly as on a real ride, to a real destination (so arrival, the dash bar and the
      * phone's navigation view behave as in the app). [durationS] > 0 = the router's time for the whole route.
      */
+    /** Test traffic for [startTestRide] ("slow:a-b,jam:c-d" in metres along the route); empty = none. */
+    var testTraffic = ""
     fun startTestRide(routeText: String, durationS: Double): String {
         val route = if (routeText.isBlank()) baseRoute!! else ValhallaFixture.parse(routeText)
         route.liveFromAlong = if (durationS > 0) 0.0 else -1.0
         route.liveRemainingS = durationS
+        // Ride tests / dash pictures: Google-style traffic on the test route, "slow:2000-2600,jam:2600-3000" (metres).
+        if (testTraffic.isNotBlank()) {
+            val cum = route.polyline.cumulative
+            val out = IntArray(maxOf(0, cum.size - 1))
+            for (part in testTraffic.split(',')) {
+                val kind = part.substringBefore(':').trim(); val range = part.substringAfter(':').split('-')
+                val a = range.getOrNull(0)?.trim()?.toDoubleOrNull() ?: continue; val b = range.getOrNull(1)?.trim()?.toDoubleOrNull() ?: continue
+                val lv = if (kind == "jam") app.pillion.nav.route.TRAFFIC_JAM else app.pillion.nav.route.TRAFFIC_SLOW
+                for (i in out.indices) if (cum[i + 1] > a && cum[i] < b) out[i] = lv
+            }
+            route.traffic = out
+        }
         demo = null; parked = false; preview = null; offlineOnly = true
         target = route.destination; targetName = "Test destination"
         roads?.let { graph = GraphRouter(it) }

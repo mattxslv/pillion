@@ -461,6 +461,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
     //  - never closer than 0.72 m/px (street detail) nor further than 3.2 m/px (roads stay readable);
     //  - no zoom change while the rider is turning; small changes (< 8 %) are ignored; zooming in is quicker than out.
     private var speedEma = Double.NaN
+    /** Close to a fork / ramp / flyover (closer zoom allowed there). */
+    private var junctionClose = false
     private var zoomHold = Double.NaN
 
     private fun followMpp(sc: Scene, projection: LocalProjection, me: XY, upPx: Double, downPx: Double, halfW: Double, dt: Double): Double {
@@ -473,7 +475,11 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         if (route != null && next != null && sc.distToNext <= lookAhead * 1.4 &&
             next.type != ManeuverType.CONTINUE && next.type != ManeuverType.DEPART) {
             val pl = route.polyline
-            var end = next.along + 60.0
+            val junction = next.levelHint != null || next.type == ManeuverType.KEEP_LEFT || next.type == ManeuverType.KEEP_RIGHT ||
+                next.type == ManeuverType.EXIT_LEFT || next.type == ManeuverType.EXIT_RIGHT
+            junctionClose = junction && sc.distToNext < 250.0
+            // A fork shows which branch only once the two roads have separated: 100 m past it, not 60.
+            var end = next.along + (if (junction) 100.0 else 60.0)
             route.maneuvers.firstOrNull { it.along > next.along + 1.0 }?.let { f ->
                 if (f.along - next.along <= 150.0 && f.type != ManeuverType.CONTINUE) end = f.along + 60.0
             }
@@ -491,7 +497,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             }
             target = fit * 1.1
         }
-        target = target.coerceIn(0.72, 3.2)
+        if (route == null || next == null || sc.distToNext > lookAhead * 1.4) junctionClose = false
+        target = target.coerceIn(if (junctionClose) 0.6 else 0.72, 3.2)
         val turning = !camHeading.isNaN() && abs(Geo.angleDiff(camHeading, sc.riderHeading)) > 20.0
         if (zoomHold.isNaN()) zoomHold = target
         else if (!turning && abs(ln(target / zoomHold)) > 0.08) zoomHold = target
@@ -860,7 +867,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val cardName = if (m.type.isArrival && destinationLabel.isNotEmpty()) destinationLabel else m.street.ifEmpty { m.type.label }
             val streetLines = wrap2(c, cardName, 12f, true, textMax0)
             val hintLines = if (hint != null) wrap2(c, hint, 12f, true, textMax0) else emptyList()
-            val ch = 44f + 14f * (streetLines.size - 1) + 14f * hintLines.size
+            val countdown = s.distanceToNextM < 300 && !m.type.isArrival
+            val ch = 44f + 14f * (streetLines.size - 1) + 14f * hintLines.size + (if (countdown) 5f else 0f)
             val (d, unit0) = NavInfoPayloads.formatDistance(s.distanceToNextM)
             val num = if (unit0 == "m") d.toInt().toString() else d.toString()
             val unit = unit0
@@ -881,6 +889,13 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             hText(c, num, textX, top + 22f, 20f, ink(t), true, t)
             hText(c, unit, textX + nw + 3f, top + 22f, 12f, subInk(t), true, t)
             streetLines.forEachIndexed { i, l -> hText(c, l, textX, top + 37f + 14f * i, 12f, ink(t), true, t) }
+            // Countdown bar along the card's bottom edge (Google): fills over the last 300 m before the turn.
+            if (countdown) {
+                val frac = (1.0 - s.distanceToNextM / 300.0).coerceIn(0.0, 1.0).toFloat()
+                val by = top + ch - 4f
+                c.fillRect(left + 8f, by, turnCardW - 16f, 3f, 0x40FFFFFF)
+                c.fillRect(left + 8f, by, (turnCardW - 16f) * frac, 3f, 0xFFFFFFFF.toInt())
+            }
             // Level hint ("Flyover"): the one thing "keep left" does not tell you at an interchange.
             val hintY = top + 37f + 14f * streetLines.size
             hintLines.forEachIndexed { i, l -> hText(c, l, textX, hintY + 14f * i, 12f, 0xFFFFD54F.toInt(), true, t) }
@@ -910,6 +925,14 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 hIcon(c, f!!.type, tx + 10f + lw + 6f + 8f, y2, 15f, ink(t), f.roundaboutExit, t)
             }
             onCard = false
+            val toastOn = toast.isNotEmpty() && wallMs() <= toastUntil
+            if (tripInDashBar && !toastOn && s.currentStreet.isNotBlank() && s.status == NavStatus.NAVIGATING) {
+                val st = s.currentStreet
+                val sw = c.textWidth(st, 12f, true); val pw = sw + 20f; val ph = 20f
+                val px = (w - pw) / 2; val py = h - dashBarH - ph - 6f
+                c.fillRoundRect(px, py, pw, ph, ph / 2, (t.barBg and 0x00FFFFFF) or (0xE0 shl 24))
+                c.text(st, px + 10f, py + 14.5f, 12f, t.barText, true)
+            }
             val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
             if (!tripInDashBar) pill(c, w, h - dashBarH, t, listOf(formatMinutes(mins) to t.accent, " \u00b7 ${distText(s.remainingM)} \u00b7 ${clock.eta}" to t.barSubText))
         } else {
@@ -1420,10 +1443,14 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             fun wAt(py: Float): Float = if (tanT == 0.0) 1f else sqrt(((1.0 - (cy - py) * tanT / camD) / zRider).coerceIn(0.45, 2.4)).toFloat().coerceAtLeast(0.75f)
             // The pieces: on-screen segments spanning many rows are cut into ~18 px steps (a straight ground
             // line is straight on screen, so screen-space interpolation stays on the route).
+            // Runs are keyed by Google's traffic on each segment (0 normal, 1 slow, 2 jammed; Route.traffic): one colour
+            // on every road level (owner), orange / red where traffic is slow, like Google Maps.
+            val tr = r.traffic
+            fun trAt(seg: Int) = if (tr != null && seg >= 0 && seg < tr.size) tr[seg] else 0
             val pX = ArrayList<Float>(); val pY = ArrayList<Float>(); val pLv = ArrayList<Int>()
-            pX += splitX; pY += splitY; pLv += (if (hasLevels) r.levelAt(sc.along) else 0)
+            pX += splitX; pY += splitY; pLv += trAt(first - 1)
             if (first >= 0) for (k in first until cachedRouteXY.size) {
-                val lv = if (hasLevels) r.levelAt(cum[k]) else 0
+                val lv = trAt(k - 1)
                 val px = routePX[k]; val py = routePY[k]
                 val lx = pX[pX.size - 1]; val ly = pY[pY.size - 1]
                 val span = abs(py - ly)
@@ -1435,8 +1462,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val np = pX.size
             val ex = FloatArray(2 * np); val ey = FloatArray(2 * np)
             for (pass in 0..1) {
-                fun colour(level: Int) = if (pass == 0) (if (level > 0) upEdge else if (level < 0) downEdge else t.routeCasing)
-                    else (if (level > 0) up else if (level < 0) down else t.route)
+                val night = t.name == "night"
+                fun colour(level: Int) = if (pass == 0) t.routeCasing
+                    else when (level) { 2 -> if (night) 0xFFFF6E66.toInt() else 0xFFD93025.toInt(); 1 -> if (night) 0xFFFFB74D.toInt() else 0xFFF29900.toInt(); else -> t.route }
                 val base = if (pass == 0) routeW + 2f else routeW
                 // Run [i0, i1] of one level.
                 fun run(i0: Int, i1: Int, level: Int) {
