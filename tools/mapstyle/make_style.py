@@ -17,7 +17,7 @@ import sys
 # grey-blue streets without outlines, blue-grey highways and main avenues, mint parks, pale yellow
 # commercial areas, pink hospitals, grey campuses. NIGHT: DashTheme.NIGHT (navcore DashTheme.kt).
 DAY = dict(bg="#F5F3F3", minor="#D8E0E7", major="#D3DCE5", casing="#D8E0E7", path="#E4E9EE",
-           highway="#8AA4C0", highway_casing="#7C97B5", secondary="#AFC0D3", commercial="#F8F0DE",
+           highway="#8AA4C0", highway_casing="#7C97B5", secondary="#8AA4C0", commercial="#F8F0DE",
            building="#E9EAEE", park="#C3F1D5", wood="#B7EBCB", water="#90DAEE", label="#525960",
            halo="rgba(255,255,255,0.96)", plaza="#EFECEC", rail="#C9CFD8", boundary="#B9A9C9",
            residential="#F5F3F3", school="#EFECEC", hospital="#FCE8E6", sand="#F3EFE3", major_label="#3D4F5E")
@@ -29,7 +29,8 @@ NIGHT = dict(bg="#1C3B5A", minor="#6579AC", major="#7B88AE", casing="#4D5F8C", p
 
 MAJOR = ("motorway", "trunk_primary", "trunk", "primary")
 # Like Google: highways and main avenues (motorway, trunk, primary: EDSA, Commonwealth, Quezon Ave) blue-grey,
-# secondary avenues (Luzon Ave, Tandang Sora) a lighter blue-grey, tertiary and smaller streets light grey.
+# secondary avenues (Luzon Ave, Tandang Sora) the same blue-grey (OpenStreetMap often switches a road between
+# primary and secondary mid-way; two shades showed as a cut in the road), tertiary and smaller streets light grey.
 HIGHWAY_CLASSES = ["motorway", "trunk", "primary"]
 DROP = {"building-3d", "road_area_pattern", "natural_earth",
         "road_one_way_arrow", "road_one_way_arrow_opposite"}
