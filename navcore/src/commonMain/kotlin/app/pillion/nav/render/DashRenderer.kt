@@ -297,8 +297,10 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
      *  building are the sharp edges a JPEG spends most of its bytes on. */
     var lite = 0
     /** Clear style for the dash's small JPEG: no building / land-use / car-park fills (flat ground, so the
-     *  frame's bytes go to roads and names), darker roads, bigger darker names, thicker thin streets. */
-    var clear = true
+     *  frame's bytes go to roads and names), darker roads, bigger darker names, thicker thin streets.
+     *  Off since 2026-12-28: the owner wants the dash to look exactly like the phone map (same colours, normal
+     *  road widths). Frames are a little bigger; the automatic detail / JPEG-light steering still applies. */
+    var clear = false
     private fun roadInk(col: Int, night: Boolean) = if (clear && !night) blend(col, 0xFF56708F.toInt(), 0.35f) else col
     /** [a] mixed towards [b] by [k] (0..1), alpha of [a] kept. */
     private fun blend(a: Int, b: Int, k: Float): Int {

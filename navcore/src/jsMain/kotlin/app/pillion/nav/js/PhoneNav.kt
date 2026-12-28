@@ -249,7 +249,7 @@ class PhoneNav {
         roads = r; baseRoute = route; renderer = DashRenderer(r); graph = GraphRouter(r)
         restoreView(renderer!!)
         try { OfflineMap.open() } catch (e: Throwable) { NavHost.log("nav: offline map: ${e.message}") }
-        return "v12-22 13:40 clear map · navcore loaded: ${r.ways.size} roads, route ${(route.length / 100).toInt() / 10.0} km"
+        return "v12-28 app colours · navcore loaded: ${r.ways.size} roads, route ${(route.length / 100).toInt() / 10.0} km"
     }
 
     private fun newSession(route: Route = baseRoute!!): NavigationSession {
@@ -716,7 +716,6 @@ class PhoneNav {
             resolveShare(r, listOf(cleanLines.joinToString(", "), nm), addr, nm, lat, lon)
             return
         }
-        busy("Opening shared place…", name.ifEmpty { "Map link" })
         fun handle(resolved: String?) {
             if (dest !== r) { NavHost.log("nav: shared link opened after a newer request: dropped"); return }
             // NavHost.resolve contract: null = network failure (retry later), "" = the link opened but leads to no
@@ -802,7 +801,6 @@ class PhoneNav {
         r.queryName = sharedName.ifEmpty { queries.firstOrNull()?.substringBefore(",") ?: "" }.trim()
         r.queryAddress = address
         r.admin = if (address.isEmpty()) emptyList() else app.pillion.nav.search.AddressText.parse(address).let { listOf(it.district, it.city) }.filter { it.isNotEmpty() }
-        busy("Finding shared place…", r.queryName.ifEmpty { queries.firstOrNull() ?: "" }.take(40))
         say("finding \"${r.queryName}\"…")
         ShareResolver.resolveRequest(ShareResolver.Request(queries, r.queryName, address), near, alive = { dest === r && r.state == "resolving" }) { o ->
             if (dest !== r) { NavHost.log("nav: share result for \"$sharedName\" dropped (a newer request came in)"); return@resolveRequest }
@@ -1064,7 +1062,6 @@ class PhoneNav {
      */
     private fun navigateDirections(r: DestRequest, d: MapLinks.Directions, near: LatLng?, lat: Double, lon: Double, label: String) {
         val stops = ArrayList<LatLng>()
-        busy("Finding the stops…", label)
         r.queryName = label
         fun next(i: Int) {
             if (dest !== r) { NavHost.log("nav: shared directions dropped (a newer request came in)"); return }
@@ -1120,7 +1117,6 @@ class PhoneNav {
         target = dest; targetName = label; viaPoints = stops.toMutableList()
         val via = if (stops.isEmpty()) "" else " via ${stops.size} stop${if (stops.size > 1) "s" else ""}"
         say("shared route to $label$via…")
-        busy("Starting route…", label + via)
         Online.routes(from, dest, lastHeading, 0, viaPoints) { routes, msg ->
             if (routes.isEmpty()) { onFail?.invoke(ErrorCode.ROUTING_FAILED, msg); say(msg); fail(msg); return@routes }
             busy(null)
@@ -1292,7 +1288,6 @@ class PhoneNav {
             demo = null; target = null; lastPos = from
             freeRide(); parked = true
         }
-        busy("Searching…", "“${(if (Online.parseLatLng(query) != null) label.ifEmpty { "Dropped pin" } else query).trim().take(40)}”")
         simulateOnline = simulate
         say("searching \"${ShortLinks.redactText(query)}\"…")   // no coordinates in logs
         Online.search(query, from) { pos, name ->
@@ -1306,7 +1301,6 @@ class PhoneNav {
             // The running route (if any) keeps its target until the new route actually starts (Go / confirm).
             val label2 = label.ifEmpty { name }
             say("routing to $label2…")
-            busy("Finding routes…", label2.substringBefore(","))
             Online.routes(from, pos, lastHeading, if (startNow) 0 else 2, arrival = arrival) { routes, msg ->
                 if (gen != requestGen) { NavHost.log("nav: routes for \"$query\" dropped (a newer request came in)"); return@routes }
                 if (routes.isEmpty()) { onFail?.invoke(ErrorCode.ROUTING_FAILED, msg); say(msg); fail(msg); return@routes }
@@ -1490,7 +1484,6 @@ class PhoneNav {
         val gen = ++requestGen
         val name = targetName.substringBefore(",")
         say("route options changed: routing to $name again…")
-        busy("Finding routes…", name)
         Online.routes(from, to, lastHeading, 2, arrival = previewArrival) { routes, msg ->
             if (gen != requestGen || preview == null) return@routes
             busy(null)
@@ -1752,7 +1745,7 @@ class PhoneNav {
         val r = phoneRenderer?.takeIf { phoneRendererNet === net } ?: DashRenderer(net).also { phoneRenderer = it; phoneRendererNet = net }
         val c = phoneCanvas?.takeIf { it.width == width && it.height == height } ?: JsCanvas(width, height).also { phoneCanvas = it }
         val themeObj = if (isNight(nowMs)) DashTheme.NIGHT else DashTheme.DAY
-        r.fullScreen = true; r.detail = 2; r.lite = 0; r.clear = true; r.tilt = false; r.satellite = false; r.overview = true
+        r.fullScreen = true; r.detail = 2; r.lite = 0; r.clear = false; r.tilt = false; r.satellite = false; r.overview = true
         r.destinationLabel = targetName.substringBefore(",")
         if (pv != null) {
             val labels = pv.map { minutesText(it) }
