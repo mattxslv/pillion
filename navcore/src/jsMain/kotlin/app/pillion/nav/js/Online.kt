@@ -504,7 +504,11 @@ object Online {
                 val first = text.first().trim()
                 if (text.any { it.contains("Destination will be on the right") }) arriveType = ManeuverType.ARRIVE_RIGHT
                 if (text.any { it.contains("Destination will be on the left") }) arriveType = ManeuverType.ARRIVE_LEFT
-                val type = if (ms.isEmpty()) ManeuverType.DEPART else googleType(ni?.maneuver as String?)
+                // Google sends "Keep left to continue on ..." as TURN_LEFT: the words decide (a fork, not a turn).
+                val type = if (ms.isEmpty()) ManeuverType.DEPART
+                    else if (first.startsWith("Keep left")) ManeuverType.KEEP_LEFT
+                    else if (first.startsWith("Keep right")) ManeuverType.KEEP_RIGHT
+                    else googleType(ni?.maneuver as String?)
                 val loc = st.startLocation?.latLng
                 val along = if (ms.isEmpty() || loc == undefined) 0.0 else
                     poly.project(LatLng((loc.latitude as Number).toDouble(), (loc.longitude as Number).toDouble()), prevAlong).along
@@ -512,7 +516,12 @@ object Online {
                 // "Commonwealth Ave/Don Mariano Marcos Ave/Route 170/R-7": the first is the everyday name.
                 val street = (googleOnto.find(first) ?: googleOn.find(first))?.groupValues?.get(1)?.split("/")?.first()?.trim() ?: ""
                 val exit = googleExit.find(first)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-                ms += Maneuver(along, type, street, first, exit)
+                val mv = Maneuver(along, type, street, first, exit)
+                // "... onto/continue on Epifanio de los Santos Ave/Kamuning Flyover/..." or "EDSA-Shaw Underpass": the ramp's level.
+                val names = (googleOnto.find(first) ?: googleOn.find(first))?.groupValues?.get(1)?.split("/") ?: emptyList()
+                if (names.any { it.contains("Flyover", ignoreCase = true) }) mv.levelHint = app.pillion.nav.guidance.RouteLevels.FLYOVER
+                else if (names.any { it.contains("Underpass", ignoreCase = true) || it.contains("Tunnel", ignoreCase = true) }) mv.levelHint = app.pillion.nav.guidance.RouteLevels.UNDERPASS
+                ms += mv
             }
         }
         if (ms.isEmpty()) ms += Maneuver(0.0, ManeuverType.DEPART, "", "Depart")

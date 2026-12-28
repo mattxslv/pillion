@@ -33,6 +33,7 @@
  <button class="s" id="all">Run all scenarios</button>
 </div>
 <div class="row" style="margin-top:8px">
+ Route <select id="routesrc"><option value="free">Free router (offline)</option><option value="google" disabled>Google's route (saved copy)</option></select>
  Look <select id="theme"><option value="day">Day</option><option value="night">Night</option></select>
  <label><input type="checkbox" id="tilt"> 3D</label>
  Turn shown <select id="barmode"><option value="turn">In the bar, no card</option><option value="trip">Card top right, trip in the bar</option></select>
@@ -69,6 +70,7 @@ const cv = $('dash'), g = cv.getContext('2d');
 const log = s => { const el = $('log'); el.textContent += s + '\n'; el.scrollTop = 1e9; };
 // Offline, like the Node runner: same answer every run (no route service, no place search).
 Object.assign(NavHost, { fetch(u, cb) { setTimeout(() => cb(null, 0), 0); }, post(u, b, h, cb) { setTimeout(() => cb(null, 0), 0); }, log() {} });
+let googleJson = '', googleText = '';
 let roadsText, routeText, ride = null, timer = null, paused = false, fixes = [];
 RideTest.SCENARIOS.forEach(s => $('sc').add(new Option(s.name, s.id)));
 const scenario = () => RideTest.SCENARIOS.find(s => s.id === $('sc').value);
@@ -80,6 +82,11 @@ async function boot() {
   await new Promise((ok, bad) => { s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
   [roadsText, routeText] = await Promise.all(['qc.roads.txt', 'qc.route.txt'].map(f => fetch(f).then(r => r.text())));
   log('navcore.js loaded. Pick a scenario and press Ride.');
+  // A saved Google answer for the same trip (phonejs/google-edsa.local.*, made on this PC, never committed).
+  try {
+    const [gj, gt] = await Promise.all(['google-edsa.local.json', 'google-edsa.local.txt'].map(f => fetch(f).then(r => r.ok ? r.text() : null)));
+    if (gj && gt) { googleJson = gj; googleText = gt; $('routesrc').options[1].disabled = false; log('Google route copy found: choose it under Route.'); }
+  } catch (e) {}
 }
 function newNav() {
   const nav = new navcore.app.pillion.nav.js.PhoneNav();
@@ -97,7 +104,9 @@ function start(sc) {
   const nav = newNav(); nav.theme = $('theme').value;
   // Google-style traffic on the test route (the real thing comes with Google routing): slow, then jammed.
   if ($('traffic').checked) nav.testTraffic = 'slow:300-900,jam:900-1500,slow:4200-5000';
-  ride = new RideTest.Ride(nav, sc, routeText);
+  const google = $('routesrc').value === 'google' && googleJson;
+  nav.testGoogleJson = google ? googleJson : '';
+  ride = new RideTest.Ride(nav, sc, google ? googleText : routeText);
   ride._ev = 0;
   log(`${sc.name}: ${(ride.path.length / 1000).toFixed(1)} km`);
   $('checks').innerHTML = '<tr><td>Riding…</td></tr>';

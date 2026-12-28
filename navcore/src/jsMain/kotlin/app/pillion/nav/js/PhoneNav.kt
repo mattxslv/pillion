@@ -1521,8 +1521,14 @@ class PhoneNav {
      */
     /** Test traffic for [startTestRide] ("slow:a-b,jam:c-d" in metres along the route); empty = none. */
     var testTraffic = ""
+    /** Ride tests: a saved Google computeRoutes answer to ride instead of the fixture (its polyline = the ride's path). */
+    var testGoogleJson = ""
     fun startTestRide(routeText: String, durationS: Double): String {
-        val route = if (routeText.isBlank()) baseRoute!! else ValhallaFixture.parse(routeText)
+        val route = if (testGoogleJson.isNotBlank()) {
+            val r0 = JSON.parse<dynamic>(testGoogleJson).routes[0]
+            val pts = Online.decodePolyline(r0.polyline.encodedPolyline as String, 1e5)
+            Online.parseGoogle(r0, pts.last())
+        } else if (routeText.isBlank()) baseRoute!! else ValhallaFixture.parse(routeText)
         route.liveFromAlong = if (durationS > 0) 0.0 else -1.0
         route.liveRemainingS = durationS
         // Ride tests / dash pictures: Google-style traffic on the test route, "slow:2000-2600,jam:2600-3000" (metres).
@@ -2251,7 +2257,9 @@ class PhoneNav {
                 else if (m.street.equals(s.currentStreet, ignoreCase = true)) "" else m.street
             val full = if (onto.isEmpty()) head else "$head · $onto"
             // The dash holds about 30 bytes; never cut with dots (owner): drop the street instead.
-            return if (fits(full)) full else if (arrow != null && onto.isNotEmpty() && fits("$arrow $dist · $onto")) "$arrow $dist · $onto" else head
+            // Shorter forms before anything is cut: without the street, then without "Flyover:" in front.
+            val plain = (if (arrow != null) "$arrow " else "") + (if (d < 15) "${m.type.label} now" else "${m.type.label} in $dist")
+            return listOfNotNull(full, if (arrow != null && onto.isNotEmpty()) "$arrow $dist · $onto" else null, head, plain).firstOrNull { fits(it) } ?: plain
         }
         val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
         val time = if (mins < 60) "$mins min" else "${mins / 60} h ${mins % 60} min"
