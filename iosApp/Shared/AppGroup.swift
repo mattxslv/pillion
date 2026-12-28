@@ -14,11 +14,21 @@ enum AppGroup {
         return NSDictionary(contentsOf: app.appendingPathComponent("Info.plist")) as? [String: Any] ?? [:]
     }()
 
-    /// Every ID worth trying, best first: this bundle's `ALTAppGroups`, the app's, then the original.
+    static let originalBundleId = "app.waypoint"
+
+    /// Sideloadly (2026-12-28) renames the app to "app.waypoint.<TEAMID>" and the group to
+    /// "group.app.waypoint.<TEAMID>" without writing `ALTAppGroups`: the same suffix on the group.
+    static let renamedGroup: String? = {
+        guard let appId = appInfo["CFBundleIdentifier"] as? String,
+              appId.hasPrefix(originalBundleId + "."), appId.count > originalBundleId.count + 1 else { return nil }
+        return original + appId.dropFirst(originalBundleId.count)
+    }()
+
+    /// Every ID worth trying, best first: this bundle's `ALTAppGroups`, the app's, the renamed group, the original.
     static let candidates: [String] = {
         let own = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? []
         let app = appInfo["ALTAppGroups"] as? [String] ?? []
-        return own + app + [original]
+        return own + app + [renamedGroup, original].compactMap { $0 }
     }()
 
     /// The usable group ID, or nil when none of the candidates has a container.
