@@ -331,6 +331,7 @@ final class HomeModel: ObservableObject {
         searchFocused = false
         closeResults(); closePlace()
         query = name
+        startPending(name)
         let parts = spot.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
         if parts.count == 2 { session.goToPlace(name: name, lat: parts[0], lon: parts[1]) } else { session.navigate(to: spot) }
     }
