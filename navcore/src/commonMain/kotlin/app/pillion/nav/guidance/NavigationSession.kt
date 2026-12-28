@@ -338,7 +338,10 @@ class NavigationSession(
         return NavState(
             status, nowMs, f?.position, snapped, heading, f?.speedMps ?: 0.0, r, along, next, following,
             max(0.0, (next?.along ?: r.length) - along), remaining, remainingS,
-            current?.street?.takeIf { it.isNotEmpty() } ?: next?.street ?: "",
+            // The road's name, never an added level hint ("Take the underpass" is an instruction, not a road:
+            // owner 2026-12-28 saw it as the road while already in the underpass).
+            r.maneuvers.lastOrNull { it.along <= along + 1.0 && it.street.isNotEmpty() && it.street != it.levelHint }?.street
+                ?: next?.street?.takeIf { it != next.levelHint } ?: "",
             lastOffset, gpsAge, rerouteCount, lastEvent,
         )
     }
