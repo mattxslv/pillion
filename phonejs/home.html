@@ -1689,18 +1689,21 @@ function navGlide(ms) {
   map.easeTo({ ...navCam(p), duration: ms, essential: true });
 }
 function setNavFollow(on) { navFollow = on; $('recenter').style.display = on || !navMode ? 'none' : 'flex'; }
-let doneKey = '';
+let doneKey = '', doneAt = 0;
 function updateDone(ni) {
   const src = map.getSource('wp-done'), sel = map.getSource('wp-sel'); if (!src || !sel) return;
   const r = ((overlay.routes || [])[overlay.sel]) || [];
   if (!ni.nav || r.length < 2 || !(ni.along > 0)) { if (doneKey) { doneKey = ''; src.setData({ type: 'FeatureCollection', features: [] }); } return; }
+  // re-cutting re-lays out the whole line: at most once a second, not while the map is being moved (HomeMap.updateDone)
+  const now = performance.now();
+  if (doneKey && (now - doneAt < 1000 || !navFollow || navAdjusting)) return;
   let total = 0; const seg = [];
   for (let i = 1; i < r.length; i++) { const d = haversine(r[i - 1][0], r[i - 1][1], r[i][0], r[i][1]) * 1000; seg.push(d); total += d; }
   let want = ni.along * (ni.routeLen > 0 ? total / ni.routeLen : 1), acc = 0, i = 0;
   while (i < seg.length && acc + seg[i] < want) acc += seg[i++];
   const f = i < seg.length ? (want - acc) / seg[i] : 1, a = r[i], b = r[Math.min(i + 1, r.length - 1)];
   const cut = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
-  const key = i + ':' + f.toFixed(2); if (key === doneKey) return; doneKey = key;
+  const key = i + ':' + f.toFixed(2); if (key === doneKey) return; doneKey = key; doneAt = now;
   const ll = q => [q[1], q[0]];
   src.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: r.slice(0, i + 1).map(ll).concat([ll(cut)]) } });
   sel.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: [ll(cut)].concat(r.slice(i + 1).map(ll)) } });

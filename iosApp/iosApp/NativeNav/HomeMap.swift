@@ -36,6 +36,8 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
     private var choice = false
     private var lastRouteKey = ""
     private var doneKey = ""
+    private var doneAt: CFTimeInterval = 0
+    private var streetKey = ""
     private var destKey = ""
     // markers
     private var placeMarker: MLNPointAnnotation?
@@ -45,6 +47,9 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
     private var sheetHeight: CGFloat = 250
     // navigation camera
     private var link: CADisplayLink?
+    /// The navigation arrow: a view moved every frame (a style source updated 60 times a second re-laid out the
+    /// map each frame, so dragging the map during a trip ran at about 40 fps).
+    private var navArrow: NavArrowAnnotation?
     private var navFrom: (lat: Double, lon: Double, hd: Double, t: CFTimeInterval)?
     private var navTo: (lat: Double, lon: Double, hd: Double, t: CFTimeInterval)?
     private var navBusyUntil: CFTimeInterval = 0
@@ -263,17 +268,8 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         sb.iconOffset = NSExpression(forConstantValue: NSValue(cgVector: CGVector(dx: -21, dy: 0)))
         sb.iconAllowsOverlap = NSExpression(forConstantValue: true)
         style.addLayer(sb)
-        // navigation arrow (rotates with the heading, flat on the map)
-        style.setImage(Self.arrowImage(), forName: "wp-arrow")
-        let me = MLNSymbolStyleLayer(identifier: "wp-me", source: src("wp-me"))
-        me.iconImageName = NSExpression(forConstantValue: "wp-arrow")
-        me.iconRotation = NSExpression(forKeyPath: "hd")
-        me.iconRotationAlignment = NSExpression(forConstantValue: "map")
-        me.iconPitchAlignment = NSExpression(forConstantValue: "map")
-        me.iconAllowsOverlap = NSExpression(forConstantValue: true); me.iconIgnoresPlacement = NSExpression(forConstantValue: true)
-        style.addLayer(me)
         styleReady = true
-        overlayVersion = -1; destKey = ""; doneKey = ""
+        overlayVersion = -1; destKey = ""; doneKey = ""; streetKey = ""
         drawResults(fit: false)
         drawSaved()
         poll()
@@ -307,6 +303,9 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
 
     /// Our own position puck: blue dot + wide Google-Maps-like cone (where the phone points).
     func mapView(_ mapView: MLNMapView, viewFor annotation: MLNAnnotation) -> MLNAnnotationView? {
+        if annotation is NavArrowAnnotation {
+            return mapView.dequeueReusableAnnotationView(withIdentifier: NavArrowView.reuseId) ?? NavArrowView(reuseIdentifier: NavArrowView.reuseId)
+        }
         guard annotation is MLNUserLocation else { return nil }
         return WaypointPuck(frame: CGRect(x: 0, y: 0, width: 96, height: 96))
     }
@@ -387,6 +386,10 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         guard let src = shapeSource("wp-done"), let selS = shapeSource("wp-sel"), sel < routes.count else { return }
         let r = routes[sel]
         guard r.count >= 2, l.along > 0 else { if !doneKey.isEmpty { doneKey = ""; src.shape = nil }; return }
+        // Re-cutting the route re-lays out the whole line: at most once a second, and not while the rider is
+        // moving the map around (that made dragging stutter).
+        let now = CACurrentMediaTime()
+        if !doneKey.isEmpty && (now - doneAt < 1.0 || !model.navFollow || navAdjusting) { return }
         var seg: [Double] = [], total = 0.0
         for i in 1..<r.count { let d = HomeModel.haversine(r[i - 1].latitude, r[i - 1].longitude, r[i].latitude, r[i].longitude) * 1000; seg.append(d); total += d }
         let want = Double(l.along) * (l.routeLen > 0 ? total / Double(l.routeLen) : 1)
@@ -397,7 +400,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         let cut = CLLocationCoordinate2D(latitude: a.latitude + (b.latitude - a.latitude) * f, longitude: a.longitude + (b.longitude - a.longitude) * f)
         let key = "\(i):" + String(format: "%.2f", f)
         guard key != doneKey else { return }
-        doneKey = key
+        doneKey = key; doneAt = now
         src.shape = polyline(Array(r[0...i]) + [cut])
         selS.shape = polyline([cut] + Array(r[min(i + 1, r.count - 1)...]))
     }
@@ -405,7 +408,13 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
     private func updateStreetBubble(_ l: HomeModel.Live) {
         guard let src = shapeSource("wp-street") else { return }
         let straight = l.turnType == "CONTINUE" || l.turnType == "DEPART"
-        guard let la = l.turnLat, let lo = l.turnLon, !l.street.isEmpty, !straight, !l.arrived else { src.shape = nil; return }
+        guard let la = l.turnLat, let lo = l.turnLon, !l.street.isEmpty, !straight, !l.arrived else {
+            if !streetKey.isEmpty { streetKey = ""; src.shape = nil }
+            return
+        }
+        let key = "\(l.street)|\(l.turnType)|\(la)|\(lo)"
+        guard key != streetKey else { return }
+        streetKey = key
         let f = MLNPointFeature(); f.coordinate = CLLocationCoordinate2D(latitude: la, longitude: lo)
         f.attributes = ["img": streetBubbleImage(l.street, symbol: HomeModel.turnSymbol(l.turnType))]
         src.shape = f
@@ -608,7 +617,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
     private func startLink() {
         link?.invalidate()
         let l = CADisplayLink(target: self, selector: #selector(onFrame))
-        l.preferredFramesPerSecond = 60
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)   // ProMotion: as smooth as the map
         l.add(to: .main, forMode: .common)
         l.isPaused = true                  // runs only in the navigation view
         link = l
@@ -639,10 +648,9 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
     func setNavPitch(_ p: CGFloat) { navPitch = min(60, max(0, p)); glide(0.8) }
     @objc private func onFrame() {
         guard model.navMode, let m = map, let p = pose(CACurrentMediaTime()) else { return }
-        if let src = shapeSource("wp-me") {
-            let f = MLNPointFeature(); f.coordinate = CLLocationCoordinate2D(latitude: p.lat, longitude: p.lon); f.attributes = ["hd": p.hd]
-            src.shape = f
-        }
+        if navArrow == nil { let a = NavArrowAnnotation(); navArrow = a; a.coordinate = CLLocationCoordinate2D(latitude: p.lat, longitude: p.lon); m.addAnnotation(a) }
+        navArrow?.coordinate = CLLocationCoordinate2D(latitude: p.lat, longitude: p.lon)
+        if let a = navArrow, let v = m.view(for: a) as? NavArrowView { v.point(p.hd - m.direction) }
         guard model.navFollow, !navAdjusting, CACurrentMediaTime() > navBusyUntil else { return }
         if navResumeGlide { navResumeGlide = false; glide(0.35); return }
         m.setCamera(navCamera(p), animated: false)
@@ -666,7 +674,8 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         link?.isPaused = true
         guard let m = map else { return }
         navFrom = nil; navTo = nil; navBusyUntil = 0
-        shapeSource("wp-me")?.shape = nil; shapeSource("wp-street")?.shape = nil; shapeSource("wp-done")?.shape = nil
+        if let a = navArrow { m.removeAnnotation(a); navArrow = nil }
+        shapeSource("wp-street")?.shape = nil; shapeSource("wp-done")?.shape = nil; streetKey = ""; doneKey = ""
         m.showsUserLocation = true
         m.showsUserHeadingIndicator = true
         if let c = model.riderCoord {
@@ -851,6 +860,28 @@ struct HomeMapContainer: View {
 
 /// Position puck like Google Maps: a blue dot with a white ring and a wide translucent cone that starts at the
 /// sides of the dot and fades out, turned to where the phone points (same shape as phonejs/home.html meEl).
+/// The navigation arrow's place on the map (moved every frame; see NavArrowView).
+final class NavArrowAnnotation: MLNPointAnnotation {}
+
+/// The navigation arrow: white disc with the blue arrow, turned to the heading. A view, so moving it every frame
+/// only moves the view (a style source changed every frame made MapLibre lay the map out again each time).
+final class NavArrowView: MLNAnnotationView {
+    static let reuseId = "wp-nav-arrow"
+    private let img = UIImageView(image: HomeMap.arrowImage())
+
+    override init(reuseIdentifier: String?) {
+        super.init(reuseIdentifier: reuseIdentifier)
+        frame = CGRect(x: 0, y: 0, width: 44, height: 44)
+        isUserInteractionEnabled = false
+        img.frame = bounds
+        addSubview(img)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// [deg] clockwise from screen-up (heading minus the map's rotation).
+    func point(_ deg: Double) { img.transform = CGAffineTransform(rotationAngle: CGFloat(deg * .pi / 180)) }
+}
+
 final class WaypointPuck: MLNUserLocationAnnotationView {
     private let cone = UIImageView(image: WaypointPuck.coneImage)
     private let dot = UIView()
