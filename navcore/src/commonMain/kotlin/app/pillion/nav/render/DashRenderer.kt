@@ -1388,9 +1388,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 routePX[k] = sx(cachedRouteXY[k]); routePY[k] = sy(cachedRouteXY[k])
             }
             val splitX = sx(split); val splitY = sy(split)
-            // Zoomed close (auto zoom at low speed, manual +), a 9 px line is a thread down a 20 m carriageway
-            // drawn at its real width: the line is at least ~11 m wide on the ground there, up to 2x.
-            val routeW = (11.0 / mpp).toFloat().coerceIn(9f, 18f)
+            // Like the phone's navigation line (6 pt + edge on a ~390 pt wide screen = ~7 px on the 480 px dash):
+            // 7 px, a little wider only when zoomed very close (owner 2026-12-28: the old 9-18 px was too thick).
+            val routeW = (5.5 / mpp).toFloat().coerceIn(7f, 9f)
             // Tilted: the ground is magnified toward the bottom of the screen (roads there are drawn wide), so
             // the line follows suit. Its width is the perspective factor of each row relative to the rider's;
             // drawn as one filled shape per level run (left edge out, right edge back) so the width changes
@@ -2083,7 +2083,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         if (w.lanes > 0 && rc != RoadClass.PATH) {
             val metres = w.lanes * 3.2 + 1.2
             val minPx = if (rc == RoadClass.SERVICE) 2f else if (clear) 3.5f else 2.5f
-            return (metres / mpp).toFloat().coerceIn(minPx, 40f)
+            return (metres / mpp * ROAD_SCALE).toFloat().coerceIn(minPx, MAX_ROAD_PX)
         }
         val base = roadWidth(rc, mpp)
         return if (w.oneway != 0 && !w.roundabout && rc.drawRank >= 3) max(2.5f, base * 0.6f) else base
@@ -2101,8 +2101,12 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             else -> 6.0
         }
         val minPx = when (rc) { RoadClass.PATH -> 1.5f; RoadClass.SERVICE -> 2f; else -> if (clear) 3.5f else 2.5f }
-        return (metres / mpp).toFloat().coerceIn(minPx, 14f)
+        return (metres / mpp * ROAD_SCALE).toFloat().coerceIn(minPx, MAX_ROAD_PX)
     }
+    // Roads a bit narrower than their real width and at most 10 px, like the phone map at riding zoom (owner
+    // 2026-12-28: real width up to 14-40 px looked too thick on the dash).
+    private val ROAD_SCALE = 0.65
+    private val MAX_ROAD_PX = 10f
 
     private fun drawRider(c: DashCanvas, x: Float, y: Float, t: DashTheme, lost: Boolean, angleDeg: Double = 0.0, flat: Float = 1f) {
         val a = Geo.toRad(angleDeg); val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
