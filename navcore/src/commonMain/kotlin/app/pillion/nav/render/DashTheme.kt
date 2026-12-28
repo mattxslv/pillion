@@ -85,8 +85,8 @@ data class DashTheme(
         val DAY = DashTheme(
             "day",
             mapBg = 0xFFF5F3F3.toInt(), roadMinor = 0xFFB9C4D1.toInt(), roadMajor = 0xFF8AA4C0.toInt(),
-            roadCasing = 0xFFB9C4D1.toInt(), routeTraveled = 0xFFA9B8D0.toInt(), route = 0xFF3C11F6.toInt(),
-            routeCasing = 0xFF1F048F.toInt(), maneuverArrow = 0xFFFFFFFF.toInt(), maneuverArrowCasing = 0xFF1F048F.toInt(),
+            roadCasing = 0xFFB9C4D1.toInt(), routeTraveled = 0xFFA9B8D0.toInt(), route = 0xFF1A73E8.toInt(),
+            routeCasing = 0xFF0B57D0.toInt(), maneuverArrow = 0xFFFFFFFF.toInt(), maneuverArrowCasing = 0xFF0B57D0.toInt(),
             rider = 0xFF1A73E8.toInt(), riderOutline = 0xFFFFFFFF.toInt(),
             panelBg = 0xFF188238.toInt(), panelText = 0xFFFFFFFF.toInt(), panelSubText = 0xFFCDEBD9.toInt(),
             barBg = 0xFFFFFFFF.toInt(), barText = 0xFF202124.toInt(), barSubText = 0xFF5F6368.toInt(),

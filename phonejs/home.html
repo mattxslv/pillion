@@ -844,9 +844,9 @@ function gRoutes(all, sel, bubs) {
   };
   for (const [r, i] of all) {
     if (i === sel) {
-      G.sel.push(line(r, dark ? '#0D3390' : '#1F048F', 9, 3), line(r, dark ? '#4F8CFF' : '#3C11F6', 6, 4));
+      G.sel.push(line(r, dark ? '#0D3390' : '#0B57D0', 9, 3), line(r, dark ? '#4F8CFF' : '#1A73E8', 6, 4));
       for (const [a, b, lv] of trafficRuns(r)) G.traffic.push(line(r.slice(a, b + 1), lv === 2 ? TRAFFIC_JAM : TRAFFIC_SLOW, 6, 5));
-    } else G.alt.push(line(r, dark ? '#2B4A9A' : '#3D3BCD', 9, 1, i), line(r, dark ? '#9FB8F2' : '#BDC6FF', 6, 2, i));
+    } else G.alt.push(line(r, dark ? '#2B4A9A' : '#5F8FD9', 9, 1, i), line(r, dark ? '#9FB8F2' : '#A8C7FA', 6, 2, i));
   }
   G.done = new google.maps.Polyline({ map: G.map, path: [], strokeColor: dark ? '#5D7591' : '#A9B8D0', strokeOpacity: 1, strokeWeight: 7, zIndex: 6, clickable: false });
   for (const b of bubs) {
@@ -983,7 +983,7 @@ function addOverlayLayers() {
   const firstLabel = (map.getStyle().layers.find(l => l.type === 'symbol') || {}).id;
   const L = (id, src, color, w) => map.addLayer({ id, type: 'line', source: src, layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': color, 'line-width': w } }, firstLabel);
   // dash route colours (DashTheme route / routeCasing / routeTraveled)
-  L('wp-alt-casing', 'wp-alt', dark ? '#2B4A9A' : '#3D3BCD', 9); L('wp-alt', 'wp-alt', dark ? '#9FB8F2' : '#BDC6FF', 6); L('wp-casing', 'wp-sel', dark ? '#0D3390' : '#1F048F', 9); L('wp-sel', 'wp-sel', dark ? '#4F8CFF' : '#3C11F6', 6);   // light: Google Maps colours
+  L('wp-alt-casing', 'wp-alt', dark ? '#2B4A9A' : '#5F8FD9', 9); L('wp-alt', 'wp-alt', dark ? '#9FB8F2' : '#A8C7FA', 6); L('wp-casing', 'wp-sel', dark ? '#0D3390' : '#0B57D0', 9); L('wp-sel', 'wp-sel', dark ? '#4F8CFF' : '#1A73E8', 6);   // light: Google Maps colours
   map.addSource('wp-traffic', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({ id: 'wp-traffic', type: 'line', source: 'wp-traffic', layout: { 'line-join': 'round', 'line-cap': 'round' },
     paint: { 'line-color': ['case', ['==', ['get', 'lv'], 2], TRAFFIC_JAM, TRAFFIC_SLOW], 'line-width': 6 } }, firstLabel);
