@@ -46,7 +46,7 @@ struct WaypointHome: View {
                         HomeMapPickOverlay(model: model, kind: k)
                     } else {
                         mapButtons
-                        HomeSheet(height: $sheetH, contentHeight: $contentH, maxHeight: geo.size.height - 70,
+                        HomeSheet(height: $sheetH, contentHeight: $contentH, maxHeight: sheetMax(geo.size.height - 70),
                                   scrollTo: model.resultSel, scrollTopToken: scrollTop, scrollWhenTaller: model.panel == .results) { sheetContent }
                             .ignoresSafeArea(.keyboard)
                             .sheet(item: $model.editSaved) { p in SavedPlaceEditor(model: model, place: p) }
@@ -125,7 +125,18 @@ struct WaypointHome: View {
 
     /// Results / place card / trip card: the sheet just tall enough for its content (up to the middle; a place card
     /// may go higher so it is never cut off).
+    /// Fully open never goes past the content (no empty space under the last row); results, place and trip
+    /// cards keep the whole height (fitSheet sizes them).
+    private func sheetMax(_ screenMax: CGFloat) -> CGFloat {
+        guard !fitMode, contentH > 10 else { return screenMax }
+        return min(screenMax, max(Self.peek, contentH + 26))
+    }
+
     private func fitSheet() {
+        if !fitMode && contentH > 10 && sheetH > max(Self.peek, contentH + 26) + 2 {
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { sheetH = max(Self.peek, contentH + 26) }
+            return
+        }
         guard fitMode, contentH > 10 else { return }
         // content height already has its bottom padding; + the handle. Results: at least the low height.
         let cap = model.panel == .place ? UIScreen.main.bounds.height - 120 : Self.mid
@@ -155,8 +166,6 @@ struct WaypointHome: View {
                     HomeChips(model: model, session: session)
                     HomeNearby { q in model.query = q; DispatchQueue.main.async { typing = true }; session.updateSuggestions(q) }
                     HomeRecent(model: model, session: session)
-                    Text("Share any place from Google Maps or Apple Maps to Waypoint and the route starts on the dash, even with the app closed.")
-                        .font(.footnote).foregroundColor(.secondary).padding(.horizontal, 4)
                 }
             }
         }

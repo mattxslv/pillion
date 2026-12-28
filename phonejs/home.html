@@ -166,7 +166,6 @@
  #dash { width:100%; border-radius:14px; display:block; background:#000; }
  .banner { font-size:13px; font-weight:600; color:#ff9f0a; margin-top:6px; display:flex; align-items:center; gap:4px; }
  .banner .ms { font-size:16px; }
- .foot { color:var(--sub); font-size:13px; padding:0 4px; }
  /* settings sheet */
  #settings { position:absolute; inset:0; z-index:20; background:var(--sheet); transform:translateY(100%); transition:transform .3s cubic-bezier(.2,.8,.2,1);
              display:flex; flex-direction:column; border-radius:0; }
@@ -353,7 +352,6 @@
      <button data-q="atm"><span class="ms">atm</span>ATM</button>
     </div>
     <div id="recentwrap" style="display:none"><h4>Recent</h4><div class="recent" id="recent"></div></div>
-    <p class="foot">Share any place from Google Maps or Apple Maps to Waypoint and the route starts on the dash, even with the app closed.</p>
     </div>
    </div>
   </div>
@@ -1163,9 +1161,15 @@ document.querySelectorAll('.near button').forEach(b => b.onclick = () => { $('q'
 // the next one in its direction). Top height 724 px = just below the search bar.
 const DETENTS = [250, 470, 724];
 let sheetH = 250;
+// The sheet never grows past its content (no empty space under the last row).
+function sheetContentH() {
+  let bottom = 0;
+  for (const ch of $('sheetbody').children) if (ch.offsetHeight) bottom = Math.max(bottom, ch.offsetTop + ch.offsetHeight);
+  return bottom + 30;
+}
 function placeSheet(h, animate) {
   const el = $('sheet'); el.classList.toggle('dragging', !animate);
-  sheetH = Math.max(120, Math.min(760, h)); el.style.height = sheetH + 'px';
+  sheetH = Math.max(120, Math.min(760, Math.max(DETENTS[0], sheetContentH()), h)); el.style.height = sheetH + 'px';
   // round buttons and the map credit sit just above the sheet, whatever its height
   $('btns').style.bottom = (sheetH + 14) + 'px'; $('btns').style.transition = animate ? 'bottom .3s cubic-bezier(.2,.8,.2,1), opacity .2s' : 'none';
   $('btns').style.opacity = sheetH > 470 ? 0 : 1;
