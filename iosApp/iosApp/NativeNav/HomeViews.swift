@@ -537,12 +537,9 @@ struct HomeTripCard: View {
                 HStack(spacing: 8) {
                     optionChip("Avoid tolls", on: session.avoidTolls) {
                         session.avoidTolls.toggle()
-                        model.showToast(session.avoidTolls ? "Avoiding tolls" : "Tolls allowed", "Finding routes again…", nil)
                     }
                     optionChip("Avoid expressways", on: session.avoidHighways) {
                         session.avoidHighways.toggle()
-                        model.showToast(session.avoidHighways ? "Avoiding expressways" : "Expressways allowed",
-                                        session.avoidHighways ? "Finding routes again…" : "Only for motorcycles of 400 cc and up", nil)
                     }
                     Spacer(minLength: 0)
                 }
@@ -770,29 +767,6 @@ struct HomeRecent: View {
     }
 }
 
-// MARK: toast
-
-struct HomeToast: View {
-    @ObservedObject var model: HomeModel
-    var body: some View {
-        if let t = model.toast {
-            HStack(spacing: 10) {
-                Image(systemName: "checkmark.circle.fill").foregroundColor(.green)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(t.title).font(.subheadline).foregroundColor(.white)
-                    if !t.sub.isEmpty { Text(t.sub).font(.caption).foregroundColor(Color(white: 0.74)).lineLimit(1) }
-                }
-                Spacer(minLength: 0)
-                if t.hasUndo { Button("Undo") { model.undo() }.font(.subheadline.weight(.semibold)).foregroundColor(Color(red: 0.54, green: 0.71, blue: 0.97)) }
-            }
-            .padding(.horizontal, 14).padding(.vertical, 13)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Color(red: 0.125, green: 0.129, blue: 0.141)).shadow(color: .black.opacity(0.35), radius: 10, y: 6))
-            .padding(.horizontal, 12)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-        }
-    }
-}
-
 // MARK: navigation view (after Start)
 
 struct HomeNavOverlay: View {
@@ -808,11 +782,6 @@ struct HomeNavOverlay: View {
                 Spacer()
             }
             .padding(.horizontal, 10).padding(.top, 6)
-            VStack(spacing: 10) {
-                round("magnifyingglass", "Search along the route") { model.showToast("Search along the route", "Coming soon (gas, food, parking ahead)", nil) }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-            .padding(.trailing, 12).padding(.top, 141)
             VStack(spacing: 10) {
                 Spacer()
                 HStack(alignment: .bottom) {
@@ -897,14 +866,6 @@ struct HomeNavOverlay: View {
         }
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 26)
         .background(RoundedCornersTop(radius: 22).fill(Color(.systemGroupedBackground)).shadow(color: .black.opacity(0.25), radius: 10, y: -2).ignoresSafeArea(edges: .bottom))
-    }
-
-    private func round(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.system(size: 18, weight: .semibold)).frame(width: 46, height: 46)
-                .background(Circle().fill(Color(.systemBackground)).shadow(color: .black.opacity(0.25), radius: 5, y: 2))
-        }
-        .accessibilityLabel(label)
     }
 }
 

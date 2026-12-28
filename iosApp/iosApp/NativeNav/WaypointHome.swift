@@ -58,9 +58,6 @@ struct WaypointHome: View {
                         }
                         .padding(.horizontal, 12).padding(.top, 6)
                     }
-                    VStack { Spacer(); HomeToast(model: model).padding(.bottom, model.navMode ? 120 : min(sheetH, 520) + 12) }
-                        .ignoresSafeArea(edges: .bottom)
-                        .allowsHitTesting(model.toast != nil)
                 }
                 .sheet(item: $model.picker) { k in HomePlacePicker(model: model, kind: k) }   // (own view: one sheet per view)
                 // the check screen hangs here, not in the sheet, so it can open in every mode

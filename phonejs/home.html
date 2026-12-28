@@ -312,8 +312,6 @@
  #navthen { display:none; align-self:flex-start; margin-top:6px; padding:7px 14px; background:#0a5c33; color:#fff; border-radius:12px; font-size:15px; font-weight:600;
             align-items:center; gap:6px; box-shadow:0 3px 8px rgba(0,0,0,.25); }
  #navthen .ms { font-size:22px; font-weight:700; }
- #navbtns { position:absolute; right:12px; top:188px; z-index:7; display:none; flex-direction:column; gap:10px; }
- #navbtns .round { width:46px; height:46px; }
  #navspeed { position:absolute; left:12px; bottom:108px; z-index:7; display:none; flex-direction:column; align-items:center; justify-content:center;
              width:56px; height:56px; border-radius:12px; background:#fff; color:#202124; box-shadow:0 2px 6px rgba(0,0,0,.3); }
  #navspeed b { font-size:22px; line-height:1; } #navspeed small { font-size:11px; color:#5f6368; }
@@ -327,7 +325,7 @@
  #navbar .nt { font-size:26px; font-weight:700; color:#188038; line-height:1.1; } body.dark #navbar .nt { color:#7be0d6; }
  #navbar .nk { color:var(--sub); font-size:15px; }
  body.navmode #top, body.navmode #sheet, body.navmode #btns { display:none !important; }
- body.navmode #navtop, body.navmode #navbar, body.navmode #navbtns, body.navmode #navspeed { display:flex; }
+ body.navmode #navtop, body.navmode #navbar, body.navmode #navspeed { display:flex; }
  .navarrow { width:0; height:0; }
  .navarrow svg { transform:translate(-50%,-50%); filter:drop-shadow(0 2px 3px rgba(0,0,0,.4)); }
  /* street bubble at the next turn: blue label, arrow in a white circle, pointer whose tip is on the turn */
@@ -336,13 +334,6 @@
  .streetbub .ic { width:24px; height:24px; border-radius:50%; background:#fff; color:#1a73e8; display:flex; align-items:center; justify-content:center; }
  .streetbub .ic .ms { font-size:18px; }
  .streetbub::after { content:''; position:absolute; left:14px; bottom:-7px; border:7px solid transparent; border-top-color:#1a73e8; border-bottom:0; }
- #toast { position:absolute; left:12px; right:12px; bottom:270px; z-index:40; background:#202124; color:#fff; border-radius:14px; padding:13px 14px;
-          display:flex; align-items:center; gap:10px; box-shadow:0 6px 20px rgba(0,0,0,.35); transform:translateY(20px); opacity:0; pointer-events:none;
-          transition:opacity .2s, transform .2s; font-size:15px; }
- #toast.on { opacity:1; transform:none; pointer-events:auto; }
- #toast .ms { color:#34c759; }
- #toast .msg { flex:1; min-width:0; } #toast .msg small { display:block; color:#bdc1c6; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
- #toast button { background:none; border:0; color:#8ab4f8; font-weight:600; font-size:15px; cursor:pointer; }
  /* NMAX screen 480x272: dash status bar 38 px, our 480x234 picture below it, the dash's road bar (y 226-272) and
     +/- triangles drawn on top (positions from the dash UI source, as tools/dashemu/fake_dash.html) */
  #nmaxwrap { width:100%; aspect-ratio:480/272; position:relative; border-radius:10px; overflow:hidden; background:#000; border:6px solid #000; box-sizing:content-box; }
@@ -532,15 +523,11 @@
     <div style="min-width:0;flex:1"><div class="ns" id="nvst"></div><div class="nto" id="nvto"></div><div class="nh" id="nvhint"></div></div></div>
    <div id="navthen">Then <span class="ms" id="nvthenic">turn_left</span></div>
   </div>
-  <div id="navbtns">
-   <button class="round" id="nvsearch" title="Search along the route"><span class="ms">search</span></button>
-  </div>
   <div id="navspeed"><b id="nvspd">0</b><small>km/h</small></div>
   <button id="recenter"><span class="ms">navigation</span>Re-centre</button>
   <div id="navbar"><span class="sp"></span>
    <div class="mid"><div class="nt" id="nvtime"></div><div class="nk" id="nvsub"></div></div>
    <button class="x" id="nvend" title="End"><span class="ms">close</span></button></div>
-  <div id="toast"><span class="ms">check_circle</span><div class="msg"><div id="toastmsg"></div><small id="toastsub"></small></div><button id="toastundo">Undo</button></div>
   <div id="editor">
    <header><button id="edcancel" style="text-align:left">Cancel</button><div class="t">Saved place</div><button id="edsave" style="text-align:right;font-weight:600">Save</button></header>
    <div id="edbody">
@@ -982,7 +969,6 @@ function updateSaved(old, name, note) {
   const i = saved.indexOf(old); if (i < 0) return;
   const n = name.trim(); saved[i].name = n || old.name; saved[i].note = note.trim();
   storePlaces();
-  toast(saved[i].name + ' updated', saved[i].note || saved[i].label, null);
 }
 function deleteSaved(p) { saved = saved.filter(x => x !== p); storePlaces(); }
 // ---- place picker: search (live suggestions) / my location / choose on the map
@@ -996,25 +982,15 @@ function openPicker(kind) {
   setTimeout(() => (kind === 'add' ? $('pkname') : $('pkq')).focus(), 320);
 }
 function closePicker() { $('picker').classList.remove('open'); pkKind = null; }
-// Every save confirms itself: a toast (with Undo), the chip changes, and the map shows the place for a moment.
+// Every save shows itself: the chip changes and the map shows the place for a moment.
 function savePicked(label, where) {
-  const kind = pkKind, before = { home, work, saved: saved.slice() };
-  let title;
-  if (kind === 'home') { home = { label, where }; title = 'Home saved'; }
-  else if (kind === 'work') { work = { label, where }; title = 'Work saved'; }
-  else { const name = $('pkname').value.trim() || label.split(',')[0]; saved.push({ name, label, where, note: '' }); title = name + ' saved'; }
+  const kind = pkKind;
+  if (kind === 'home') home = { label, where };
+  else if (kind === 'work') work = { label, where };
+  else { const name = $('pkname').value.trim() || label.split(',')[0]; saved.push({ name, label, where, note: '' }); }
   storePlaces(); closePicker(); log('saved ' + label + ' (' + where + ')');
-  toast(title, label, () => { home = before.home; work = before.work; saved = before.saved; storePlaces(); toast('Undone', '', null); });
   flashPlace(where);
 }
-let toastT = null;
-function toast(msg, sub, undo) {
-  $('toastmsg').textContent = msg; $('toastsub').textContent = sub || '';
-  $('toastundo').style.display = undo ? '' : 'none'; $('toastundo').onclick = () => { $('toast').classList.remove('on'); undo && undo(); };
-  positionToast(); $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), 4000);
-}
-// Toast just above the sheet (up to 520), or above the trip bar while navigating.
-function positionToast() { $('toast').style.bottom = (navMode ? 120 : Math.min(sheetH, 520) + 12) + 'px'; }
 let flashMarker = null;
 // A just-saved place: blue pin for a moment, the map moves there.
 function flashPlace(where) {
@@ -1419,9 +1395,8 @@ $('pvsave').onclick = () => {
   const e = savedEntry(pv.lat, pv.lon);
   if (e) { openEditor(e); return; }
   saved.push({ name: pv.name, label: pvLabel(), where: pvWhere(), note: '' }); storePlaces();
-  toast(pv.name + ' saved', 'In your places on the home screen', () => { saved.pop(); storePlaces(); });
 };
-$('pvcopy').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(pvWhere()); toast('Copied', pvWhere(), null); };
+$('pvcopy').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(pvWhere()); };
 // Tap (HomeMap.onTap, 28 x 28 around the finger): a result pin; a saved / Home / Work marker; during a route choice a
 // time bubble or the other route; a place label / icon of the map; else close the card. Long press / right click: drop a pin.
 let justLong = 0;   // the click that ends a long press must not close the card it opened
@@ -1544,7 +1519,7 @@ function placeSheet(h, animate) {
   // round buttons just above the sheet, whatever its height; hidden when the sheet is pulled high
   $('btns').style.bottom = (sheetH + 14) + 'px'; $('btns').style.transition = animate ? 'bottom .3s cubic-bezier(.2,.8,.2,1), opacity .2s' : 'none';
   $('btns').style.opacity = sheetH > MID ? 0 : 1; $('btns').style.pointerEvents = sheetH > MID ? 'none' : '';
-  positionToast(); updateScroll();
+  updateScroll();
 }
 // The content scrolls only when the card is fully open (or a results list is taller than the card); otherwise
 // it shows its top, clipped, and a swipe anywhere moves the card.
@@ -1636,10 +1611,8 @@ function applyRouteOpts() {
   $('swTolls').classList.toggle('on', routeOpts.tolls); $('swHwy').classList.toggle('on', routeOpts.hwy);
   if (nav && nav.setRouteOptions) nav.setRouteOptions(routeOpts.tolls, routeOpts.hwy);
 }
-function toggleTolls() { routeOpts.tolls = !routeOpts.tolls; applyRouteOpts();
-  toast(routeOpts.tolls ? 'Avoiding tolls' : 'Tolls allowed', 'Finding routes again…', null); }
-function toggleHwy() { routeOpts.hwy = !routeOpts.hwy; applyRouteOpts();
-  toast(routeOpts.hwy ? 'Avoiding expressways' : 'Expressways allowed', routeOpts.hwy ? 'Finding routes again…' : 'Only for motorcycles of 400 cc and up', null); }
+function toggleTolls() { routeOpts.tolls = !routeOpts.tolls; applyRouteOpts(); }
+function toggleHwy() { routeOpts.hwy = !routeOpts.hwy; applyRouteOpts(); }
 $('optTolls').onclick = toggleTolls; $('swTolls').onclick = toggleTolls;
 $('optHwy').onclick = toggleHwy; $('swHwy').onclick = toggleHwy;
 applyRouteOpts();
@@ -1781,7 +1754,6 @@ function enterNav(ni) {
   me.getElement().style.display = 'none';
   navTo = { lat: ni.lat, lon: ni.lon, hd: ni.heading >= 0 ? ni.heading : 0, t: performance.now() }; navFrom = null;
   navGlide(1400);   // fly from the overview into the navigation view (no jump)
-  positionToast();
 }
 function leaveNav() {
   navMode = false; navBusyUntil = 0; navAdjusting = false; navResumeGlide = false;
@@ -1791,10 +1763,8 @@ function leaveNav() {
   navFrom = navTo = null;
   me.getElement().style.display = '';
   map.easeTo({ pitch: 0, bearing: 0, zoom: 15, center: me.getLngLat(), padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 900 });
-  positionToast();
 }
 $('nvend').onclick = () => endTrip();
-$('nvsearch').onclick = () => toast('Search along the route', 'Coming soon (gas, food, parking ahead)', null);
 $('recenter').onclick = () => navGlide(700);
 // Navigation view gestures (HomeMap.regionWillChange): dragging / rotating frees the map until Re-centre; pinch zoom
 // (13-19) and two-finger tilt (0-60) keep following, and the camera keeps the rider's new zoom and tilt.

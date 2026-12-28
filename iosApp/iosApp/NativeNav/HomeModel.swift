@@ -27,7 +27,7 @@ struct SavedPlace: Codable, Equatable, Identifiable, Hashable {
 }
 
 /// State and behaviour of the home screen: search, results, place card, Home/Work/Add picker, saved places,
-/// toasts, weather, trip card and the navigation view. Port of the browser design copy `phonejs/home.html`
+/// weather, trip card and the navigation view. Port of the browser design copy `phonejs/home.html`
 /// (same rules, same texts); the map side lives in HomeMap.
 final class HomeModel: ObservableObject {
     static let shared = HomeModel()
@@ -62,12 +62,6 @@ final class HomeModel: ObservableObject {
             let rest = address.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0 != name }.prefix(2).joined(separator: ", ")
             return rest.isEmpty ? name : "\(name), \(rest)"
         }
-    }
-    struct Toast: Identifiable, Equatable {
-        let id = UUID()
-        let title: String
-        let sub: String
-        let hasUndo: Bool
     }
     struct RouteInfo: Equatable { let min: Int; let km: Double }
     struct Live: Equatable {
@@ -125,9 +119,7 @@ final class HomeModel: ObservableObject {
     private var expectHome = "", expectWork = ""
     @Published var mapPick: PickKind?           // "Choose on the map" overlay
     var pickName = ""
-    // toast, weather
-    @Published var toast: Toast?
-    private var undoAction: (() -> Void)?
+    // weather
     @Published var weather: Weather?
     @Published var showWeatherHours = false
 
@@ -278,16 +270,8 @@ final class HomeModel: ObservableObject {
     }
 
     func setHomeWork(_ kind: PickKind, label: String, spot: String, flash: Bool = false) {
-        let before = (session.home, homeLabel, session.work, workLabel)
         if kind == .home { expectHome = spot; session.home = spot; homeLabel = label; UserDefaults.standard.set(label, forKey: "waypoint.homeLabel") }
         else { expectWork = spot; session.work = spot; workLabel = label; UserDefaults.standard.set(label, forKey: "waypoint.workLabel") }
-        showToast(kind == .home ? "Home saved" : "Work saved", label) { [weak self] in
-            guard let self = self else { return }
-            self.expectHome = before.0; self.expectWork = before.2
-            self.session.home = before.0; self.homeLabel = before.1; self.session.work = before.2; self.workLabel = before.3
-            UserDefaults.standard.set(before.1, forKey: "waypoint.homeLabel"); UserDefaults.standard.set(before.3, forKey: "waypoint.workLabel")
-            self.showToast("Undone", "", nil)
-        }
         if flash { HomeMap.shared.flash(spot: spot) }
     }
     func removeHomeWork(_ kind: PickKind) {
@@ -297,10 +281,6 @@ final class HomeModel: ObservableObject {
     func savePlace(name: String, label: String, spot: String) {
         saved.append(SavedPlace(name: name, label: label, spot: spot)); storeSaved()
         placeSaved = true
-        showToast("\(name) saved", "In your places on the home screen") { [weak self] in
-            guard let self = self, !self.saved.isEmpty else { return }
-            self.saved.removeLast(); self.storeSaved(); self.placeSaved = false
-        }
     }
     func deleteSaved(_ p: SavedPlace) {
         saved.removeAll { $0 == p }; storeSaved()
@@ -313,7 +293,6 @@ final class HomeModel: ObservableObject {
         saved[i].name = n.isEmpty ? old.name : n
         saved[i].note = note.trimmingCharacters(in: .whitespacesAndNewlines)
         storeSaved()
-        showToast("\(saved[i].name) updated", saved[i].note.isEmpty ? saved[i].label : saved[i].note, nil)
     }
     /// The saved place at this position (within ~2 m), if any.
     func savedEntry(lat: Double, lon: Double) -> SavedPlace? {
@@ -328,7 +307,7 @@ final class HomeModel: ObservableObject {
         return CLLocationCoordinate2D(latitude: parts[0], longitude: parts[1])
     }
     private func storeSaved() { if let d = try? JSONEncoder().encode(saved) { UserDefaults.standard.set(d, forKey: "waypoint.saved") } }
-    func copy(_ spot: String) { UIPasteboard.general.string = spot; showToast("Copied", spot, nil) }
+    func copy(_ spot: String) { UIPasteboard.general.string = spot }
 
     /// Home / Work / saved place / shared recent: straight to the destination (no list).
     func goTo(spot: String, name: String) {
@@ -351,15 +330,11 @@ final class HomeModel: ObservableObject {
             let n = pickName.trimmingCharacters(in: .whitespaces)
             let name = n.isEmpty ? (label.split(separator: ",").first.map(String.init) ?? label) : n
             saved.append(SavedPlace(name: name, label: label, spot: spot)); storeSaved()
-            showToast("\(name) saved", label) { [weak self] in
-                guard let self = self, !self.saved.isEmpty else { return }
-                self.saved.removeLast(); self.storeSaved(); self.showToast("Undone", "", nil)
-            }
             HomeMap.shared.flash(spot: spot)
         }
     }
     func pickCurrentLocation(_ kind: PickKind, done: @escaping () -> Void) {
-        guard let c = riderCoord else { showToast("No GPS position yet", "Go outside or allow Location", nil); done(); return }
+        guard let c = riderCoord else { done(); return }
         Self.reverseGeocode(lat: c.latitude, lon: c.longitude) { [weak self] name in
             done()
             self?.savePicked(kind, label: name, spot: String(format: "%.6f,%.6f", c.latitude, c.longitude))
@@ -412,17 +387,6 @@ final class HomeModel: ObservableObject {
         if live != l { live = l }
     }
 
-    // MARK: toast
-
-    func showToast(_ title: String, _ sub: String, _ undo: (() -> Void)?) {
-        undoAction = undo
-        let t = Toast(title: title, sub: sub, hasUndo: undo != nil)
-        withAnimation(.easeOut(duration: 0.2)) { toast = t }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
-            if self?.toast?.id == t.id { withAnimation(.easeIn(duration: 0.2)) { self?.toast = nil } }
-        }
-    }
-    func undo() { let u = undoAction; undoAction = nil; withAnimation { toast = nil }; u?() }
 
     // MARK: weather (Open-Meteo: free, no key; credit in Settings > About)
 
