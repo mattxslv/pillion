@@ -33,6 +33,8 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
     private var overlayVersion = -1
     private(set) var routes: [[CLLocationCoordinate2D]] = []
     private var sel = 0
+    /// Google traffic of the chosen route: [from, to, level] point indices (mapOverlay "traffic").
+    private var traffic: [[Int]] = []
     private var choice = false
     private var lastRouteKey = ""
     private var doneKey = ""
@@ -169,6 +171,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         guard v != overlayVersion else { return }
         overlayVersion = v
         routes = rs; sel = o["sel"] as? Int ?? 0; choice = o["choice"] as? Bool ?? false
+        traffic = o["traffic"] as? [[Int]] ?? []
         doneKey = ""
         drawRoutes()
         let key = rs.map { "\($0.count)" }.joined(separator: ",")
@@ -206,11 +209,15 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
             l.lineJoin = NSExpression(forConstantValue: "round"); l.lineCap = NSExpression(forConstantValue: "round")
             if let f = firstLabel { style.insertLayer(l, below: f) } else { style.addLayer(l) }   // routes under the map's labels
         }
-        let alt = src("wp-alt"), selS = src("wp-sel"), done = src("wp-done")
+        let alt = src("wp-alt"), selS = src("wp-sel"), trafficS = src("wp-traffic"), done = src("wp-done")
         line("wp-alt-casing", alt, dark ? UIColor(hex: 0x0E2238) : UIColor(hex: 0x3D3BCD), 9)   // light: Google Maps colours
         line("wp-alt", alt, dark ? UIColor(hex: 0x9DB2CE) : UIColor(hex: 0xBDC6FF), 6)
         line("wp-casing", selS, dark ? UIColor(hex: 0x0A8FA6) : UIColor(hex: 0x1F048F), 9)
         line("wp-sel", selS, dark ? UIColor(hex: 0x00E8FF) : UIColor(hex: 0x3C11F6), 6)
+        // Google traffic on the chosen route: orange slow, red jammed (under the ridden part)
+        line("wp-traffic", trafficS, Self.trafficSlow, 6)
+        (style.layer(withIdentifier: "wp-traffic") as? MLNLineStyleLayer)?.lineColor =
+            NSExpression(format: "TERNARY(lv == 2, %@, %@)", Self.trafficJam, Self.trafficSlow)
         line("wp-done", done, dark ? UIColor(hex: 0x5D7591) : UIColor(hex: 0xA9B8D0), 7)
         // route-choice time bubbles
         let bub = MLNSymbolStyleLayer(identifier: "wp-bub", source: src("wp-bub"))
@@ -363,6 +370,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         selS.shape = collection(all.filter { $0.offset == sel }.map { polyline($0.element, attrs: ["i": $0.offset]) as MLNShape & MLNFeature })
         altS.shape = collection(all.filter { $0.offset != sel }.map { polyline($0.element, attrs: ["i": $0.offset]) as MLNShape & MLNFeature })
         shapeSource("wp-done")?.shape = nil
+        drawTraffic()
         // time bubbles: a route choice with more than one route; each where this route is farthest from the others
         var bubs: [MLNShape & MLNFeature] = []
         if choice && all.count > 1 {
@@ -383,6 +391,21 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
             }
         }
         bubS.shape = collection(bubs)
+    }
+
+    static let trafficSlow = UIColor(hex: 0xF29900)
+    static let trafficJam = UIColor(hex: 0xD93025)
+
+    /// Google's slow / jammed stretches of the chosen route ([from, to, level] point indices from mapOverlay).
+    private func drawTraffic() {
+        guard let src = shapeSource("wp-traffic") else { return }
+        guard sel < routes.count else { src.shape = nil; return }
+        let r = routes[sel]
+        let fs: [MLNShape & MLNFeature] = traffic.compactMap { t in
+            guard t.count == 3, t[0] >= 0, t[1] < r.count, t[1] > t[0] else { return nil }
+            return polyline(Array(r[t[0]...t[1]]), attrs: ["lv": t[2]]) as MLNShape & MLNFeature
+        }
+        src.shape = collection(fs)
     }
 
     /// Cut the chosen route at "along" metres: the ridden part grey, the rest blue.

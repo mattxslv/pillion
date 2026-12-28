@@ -645,7 +645,7 @@ const me = new maplibregl.Marker({ element: meEl(), rotationAlignment: 'map', pi
 // underneath keeps all its data, so switching either way is instant; Google mirrors the overlays. Zooms in this
 // file are MapLibre zooms (512 px tiles); Google's are one higher. Settings > Phone map: Google / Waypoint.
 const G = { on: false, map: null, loading: null, keyUsed: '', failed: false, proj: null, anim: null, lastSet: null, clickAt: 0,
-  alt: [], sel: [], done: null, bubs: [], res: [], saved: [], dest: [], place: null, flash: null, street: null, arrow: null, me: null };
+  alt: [], sel: [], traffic: [], done: null, bubs: [], res: [], saved: [], dest: [], place: null, flash: null, street: null, arrow: null, me: null };
 let gCancelLong = () => {};
 const gKey = () => (NavHost.getPref('googleKey') || '').trim();
 function gWant() { return (ls.wpPhoneMap || 'google') !== 'ours' && !!gKey() && navigator.onLine && !G.failed; }
@@ -705,7 +705,7 @@ function gDestroy() {
   const c = gCam();
   map.jumpTo({ center: [c.lon, c.lat], zoom: c.zoom, bearing: c.bearing, pitch: c.pitch });
   gStopAnim();
-  for (const k of ['alt', 'sel', 'bubs', 'res', 'saved', 'dest']) G[k] = [];
+  for (const k of ['alt', 'sel', 'traffic', 'bubs', 'res', 'saved', 'dest']) G[k] = [];
   G.done = G.place = G.flash = G.street = G.arrow = G.me = null;
   G.on = false; G.map = null; G.proj = null;
   $('gmap').style.display = 'none'; $('gmap').innerHTML = '';
@@ -782,21 +782,27 @@ function gLabel(text, cls, color, left, top) {
 }
 const gRedPin = (lat, lon, color) => { const cv = markerCanvas(color); return gMarker(lat, lon, [gAt(cv, -15, -38)], 50); };
 // routes (alternatives with casing, the chosen one, the ridden part), route-choice time bubbles
+// Google traffic on the chosen route (HomeMap.drawTraffic): orange slow, red jammed, under the ridden part.
+const TRAFFIC_SLOW = '#F29900', TRAFFIC_JAM = '#D93025';
+// [from, to, level] point ranges of the chosen route that fit its line [r].
+function trafficRuns(r) { return (overlay.traffic || []).filter(t => t.length === 3 && t[0] >= 0 && t[1] < r.length && t[1] > t[0]); }
 function gRoutes(all, sel, bubs) {
   if (!G.on) return;
-  for (const l of [...G.alt, ...G.sel]) l.setMap(null);
+  for (const l of [...G.alt, ...G.sel, ...G.traffic]) l.setMap(null);
   if (G.done) G.done.setMap(null);
-  G.bubs.forEach(gDrop); G.alt = []; G.sel = []; G.bubs = [];
+  G.bubs.forEach(gDrop); G.alt = []; G.sel = []; G.traffic = []; G.bubs = [];
   const line = (r, color, w, z, i) => {
     const l = new google.maps.Polyline({ map: G.map, path: r.map(p => ({ lat: p[0], lng: p[1] })), strokeColor: color, strokeOpacity: 1, strokeWeight: w, zIndex: z, clickable: i != null });
     if (i != null) l.addListener('click', () => { if (overlay.choice) { G.clickAt = Date.now(); pickRoute(i); } });
     return l;
   };
   for (const [r, i] of all) {
-    if (i === sel) G.sel.push(line(r, dark ? '#0A8FA6' : '#1F048F', 9, 3), line(r, dark ? '#00E8FF' : '#3C11F6', 6, 4));
-    else G.alt.push(line(r, dark ? '#0E2238' : '#3D3BCD', 9, 1, i), line(r, dark ? '#9DB2CE' : '#BDC6FF', 6, 2, i));
+    if (i === sel) {
+      G.sel.push(line(r, dark ? '#0A8FA6' : '#1F048F', 9, 3), line(r, dark ? '#00E8FF' : '#3C11F6', 6, 4));
+      for (const [a, b, lv] of trafficRuns(r)) G.traffic.push(line(r.slice(a, b + 1), lv === 2 ? TRAFFIC_JAM : TRAFFIC_SLOW, 6, 5));
+    } else G.alt.push(line(r, dark ? '#0E2238' : '#3D3BCD', 9, 1, i), line(r, dark ? '#9DB2CE' : '#BDC6FF', 6, 2, i));
   }
-  G.done = new google.maps.Polyline({ map: G.map, path: [], strokeColor: dark ? '#5D7591' : '#A9B8D0', strokeOpacity: 1, strokeWeight: 7, zIndex: 5, clickable: false });
+  G.done = new google.maps.Polyline({ map: G.map, path: [], strokeColor: dark ? '#5D7591' : '#A9B8D0', strokeOpacity: 1, strokeWeight: 7, zIndex: 6, clickable: false });
   for (const b of bubs) {
     const cv = bubbleCanvas(b.text, b.sel), w = parseFloat(cv.style.width), h = parseFloat(cv.style.height);
     G.bubs.push(gMarker(b.lat, b.lon, [gTap(gAt(cv, -w / 2, -h), () => pickRoute(b.i))], b.sel ? 31 : 30));
@@ -932,6 +938,9 @@ function addOverlayLayers() {
   const L = (id, src, color, w) => map.addLayer({ id, type: 'line', source: src, layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': color, 'line-width': w } }, firstLabel);
   // dash route colours (DashTheme route / routeCasing / routeTraveled)
   L('wp-alt-casing', 'wp-alt', dark ? '#0E2238' : '#3D3BCD', 9); L('wp-alt', 'wp-alt', dark ? '#9DB2CE' : '#BDC6FF', 6); L('wp-casing', 'wp-sel', dark ? '#0A8FA6' : '#1F048F', 9); L('wp-sel', 'wp-sel', dark ? '#00E8FF' : '#3C11F6', 6);   // light: Google Maps colours
+  map.addSource('wp-traffic', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: 'wp-traffic', type: 'line', source: 'wp-traffic', layout: { 'line-join': 'round', 'line-cap': 'round' },
+    paint: { 'line-color': ['case', ['==', ['get', 'lv'], 2], TRAFFIC_JAM, TRAFFIC_SLOW], 'line-width': 6 } }, firstLabel);
   // the part already ridden: grey, under the rest
   map.addSource('wp-done', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({ id: 'wp-done', type: 'line', source: 'wp-done', layout: { 'line-join': 'round', 'line-cap': 'round' },
@@ -1070,6 +1079,9 @@ function slow() {
     if (hasSrc) {
       map.getSource('wp-sel').setData({ type: 'FeatureCollection', features: all.filter(([, i]) => i === o.sel).map(([r, i]) => f(r, i)) });
       map.getSource('wp-alt').setData({ type: 'FeatureCollection', features: all.filter(([, i]) => i !== o.sel).map(([r, i]) => f(r, i)) });
+      const selR = (o.routes || [])[o.sel] || [];
+      map.getSource('wp-traffic').setData({ type: 'FeatureCollection', features: selR.length > 1 ? trafficRuns(selR).map(([a, b, lv]) =>
+        ({ type: 'Feature', properties: { lv }, geometry: { type: 'LineString', coordinates: selR.slice(a, b + 1).map(p => [p[1], p[0]]) } })) : [] });
     }
     // bubbles only for a route choice with more than one route; each at a point where the routes differ
     const bub = [], gBub = [];

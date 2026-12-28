@@ -84,6 +84,8 @@ final class GoogleHomeMap: NSObject, GMSMapViewDelegate, UIGestureRecognizerDele
     private var overlayVersion = -1
     private var routes: [[CLLocationCoordinate2D]] = []
     private var sel = 0
+    /// Google traffic of the chosen route: [from, to, level] point indices (mapOverlay "traffic").
+    private var traffic: [[Int]] = []
     private var choice = false
     private var lastRouteKey = ""
     private var doneKey = ""
@@ -221,6 +223,7 @@ final class GoogleHomeMap: NSObject, GMSMapViewDelegate, UIGestureRecognizerDele
         guard v != overlayVersion else { return }
         overlayVersion = v
         routes = rs; sel = o["sel"] as? Int ?? 0; choice = o["choice"] as? Bool ?? false
+        traffic = o["traffic"] as? [[Int]] ?? []
         doneKey = ""
         drawRoutes()
         let key = rs.map { "\($0.count)" }.joined(separator: ",")
@@ -277,6 +280,10 @@ final class GoogleHomeMap: NSObject, GMSMapViewDelegate, UIGestureRecognizerDele
             routeLines.append(line(r, dark ? UIColor(hex: 0x0A8FA6) : UIColor(hex: 0x1F048F), 9, z: 3))
             let s = line(r, dark ? UIColor(hex: 0x00E8FF) : UIColor(hex: 0x3C11F6), 6, z: 4)
             routeLines.append(s); selLine = s
+            // Google traffic: orange slow, red jammed (under the ridden part)
+            for t in traffic where t.count == 3 && t[0] >= 0 && t[1] < r.count && t[1] > t[0] {
+                routeLines.append(line(Array(r[t[0]...t[1]]), t[2] == 2 ? HomeMap.trafficJam : HomeMap.trafficSlow, 6, z: 5))
+            }
         }
         guard choice && all.count > 1 else { return }
         for (i, r) in all {
@@ -320,7 +327,7 @@ final class GoogleHomeMap: NSObject, GMSMapViewDelegate, UIGestureRecognizerDele
         guard key != doneKey else { return }
         doneKey = key; doneAt = now
         let donePath = path(Array(r[0...i]) + [cut])
-        if let d = doneLine { d.path = donePath } else { doneLine = line([], dark ? UIColor(hex: 0x5D7591) : UIColor(hex: 0xA9B8D0), 7, z: 5); doneLine?.path = donePath }
+        if let d = doneLine { d.path = donePath } else { doneLine = line([], dark ? UIColor(hex: 0x5D7591) : UIColor(hex: 0xA9B8D0), 7, z: 6); doneLine?.path = donePath }
         selL.path = path([cut] + Array(r[min(i + 1, r.count - 1)...]))
     }
 

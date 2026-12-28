@@ -14,9 +14,6 @@ import app.pillion.nav.map.Way
 import app.pillion.nav.route.Maneuver
 import app.pillion.nav.route.ManeuverType
 import app.pillion.nav.route.Route
-import app.pillion.nav.route.TRAFFIC_JAM
-import app.pillion.nav.route.TRAFFIC_NORMAL
-import app.pillion.nav.route.TRAFFIC_SLOW
 import app.pillion.nav.geo.LatLng
 import kotlin.math.PI
 import kotlin.math.abs
@@ -1399,12 +1396,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             fun wAt(py: Float): Float = if (tanT == 0.0) 1f else sqrt(((1.0 - (cy - py) * tanT / camD) / zRider).coerceIn(0.45, 2.4)).toFloat().coerceAtLeast(0.75f)
             // The pieces: on-screen segments spanning many rows are cut into ~18 px steps (a straight ground
             // line is straight on screen, so screen-space interpolation stays on the route).
-            // Traffic (Google): a point carries the traffic of the segment that starts there, so each run of one
-            // traffic level is coloured from its first point; the rider's split point is inside segment [first - 1].
-            val traffic = r.traffic
-            fun trafficOf(seg: Int) = if (traffic == null) TRAFFIC_NORMAL else traffic.getOrElse(seg) { TRAFFIC_NORMAL }
-            val pX = ArrayList<Float>(); val pY = ArrayList<Float>(); val pLv = ArrayList<Int>(); val pTr = ArrayList<Int>()
-            pX += splitX; pY += splitY; pLv += (if (hasLevels) r.levelAt(sc.along) else 0); pTr += trafficOf(first - 1)
+            val pX = ArrayList<Float>(); val pY = ArrayList<Float>(); val pLv = ArrayList<Int>()
+            pX += splitX; pY += splitY; pLv += (if (hasLevels) r.levelAt(sc.along) else 0)
             if (first >= 0) for (k in first until cachedRouteXY.size) {
                 val lv = if (hasLevels) r.levelAt(cum[k]) else 0
                 val px = routePX[k]; val py = routePY[k]
@@ -1412,24 +1405,20 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 val span = abs(py - ly)
                 if (tanT != 0.0 && span > 18f && (py > -40f || ly > -40f) && (py < h + 40f || ly < h + 40f)) {
                     val m = (span / 18f).toInt() + 1
-                    for (q in 1..m) {
-                        val f = q.toFloat() / m; pX += lx + (px - lx) * f; pY += ly + (py - ly) * f; pLv += lv
-                        pTr += if (q == m) trafficOf(k) else trafficOf(k - 1)
-                    }
-                } else { pX += px; pY += py; pLv += lv; pTr += trafficOf(k) }
+                    for (q in 1..m) { val f = q.toFloat() / m; pX += lx + (px - lx) * f; pY += ly + (py - ly) * f; pLv += lv }
+                } else { pX += px; pY += py; pLv += lv }
             }
             val np = pX.size
             val ex = FloatArray(2 * np); val ey = FloatArray(2 * np)
             for (pass in 0..1) {
-                fun colour(level: Int, tr: Int) = if (pass == 0) (if (level > 0) upEdge else if (level < 0) downEdge else t.routeCasing)
-                    else if (tr == TRAFFIC_JAM) t.trafficJam else if (tr == TRAFFIC_SLOW) t.trafficSlow
+                fun colour(level: Int) = if (pass == 0) (if (level > 0) upEdge else if (level < 0) downEdge else t.routeCasing)
                     else (if (level > 0) up else if (level < 0) down else t.route)
                 val base = if (pass == 0) routeW + 2f else routeW
-                // Run [i0, i1] of one level and one traffic level.
-                fun run(i0: Int, i1: Int, level: Int, tr: Int) {
+                // Run [i0, i1] of one level.
+                fun run(i0: Int, i1: Int, level: Int) {
                     val cnt = i1 - i0 + 1
                     if (cnt < 2) return
-                    val col = colour(level, tr)
+                    val col = colour(level)
                     if (tanT == 0.0) {
                         for (i in i0..i1) { bufX[i - i0] = pX[i]; bufY[i - i0] = pY[i] }
                         c.polyline(bufX, bufY, cnt, base, col); return
@@ -1453,8 +1442,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                     }
                 }
                 var i0 = 0
-                for (i in 1 until np) if (pLv[i] != pLv[i0] || pTr[i] != pTr[i0]) { run(i0, i, pLv[i0], pTr[i0]); i0 = i }
-                run(i0, np - 1, pLv[i0], pTr[i0])
+                for (i in 1 until np) if (pLv[i] != pLv[i0]) { run(i0, i, pLv[i0]); i0 = i }
+                run(i0, np - 1, pLv[i0])
             }
             // Next-maneuver arrow drawn on the road (Google-style).
             val m = sc.next

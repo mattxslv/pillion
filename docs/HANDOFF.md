@@ -79,10 +79,14 @@ Their preferences (learned the hard way):
   Also approved 2026-12-28: Google's phone map (Maps SDK for iOS, free; app minimum iOS 17) as the default phone map
   with the same key, Waypoint's map (MapLibre, then our offline map) when chosen, without a key, or offline
   (PhoneMapChoice in GoogleHomeMap.swift). Quotas on the owner's project: Routes 30/day, web map 300 loads/day.
-  Also asked for 2026-12-28: traffic colours on the dash route (TRAFFIC_ON_POLYLINE, no extra cost: TWO_WHEELER is
-  already the Enterprise tier, 1,000 free a month) and a faster-route check every 5 min while riding a Google route
-  (FasterRoute.kt, PhoneNav.checkFaster; offered on the dash, double + takes it, double - keeps the current one;
-  checks stop at 20 Google requests a day, counted in pref "googleDay"). Google map tiles on the dash: declined for now.
+  Also asked for 2026-12-28: Google traffic colours on the PHONE's route line (TRAFFIC_ON_POLYLINE, no extra cost:
+  TWO_WHEELER is already the Enterprise tier, 1,000 free a month; mapOverlay "traffic" -> HomeMap.drawTraffic,
+  GoogleHomeMap.drawRoutes, home.html wp-traffic / gRoutes). NOT on the dash: the owner rejected dash traffic colours
+  (keep the dash line plain blue) and does not want the dash route overview ("whole route") used either.
+  Faster-route check every 5 min while riding a Google route (FasterRoute.kt, PhoneNav.checkFaster; offered as a
+  dash toast, double + takes it, double - keeps the current one; also updates the live ETA and the traffic; checks
+  stop at 20 Google requests a day, counted in pref "googleDay"). Google map tiles on the dash (Map Tiles API,
+  100k free tiles/month, labels would need hiding): explained, NOT started; ask the owner before building.
 - Never commit signing certificates, provisioning profiles or secrets.
 - Don't claim something works on the bike unless the owner tested it physically.
 
@@ -153,6 +157,21 @@ Script (navcore.js) changes need no reinstall: the app hot-updates from the bran
 - Search (Enter): `PhoneNav.searchPlaces` = Photon in an 8 km box, every typed word must match, else normal search.
 - Weather: drizzle codes are "Light drizzle", "Raining now" only with >= 0.3 mm current precipitation.
 - Place card: one row Directions / Save-Edit / Copy (Home/Work removed); ✕ leaves the map where it is.
+
+Session checkpoint 2026-12-28 ~15:30 (owner left to road-test):
+- Shares from Google Maps never reached the app on the owner's Sideloadly install: it renames the app to
+  `app.waypoint.GKP47A7AWL` and the App Group to `group.app.waypoint.GKP47A7AWL` without `ALTAppGroups`, and the
+  named-pasteboard fallback (ShareInbox) did not work either (phone syslog: extension ran, app logged no request).
+  Fixes: AppGroup.renamedGroup (998d528) and the share text in `waypointnav://share?t=` when there is no App Group
+  (122f336). Both untested on the phone. IPA build for 122f336: run 52246711174 (publish it if it passed).
+- Phone traffic colours (Swift part in HomeMap.swift / GoogleHomeMap.swift) were pushed with [skip ci] so the
+  122f336 build was not restarted: the Swift side is NOT compiled yet and not in any IPA. Next push without
+  [skip ci] builds it. The navcore side (dash traffic removed, overlay "traffic") is live via the script update.
+- Reading the phone over USB works here (Linux): `pymobiledevice3 apps list -t User`,
+  `pymobiledevice3 apps pull app.waypoint.GKP47A7AWL /Library <dir>` (prefs plist), and
+  `idevicesyslog --no-colors -p iosApp -p PillionNavShare` (app lines: `iosApp[pid] <Notice>:`).
+- Google key: the owner's personal project `waypoint-nav-ef53c8`; the key is in the owner's Settings and in their
+  Cloud console (APIs & Services > Credentials). Never commit it.
 
 ## 7. Next steps
 

@@ -27,9 +27,6 @@ data class DashTheme(
     val okBg: Int,
     /** Google-style green for the trip time. */
     val accent: Int = 0xFF188038.toInt(),
-    /** Google Maps traffic on the route line: slow (orange) and jammed (red) stretches. */
-    val trafficSlow: Int = 0xFFF29900.toInt(),
-    val trafficJam: Int = 0xFFD93025.toInt(),
     val building: Int = 0xFFE8E9ED.toInt(),
     val park: Int = 0xFFCDEBD3.toInt(),
     val wood: Int = 0xFFADD19E.toInt(),

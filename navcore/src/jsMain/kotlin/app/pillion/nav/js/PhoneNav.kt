@@ -1731,6 +1731,7 @@ class PhoneNav {
      */
     private var overlayRoutes: List<Route>? = null
     private var overlaySel = -1
+    private var overlayTraffic: IntArray? = null
     private var overlayJson = "{\"v\":0}"
     private var overlayVersion = 0
 
@@ -1738,14 +1739,17 @@ class PhoneNav {
      * Route lines for the app's native home map (MapLibre): {"v": version, "sel": i, "routes": [[[lat, lon], …], …]}.
      * The selected route choice or the route being ridden; "v" only changes when the lines do, so the host can
      * poll this once a second cheaply (the JSON is rebuilt only then).
+     * "traffic": Google's slow / jammed stretches of the selected route, [[from, to, level], …] as point indices
+     * into its "routes" line (level 1 slow, 2 jammed); also rebuilt when a faster-route check brings new traffic.
      */
     fun mapOverlay(): String {
         val pv = preview
         val routes = pv ?: listOfNotNull(lastState?.route)
         val sel = if (pv != null) previewSel else 0
         val same = routes.size == (overlayRoutes?.size ?: -1) && routes.indices.all { routes[it] === overlayRoutes!![it] }
-        if (same && sel == overlaySel) return overlayJson
-        overlayRoutes = routes; overlaySel = sel; overlayVersion++
+        val traffic = routes.getOrNull(sel)?.traffic
+        if (same && sel == overlaySel && traffic === overlayTraffic) return overlayJson
+        overlayRoutes = routes; overlaySel = sel; overlayTraffic = traffic; overlayVersion++
         val sb = StringBuilder("{\"v\":").append(overlayVersion).append(",\"sel\":").append(sel)
             .append(",\"choice\":").append(pv != null)
             .append(",\"opts\":").append(routes.any { it.optionsMatter })
@@ -1770,6 +1774,29 @@ class PhoneNav {
             }
             if ((pts.size - 1) % step != 0 && pts.isNotEmpty()) { val p = pts.last(); sb.append(",[").append(p.lat).append(',').append(p.lon).append(']') }
             sb.append(']')
+        }
+        sb.append("],\"traffic\":[")
+        val selRoute = routes.getOrNull(sel)
+        if (traffic != null && selRoute != null) {
+            // Point k of the route is point k / step of the line sent (the last point is always sent).
+            val n = selRoute.polyline.points.size
+            val step = maxOf(1, n / 1500)
+            val lastSent = (n - 1) / step + (if ((n - 1) % step != 0) 1 else 0)
+            var first = true
+            var k = 0
+            while (k < traffic.size) {
+                val lv = traffic[k]
+                if (lv == app.pillion.nav.route.TRAFFIC_NORMAL) { k++; continue }
+                var e = k
+                while (e < traffic.size && traffic[e] == lv) e++
+                val from = k / step
+                val to = minOf(lastSent, (e + step - 1) / step)
+                if (to > from) {
+                    if (!first) sb.append(','); first = false
+                    sb.append('[').append(from).append(',').append(to).append(',').append(lv).append(']')
+                }
+                k = e
+            }
         }
         overlayJson = sb.append("]}").toString()
         return overlayJson
