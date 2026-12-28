@@ -465,25 +465,24 @@ object Online {
         return r
     }
 
-    /** Roads within [radiusM] of [route] (corridor), for the map and offline rerouting. */
-    fun corridor(route: Route, radiusM: Int, cb: (RoadNetwork?, String) -> Unit) {
+    /** Roads within [radiusM] of [route] (corridor), for the map and offline rerouting; parks, water etc. within [areaM]. */
+    fun corridor(route: Route, radiusM: Int, areaM: Int, cb: (RoadNetwork?, String) -> Unit) {
         val pts = route.polyline.points
         val step = maxOf(120.0, route.length / 180)
         val samples = ArrayList<LatLng>()
         var last: LatLng? = null
         for (p in pts) if (last == null || Geo.distance(last, p) >= step) { samples += p; last = p }
         if (samples.last() != pts.last()) samples += pts.last()
-        roadsAround(samples, radiusM, cb)
+        roadsAround(samples, radiusM, minOf(areaM, radiusM, 700), cb)
     }
 
     /** Roads within [radiusM] of a point (free ride map). */
-    fun area(center: LatLng, radiusM: Int, cb: (RoadNetwork?, String) -> Unit) = roadsAround(listOf(center), radiusM, cb)
+    fun area(center: LatLng, radiusM: Int, cb: (RoadNetwork?, String) -> Unit) = roadsAround(listOf(center), radiusM, minOf(radiusM, 700), cb)
 
-    private fun roadsAround(samples: List<LatLng>, radiusM: Int, cb: (RoadNetwork?, String) -> Unit) {
+    private fun roadsAround(samples: List<LatLng>, radiusM: Int, b: Int, cb: (RoadNetwork?, String) -> Unit) {
         val coords = samples.joinToString(",") { "${(it.lat * 1e5).toInt() / 1e5},${(it.lon * 1e5).toInt() / 1e5}" }
         // Roads (incl. alleys and footpaths for the map; footpaths are never routed), plus buildings, parks and
         // water closer in. Ways with tags first, then their points without tags (smaller answer).
-        val b = minOf(radiusM, 700)
         val q = "[out:json][timeout:60];(" +
             "way(around:$radiusM,$coords)[\"highway\"~\"^($DRIVABLE|$MINOR)$\"][\"footway\"!~\"^(sidewalk|crossing)$\"][\"area\"!=\"yes\"];" +
             "way(around:$b,$coords)[\"building\"];" +

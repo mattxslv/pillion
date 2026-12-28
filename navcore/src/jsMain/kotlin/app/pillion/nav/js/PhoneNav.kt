@@ -1374,7 +1374,9 @@ class PhoneNav {
             say("navigating: $km km to $targetName (offline map)"); return
         }
         say("${if (firstStart) "route" else "rerouted"}: $km km to $targetName — downloading map…")
-        Online.corridor(route, 300) { net, msg ->
+        // Roads 800 m either side: the auto zoom shows up to about 770 m to each side when it zooms out for a
+        // turn ahead (300 m left the edges of the picture empty). Parks and water stay at 300 m (smaller answer).
+        Online.corridor(route, 800, 300) { net, msg ->
             if (net == null) { say("$km km to $targetName ($msg; no map, guidance still works)"); return@corridor }
             useNetwork(net)
             say("navigating: $km km to $targetName (${net.ways.size} roads)")

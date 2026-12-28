@@ -1152,9 +1152,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                     val dx = max(0.0, max(b[0] - ctrX, ctrX - b[2])); val dy = max(0.0, max(b[1] - ctrY, ctrY - b[3]))
                     dx * dx + dy * dy <= farR.toDouble() * farR
                 }
-                // Only roads a motorcycle rides: no footpaths, unnamed alleys or driveways (the route line is drawn
-                // on its own, so a route through one still shows).
-                val street = rk >= 0 || streetLike(net.ways[i])
+                // Roads a motorcycle can ride: streets, alleys and pedestrian streets (not for cars, but bikes use
+                // them); no footpaths, steps or cycleways.
+                val street = rk >= RoadClass.SERVICE.drawRank || net.ways[i].pedestrian
                 if ((rk >= 3 || near(b) || farOk) && street && inView(b, 24f)) vis.add(i)
             }
             visible = vis
@@ -1222,10 +1222,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 else if (sat) c.polyline(wayPX, wayPY, off, n, max(1.5f, width * 0.6f), if (w.roadClass.drawRank >= 4) 0x99FFE082.toInt() else 0x66FFFFFF)
                 // Named alleys and pedestrian streets look like streets (Google), not like the near-white plaza areas.
                 else c.polyline(wayPX, wayPY, off, n, width, fade(roadInk(if (st) t.roadFill(RoadClass.RESIDENTIAL)
-                    else if (lite >= 2 && w.roadClass == RoadClass.PATH) blend(t.roadFill(w.roadClass), t.mapBg, 0.5f)   // fainter footpaths
-                    // Alleys / driveways faint: Metro Manila is full of them and they were the costliest part of a
-                    // frame (PC test, 12 views: 8 KB JPEG quality 21 -> 26 with them 70 % faded, 27.5 with none).
-                    else if (lite >= 2 && w.roadClass == RoadClass.SERVICE) blend(t.roadFill(w.roadClass), t.mapBg, 0.7f)
+                    // unnamed alleys and pedestrian streets: lighter than the streets (DashTheme SERVICE colour)
+                    else if (w.pedestrian) t.roadFill(RoadClass.SERVICE)
                     else t.roadFill(w.roadClass), night)))
             }
         }
@@ -2083,6 +2081,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
     private fun roadWidth(w: Way, mpp: Double): Float {
         val rc = w.roadClass
         if (streetLike(w)) return roadWidth(RoadClass.RESIDENTIAL, mpp)
+        if (w.pedestrian) return roadWidth(RoadClass.SERVICE, mpp)
         if (w.lanes > 0 && rc != RoadClass.PATH) {
             val metres = w.lanes * 3.2 + 1.2
             val minPx = if (rc == RoadClass.SERVICE) 2f else if (clear) 3.5f else 2.5f
