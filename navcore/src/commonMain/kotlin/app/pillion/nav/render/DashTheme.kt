@@ -65,14 +65,14 @@ data class DashTheme(
         // secondary / tertiary) light D8E0E7; small streets CFD9E3; on a near-white F5F4F4 ground.
         // 2026-12-28 (owner: "the dash should look exactly like the app"): the same colours as the phone map
         // (tools/mapstyle/make_style.py DAY): streets D8E0E7 without an edge, paths E4E9EE, secondary / primary /
-        // trunk / motorway 8AA4C0 with a 7C97B5 edge, on F5F3F3. Streets one shade darker (C8D2DD) than the
-        // phone's D8E0E7: on the small, JPEG-compressed dash the phone colour read as off-white (owner).
+        // trunk / motorway 8AA4C0 with a 7C97B5 edge, on F5F3F3. Streets darker (B9C4D1) than the phone's
+        // D8E0E7: on the small, JPEG-compressed dash the phone colour read as off-white (owner, twice).
         private val G_FILL = intArrayOf(
-            argb(0xFFDCE2E9), argb(0xFFC8D2DD), argb(0xFFC8D2DD), argb(0xFFC8D2DD), argb(0xFFC8D2DD), argb(0xFFC8D2DD),
-            argb(0xFFC3CEDA), argb(0xFF8AA4C0), argb(0xFF8AA4C0), argb(0xFF8AA4C0), argb(0xFF8AA4C0))
+            argb(0xFFDCE2E9), argb(0xFFB9C4D1), argb(0xFFB9C4D1), argb(0xFFB9C4D1), argb(0xFFB9C4D1), argb(0xFFB9C4D1),
+            argb(0xFFB4C0CE), argb(0xFF8AA4C0), argb(0xFF8AA4C0), argb(0xFF8AA4C0), argb(0xFF8AA4C0))
         private val G_CASING = intArrayOf(
-            argb(0xFFDCE2E9), argb(0xFFC8D2DD), argb(0xFFC8D2DD), argb(0xFFC8D2DD), argb(0xFFC8D2DD), argb(0xFFC8D2DD),
-            argb(0xFFC3CEDA), argb(0xFF7C97B5), argb(0xFF7C97B5), argb(0xFF7C97B5), argb(0xFF7C97B5))
+            argb(0xFFDCE2E9), argb(0xFFB9C4D1), argb(0xFFB9C4D1), argb(0xFFB9C4D1), argb(0xFFB9C4D1), argb(0xFFB9C4D1),
+            argb(0xFFB4C0CE), argb(0xFF7C97B5), argb(0xFF7C97B5), argb(0xFF7C97B5), argb(0xFF7C97B5))
         // Night = Google Maps night navigation (sampled from a screenshot): navy ground 1C3B5A, lighter navy
         // buildings 264B6E, periwinkle streets 6579AC, main roads with a pale edge, cyan route, white labels.
         private val NIGHT_FILL = intArrayOf(
@@ -83,8 +83,8 @@ data class DashTheme(
             argb(0xFF52659A), argb(0xFF5E70A4), argb(0xFFB9C6E0), argb(0xFFC4D0E6), argb(0xFFCCD7E8))
         val DAY = DashTheme(
             "day",
-            mapBg = 0xFFF5F3F3.toInt(), roadMinor = 0xFFC8D2DD.toInt(), roadMajor = 0xFF8AA4C0.toInt(),
-            roadCasing = 0xFFC8D2DD.toInt(), routeTraveled = 0xFFA9B8D0.toInt(), route = 0xFF3C11F6.toInt(),
+            mapBg = 0xFFF5F3F3.toInt(), roadMinor = 0xFFB9C4D1.toInt(), roadMajor = 0xFF8AA4C0.toInt(),
+            roadCasing = 0xFFB9C4D1.toInt(), routeTraveled = 0xFFA9B8D0.toInt(), route = 0xFF3C11F6.toInt(),
             routeCasing = 0xFF1F048F.toInt(), maneuverArrow = 0xFFFFFFFF.toInt(), maneuverArrowCasing = 0xFF1F048F.toInt(),
             rider = 0xFF1A73E8.toInt(), riderOutline = 0xFFFFFFFF.toInt(),
             panelBg = 0xFF188238.toInt(), panelText = 0xFFFFFFFF.toInt(), panelSubText = 0xFFCDEBD9.toInt(),

@@ -1096,7 +1096,10 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 val i = areaOrder[rankBuf[ci]]
                 val b = areaBoxes[i]
                 val a = net.areas[i]
-                if (clear && (a.kind == MapArea.BUILDING || a.kind == MapArea.PARKING || a.kind in MapArea.RESIDENTIAL..MapArea.CAMPUS)) continue
+                // Dash = navigation only (owner 2026-12-28): no buildings, car parks, plazas or land-use colours;
+                // parks, woods and water stay (they show where you are). The phone map has the details.
+                if (a.kind == MapArea.BUILDING || a.kind == MapArea.PARKING || a.kind == MapArea.PLAZA ||
+                    a.kind in MapArea.RESIDENTIAL..MapArea.CAMPUS) continue
                 if (a.kind == MapArea.BUILDING) {
                     // Cheap tests first (thousands of candidates): too small on screen, counting perspective.
                     if (!showBuildings || buildings <= 0) continue
@@ -1163,8 +1166,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                     val dx = max(0.0, max(b[0] - ctrX, ctrX - b[2])); val dy = max(0.0, max(b[1] - ctrY, ctrY - b[3]))
                     dx * dx + dy * dy <= farR.toDouble() * farR
                 }
-                if ((rk >= 3 || near(b) || farOk) &&
-                    (detail >= 2 || net.ways[i].roadClass.drawRank >= 0) && inView(b, 24f)) vis.add(i)
+                // Only roads a motorcycle rides: no footpaths, pedestrian streets, alleys or driveways (the route
+                // line is drawn on its own, so a route through one still shows).
+                if ((rk >= 3 || near(b) || farOk) && rk >= 0 && !net.ways[i].pedestrian && inView(b, 24f)) vis.add(i)
             }
             visible = vis
             // Level by level (tunnels, ground, bridges), each with its edges first, so a flyover is drawn over
@@ -1516,6 +1520,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             for (k in cachedRouteXY.indices) if (cum[k] > sc.along && cum[k] < sc.along + 1500) out += cachedRouteXY[k]
             out
         } else null
+        turnStreet = sc.next?.street ?: ""
         if (net != null) drawLabels(c, net, visible, t, sat, mpp, mapX, mapW, h, riderX, riderY, ::sx, ::sy, sc.street, bubbleBox, routeAhead)
 
         // Route time chips (preview), each placed where its route is furthest from the others.
@@ -1812,6 +1817,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
      * on its piece of road while that still fits; when it scrolls off or gets blocked it moves straight to
      * another visible piece of the same street. New names only take free space; names fade in and out.
      */
+    /** Street of the next turn (its name is shown on the map even when it is a small street). */
+    private var turnStreet = ""
+
     private fun drawLabels(
         c: DashCanvas, net: RoadNetwork, visible: List<Int>, t: DashTheme, sat: Boolean, mpp: Double,
         mapX: Float, mapW: Float, h: Float, riderX: Float, riderY: Float, sx: (XY) -> Float, sy: (XY) -> Float,
@@ -1859,12 +1867,12 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             return floatArrayOf(x0 - 6f, y0 - 6f, x1 + 6f, y1 + 6f)
         }
 
-        // Visible named streets, major roads first.
-        val minorOk = mpp <= 1.8
+        // Visible named streets, major roads first. Small streets only when it is the road you are on or the one
+        // you turn into next (owner 2026-12-28: the dash shows navigation, not every side-street name).
         val names = LinkedHashSet<String>()
         for (i in visible.asReversed()) {
             val w = net.ways[i]
-            if (w.name.isNotBlank() && (w.roadClass.drawRank >= 3 || minorOk)) names += w.name
+            if (w.name.isNotBlank() && (w.roadClass.drawRank >= 3 || w.name == currentStreet || w.name == turnStreet)) names += w.name
         }
 
         /** On-screen pieces of street [name]: its chains projected and clipped to the map area. */
