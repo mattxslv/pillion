@@ -58,6 +58,10 @@ data class Maneuver(
  */
 class Lane(val arrows: List<String>, val use: Boolean)
 
+const val TRAFFIC_NORMAL = 0
+const val TRAFFIC_SLOW = 1
+const val TRAFFIC_JAM = 2
+
 /** A computed route: geometry + ordered maneuvers (first = depart, last = arrival). */
 class Route(
     val polyline: Polyline,
@@ -79,6 +83,14 @@ class Route(
     /** Tolls / expressways matter for this trip: the route uses one, or the router would use one if allowed (the
      *  phone shows the "Avoid tolls / expressways" chips only then). */
     var optionsMatter = false
+
+    /** Traffic per polyline segment (segment i runs from point i to i + 1): [TRAFFIC_NORMAL], [TRAFFIC_SLOW] or
+     *  [TRAFFIC_JAM], from Google's speed readings; null = no traffic data. */
+    var traffic: IntArray? = null
+    /** Live traffic time from a later Google check: [liveRemainingS] seconds left from [liveFromAlong] metres
+     *  along this route (the session scales it to the rider's position); [liveFromAlong] < 0 = none yet. */
+    var liveFromAlong = -1.0
+    var liveRemainingS = 0.0
 
     /** Level of the road under the route every [levelStepM] (RouteLevels.UNKNOWN where no map), or null. */
     var levels: IntArray? = null

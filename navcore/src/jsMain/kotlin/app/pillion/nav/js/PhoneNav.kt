@@ -412,6 +412,7 @@ class PhoneNav {
         if (name == "zoomIn" && now - lastZoomIn < 450) {
             lastZoomIn = 0.0
             if (pv != null) { selectRoute(1); startPreview() }                   // undo the first press, start
+            else if (fasterOffer != null) { r?.zoomOut(); takeFaster() }          // undo the first press, take it
             else if (r != null) {
                 r.zoomOut()                                                       // undo the first press
                 r.tilt = true
@@ -422,6 +423,7 @@ class PhoneNav {
         if (name == "zoomOut" && now - lastZoomOut < 450) {
             lastZoomOut = 0.0
             if (pv != null) { preview = null; say("route choice cancelled"); freeRide(); r?.showToast("Route choice cancelled") }
+            else if (fasterOffer != null) { r?.zoomIn(); fasterOffer = null; say("faster route declined"); r?.showToast("Keeping this route") }
             else if (r != null) {
                 r.zoomIn()                                                        // undo the first press
                 r.tilt = false
@@ -1364,6 +1366,7 @@ class PhoneNav {
 
     private fun startOnlineRoute(route: Route, firstStart: Boolean) {
         parked = false
+        fasterOffer = null; fasterNextAt = Date.now() + FASTER_EVERY_MS
         val km = (route.length / 100).toInt() / 10.0
         if (firstStart) {
             nav = newSession(route)
@@ -1403,6 +1406,61 @@ class PhoneNav {
             if (route == null) { NavHost.log("nav: online reroute failed: $msg"); return@route }
             startOnlineRoute(route, firstStart = false)
         }
+    }
+
+    // ---- faster route while riding (Google traffic, owner 2026-12-28) ----
+    /** Next check (Date.now() ms); set when a route starts, so the first check is [FASTER_EVERY_MS] into it. */
+    private val FASTER_EVERY_MS = 5 * 60_000.0
+    private val FASTER_OFFER_MS = 20_000.0
+    private val FASTER_DAILY_BUDGET = 20
+    private var fasterNextAt = 0.0
+    private var fasterBusy = false
+    /** A quicker route offered on the dash (double + takes it, double - keeps the current one) until [fasterOfferUntil]. */
+    private var fasterOffer: Route? = null
+    private var fasterOfferUntil = 0.0
+
+    /**
+     * Every [FASTER_EVERY_MS] on a Google route: asks Google again from here. The fresh route that follows the
+     * current one updates the time left and the traffic colours; a clearly quicker different route is offered.
+     * Only with a real ride (no demo), more than 2 km to go, and while today's Google requests stay under
+     * [FASTER_DAILY_BUDGET] (the cap is 30: the rest stays for routing and recalculating).
+     */
+    private fun checkFaster(s: NavState) {
+        val now = Date.now()
+        if (fasterOffer != null && now > fasterOfferUntil) { fasterOffer = null; NavHost.log("nav: faster route offer expired") }
+        val r = s.route ?: return
+        val dest = target ?: return
+        val from = lastPos ?: return
+        if (demo != null || simulateOnline || r.source != "google" || s.status != NavStatus.NAVIGATING) return
+        if (now < fasterNextAt || fasterBusy || onlineBusy || fasterOffer != null || s.remainingM < 2000) return
+        fasterNextAt = now + FASTER_EVERY_MS
+        val used = Online.googleUsedToday()
+        if (used >= FASTER_DAILY_BUDGET) { NavHost.log("nav: faster route check skipped ($used Google requests today)"); return }
+        fasterBusy = true
+        val along = s.along
+        val remainingS = s.remainingS
+        Online.googleCheck(from, dest, lastHeading, viaPoints.toList()) { routes, msg ->
+            fasterBusy = false
+            if (nav?.route !== r) { NavHost.log("nav: faster route check dropped (the route changed)"); return@googleCheck }
+            if (routes.isEmpty()) { NavHost.log("nav: faster route check failed: $msg"); return@googleCheck }
+            val res = app.pillion.nav.route.FasterRoute.compare(routes, r, along, remainingS)
+            res.same?.let { app.pillion.nav.route.FasterRoute.applyLive(r, it, along) }
+            val o = res.faster
+            NavHost.log("nav: faster route check: ${routes.size} routes, current ${res.same?.durationS?.let { "${(it / 60).toInt()} min" } ?: "not among them"}" +
+                (if (o != null) ", offer saves ${(res.savingS / 60).toInt()} min" else ", no quicker way"))
+            if (o == null) return@googleCheck
+            fasterOffer = o; fasterOfferUntil = Date.now() + FASTER_OFFER_MS
+            val min = kotlin.math.round(res.savingS / 60).toInt()
+            renderer?.showToast("Faster route: $min min less. Press + twice", FASTER_OFFER_MS.toLong())
+        }
+    }
+
+    private fun takeFaster() {
+        val o = fasterOffer ?: return
+        fasterOffer = null
+        say("faster route taken")
+        startOnlineRoute(o, firstStart = false)
+        renderer?.showToast("Faster route")
     }
 
     /** Cancel the online destination and go back to the built-in test route. */
@@ -1630,6 +1688,7 @@ class PhoneNav {
                 headingDeg = if (shownHead.isNaN()) s0.headingDeg else shownHead)
         } else { shownHead = Double.NaN; s0 }
         lastState = s
+        checkFaster(s)
         lastPos?.let { if (!ensureOfflineMap(it) && s.route == null) ensureAreaMap(it) }
         // Index the next map area a slice per frame (same budget as reading it); the current one stays on screen.
         if (skipIndexFrame && renderer != null) skipIndexFrame = false

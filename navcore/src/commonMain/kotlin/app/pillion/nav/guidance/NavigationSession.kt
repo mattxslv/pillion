@@ -255,6 +255,7 @@ class NavigationSession(
         val current = r.maneuvers.lastOrNull { it.along <= along + 1.0 }
         val remaining = max(0.0, r.length - along)
         val remainingS = blendedRemainingS(when {
+            r.liveFromAlong >= 0 && r.length - r.liveFromAlong > 1.0 -> r.liveRemainingS * remaining / (r.length - r.liveFromAlong)
             r.durationS != null && r.length > 0 -> r.durationS * remaining / r.length
             else -> remaining / config.fallbackSpeedMps
         }, remaining, nowMs)

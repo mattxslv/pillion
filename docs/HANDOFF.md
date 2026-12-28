@@ -79,6 +79,10 @@ Their preferences (learned the hard way):
   Also approved 2026-12-28: Google's phone map (Maps SDK for iOS, free; app minimum iOS 17) as the default phone map
   with the same key, Waypoint's map (MapLibre, then our offline map) when chosen, without a key, or offline
   (PhoneMapChoice in GoogleHomeMap.swift). Quotas on the owner's project: Routes 30/day, web map 300 loads/day.
+  Also asked for 2026-12-28: traffic colours on the dash route (TRAFFIC_ON_POLYLINE, no extra cost: TWO_WHEELER is
+  already the Enterprise tier, 1,000 free a month) and a faster-route check every 5 min while riding a Google route
+  (FasterRoute.kt, PhoneNav.checkFaster; offered on the dash, double + takes it, double - keeps the current one;
+  checks stop at 20 Google requests a day, counted in pref "googleDay"). Google map tiles on the dash: declined for now.
 - Never commit signing certificates, provisioning profiles or secrets.
 - Don't claim something works on the bike unless the owner tested it physically.
 

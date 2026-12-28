@@ -18,6 +18,9 @@ import app.pillion.nav.route.Maneuver
 import app.pillion.nav.route.ManeuverType
 import app.pillion.nav.route.Route
 import app.pillion.nav.route.SnappedEdge
+import app.pillion.nav.route.TRAFFIC_JAM
+import app.pillion.nav.route.TRAFFIC_NORMAL
+import app.pillion.nav.route.TRAFFIC_SLOW
 import app.pillion.nav.route.ValhallaFixture
 import app.pillion.nav.search.MapLinks
 import app.pillion.nav.search.Place
@@ -305,6 +308,30 @@ object Online {
         }
     }
 
+    /**
+     * Faster-route check while riding (PhoneNav): Google's routes from [from] to [to], no free-routing fallback
+     * (a free route can't be compared with Google's traffic times). cb(routes, msg); empty = no key or failed.
+     */
+    fun googleCheck(from: LatLng, to: LatLng, headingDeg: Double?, via: List<LatLng>, cb: (List<Route>, String) -> Unit) {
+        val key = googleKey() ?: run { cb(emptyList(), "no Google key"); return }
+        googleRoutes(key, from, to, headingDeg, via, cb)
+    }
+
+    /** Google route requests sent today (phone clock), all kinds: the daily cap is 30 (Cloud console quota). */
+    fun googleUsedToday(): Int {
+        val parts = (Prefs.get("googleDay") ?: "").split(' ')
+        return if (parts.size == 2 && parts[0] == today()) parts[1].toIntOrNull() ?: 0 else 0
+    }
+
+    private fun countGoogleRequest() { Prefs.set("googleDay", "${today()} ${googleUsedToday() + 1}") }
+
+    private fun today(): String {
+        val d = kotlin.js.Date()
+        return "${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}"
+    }
+
+    fun hasGoogleKey(): Boolean = googleKey() != null
+
     /** The rider's Google Routes API key (Settings, kept on the phone), or null: Valhalla only. */
     private fun googleKey(): String? {
         if (!(js("typeof NavHost.post === 'function'") as Boolean)) return null
@@ -315,6 +342,8 @@ object Online {
      * Google Routes API computeRoutes: TWO_WHEELER (the Google Maps motorcycle tab), traffic-aware, the same
      * avoid tolls / expressways options. Alternatives are always asked for (same price) and sorted by time, so
      * the first route is the fastest, like the one picked in Google Maps. Google gives no lane data.
+     * Traffic on the line (TRAFFIC_ON_POLYLINE) adds no cost: two-wheeler routing is already Google's top
+     * (Enterprise) price tier.
      */
     private fun googleRoutes(key: String, from: LatLng, end: LatLng, headingDeg: Double?, via: List<LatLng>,
                              cb: (List<Route>, String) -> Unit) {
@@ -325,11 +354,12 @@ object Online {
         // Google refuses alternatives with intermediate points.
         val alt = if (via.isEmpty()) ""","computeAlternativeRoutes":true""" else ""
         val body = """{"origin":${point(from, h)},"destination":${point(end)}$mid,"travelMode":"TWO_WHEELER",""" +
-            """"routingPreference":"TRAFFIC_AWARE"$alt,"routeModifiers":{"avoidTolls":$avoidTolls,"avoidHighways":$avoidHighways},""" +
+            """"routingPreference":"TRAFFIC_AWARE"$alt,"extraComputations":["TRAFFIC_ON_POLYLINE"],"routeModifiers":{"avoidTolls":$avoidTolls,"avoidHighways":$avoidHighways},""" +
             """"languageCode":"en","units":"METRIC"}"""
         val fields = "routes.duration,routes.polyline.encodedPolyline,routes.legs.steps.startLocation," +
-            "routes.legs.steps.navigationInstruction,routes.travelAdvisory.tollInfo"
+            "routes.legs.steps.navigationInstruction,routes.travelAdvisory.tollInfo,routes.travelAdvisory.speedReadingIntervals"
         val headers = """{"Content-Type":"application/json","X-Goog-Api-Key":${JSON.stringify(key)},"X-Goog-FieldMask":"$fields"}"""
+        countGoogleRequest()
         NavHost.post("https://routes.googleapis.com/directions/v2:computeRoutes", body, headers) { text, code ->
             if (text == null) { cb(emptyList(), "no connection"); return@post }
             val j = try { JSON.parse<dynamic>(text) } catch (e: Throwable) { null }
@@ -383,9 +413,26 @@ object Online {
         val secs = (r.duration as String?)?.removeSuffix("s")?.toDoubleOrNull()
         val route = Route(poly, ms, durationS = secs, source = "google")
         route.hasToll = r.travelAdvisory?.tollInfo != undefined
+        route.traffic = googleTraffic(r.travelAdvisory?.speedReadingIntervals, poly.points.size)
         route.optionsMatter = true
         route.snapM = Geo.distance(requestedEnd, poly.points.last())
         return route
+    }
+
+    /** Google's speed readings (point index ranges, speed NORMAL / SLOW / TRAFFIC_JAM) per segment, or null. */
+    private fun googleTraffic(intervals: dynamic, points: Int): IntArray? {
+        if (intervals == undefined || intervals == null || (intervals.length as Int) == 0) return null
+        val out = IntArray(points - 1)
+        for (i in 0 until (intervals.length as Int)) {
+            val iv = intervals[i]
+            val level = when (iv.speed as String?) { "SLOW" -> TRAFFIC_SLOW; "TRAFFIC_JAM" -> TRAFFIC_JAM; else -> TRAFFIC_NORMAL }
+            if (level == TRAFFIC_NORMAL) continue
+            // A missing start index is 0 (proto3 leaves zero values out).
+            val a = ((iv.startPolylinePointIndex as Number?)?.toInt() ?: 0).coerceIn(0, points - 1)
+            val b = ((iv.endPolylinePointIndex as Number?)?.toInt() ?: 0).coerceIn(0, points - 1)
+            for (k in a until b) out[k] = level
+        }
+        return out
     }
 
     private fun googleType(m: String?): ManeuverType = when (m) {
