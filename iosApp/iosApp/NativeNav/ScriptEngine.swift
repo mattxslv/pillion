@@ -499,6 +499,12 @@ final class ScriptEngine {
         _ = sem.wait(timeout: .now() + 12)
         return out
     }
+
+    // Web screens bridge state (the bridge itself is in the extension below; extensions can't hold stored properties)
+    var onBridgeCallback: ((Int, String) -> Void)?
+    private var bridgeFn: JSValue?
+    private var bridgeMk: JSValue?
+    private weak var bridgeCtx: JSContext?
 }
 
 // MARK: - Files for the script (offline map pack)
@@ -600,10 +606,6 @@ extension ScriptEngine {
 
     // MARK: Web screens bridge (WebShell.swift, phonejs/appbridge.js)
     /// Callbacks the page passed in (args {"__wpcb": id}), with the JSON array of their arguments. Engine queue.
-    var onBridgeCallback: ((Int, String) -> Void)?
-    private var bridgeFn: JSValue?
-    private var bridgeMk: JSValue?
-    private weak var bridgeCtx: JSContext?
     /// Same code as fakeNative in phonejs/appbridge.js (the browser test of this bridge): keep them identical.
     static let bridgeJS = """
     (function (nav, mk, s) {
@@ -626,7 +628,7 @@ extension ScriptEngine {
             bridgeFn = ctx.evaluateScript(Self.bridgeJS)
             let send: @convention(block) (Int, String) -> Void = { [weak self] id, args in self?.onBridgeCallback?(id, args) }
             bridgeMk = ctx.evaluateScript("(function (send) { return function (id) { return function () { send(id, JSON.stringify(Array.prototype.slice.call(arguments))); }; }; })")?
-                .call(withArguments: [send])
+                .call(withArguments: [unsafeBitCast(send, to: AnyObject.self)])
             bridgeCtx = ctx
         }
         guard let fn = bridgeFn, let mk = bridgeMk else { return "{\"err\":\"bridge failed\"}" }

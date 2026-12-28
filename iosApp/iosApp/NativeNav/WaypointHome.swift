@@ -359,6 +359,32 @@ struct WaypointSettings: View {
     @State private var statusAskedAt: Date?
     /// Read by the script as Prefs "googleKey" (ScriptEngine getPref).
     @AppStorage("nativenav.script.googleKey") private var googleKey = ""
+    @State private var keyDraft = ""
+    @State private var keyStatus = ""
+    @State private var keyOK: Bool? = nil
+
+    /// Save: stores the key, then checks it with one Google lookup and says what works.
+    private func saveKey() {
+        let k = keyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        keyDraft = k
+        googleKey = k
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        if k.isEmpty { keyOK = nil; keyStatus = "Key removed. Waypoint uses its free routing and map."; return }
+        keyOK = nil; keyStatus = "Saved. Checking the key with Google…"
+        var c = URLComponents(string: "https://maps.googleapis.com/maps/api/geocode/json")!
+        c.queryItems = [URLQueryItem(name: "address", value: "Quezon Memorial Circle, Quezon City"), URLQueryItem(name: "key", value: k)]
+        URLSession.shared.dataTask(with: c.url!) { data, _, err in
+            var ok: Bool? = false
+            var msg = "Saved. Couldn't check it now (no connection)."
+            if err == nil, let data = data, let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+                let st = j["status"] as? String ?? ""
+                if st == "OK" { ok = true; msg = "Saved. Key works: Google routes and exact pins for shares." }
+                else if st == "REQUEST_DENIED" { msg = "Saved, but Google refused it: " + ((j["error_message"] as? String) ?? "check the key") }
+                else { msg = "Saved. Google answered \(st)." }
+            } else { ok = nil }
+            DispatchQueue.main.async { if googleKey == k { keyOK = ok; keyStatus = msg } }
+        }.resume()
+    }
     /// PhoneMapChoice: "google" (default) or "ours".
     @AppStorage("nativenav.phoneMap") private var phoneMap = "google"
     @AppStorage(WebUI.enabledKey) private var webUI = true
@@ -391,8 +417,20 @@ struct WaypointSettings: View {
                     }
                 } header: { Text("Navigation") } footer: { Text("Motorcycles under 400 cc may not use expressways, so routes avoid them and tolls unless you turn this off. In the background with no bike and no route, Waypoint turns its location off and sleeps, like Google Maps. \"Notice the bike\" uses iOS's low-power wake-ups when you move (needs Location: Always); off = open Waypoint when you get on the bike. Live GPS guides you for real; Demo ride simulates a trip (parked test).") }
                 Section {
-                    SecureField("Google Routes API key", text: $googleKey)
-                        .autocapitalization(.none).disableAutocorrection(true)
+                    HStack {
+                        SecureField("Paste your Google API key", text: $keyDraft)
+                            .autocapitalization(.none).disableAutocorrection(true)
+                            .onSubmit { saveKey() }
+                            .onChange(of: keyDraft) { _ in if keyDraft != googleKey { keyStatus = "" } }
+                        Button("Save") { saveKey() }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    .onAppear { if keyDraft.isEmpty { keyDraft = googleKey } }
+                    if !keyStatus.isEmpty {
+                        Label(keyStatus, systemImage: keyOK == true ? "checkmark.circle.fill" : keyOK == false ? "exclamationmark.triangle.fill" : "hourglass")
+                            .foregroundColor(keyOK == true ? .green : keyOK == false ? .orange : .secondary)
+                            .font(.footnote)
+                    }
                 } header: { Text("Google routing") } footer: { Text("With a key, routes come from Google's motorcycle routing with live traffic, like the Google Maps motorcycle tab. Without one, or if Google fails, Waypoint uses its free routing. The key stays on this phone.") }
                 Section {
                     Picker("Phone map", selection: $phoneMap) {

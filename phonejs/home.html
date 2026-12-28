@@ -475,7 +475,9 @@
 
     <div class="sec">Google routing</div>
     <div class="group">
-     <div class="item"><input id="gkey" type="password" placeholder="Google Routes API key" autocomplete="off" spellcheck="false" style="flex:1;border:0;background:transparent;font:inherit;color:inherit;outline:none"></div>
+     <div class="item"><input id="gkey" type="password" placeholder="Paste your Google API key" autocomplete="off" spellcheck="false" style="flex:1;min-width:0;border:0;background:transparent;font:inherit;color:inherit;outline:none">
+      <button id="gkeysave" style="border:0;border-radius:10px;padding:7px 14px;font:inherit;font-weight:600;background:var(--accent);color:#fff;cursor:pointer">Save</button></div>
+     <div class="item" id="gkeystat" style="display:none;gap:8px;font-size:14px"></div>
     </div>
     <div class="note">With a key, routes come from Google's motorcycle routing with live traffic, like the Google Maps motorcycle tab. Without one, or if Google fails, Waypoint uses its free routing. The key stays on this phone.</div>
 
@@ -2036,9 +2038,29 @@ $('optTolls').onclick = toggleTolls; $('swTolls').onclick = toggleTolls;
 $('optHwy').onclick = toggleHwy; $('swHwy').onclick = toggleHwy;
 applyRouteOpts();
 // Google routing key (WaypointSettings googleKey): the script reads it as Prefs "googleKey".
+// Save: stores the key, then checks it with one Google lookup and says what works.
 $('gkey').value = NavHost.getPref('googleKey') || '';
-let gKeyT = null;
-$('gkey').oninput = () => { NavHost.setPref('googleKey', $('gkey').value.trim()); clearTimeout(gKeyT); gKeyT = setTimeout(gSync, 1000); };
+function gKeyStat(icon, color, text) {
+  const s = $('gkeystat'); s.style.display = text ? 'flex' : 'none'; if (!text) return;
+  s.innerHTML = '<span class="ms" style="font-size:20px"></span><span style="flex:1"></span>';
+  s.firstChild.textContent = icon; s.firstChild.style.color = color; s.lastChild.textContent = text;
+}
+async function gKeySave() {
+  const k = $('gkey').value.trim(); $('gkey').value = k; $('gkey').blur();
+  NavHost.setPref('googleKey', k); gSync();
+  if (!k) { gKeyStat('delete', 'var(--sub)', 'Key removed. Waypoint uses its free routing and map.'); return; }
+  gKeyStat('hourglass_top', 'var(--accent)', 'Saved. Checking the key with Google…');
+  try {
+    const r = await fetch('https://maps.googleapis.com/maps/api/geocode/json?address=' + encodeURIComponent('Quezon Memorial Circle, Quezon City') + '&key=' + encodeURIComponent(k));
+    const j = await r.json();
+    if (j.status === 'OK') gKeyStat('check_circle', '#1e8e3e', 'Saved. Key works: Google routes and exact pins for shares.');
+    else if (j.status === 'REQUEST_DENIED') gKeyStat('error', '#d93025', 'Saved, but Google refused it: ' + (j.error_message || 'check the key and that Geocoding API is on'));
+    else gKeyStat('warning', '#f29900', 'Saved. Google answered ' + j.status + '.');
+  } catch (e) { gKeyStat('cloud_off', 'var(--sub)', 'Saved. Couldn\'t check it now (no connection).'); }
+}
+$('gkeysave').onclick = gKeySave;
+$('gkey').onkeydown = e => { if (e.key === 'Enter') gKeySave(); };
+$('gkey').oninput = () => gKeyStat('', '', '');
 // Phone map (Settings): Google's map by default; Waypoint's own map when chosen, offline or without a key.
 function applyPhoneMap(v) { ls.wpPhoneMap = v; document.querySelectorAll('#phonemap button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); gSync(); }
 document.querySelectorAll('#phonemap button').forEach(b => b.onclick = () => applyPhoneMap(b.dataset.v));
