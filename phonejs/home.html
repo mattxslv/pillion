@@ -641,7 +641,7 @@ function addOverlayLayers() {
   const firstLabel = (map.getStyle().layers.find(l => l.type === 'symbol') || {}).id;
   const L = (id, src, color, w) => map.addLayer({ id, type: 'line', source: src, layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': color, 'line-width': w } }, firstLabel);
   // dash route colours (DashTheme route / routeCasing / routeTraveled)
-  L('wp-alt-casing', 'wp-alt', dark ? '#0E2238' : '#5F7896', 9); L('wp-alt', 'wp-alt', dark ? '#9DB2CE' : '#B5C4D8', 6); L('wp-casing', 'wp-sel', dark ? '#0A8FA6' : '#0321D1', 9); L('wp-sel', 'wp-sel', dark ? '#00E8FF' : '#0F53FE', 6);
+  L('wp-alt-casing', 'wp-alt', dark ? '#0E2238' : '#3D3BCD', 9); L('wp-alt', 'wp-alt', dark ? '#9DB2CE' : '#BDC6FF', 6); L('wp-casing', 'wp-sel', dark ? '#0A8FA6' : '#1F048F', 9); L('wp-sel', 'wp-sel', dark ? '#00E8FF' : '#3C11F6', 6);   // light: Google Maps colours
   // the part already ridden: grey, under the rest
   map.addSource('wp-done', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({ id: 'wp-done', type: 'line', source: 'wp-done', layout: { 'line-join': 'round', 'line-cap': 'round' },
@@ -1289,7 +1289,7 @@ function makeBubble(text, sel) {
   const g2 = cv.getContext('2d'); g2.scale(pr, pr);
   g2.shadowColor = 'rgba(0,0,0,.3)'; g2.shadowBlur = 3; g2.shadowOffsetY = 1;
   g2.beginPath(); g2.roundRect(1, 1, w - 2, bh - 2, 8); g2.moveTo(w / 2 - 6, bh - 1); g2.lineTo(w / 2, h - 1); g2.lineTo(w / 2 + 6, bh - 1); g2.closePath();
-  g2.fillStyle = sel ? '#0f53fe' : (dark ? '#2b3a4d' : '#ffffff'); g2.fill();
+  g2.fillStyle = sel ? '#0a1ac7' : (dark ? '#2b3a4d' : '#ffffff'); g2.fill();
   g2.shadowColor = 'transparent';
   g2.fillStyle = sel ? '#ffffff' : (dark ? '#e8eaed' : '#202124'); g2.font = c0.font; g2.textAlign = 'center'; g2.textBaseline = 'middle';
   g2.fillText(text, w / 2, bh / 2);

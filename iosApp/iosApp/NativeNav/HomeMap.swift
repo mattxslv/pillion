@@ -196,10 +196,10 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
             if let f = firstLabel { style.insertLayer(l, below: f) } else { style.addLayer(l) }   // routes under the map's labels
         }
         let alt = src("wp-alt"), selS = src("wp-sel"), done = src("wp-done")
-        line("wp-alt-casing", alt, dark ? UIColor(hex: 0x0E2238) : UIColor(hex: 0x5F7896), 9)
-        line("wp-alt", alt, dark ? UIColor(hex: 0x9DB2CE) : UIColor(hex: 0xB5C4D8), 6)
-        line("wp-casing", selS, dark ? UIColor(hex: 0x0A8FA6) : UIColor(hex: 0x0321D1), 9)
-        line("wp-sel", selS, dark ? UIColor(hex: 0x00E8FF) : UIColor(hex: 0x0F53FE), 6)
+        line("wp-alt-casing", alt, dark ? UIColor(hex: 0x0E2238) : UIColor(hex: 0x3D3BCD), 9)   // light: Google Maps colours
+        line("wp-alt", alt, dark ? UIColor(hex: 0x9DB2CE) : UIColor(hex: 0xBDC6FF), 6)
+        line("wp-casing", selS, dark ? UIColor(hex: 0x0A8FA6) : UIColor(hex: 0x1F048F), 9)
+        line("wp-sel", selS, dark ? UIColor(hex: 0x00E8FF) : UIColor(hex: 0x3C11F6), 6)
         line("wp-done", done, dark ? UIColor(hex: 0x5D7591) : UIColor(hex: 0xA9B8D0), 7)
         // route-choice time bubbles
         let bub = MLNSymbolStyleLayer(identifier: "wp-bub", source: src("wp-bub"))
@@ -757,7 +757,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
             let p = UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: w, height: bh), cornerRadius: 8)
             p.move(to: CGPoint(x: w / 2 - 6, y: bh - 0.5)); p.addLine(to: CGPoint(x: w / 2, y: h)); p.addLine(to: CGPoint(x: w / 2 + 6, y: bh - 0.5)); p.close()
             ctx.cgContext.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: UIColor.black.withAlphaComponent(0.3).cgColor)
-            (selected ? UIColor(hex: 0x0F53FE) : (dark ? UIColor(hex: 0x2B3A4D) : .white)).setFill(); p.fill()
+            (selected ? UIColor(hex: 0x0A1AC7) : (dark ? UIColor(hex: 0x2B3A4D) : .white)).setFill(); p.fill()
             ctx.cgContext.setShadow(offset: .zero, blur: 0, color: nil)
             let color: UIColor = selected ? .white : (dark ? UIColor(hex: 0xE8EAED) : UIColor(hex: 0x202124))
             let a: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
