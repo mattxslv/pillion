@@ -377,7 +377,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         showToast(zoomLabel(), kind = ToastKind.ZOOM)
     }
     fun zoomOut() {
-        if (!overview && zoomStep <= -ZOOM_STEPS) overview = true else if (!overview) zoomStep--
+        if (!overview && zoomStep > -ZOOM_STEPS) zoomStep--
         showToast(zoomLabel(), kind = ToastKind.ZOOM)
     }
     fun toggleOverview() { overview = !overview; showToast(zoomLabel(), kind = ToastKind.ZOOM) }
@@ -433,10 +433,10 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
     private var cardBottom = 0f
     /** Left edge of that card (the turn card sits top-right, clear of the dash's +/- buttons on the left). */
     private var cardLeft = 0f
-    /** Manual zoom: [ZOOM_STEPS] steps either side of auto zoom, each [ZOOM_FACTOR] (about 15 %; the old 40 %
-     *  steps were big jumps on the small dash). Same range as before (1.155^7 ≈ 1.4^3). */
-    private val ZOOM_STEPS = 7
-    private val ZOOM_FACTOR = 1.155
+    /** Manual zoom: [ZOOM_STEPS] steps either side of auto zoom (step 0). Metres per pixel of each step, closest
+     *  first; zoomed out it stops at 2.5 m/px (further out the small dash showed nothing readable). */
+    private val ZOOM_STEPS = 3
+    private val ZOOM_MPP = doubleArrayOf(0.7, 0.9, 1.15, 0.0, 1.75, 2.1, 2.5)
     private val turnCardW = 150f
     private var camT = 0L
 
@@ -498,7 +498,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         // not drift in and out on its own once the rider has chosen one. (3D shows further ahead: more room up.)
         var tMpp = if (zoomStep == 0) followMpp(sc, projection, me, (tAnchor - 18.0) * (if (tilt) 1.6 else 1.0),
                 max(20.0, (h - dashBarH) - tAnchor - 8.0), max(40.0, mapW / 2.0 - 16.0), dt)
-            else 1.45 * ZOOM_FACTOR.pow(-zoomStep)
+            else ZOOM_MPP[ZOOM_STEPS - zoomStep.coerceIn(-ZOOM_STEPS, ZOOM_STEPS)]
         if ((overview || sc.preview) && sc.routes.isNotEmpty()) {
             // Fit the rider + what is left of the route(s) between the cards. Try north-up and "trip runs
             // left to right" (the dash is wide and short) and keep whichever shows the route bigger.
@@ -661,7 +661,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             ToastKind.INFO -> "i"
         }
         val dots = 2 * ZOOM_STEPS + 1
-        val dotsW = if (toastKind == ToastKind.ZOOM && !overview) dots * 6f + 8f else 0f
+        val dotsW = if (toastKind == ToastKind.ZOOM && !overview) dots * 9f + 8f else 0f
         val left0 = if (fullScreen && cardRight > 0f && cardLeft <= 0f) cardRight + 8f else 8f
         val right0 = if (fullScreen && cardLeft > 0f) cardLeft - 8f else w - 8f
         // Long messages (e.g. a whole shared address) are cut with "…" so the pill stays on screen.
@@ -674,7 +674,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         // Low-key: a small translucent dark pill at the bottom left of the map (clear of the dash's +/- buttons
         // and of the turn card), 11 px text, zoom level as small dots.
         val textW = c.textWidth(text, 11f, true)
-        val dotsW2 = if (dotsW > 0f) dots * 5f + 6f else 0f
+        val dotsW2 = if (dotsW > 0f) dots * 7f + 6f else 0f
         val pw = 8f + 16f + 6f + textW + dotsW2 + 10f
         val ph = 22f
         val x = (w - pw) / 2                                                        // centred on the screen
@@ -689,8 +689,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             var dx = x + 8f + 16f + 6f + textW + 8f
             for (i in 0 until dots) {
                 val on = i <= level
-                c.fillCircle(dx + 2f, by, if (i == level) 2.4f else 1.6f, al(if (on) 0xFFFFFFFF.toInt() else 0x66FFFFFF))
-                dx += 5f
+                c.fillCircle(dx + 2.5f, by, if (i == level) 2.8f else 2f, al(if (on) 0xFFFFFFFF.toInt() else 0x66FFFFFF))
+                dx += 7f
             }
         }
     }

@@ -463,14 +463,14 @@ class PhoneNav {
         savedView = v
         val parts = v.split(' ')
         r.tilt = parts.getOrNull(0) == "3D"
-        // "z" = the finer zoom steps; a saved step from before (40 % steps) is turned into the same scale.
+        // "z" = the 7-step zoom of 2026-12-28 (about 15 % a step): turned into the 3 steps now.
         val z = parts.getOrNull(1) ?: ""
-        r.zoomStep = (if (z.startsWith("z")) z.drop(1).toIntOrNull() ?: 0 else ((z.toIntOrNull() ?: 0) * 7 / 3)).coerceIn(-7, 7)
+        r.zoomStep = (if (z.startsWith("z")) (z.drop(1).toIntOrNull() ?: 0) * 3 / 7 else z.toIntOrNull() ?: 0).coerceIn(-3, 3)
         NavHost.log("nav: view restored: $v")
     }
     private fun rememberView(r: DashRenderer) {
         if (r.overview) return                                        // a passing look at the route, not a setting
-        val v = "${if (r.tilt) "3D" else "2D"} z${r.zoomStep}"
+        val v = "${if (r.tilt) "3D" else "2D"} ${r.zoomStep}"
         if (v != savedView) { savedView = v; Prefs.set("view", v) }
     }
     private var lastZoomOut = 0.0
