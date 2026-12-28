@@ -668,7 +668,7 @@ function addOverlayLayers() {
   map.addLayer({ id: 'wp-saved', type: 'symbol', source: 'wp-saved', layout: {
     'icon-image': ['get', 'img'], 'icon-allow-overlap': true, 'icon-ignore-placement': true,
     'text-field': ['step', ['zoom'], '', 14, ['get', 'name']], 'text-font': ['Noto Sans Bold'], 'text-size': 13,
-    'text-anchor': 'left', 'text-offset': [1.2, 0], 'text-optional': true, 'text-max-width': 9 },
+    'text-anchor': 'left', 'text-offset': [1.45, 0], 'text-optional': true, 'text-max-width': 9 },
     paint: { 'text-color': ['case', ['==', ['get', 'kind'], 'saved'], dark ? '#FF8FB1' : '#D81B60', dark ? '#8AB4F8' : '#1A73E8'],
              'text-halo-color': halo, 'text-halo-width': 2 } });
   // Search results: pins (teardrop + white category icon, made in makePin), the name beside them (hidden when it

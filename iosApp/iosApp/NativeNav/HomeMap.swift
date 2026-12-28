@@ -219,7 +219,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         mk.textFontNames = NSExpression(forConstantValue: ["Noto Sans Bold"])
         mk.textFontSize = NSExpression(forConstantValue: 13)
         mk.textAnchor = NSExpression(forConstantValue: "left")
-        mk.textOffset = NSExpression(forConstantValue: NSValue(cgVector: CGVector(dx: 1.2, dy: 0)))
+        mk.textOffset = NSExpression(forConstantValue: NSValue(cgVector: CGVector(dx: 1.45, dy: 0)))
         mk.textOptional = NSExpression(forConstantValue: true)
         mk.maximumTextWidth = NSExpression(forConstantValue: 9)
         mk.textColor = NSExpression(format: "TERNARY(kind == 'saved', %@, %@)", dark ? UIColor(hex: 0xFF8FB1) : UIColor(hex: 0xD81B60),
