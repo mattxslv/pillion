@@ -461,6 +461,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
     //  - never closer than 0.72 m/px (street detail) nor further than 3.2 m/px (roads stay readable);
     //  - no zoom change while the rider is turning; small changes (< 8 %) are ignored; zooming in is quicker than out.
     private var speedEma = Double.NaN
+    /** Small road-name pill above the dash's bar while guiding (off). */
+    var showRoadPill = false
     /** Close to a fork / ramp / flyover (closer zoom allowed there). */
     private var junctionClose = false
     private var zoomHold = Double.NaN
@@ -926,7 +928,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             }
             onCard = false
             val toastOn = toast.isNotEmpty() && wallMs() <= toastUntil
-            if (tripInDashBar && !toastOn && s.currentStreet.isNotBlank() && s.status == NavStatus.NAVIGATING) {
+            // Road-name pill above the bar: off (owner 2026-12-28: clutter next to the dash's bar); kept behind a flag.
+            if (showRoadPill && tripInDashBar && !toastOn && s.currentStreet.isNotBlank() && s.status == NavStatus.NAVIGATING) {
                 val st = s.currentStreet
                 val sw = c.textWidth(st, 12f, true); val pw = sw + 20f; val ph = 20f
                 val px = (w - pw) / 2; val py = h - dashBarH - ph - 6f

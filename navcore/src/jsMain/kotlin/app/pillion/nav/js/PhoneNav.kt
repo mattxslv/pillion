@@ -2091,8 +2091,9 @@ class PhoneNav {
         return pad + text + pad
     }
 
-    /** false (default): on a trip the bar always shows time / distance / arrival; true: also the next turn. */
-    var showTurnsInBar = false
+    /** true (default, owner 2026-12-28): the next turn within 800 m in the bar (its text is the biggest on the
+     *  dash), the trip line otherwise; false: the trip line always. */
+    var showTurnsInBar = true
 
     private var freeStreetAt = 0.0
     private var freeStreetName = ""
