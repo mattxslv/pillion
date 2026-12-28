@@ -272,6 +272,16 @@ object Online {
     var preferSameSide = false
 
     /**
+     * Route options (Settings, trip card). Philippine expressways (Skyway, NLEX, SLEX, CAVITEX, ...) are closed to
+     * motorcycles under 400 cc (NMAX 155) and most are tolled, so both are avoided by default: use_tolls 0,
+     * use_highways 0.3 (QC -> Tagaytay 2026-12-28: no toll, no expressway, 215 min; 0 also avoided them but took
+     * 233 min; with both off the route takes SLEX / tolls, 143 min). The public server ignores Valhalla's hard
+     * exclusions ("Hard exclusions are not allowed on this server").
+     */
+    var avoidTolls = true
+    var avoidHighways = true
+
+    /**
      * Best route plus up to [alternates] alternatives (Valhalla `alternates`). cb(routes, msg).
      * [arrival]: where to stop (Arrival.plan); null = the roadside of [to] (display point + no tunnel/bridge/ramp
      * snapping, docs/ARRIVAL.md). If the server rejects the arrival options (HTTP 400) the plain point is retried.
@@ -286,11 +296,10 @@ object Online {
         val alt = if (alternates > 0 && via.isEmpty()) ""","alternates":$alternates""" else ""
         // Stops from a shared Google route: pass through them (no stop, no U-turn).
         val mid = via.joinToString("") { """,{"lat":${it.lat},"lon":${it.lon},"type":"through"}""" }
+        val tolls = avoidTolls; val highways = avoidHighways
         fun request(dest: String) = """{"locations":[{"lat":${from.lat},"lon":${from.lon}$h}$mid,$dest],""" +
-            // Philippine expressways (Skyway, NLEX, SLEX, ...) are closed to motorcycles under 400 cc (NMAX 155):
-            // without these options Valhalla happily routes onto the Skyway.
-            """"costing":"motorcycle","costing_options":{"motorcycle":{"use_highways":0.3,"use_tolls":0}}""" +
-            """$alt,"directions_options":{"units":"kilometers"}}"""
+            """"costing":"motorcycle","costing_options":{"motorcycle":{"use_highways":${if (highways) 0.3 else 0.5},""" +
+            """"use_tolls":${if (tolls) 0 else 0.5}}}$alt,"directions_options":{"units":"kilometers"}}"""
         val plain = request("""{"lat":${end.lat},"lon":${end.lon}}""")
         val withOptions = request(Arrival.valhallaLocation(arr, preferSameSide))
         fun send(req: String, fallback: Boolean) {

@@ -438,6 +438,7 @@ struct CloseCircle: View {
 struct HomeTripCard: View {
     @ObservedObject var model: HomeModel
     @ObservedObject var dest: DestinationController
+    @ObservedObject private var session = NativeNavSession.shared
     @Environment(\.colorScheme) private var scheme
     var onCheck: () -> Void
     var onEnd: () -> Void
@@ -470,6 +471,19 @@ struct HomeTripCard: View {
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 14).fill(Color(.secondarySystemGroupedBackground)))
+    }
+
+    private func optionChip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if on { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)) }
+                Text(title).font(.system(size: 14, weight: .medium))
+            }
+            .padding(.horizontal, 12).frame(height: 32)
+            .foregroundColor(on ? .accentColor : .primary)
+            .background(RoundedRectangle(cornerRadius: 8).fill(on ? Color.accentColor.opacity(0.14) : Color(.tertiarySystemFill)))
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder private func tripBody(name: String, info: DestInfo?) -> some View {
@@ -516,6 +530,22 @@ struct HomeTripCard: View {
                     }
                 }
                 .padding(.top, 12)
+            }
+            if model.routeChoice {
+                // route options, like Google Maps' "Avoid tolls" chip: tap to switch, the routes are fetched again
+                HStack(spacing: 8) {
+                    optionChip("Avoid tolls", on: session.avoidTolls) {
+                        session.avoidTolls.toggle()
+                        model.showToast(session.avoidTolls ? "Avoiding tolls" : "Tolls allowed", "Finding routes again…", nil)
+                    }
+                    optionChip("Avoid expressways", on: session.avoidHighways) {
+                        session.avoidHighways.toggle()
+                        model.showToast(session.avoidHighways ? "Avoiding expressways" : "Expressways allowed",
+                                        session.avoidHighways ? "Finding routes again…" : "Only for motorcycles of 400 cc and up", nil)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, 10)
             }
             if model.routeChoice {
                 Button { model.startRoute() } label: {

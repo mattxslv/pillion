@@ -70,6 +70,15 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published var wakeForBike = UserDefaults.standard.object(forKey: "nativenav.wakeForBike") as? Bool ?? true {
         didSet { UserDefaults.standard.set(wakeForBike, forKey: "nativenav.wakeForBike") }
     }
+    /// Route options. Philippine expressways (Skyway, NLEX, SLEX, ...) are closed to motorcycles under 400 cc and
+    /// most are tolled: both avoided by default. Changing one while a route choice is shown fetches it again.
+    @Published var avoidTolls = UserDefaults.standard.object(forKey: "nativenav.avoidTolls") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(avoidTolls, forKey: "nativenav.avoidTolls"); pushRouteOptions() }
+    }
+    @Published var avoidHighways = UserDefaults.standard.object(forKey: "nativenav.avoidHighways") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(avoidHighways, forKey: "nativenav.avoidHighways"); pushRouteOptions() }
+    }
+    private func pushRouteOptions() { let t = avoidTolls, h = avoidHighways; engine.queue.async { self.engine.setRouteOptions(tolls: t, highways: h) } }
     private var lastDashSeen = Date.distantPast  // guarded by lock
     static let idleAfterDash: TimeInterval = 120
 
@@ -1078,6 +1087,8 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
                          work: UserDefaults.standard.string(forKey: "nativenav.work") ?? "")
         engine.setStyleLite(Self.styleLite(forTargetKB: NativeNavSession.targetKB()))
         engine.setTargetFps(Self.storedFpsCap())
+        engine.setRouteOptions(tolls: UserDefaults.standard.object(forKey: "nativenav.avoidTolls") as? Bool ?? true,
+                               highways: UserDefaults.standard.object(forKey: "nativenav.avoidHighways") as? Bool ?? true)
         switch m {
         case .demo: engine.startDemo(kmh: 40)
         case .live: engine.startLive()

@@ -235,6 +235,7 @@ class PhoneNav {
     private var previewQuery = ""
     /** Destination of the route choice on the dash (becomes [target] when a route is started). */
     private var previewTarget: LatLng? = null
+    private var previewArrival: app.pillion.nav.route.ArrivalCandidate? = null
     private var areaCenter: LatLng? = null
     private var areaBusy = false
     /** Human-readable progress of the online destination flow (shown in the app panel). */
@@ -1294,7 +1295,7 @@ class PhoneNav {
                     return@routes
                 }
                 // Show the options on the dash; zoom +/- switches; Go / Start (or double-press +) starts.
-                preview = routes; previewSel = 0; previewFrom = from; previewQuery = query.trim(); previewTarget = pos
+                preview = routes; previewSel = 0; previewFrom = from; previewQuery = query.trim(); previewTarget = pos; previewArrival = arrival
                 previewDeadline = Date.now() + 10_000
                 warnSnap(routes[0], pos, arrival, onCheck)
                 say("${routes.size} route${if (routes.size > 1) "s" else ""} to ${targetName.substringBefore(",")} — choose, then Go / Start")
@@ -1446,6 +1447,32 @@ class PhoneNav {
     fun viewInfo(): String = (renderer?.viewInfo?.joinToString(",") ?: "") + "," + (roads?.ways?.size ?: 0)
 
     fun setZoom(step: Int) { renderer?.let { it.zoomStep = step; it.overview = false } }
+
+    /** Route options (Settings, trip card): avoid tolls / expressways (Online.avoidTolls). Changing them while a
+     *  route choice is shown fetches the choice again; a running route uses them from its next reroute. */
+    fun setRouteOptions(avoidTolls: Boolean, avoidHighways: Boolean) {
+        val changed = Online.avoidTolls != avoidTolls || Online.avoidHighways != avoidHighways
+        Online.avoidTolls = avoidTolls; Online.avoidHighways = avoidHighways
+        if (changed) rerouteChoice()
+    }
+    /** "tolls,highways" as true / false. */
+    fun routeOptions(): String = "${Online.avoidTolls},${Online.avoidHighways}"
+
+    private fun rerouteChoice() {
+        val from = previewFrom ?: return; val to = previewTarget ?: return
+        if (preview == null) return
+        val gen = ++requestGen
+        val name = targetName.substringBefore(",")
+        say("route options changed: routing to $name again…")
+        busy("Finding routes…", name)
+        Online.routes(from, to, lastHeading, 2, arrival = previewArrival) { routes, msg ->
+            if (gen != requestGen || preview == null) return@routes
+            busy(null)
+            if (routes.isEmpty()) { say(msg); renderer?.showToast("No route with these options"); return@routes }
+            preview = routes; previewSel = 0; previewDeadline = Date.now() + 10_000
+            say("${routes.size} route${if (routes.size > 1) "s" else ""} to $name")
+        }
+    }
 
     /** Simulate a wrong turn in demo mode. */
     fun deviate(): Boolean = demo?.deviate() ?: false

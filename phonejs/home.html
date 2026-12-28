@@ -152,6 +152,12 @@
  .rchoices button { flex:none; border:1.5px solid var(--line); background:var(--card); color:var(--text); border-radius:12px; padding:7px 12px; font:inherit; font-size:14px; cursor:pointer; text-align:left; }
  .rchoices button.on { border-color:var(--accent); background:var(--chip); }
  .rchoices button b { display:block; font-size:15px; } .rchoices button small { color:var(--sub); font-size:12px; }
+ /* route options, like Google Maps' "Avoid tolls" chip */
+ .ropts { display:none; gap:8px; margin-top:10px; }
+ .ropts button { display:flex; align-items:center; gap:5px; height:32px; padding:0 12px; border:0; border-radius:8px; font:inherit; font-size:14px;
+                 font-weight:500; cursor:pointer; background:rgba(118,118,128,.12); color:var(--text); }
+ .ropts button.on { background:color-mix(in srgb, var(--accent) 14%, transparent); color:var(--accent); }
+ .ropts button .ms { font-size:16px; font-weight:700; display:none; } .ropts button.on .ms { display:inline-block; }
  .iconbtn { width:44px; flex:none !important; padding:9px 0 !important; }
  /* trip card: round close at the top right, actions row only for Start */
  #destcard { position:relative; }
@@ -398,6 +404,7 @@
      <div class="cap" id="derr" style="display:none;margin-top:6px;color:#d93025;font-size:14px"></div>
      <div class="tripline" id="dtrip" style="display:none"></div>
      <div class="rchoices" id="dchoices" style="display:none"></div>
+     <div class="ropts" id="dopts"><button id="optTolls"><span class="ms">check</span>Avoid tolls</button><button id="optHwy"><span class="ms">check</span>Avoid expressways</button></div>
      <div class="row" id="dactions" style="margin-top:12px;gap:10px">
       <button class="btn start" style="flex:2;display:none" id="dstart"><span class="ms">navigation</span>Start</button>
       <button class="btn" style="flex:1" id="dcheck"><span class="ms">map</span>Details</button>
@@ -432,11 +439,13 @@
       <div class="grow"><div style="font-weight:600" id="ntitle">Navigation on</div><div class="mono" id="nline">waiting for bike</div></div>
       <button class="btn red" id="nbtn">Stop</button></div>
      <div class="item"><div class="grow">Start by itself when the bike connects</div><div class="switch on"></div></div>
+     <div class="item"><div class="grow">Avoid tolls</div><div class="switch on" id="swTolls"></div></div>
+     <div class="item"><div class="grow">Avoid expressways (Skyway, NLEX, SLEX…)</div><div class="switch on" id="swHwy"></div></div>
      <div class="item"><div class="grow">Notice the bike while the app is closed</div><div class="switch on"></div></div>
      <div class="item"><div class="grow">Location pill in the Dynamic Island</div><div class="switch on"></div></div>
      <div class="item"><div class="grow">Mode</div><select class="pick"><option>Live GPS</option><option>Demo ride</option></select></div>
     </div>
-    <div class="note">In the background with no bike and no route, Waypoint turns its location off and sleeps, like Google Maps. "Notice the bike" uses iOS's low-power wake-ups when you move (needs Location: Always); off = open Waypoint when you get on the bike. Live GPS guides you for real; Demo ride simulates a trip (parked test).</div>
+    <div class="note">Motorcycles under 400 cc may not use expressways, so routes avoid them and tolls unless you turn this off. In the background with no bike and no route, Waypoint turns its location off and sleeps, like Google Maps. "Notice the bike" uses iOS's low-power wake-ups when you move (needs Location: Always); off = open Waypoint when you get on the bike. Live GPS guides you for real; Demo ride simulates a trip (parked test).</div>
 
     <div class="sec">Appearance</div>
     <div class="group">
@@ -700,6 +709,7 @@ async function boot() {
   // dash colours like the app's default ("Auto (sunset)"): night a little after sunset at the rider's position
   nav.theme = ls.wpDashTheme || 'auto'; $('dashtheme').value = nav.theme;
   nav.layout = 'full';   // app default: "Full-screen map (no left panel)" on
+  applyRouteOpts();
   $('dashtheme').onchange = () => { nav.theme = ls.wpDashTheme = $('dashtheme').value; };
   pushPlaces();
   feedPos();
@@ -820,6 +830,7 @@ function slow() {
       }
       const ch = $('dchoices'), n = (overlay.info || []).length;
       ch.style.display = overlay.choice && n > 1 ? '' : 'none';
+      $('dopts').style.display = overlay.choice ? 'flex' : 'none';
       const key = n + ':' + overlay.sel + ':' + (overlay.info || []).map(x => x.min).join(',');
       if (ch.dataset.key !== key) {
         ch.dataset.key = key; ch.innerHTML = '';
@@ -828,7 +839,7 @@ function slow() {
           b.onclick = () => pickRoute(k); ch.appendChild(b); });
       }
     } else {
-      $('dchoices').style.display = 'none';
+      $('dchoices').style.display = 'none'; $('dopts').style.display = 'none';
       $('dcheck').innerHTML = failed ? '<span class="ms">search</span>Search again' : '<span class="ms">map</span>Details';
       $('dend').innerHTML = '<span class="ms">close</span><span id="dendt">' + (routeActive ? 'End route' : 'Not this') + '</span>';
     }
@@ -1597,6 +1608,21 @@ $('setdone').onclick = () => { $('settings').classList.remove('open'); };
 $('nbtn').onclick = () => { const on = $('nbtn').textContent === 'Stop'; $('nbtn').textContent = on ? 'Start' : 'Stop'; $('nbtn').className = 'btn ' + (on ? 'green' : 'red');
   $('ntitle').textContent = on ? 'Navigation off' : 'Navigation on'; $('ndot').style.background = on ? '#8e8e93' : '#ff9f0a'; };
 document.querySelectorAll('.switch').forEach(s => s.onclick = () => s.classList.toggle('on'));
+// Route options (NativeNavSession.avoidTolls / avoidHighways): Settings switches + trip card chips, saved.
+const routeOpts = { tolls: ls.wpAvoidTolls !== '0', hwy: ls.wpAvoidHwy !== '0' };
+function applyRouteOpts() {
+  ls.wpAvoidTolls = routeOpts.tolls ? '1' : '0'; ls.wpAvoidHwy = routeOpts.hwy ? '1' : '0';
+  $('optTolls').classList.toggle('on', routeOpts.tolls); $('optHwy').classList.toggle('on', routeOpts.hwy);
+  $('swTolls').classList.toggle('on', routeOpts.tolls); $('swHwy').classList.toggle('on', routeOpts.hwy);
+  if (nav && nav.setRouteOptions) nav.setRouteOptions(routeOpts.tolls, routeOpts.hwy);
+}
+function toggleTolls() { routeOpts.tolls = !routeOpts.tolls; applyRouteOpts();
+  toast(routeOpts.tolls ? 'Avoiding tolls' : 'Tolls allowed', 'Finding routes again…', null); }
+function toggleHwy() { routeOpts.hwy = !routeOpts.hwy; applyRouteOpts();
+  toast(routeOpts.hwy ? 'Avoiding expressways' : 'Expressways allowed', routeOpts.hwy ? 'Finding routes again…' : 'Only for motorcycles of 400 cc and up', null); }
+$('optTolls').onclick = toggleTolls; $('swTolls').onclick = toggleTolls;
+$('optHwy').onclick = toggleHwy; $('swHwy').onclick = toggleHwy;
+applyRouteOpts();
 $('setdl').onclick = () => nav.downloadMap();
 function setDark(d) { if (d === dark) return; dark = d; document.body.classList.toggle('dark', dark); map.setStyle(dark ? NIGHT : DAY, { diff: false }); }
 $('dark').onclick = () => applyTheme(dark ? 'light' : 'dark');

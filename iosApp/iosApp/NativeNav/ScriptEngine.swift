@@ -218,6 +218,10 @@ final class ScriptEngine {
     func setLayout(full: Bool) { nav?.setValue(full ? "full" : "panel", forProperty: "layout") }
     /// How long after a frame is drawn the dash shows it (ms); the script moves the rider that far ahead.
     func setDisplayLatency(_ ms: Double) { nav?.setValue(ms, forProperty: "displayLatencyMs") }
+    /// Avoid tolls / expressways (older scripts without it: ignored).
+    func setRouteOptions(tolls: Bool, highways: Bool) {
+        if let n = nav, n.hasProperty("setRouteOptions") { n.invokeMethod("setRouteOptions", withArguments: [tolls, highways]) }
+    }
     /// JPEG-light map style level (0 = full OSM look, 2 = softer edges + lighter buildings, ~20 % smaller frames).
     func setStyleLite(_ level: Int) { nav?.setValue(level, forProperty: "styleLite") }
     /// The app's pacing cap (frames per second, 0 = none); the script steers map detail relative to it.
