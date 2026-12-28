@@ -1788,6 +1788,8 @@ class PhoneNav {
         // turn card, a small trip line top right) or "trip" (turn card top right, trip line in the dash's bar).
         turnBarMode = Prefs.get("barMode") != "trip"
         renderer!!.hideTurnCard = turnBarMode
+        // Live map (no trip): the road you are on as a label above the dash's bar, the bar itself empty (owner).
+        renderer!!.freeRoad = if (s.route == null && preview == null) s.currentStreet.ifBlank { freeStreet(s, nowMs) } else ""
         renderer!!.destinationLabel = if (target != null) targetName.substringBefore(",") else ""
         steerDetail(nowMs)
         renderer!!.detail = mapDetail
@@ -2080,10 +2082,14 @@ class PhoneNav {
 
     /** Bar text the bike's dash shows: plain, at most 30 bytes (the test strip "PILLION TEST hh:mm:ss" worked). */
     private fun stripSafe(t: String): String {
-        if (cornerTrick || t.encodeToByteArray().size <= 30) return t
-        var s = t
-        while (s.length > 1 && (s + "\u2026").encodeToByteArray().size > 30) s = s.dropLast(1)
-        return s.trimEnd() + "\u2026"
+        fun fits(x: String) = x.encodeToByteArray().size <= 30
+        if (cornerTrick || fits(t)) return t
+        // Never cut with dots (owner 2026-12-28): drop the last " · " part(s), then whole words.
+        var parts = t.split(" \u00b7 ")
+        while (parts.size > 1 && !fits(parts.joinToString(" \u00b7 "))) parts = parts.dropLast(1)
+        var s = parts.joinToString(" \u00b7 ")
+        while (!fits(s) && s.contains(' ')) s = s.substringBeforeLast(' ').trimEnd()
+        return if (fits(s)) s else s.take(30)
     }
 
     private fun cornerPad(text: String): String {
@@ -2186,32 +2192,47 @@ class PhoneNav {
             else -> {}
         }
         if (s.route == null) {
-            // Free ride: just the name of the road you are on (looked up in the loaded map, once a second).
-            val st = s.currentStreet.ifBlank { freeStreet(s, nowMs) }
-            return st.ifBlank { " " }
+            // Live map: the bar stays empty (only the dash's own triangle); the road name is a label on the map
+            // (owner 2026-12-28). The road lookup still runs (it also snaps the arrow to the road).
+            s.currentStreet.ifBlank { freeStreet(s, nowMs) }
+            return " "
         }
-        val m = s.nextManeuver
-        val d = s.distanceToNextM
-        val (dv, du) = NavInfoPayloads.formatDistance(d)
-        val dist = if (du == "m") "${dv.toInt()} m" else "$dv km"
+        // A plain "continue" (the road only changes its name) is no instruction: the bar names the next real turn
+        // instead (owner 2026-12-28: "Continue in 860 m" counting down on a straight road was too much). Level
+        // hints ("Take the flyover") are kept: they are a choice.
+        fun real(x: app.pillion.nav.route.Maneuver) = x.type != app.pillion.nav.route.ManeuverType.CONTINUE || x.levelHint != null
+        val m0 = s.nextManeuver
+        val m = if (m0 == null || real(m0)) m0 else s.route?.maneuvers?.firstOrNull { it.along > s.along + 1.0 && real(it) } ?: m0
+        val skipped = m !== m0
+        val d = if (m == null) s.distanceToNextM else if (skipped) kotlin.math.max(0.0, m.along - s.along) else s.distanceToNextM
+        // Distances in calm steps (no metre-by-metre countdown): 10 m under 100 m, 50 m under 500 m, 100 m under
+        // 1 km, then 0.5 km.
+        fun barDist(x: Double): String = when {
+            x < 100 -> "${(kotlin.math.round(x / 10) * 10).toInt()} m"
+            x < 500 -> "${(kotlin.math.round(x / 50) * 50).toInt()} m"
+            x < 950 -> "${(kotlin.math.round(x / 100) * 100).toInt()} m"
+            else -> { val k = kotlin.math.round(x / 500) * 0.5; if (k % 1.0 == 0.0) "${k.toInt()} km" else "$k km" }
+        }
+        val dist = barDist(d)
         if (m != null && (turnBarMode || (showTurnsInBar && d < 800))) {
             val arrow = if (turnBarMode) null else stripArrow(m.type)
-            val what = if (m.type.isArrival) "Arrive" else m.type.label
+            val what = if (m.type.isArrival) "Arrive" else if (m.levelHint != null && m.type == app.pillion.nav.route.ManeuverType.CONTINUE) m.levelHint!! else m.type.label
             val head = (if (arrow != null) "$arrow " else "") + (if (d < 15) "$what now" else "$what in $dist")
-            val f = s.followingManeuver
-            if (f != null && (f.along - m.along) < 300 && !m.type.isArrival) {
-                // Two turns close together: both, short ("→ 110 m · then ← 250 m").
-                val (fv, fu) = NavInfoPayloads.formatDistance(f.along - m.along)
-                val fd = if (fu == "m") "${fv.toInt()} m" else "$fv km"
-                val first = if (arrow != null) "$arrow ${if (d < 15) "now" else dist}" else head
-                val then = (if (turnBarMode) null else stripArrow(f.type))?.let { "$it $fd" } ?: "${f.type.label.lowercase()} $fd"
-                return "$first \u00b7 then $then"
-            }
-            val onto = m.street
-            val full = if (onto.isEmpty()) head else "$head \u00b7 $onto"
-            // The dash holds about 30 bytes; never cut with dots (owner): drop the street instead.
             fun fits(t: String) = t.encodeToByteArray().size <= 30
-            return if (fits(full)) full else if (arrow != null && onto.isNotEmpty() && fits("$arrow $dist \u00b7 $onto")) "$arrow $dist \u00b7 $onto" else head
+            val f = if (skipped) null else s.followingManeuver
+            if (f != null && f.type != app.pillion.nav.route.ManeuverType.CONTINUE && (f.along - m.along) < 300 && !m.type.isArrival) {
+                // Two turns close together: both, short ("Turn left in 110 m · then right").
+                val first = if (arrow != null) "$arrow ${if (d < 15) "now" else dist}" else head
+                val then = (if (turnBarMode) null else stripArrow(f.type))?.let { "$it ${barDist(f.along - m.along)}" } ?: f.type.label.lowercase()
+                val both = "$first · then $then"
+                if (fits(both)) return both
+            }
+            // The last instruction names the place you are going to ("Arrive in 200 m · Jollibee"), not the street.
+            val onto = if (m.type.isArrival && target != null && targetName.isNotBlank()) targetName.substringBefore(",").trim()
+                else if (m.street == m.levelHint) "" else m.street
+            val full = if (onto.isEmpty()) head else "$head · $onto"
+            // The dash holds about 30 bytes; never cut with dots (owner): drop the street instead.
+            return if (fits(full)) full else if (arrow != null && onto.isNotEmpty() && fits("$arrow $dist · $onto")) "$arrow $dist · $onto" else head
         }
         val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
         val time = if (mins < 60) "$mins min" else "${mins / 60} h ${mins % 60} min"

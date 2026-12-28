@@ -461,6 +461,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
     //  - never closer than 0.72 m/px (street detail) nor further than 3.2 m/px (roads stay readable);
     //  - no zoom change while the rider is turning; small changes (< 8 %) are ignored; zooming in is quicker than out.
     private var speedEma = Double.NaN
+    /** Live map: the road you are on, shown as a label above the dash's bar ("" = none). */
+    var freeRoad = ""
     /** No turn card (the next turn is in the dash's bar instead, PhoneNav "barMode" = "turn"). */
     var hideTurnCard = false
     /** Small road-name pill above the dash's bar while guiding (off). */
@@ -861,22 +863,23 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             onCard = false
             pill(c, w, h - dashBarH, t, listOf(distText(r.length) to t.barText, " trip \u00b7 ${clock.clock}" to t.barSubText))
         } else if (r != null && m != null && hideTurnCard) {
-            // The next turn is in the dash's own bar: no turn card. The trip line sits small in the top-right
-            // corner, and the countdown to the turn is a bar just above the dash's bar (owner 2026-12-28).
+            // The next turn is in the dash's own bar: no turn card (owner 2026-12-28). The trip line is a small pill
+            // in the top-left corner; the road you are on is a label centred just above the dash's bar. No countdown.
             val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
-            val a = formatMinutes(mins); val b = " \u00b7 ${distText(s.remainingM)} \u00b7 ${clock.eta}"
+            val a = formatMinutes(mins); val b = " · ${distText(s.remainingM)} · ${clock.eta}"
             val aw = c.textWidth(a, 15f, true); val bw = c.textWidth(b, 13f, false)
-            val pw = aw + bw + 20f; val ph = 26f; val px = w - 10f - pw; val py = 10f
+            val pw = aw + bw + 22f; val ph = 26f; val px = 10f; val py = 10f
             c.fillRoundRect(px, py + 1.5f, pw, ph, 9f, 0x28000000)
             c.fillRoundRect(px, py, pw, ph, 9f, (t.barBg and 0x00FFFFFF) or (0xE6 shl 24))
-            c.text(a, px + 10f, py + 18f, 15f, t.accent, true)
-            c.text(b, px + 10f + aw, py + 18f, 13f, t.barSubText, false)
-            if (s.distanceToNextM < 300 && !m.type.isArrival) {
-                val frac = (1.0 - s.distanceToNextM / 300.0).coerceIn(0.0, 1.0).toFloat()
-                val bw2 = 240f; val bx = (w - bw2) / 2; val by = h - dashBarH - 10f
-                c.fillRoundRect(bx - 2f, by - 2f, bw2 + 4f, 9f, 4.5f, (t.mapBg and 0x00FFFFFF) or (0xB0 shl 24))
-                c.fillRoundRect(bx, by, bw2, 5f, 2.5f, if (t.name == "night") 0x50FFFFFF else 0x40000000)
-                if (frac > 0.01f) c.fillRoundRect(bx, by, maxOf(5f, bw2 * frac), 5f, 2.5f, t.route)
+            c.text(a, px + 11f, py + 18f, 15f, t.accent, true)
+            c.text(b, px + 11f + aw, py + 18f, 13f, t.barSubText, false)
+            val road = s.currentStreet
+            val toastOn = toast.isNotEmpty() && wallMs() <= toastUntil
+            if (road.isNotBlank() && !toastOn && s.status == NavStatus.NAVIGATING) {
+                val rw = c.textWidth(road, 12f, true); val rpw = rw + 20f; val rph = 20f
+                val rpx = (w - rpw) / 2; val rpy = h - dashBarH - rph - 6f
+                c.fillRoundRect(rpx, rpy, rpw, rph, rph / 2, (t.barBg and 0x00FFFFFF) or (0xE0 shl 24))
+                c.text(road, rpx + 10f, rpy + 14.5f, 12f, t.barText, true)
             }
         } else if (r != null && m != null) {
             // Next turn, top-right, always the same small size (a long street name is shortened with dots
@@ -960,7 +963,15 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val mins = (s.remainingS / 60).toInt().coerceAtLeast(if (s.remainingM > 0) 1 else 0)
             if (!tripInDashBar) pill(c, w, h - dashBarH, t, listOf(formatMinutes(mins) to t.accent, " \u00b7 ${distText(s.remainingM)} \u00b7 ${clock.eta}" to t.barSubText))
         } else {
-            // Map only (no destination): nothing (the dash's own status bar already shows the clock).
+            // Map only (no destination): the road you are on, centred above the dash's bar (like while guiding).
+            val road = freeRoad
+            val toastOn = toast.isNotEmpty() && wallMs() <= toastUntil
+            if (road.isNotBlank() && !toastOn) {
+                val rw = c.textWidth(road, 12f, true); val rpw = rw + 20f; val rph = 20f
+                val rpx = (w - rpw) / 2; val rpy = h - dashBarH - rph - 6f
+                c.fillRoundRect(rpx, rpy, rpw, rph, rph / 2, (t.barBg and 0x00FFFFFF) or (0xE0 shl 24))
+                c.text(road, rpx + 10f, rpy + 14.5f, 12f, t.barText, true)
+            }
         }
     }
 
