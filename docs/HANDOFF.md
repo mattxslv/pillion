@@ -126,6 +126,24 @@ Changes 2026-12-28 (all after the published ac5db90 IPA, none verified on the ph
 
 Script (navcore.js) changes need no reinstall: the app hot-updates from the branch on launch.
 
+### Session 2026-12-28 (Linux laptop, Arch) — all pushed, Swift only compiled in CI, nothing phone/bike-tested
+- Linux setup: sideload with **iloader** (Plume Impactor's Apple sign-in is broken: 503). Bundle id on the phone is
+  `app.waypoint.GKP47A7AWL`. Preview: `python -I tools/phonejs/serve.py 8765`; home.html live-reloads on file changes.
+- Commit as the owner (`git config user.name` = mattxslv), no Co-Authored-By. Style / preview-only commits end with
+  `[skip ci]` so they do not cancel a running IPA build.
+- home.html was made 1:1 with the Swift home screen (markers, two-height sheet, chips, place card + editor, search
+  page, trip/nav). Keep both in sync.
+- Share extension opens Waypoint via the responder-chain openURL (owner OK, personal use); fallback text if iOS blocks.
+- Map style (make_style.py): Google-like day colours sampled from screenshots; motorway/trunk/primary/secondary
+  `#8AA4C0`; commercial landuse layer; POIs: priority kinds (food, shop, bank, fuel, health, lodging, worship, fun)
+  in `*_major` layers placed first and earlier; others from 16/17; no nameless POIs; round pins with white ring.
+- Dash auto zoom (DashRenderer.followMpp): Mapbox-style look-ahead + frame the next turn; not tuned on the bike.
+- Route options: avoid tolls / expressways (default on; Valhalla use_tolls 0 / use_highways 0.3); chips on the route
+  choice + Settings; `PhoneNav.setRouteOptions` re-fetches the choice. Public Valhalla ignores hard exclusions.
+- Search (Enter): `PhoneNav.searchPlaces` = Photon in an 8 km box, every typed word must match, else normal search.
+- Weather: drizzle codes are "Light drizzle", "Raining now" only with >= 0.3 mm current precipitation.
+- Place card: one row Directions / Save-Edit / Copy (Home/Work removed); ✕ leaves the map where it is.
+
 ## 7. Next steps
 
 1. Owner installs the latest IPA (Sideloadly) and reports bugs with screenshots; fix in Swift (and in
