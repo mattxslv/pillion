@@ -96,14 +96,16 @@ final class ShareViewController: UIViewController {
         }
         let req = PendingRequest(text: text, receivedAt: Date().timeIntervalSince1970, source: .share)
         guard let dir = AppGroup.requestsDir else {
-            // No App Group (free-account sideload): the private pasteboard inbox instead (ShareInbox).
-            guard ShareInbox.post(req) else {
-                close("Couldn't save to Waypoint\nOpen Waypoint and type the place instead", after: 3)
-                return
+            // No App Group (free-account sideload): the place travels in the link that opens Waypoint
+            // (waypointnav://share?t=, iOSApp.onOpenURL). The pasteboard inbox never reached the app on the
+            // owner's phone (2026-12-28), so it is only the fallback when iOS refuses to open Waypoint.
+            openWaypoint(carrying: text) { [weak self] opened in
+                guard !opened else { return }
+                if ShareInbox.post(req) {
+                    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                                         CFNotificationName(Self.darwinName as CFString), nil, nil, true)
+                }
             }
-            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
-                                                 CFNotificationName(Self.darwinName as CFString), nil, nil, true)
-            openWaypoint()
             return
         }
         do {
@@ -120,13 +122,20 @@ final class ShareViewController: UIViewController {
 
     /// Brings Waypoint forward (it then pins the shared place). Personal build: uses the responder chain to
     /// reach UIApplication's openURL:options:completionHandler:, which extensions aren't officially given.
-    private func openWaypoint() {
+    private func openWaypoint(carrying text: String? = nil, then: ((Bool) -> Void)? = nil) {
         label.text = "Opening Waypoint\u{2026}"
-        let url = URL(string: "waypointnav://share")!
+        var parts = URLComponents(string: "waypointnav://share")!
+        if let t = text { parts.queryItems = [URLQueryItem(name: "t", value: t)] }
+        guard let url = parts.url else {
+            then?(false)
+            close("Couldn't open Waypoint\nOpen it and type the place instead", after: 2)
+            return
+        }
         var r: UIResponder? = self
         while let cur = r, !(cur is UIApplication) { r = cur.next }
         let sel = NSSelectorFromString("openURL:options:completionHandler:")
         guard let app = r, app.responds(to: sel) else {
+            then?(false)
             close("iOS blocked opening Waypoint\nOpen it to see the place", after: 1.4)
             return
         }
@@ -134,6 +143,7 @@ final class ShareViewController: UIViewController {
         let open = unsafeBitCast(app.method(for: sel), to: OpenFn.self)
         let done: @convention(block) (Bool) -> Void = { [weak self] ok in
             DispatchQueue.main.async {
+                then?(ok)
                 if ok { self?.close("", after: 0) } else { self?.close("iOS blocked opening Waypoint\nOpen it to see the place", after: 1.4) }
             }
         }
