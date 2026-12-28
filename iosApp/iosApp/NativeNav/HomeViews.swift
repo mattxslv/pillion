@@ -399,6 +399,27 @@ struct HomePlaceCard: View {
     }
 }
 
+/// Placeholder block with a light sweep (none with Reduce Motion), for content that is still loading.
+struct SkeletonBar: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
+    @State private var phase: CGFloat = -1
+    var body: some View {
+        let base = Color(.systemGray5), hi = scheme == .dark ? Color(.systemGray4) : Color(.systemGray6)
+        RoundedRectangle(cornerRadius: 10).fill(base)
+            .overlay(GeometryReader { g in
+                LinearGradient(colors: [base, hi, base], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: g.size.width * 0.6)
+                    .offset(x: phase * g.size.width)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 10)))
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 1.3).repeatForever(autoreverses: false)) { phase = 1.4 }
+            }
+    }
+}
+
 struct CloseCircle: View {
     var size: CGFloat = 34
     var fill: Color = wpLine
@@ -454,7 +475,17 @@ struct HomeTripCard: View {
     @ViewBuilder private func tripBody(name: String, info: DestInfo?) -> some View {
         if !model.routeActive {
             Text(name).font(.system(size: 18, weight: .bold)).padding(.trailing, 44).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) { ProgressView().scaleEffect(0.8); Text("Finding routes…").font(.subheadline).foregroundColor(.secondary) }.padding(.top, 6)
+            // the layout of the route choice that follows, as soft placeholders (the card does not jump later)
+            SkeletonBar().frame(width: 130, height: 22).padding(.top, 10)
+            SkeletonBar().frame(width: 200, height: 14).padding(.top, 8)
+            HStack(spacing: 8) { SkeletonBar().frame(height: 48); SkeletonBar().frame(height: 48) }.padding(.top, 12)
+            HStack(spacing: 8) {
+                ProgressView().tint(.accentColor).scaleEffect(0.8)
+                Text("Finding the best route…").font(.system(size: 15, weight: .semibold)).foregroundColor(.accentColor)
+            }
+            .frame(maxWidth: .infinity).frame(height: 48)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Color.accentColor.opacity(0.14)))
+            .padding(.top, 12)
         } else {
             let ri = model.routeSel < model.routeInfos.count ? model.routeInfos[model.routeSel] : nil
             let min = ri?.min ?? Int((info?.route?.min ?? info?.min ?? 0).rounded())

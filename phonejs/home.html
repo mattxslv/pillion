@@ -160,7 +160,16 @@
  #sheet.trip #dname { padding-right:40px; }
  #sheet.trip #dactions.empty { margin:0; height:0; }
  .pname { font-size:18px; font-weight:700; color:var(--text); padding-right:44px; line-height:1.25; }
- .pfind { display:flex; align-items:center; gap:8px; color:var(--sub); font-size:15px; margin-top:6px; } .pfind .spin { margin:0; width:12px; height:12px; }
+ /* "Finding routes": the layout of the route choice that follows (time line, two route pills, Start) as soft
+    placeholders with a light sweep, so the card does not jump when the routes arrive */
+ .pskel { display:block; border-radius:10px; background:linear-gradient(90deg, var(--line) 25%, var(--sheet) 50%, var(--line) 75%);
+          background-size:300% 100%; animation:psk 1.3s ease-in-out infinite; }
+ @keyframes psk { from { background-position:100% 0; } to { background-position:0 0; } }
+ @media (prefers-reduced-motion: reduce) { .pskel { animation:none; } }
+ .pskrow { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+ .pskgo { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:12px; height:48px; border-radius:14px;
+          background:color-mix(in srgb, var(--accent) 14%, transparent); color:var(--accent); font-size:15px; font-weight:600; }
+ .pskgo .spin { margin:0; border-color:color-mix(in srgb, var(--accent) 30%, transparent); border-top-color:var(--accent); }
  .spin { display:inline-block; width:14px; height:14px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:sp .8s linear infinite; vertical-align:-2px; margin-right:6px; }
  @keyframes sp { to { transform:rotate(360deg); } }
  .btn.start { background:#188038; } body.dark .btn.start { background:#1e8e3e; }
@@ -798,7 +807,9 @@ function slow() {
       const eta = new Date(Date.now() + min * 60000);
       if (!routeActive) {
         const key = 'p:' + $('dname').textContent;
-        if ($('dtrip').dataset.key !== key) { $('dtrip').dataset.key = key; $('dtrip').innerHTML = '<div class="pname"></div><div class="pfind"><span class="spin"></span>Finding routes…</div>'; $('dtrip').querySelector('.pname').textContent = $('dname').textContent; }
+        if ($('dtrip').dataset.key !== key) { $('dtrip').dataset.key = key; $('dtrip').innerHTML = '<div class="pname"></div><span class="pskel" style="width:46%;height:22px;margin-top:10px"></span>' +
+          '<span class="pskel" style="width:70%;height:14px;margin-top:8px"></span><div class="pskrow"><span class="pskel" style="height:48px"></span>' +
+          '<span class="pskel" style="height:48px"></span></div><div class="pskgo"><span class="spin"></span>Finding the best route…</div>'; $('dtrip').querySelector('.pname').textContent = $('dname').textContent; }
       } else {
         const arr = eta.getHours() + ':' + String(eta.getMinutes()).padStart(2, '0');
         $('dtrip').dataset.key = '';
