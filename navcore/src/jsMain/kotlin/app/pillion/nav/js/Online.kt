@@ -361,6 +361,52 @@ object Online {
      */
     fun googlePlace(from: LatLng, text: String, cb: (LatLng?, String) -> Unit) {
         val key = googleKey() ?: run { cb(null, "no Google key"); return }
+        // Google's exact pin first (Geocoding API, owner OK 2026-12-28: free 10,000 a month, then $5 per 1,000);
+        // the Routes API's road spot only when Geocoding is not enabled for the key or has no precise answer.
+        googleGeocode(key, from, text) { p, why ->
+            if (p != null) { NavHost.log("nav: share: Google's pin (Geocoding)"); cb(p, "ok"); return@googleGeocode }
+            NavHost.log("nav: share: Geocoding: $why, asking Routes")
+            googleRouteEnd(key, from, text, cb)
+        }
+    }
+
+    /** Geocoding API requests sent today (own daily cap, separate from the Routes quota). */
+    private fun geocodeUsedToday(): Int {
+        val parts = (Prefs.get("geocodeDay") ?: "").split(' ')
+        return if (parts.size == 2 && parts[0] == today()) parts[1].toIntOrNull() ?: 0 else 0
+    }
+
+    /**
+     * Google's position for "name, address" (the Geocoding API: what Google Maps pins for that text). Only a
+     * precise answer counts (a building, a place, a street address, an exact house): a town or region centre
+     * is no pin. cb(null, why) otherwise.
+     */
+    private fun googleGeocode(key: String, from: LatLng, text: String, cb: (LatLng?, String) -> Unit) {
+        if (geocodeUsedToday() >= 100) { cb(null, "daily geocoding cap (100) used up"); return }
+        Prefs.set("geocodeDay", "${today()} ${geocodeUsedToday() + 1}")
+        val url = "https://maps.googleapis.com/maps/api/geocode/json?region=ph&language=en&address=${enc(text)}&key=${enc(key)}"
+        fetchWithin(url, 10_000) { body, code ->
+            if (body == null) { cb(null, "no connection"); return@fetchWithin }
+            val j = try { JSON.parse<dynamic>(body) } catch (e: Throwable) { null }
+            val st = (j?.status as String?) ?: "HTTP $code"
+            if (j == null || st != "OK") { cb(null, if (st == "REQUEST_DENIED") "not enabled for the key (${j?.error_message ?: ""})" else st); return@fetchWithin }
+            val r = j.results[0]
+            val types = (0 until (r.types.length as Int)).map { r.types[it] as String }
+            val coarse = types.any { it in COARSE_TYPES } && types.none { it in PRECISE_TYPES }
+            if (coarse) { cb(null, "only a town / area (${types.joinToString()})"); return@fetchWithin }
+            val ll = r.geometry.location
+            val pos = LatLng((ll.lat as Number).toDouble(), (ll.lng as Number).toDouble())
+            if (Geo.distance(from, pos) > 300_000) { cb(null, "too far"); return@fetchWithin }
+            cb(pos, "ok")
+        }
+    }
+    private val PRECISE_TYPES = setOf("street_address", "premise", "subpremise", "establishment", "point_of_interest", "plus_code", "intersection")
+    private val COARSE_TYPES = setOf("locality", "sublocality", "sublocality_level_1", "neighborhood", "administrative_area_level_1",
+        "administrative_area_level_2", "administrative_area_level_3", "administrative_area_level_4", "administrative_area_level_5",
+        "colloquial_area", "country", "postal_code", "political")
+
+    /** The Routes API's end of a route to [text]: the road spot in front of the place (fallback of [googlePlace]). */
+    private fun googleRouteEnd(key: String, from: LatLng, text: String, cb: (LatLng?, String) -> Unit) {
         if (googleUsedToday() >= 28) { cb(null, "daily Google requests used up"); return }
         val body = """{"origin":{"location":{"latLng":{"latitude":${from.lat},"longitude":${from.lon}}}},""" +
             """"destination":{"address":${JSON.stringify(text)}},"travelMode":"DRIVE","routingPreference":"TRAFFIC_UNAWARE","languageCode":"en"}"""

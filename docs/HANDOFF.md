@@ -235,3 +235,9 @@ Background docs: `docs/ACCURACY_REPORT.md` (search accuracy work), `docs/SHARE_L
   `node tools/phonejs/apptest.js` (playwright-core; CI ride-tests.yml) walks the main flows: 15 checks.
 - MapLibre GL and the Material Symbols font are vendored in phonejs/ (offline). Google's web map needs the Maps
   JavaScript API enabled for the owner's key (owner approved 2026-12-28: free ~10,000 loads/month, then ~$7/1,000).
+
+## Google APIs the owner approved (with the price)
+
+- Routes API: routes, traffic, and the road spot of shares that have no position (daily cap 28).
+- Maps JavaScript API (2026-12-28): the phone map in the web screens. Free for about 10,000 loads a month, then about $7 per 1,000.
+- Geocoding API (2026-12-28): Google's exact pin for shares that have no position (`Online.googleGeocode`). Free for 10,000 a month, then $5 per 1,000. The app caps it at 100 a day (at most about 3,100 a month), so it stays free. Must be enabled for the key in Google Cloud; without it the app uses the Routes road spot.

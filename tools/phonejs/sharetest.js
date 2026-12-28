@@ -3,13 +3,13 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const dir = process.argv[2] || path.join(__dirname, '..', '..', 'phonejs');
 
-function app({ key, resolveTo, google }) {
-  const prefs = new Map(key ? [['googleKey', key]] : []), posts = [], logs = [];
+function app({ key, resolveTo, google, geocode }) {
+  const prefs = new Map(key ? [['googleKey', key]] : []), posts = [], logs = [], geos = [];
   const later = f => setTimeout(f, 0);
   const ctx = { NavHost: {
     submit() {}, submitTyped() {}, textWidth: (s, z) => s.length * z * 0.55,
     log(s) { logs.push(s); },
-    fetch(url, cb) { later(() => cb(null, 0)); },                       // no open-data search (offline)
+    fetch(url, cb) { if (url.includes('/geocode/json') && geocode) { geos.push(url); later(() => geocode(cb)); } else later(() => cb(null, 0)); },   // no open-data search (offline)
     post(url, body, headers, cb) { posts.push({ url, body: JSON.parse(body), headers: JSON.parse(headers) }); later(() => google(cb, posts.at(-1))); },
     resolve(url, cb) { later(() => cb(resolveTo)); },
     getPref: k => prefs.has(k) ? prefs.get(k) : null, setPref: (k, v) => prefs.set(k, v),
@@ -20,7 +20,7 @@ function app({ key, resolveTo, google }) {
   const nav = new ctx.navcore.app.pillion.nav.js.PhoneNav();
   nav.load(fs.readFileSync(path.join(dir, 'qc.roads.txt'), 'utf8'), fs.readFileSync(path.join(dir, 'qc.route.txt'), 'utf8'));
   nav.onLocation(Date.now(), 14.6760, 121.0437, 0, -1, 10, -1);          // rider near Quezon Memorial Circle
-  return { nav, posts, logs };
+  return { nav, posts, logs, geos };
 }
 const settle = async nav => { for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 5)); nav.frame(Date.now(), 480, 234); } };
 const info = nav => JSON.parse(nav.destinationInfo() || '{}');
@@ -28,8 +28,29 @@ const googleAt = (lat, lon) => (cb) => cb(JSON.stringify({ routes: [{ legs: [{ e
 const near = (a, b, m) => a != null && b != null && Math.hypot((a[0] - b[0]) * 110574, (a[1] - b[1]) * 107550) <= m;
 const pos = i => { const cs = i.candidates || []; const c = cs.find(x => x.id === i.selected) || cs[0]; return c ? [c.lat, c.lon] : null; };
 
-const ETON = [14.64363, 121.03718], CHICKEYS = [14.63218, 121.03528];
+const geoAt = (lat, lon, types = ['establishment', 'point_of_interest']) => cb => cb(JSON.stringify({ status: 'OK', results: [{ types, geometry: { location: { lat, lng: lon } } }] }), 200);
+const ETON = [14.64363, 121.03718], CHICKEYS = [14.63218, 121.03528], PABLO = [14.44205, 121.01102];
 const tests = [
+  { name: 'Address-only share with Geocoding on: Google\'s exact pin, no Routes request',
+    share: 'https://maps.app.goo.gl/pablo1',
+    opts: { key: 'test-key', resolveTo: 'https://maps.google.com?q=73+Pablo+Roman,+Executive+Village,+Las+Pi%C3%B1as,+1740+Metro+Manila&ftid=0x1:0x2&entry=gps',
+      google: googleAt(14.4425, 121.0115), geocode: geoAt(...PABLO, ['street_address']) },
+    check: (i, a) => [
+      ['state confirmed', i.state === 'confirmed', i.state],
+      ['pin within 5 m of Google\'s geocode', near(pos(i), PABLO, 5), JSON.stringify(pos(i))],
+      ['one geocoding request with the address', a.geos.length === 1 && decodeURIComponent(a.geos[0]).includes('73 Pablo Roman'), a.geos[0]],
+      ['no Routes request', a.posts.length === 0, a.posts.length],
+    ] },
+  { name: 'Geocoding not enabled for the key: Routes road spot instead',
+    share: 'Eton Centris\nhttps://maps.app.goo.gl/eton9',
+    opts: { key: 'test-key', resolveTo: 'https://maps.google.com/?q=Eton+Centris,+EDSA,+Quezon+City&ftid=0x1:0x2', google: googleAt(...ETON),
+      geocode: cb => cb('{"status":"REQUEST_DENIED","error_message":"This API project is not authorized to use this API."}', 200) },
+    check: (i, a) => [['pin from Routes', near(pos(i), ETON, 5), JSON.stringify(pos(i))], ['one Routes request', a.posts.length === 1, a.posts.length]] },
+  { name: 'Geocoding gives only a town centre: not used as the pin (Routes instead)',
+    share: 'Eton Centris\nhttps://maps.app.goo.gl/eton8',
+    opts: { key: 'test-key', resolveTo: 'https://maps.google.com/?q=Eton+Centris,+Quezon+City&ftid=0x1:0x2', google: googleAt(...ETON),
+      geocode: geoAt(14.676, 121.0437, ['locality', 'political']) },
+    check: (i, a) => [['pin from Routes, not the town centre', near(pos(i), ETON, 5), JSON.stringify(pos(i))]] },
   { name: 'Eton Centris share (link has no position): pin on Google\'s spot, no "Which one?"',
     share: 'Eton Centris\nhttps://maps.app.goo.gl/eton123',
     opts: { key: 'test-key', resolveTo: 'https://maps.google.com/?q=Eton+Centris,+EDSA,+Diliman,+Quezon+City&ftid=0x3397b7c1:0x1234&entry=gps', google: googleAt(...ETON) },
