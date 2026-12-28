@@ -10,7 +10,8 @@
     check('page starts on the app bridge', await wait(() => engine && nav && WP.stats.calls > 5 && document.body.classList.contains('app')), WP.stats.calls);
 
     $('gear').click();
-    check('gear opens the app Settings (bike, offline map, key, mirroring)', fake.settingsOpened === 1 && !$('settings').classList.contains('open'), fake.settingsOpened);
+    check('gear opens the app Settings (bike, offline map, key, mirroring)', fake.settingsOpened === 1, fake.settingsOpened);
+    $('settings').classList.remove('open');
 
     pkKind = 'home'; savePicked('Quezon Memorial Circle', '14.6515,121.0493');
     check('Home is saved in the app (dash "Go home" uses it)', fake.places.home === '14.6515,121.0493' && fake.places.homeLabel === 'Quezon Memorial Circle', JSON.stringify(fake.places));
@@ -27,6 +28,11 @@
     engine.submitRequest('share-test-1', 'Eton Centris\nhttps://www.google.com/maps/place/Eton+Centris/@14.64,121.03,17z/data=!3m1!4b1!4m6!3m5!1s0x1:0x2!8m2!3d14.64363!4d121.03718',
       14.6518, 121.0493, 10, 'share');
     check('a share from Google Maps (through the app) opens the place card', await wait(() => pv && Math.abs(pv.lat - 14.64363) < 1e-4, 15000), JSON.stringify(pv));
+
+    closePlace(); await sleep(300);
+    $('sharetext').value = "Chickey's\nhttps://www.google.com/maps/place/Chickey's/@14.632,121.035,17z/data=!3m1!4b1!4m6!3m5!1s0x1:0x2!8m2!3d14.63218!4d121.03528";
+    $('sharebtn').click();
+    check('the Share to Waypoint box (phone share sheet stand-in) opens the place card', await wait(() => pv && Math.abs(pv.lat - 14.63218) < 1e-4, 15000), JSON.stringify(pv));
 
     closePlace(); setQuery('14.6400,121.0400'); go();
     check('typed coordinates show the route choice', await wait(() => routeActive && overlay.choice, 40000), JSON.stringify({ routeActive, choice: overlay.choice }));

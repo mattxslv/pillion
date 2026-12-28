@@ -97,7 +97,7 @@
       case 'setwebpref': if (v == null) delete fake.web[k]; else fake.web[k] = v; return '{}';
       case 'native':
         switch (k) {
-          case 'settings': fake.settingsOpened++; return '{}';
+          case 'settings': fake.settingsOpened++; if (WP.onFakeSettings) WP.onFakeSettings(); return '{}';
           case 'builtin': case 'reload': case 'openurl': case 'haptic': return '{}';
           case 'routeopts': return J(fake.routeOpts);
           case 'setrouteopts': { const r = JSON.parse(v); if ('tolls' in r) fake.routeOpts.tolls = r.tolls; if ('highways' in r) fake.routeOpts.highways = r.highways;

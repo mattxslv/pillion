@@ -12,7 +12,7 @@ const root = path.join(__dirname, '..', '..'), port = 8790 + Math.floor(Math.ran
   try {
     for (let i = 0; i < 50; i++) { try { await fetch(`http://127.0.0.1:${port}/home.html`); break; } catch (e) { await new Promise(r => setTimeout(r, 200)); } }
     const browser = await pw.chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 });
     const errors = [];
     page.on('pageerror', e => errors.push(String(e)));
     await page.goto(`http://127.0.0.1:${port}/home.html?appsim&test`);

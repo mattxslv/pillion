@@ -361,10 +361,11 @@
  .maplibregl-ctrl-attrib, .maplibregl-ctrl-logo { display:none !important; }
  /* inside the iPhone app (appbridge.js): full screen, real status bar, safe areas */
  body.app { background:var(--bg); overscroll-behavior:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
- body.app #wrap { display:block; padding:0; height:100%; }
- body.app #phone { width:100%; height:100%; border:0; border-radius:0; box-shadow:none; }
- body.app #side, body.app #statusbar { display:none; }
- body.app #top { top:calc(env(safe-area-inset-top, 44px) + 6px); }
+ /* (?appsim keeps the phone frame and the preview controls, so shares can be pasted in the browser) */
+ body.appreal #wrap { display:block; padding:0; height:100%; }
+ body.appreal #phone { width:100%; height:100%; border:0; border-radius:0; box-shadow:none; }
+ body.appreal #side, body.appreal #statusbar { display:none; }
+ body.appreal #top { top:calc(env(safe-area-inset-top, 44px) + 6px); }
 </style></head><body>
 <div id="wrap">
  <div id="phone">
@@ -615,6 +616,9 @@ let lastRouteKey = '', fitPending = false, nav, simT = Date.now(), last = perfor
 const APP = window.WP || null, APP_REAL = !!(APP && APP.real);
 let engine = null, appPos = null;
 if (APP) document.body.classList.add('app');
+if (APP_REAL) document.body.classList.add('appreal');
+// ?appsim: the app's Settings sheet is native; the page's own sheet stands in for it (Google key, phone map)
+if (APP && !APP_REAL) APP.onFakeSettings = () => document.getElementById('settings').classList.add('open');
 if (APP_REAL) { simulate = false; NavHost.getPref = k => APP.pref(k); NavHost.setPref = (k, v) => APP.setPref(k, v); }
 const pos = () => APP_REAL && appPos ? appPos : $('pos').value.split(',').map(Number);
 const ls = APP ? APP.storage : localStorage;
@@ -1057,6 +1061,8 @@ function shareToWaypoint(text) {
   text = String(text || '').trim(); if (!text) return;
   const id = 'share-' + Date.now().toString(36) + '-' + (++shareSeq);
   const [la, lo] = pos();
+  // ?appsim: like the phone's share sheet (NativeNavSession hands the text to the app's script, source "share")
+  if (APP && engine) { engine.submitRequest(id, text, la, lo, 10, 'share'); slow(); return; }
   sharePinIds.add(id);
   nav.submitRequest(id, text, la, lo, 10, 'share');
   slow();
