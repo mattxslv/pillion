@@ -123,11 +123,12 @@
  #placeview { display:none; }
  .pv-title { font-size:22px; font-weight:700; line-height:1.2; }
  .pv-meta { color:var(--sub); font-size:14px; margin-top:4px; }
- .pv-go { width:100%; margin-top:14px; padding:12px 0; font-weight:600; font-size:16px; border-radius:12px; }
- .pv-acts { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin:10px 0 6px; }
- .pv-acts button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; border:0; border-radius:12px;
-                   padding:10px 0 8px; font:inherit; font-size:12px; font-weight:600; cursor:pointer; background:var(--card); color:var(--accent); }
- .pv-acts .ms { font-size:22px; }
+ /* one row, like Google Maps: Directions (filled) + Save / Edit + Copy */
+ .pv-acts { display:flex; gap:8px; margin:12px 0 6px; }
+ .pv-acts button { display:flex; align-items:center; justify-content:center; gap:6px; height:44px; border:0; border-radius:999px; padding:0 16px;
+                   font:inherit; font-size:15px; font-weight:600; cursor:pointer; background:var(--card); color:var(--accent); white-space:nowrap; flex:none; }
+ .pv-acts button.go { flex:1; background:var(--accent); color:#fff; }
+ .pv-acts .ms { font-size:19px; }
  .pv-acts .ms.outline { font-variation-settings:'FILL' 0; }
  .pv-note { display:flex; align-items:flex-start; gap:6px; margin-top:8px; font-size:14px; color:var(--text); cursor:pointer; white-space:pre-wrap; }
  .pv-note .ms { font-size:15px; margin-top:1px; }
@@ -374,10 +375,8 @@
      <div class="pv-meta" id="pvmeta"></div>
      <div class="pv-meta" id="pvaddr"></div>
      <div class="pv-note" id="pvnote" style="display:none"><span class="ms">sticky_note_2</span><span></span></div>
-     <button class="btn pv-go" id="pvgo"><span class="ms">directions</span>Directions</button>
      <div class="pv-acts">
-      <button id="pvhome" title="Set as Home"><span class="ms">home</span>Home</button>
-      <button id="pvwork" title="Set as Work"><span class="ms">work</span>Work</button>
+      <button class="go" id="pvgo"><span class="ms">directions</span>Directions</button>
       <button id="pvsave"><span class="ms outline">favorite</span>Save</button>
       <button id="pvcopy"><span class="ms">content_copy</span>Copy</button>
      </div>
@@ -1377,14 +1376,6 @@ function pvLabel() {
 $('pvclose').onclick = () => closePlace();   // the map stays where it is; the sheet goes down
 $('pvgo').onclick = () => { const p = pv; directions({ name: p.name, lat: p.lat, lon: p.lon, address: p.addr }); };
 $('pvnote').onclick = () => { const e = pv && savedEntry(pv.lat, pv.lon); if (e) openEditor(e); };
-function pvSet(kind) {
-  const before = { home, work }, label = pvLabel(), where = pvWhere();
-  if (kind === 'home') home = { label, where }; else work = { label, where };
-  storePlaces();
-  toast(kind === 'home' ? 'Home saved' : 'Work saved', label, () => { home = before.home; work = before.work; storePlaces(); toast('Undone', '', null); });
-}
-$('pvhome').onclick = () => pvSet('home');
-$('pvwork').onclick = () => pvSet('work');
 $('pvsave').onclick = () => {
   const e = savedEntry(pv.lat, pv.lon);
   if (e) { openEditor(e); return; }

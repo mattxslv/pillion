@@ -361,22 +361,22 @@ struct HomePlaceCard: View {
                 }
                 .buttonStyle(.plain)
             }
-            Button { model.directions(name: place.name, lat: place.lat, lon: place.lon, address: place.address) } label: {
-                Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill").font(.system(size: 16, weight: .semibold))
-                    .frame(maxWidth: .infinity).padding(.vertical, 12)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(Color.accentColor)).foregroundColor(.white)
-            }
-            .padding(.top, 10)
+            // one row, like Google Maps: Directions (filled) + Save / Edit + Copy (Home / Work are set from their chips)
             HStack(spacing: 8) {
-                square("house.fill", "Home") { model.setHomeWork(.home, label: place.label, spot: place.spot) }
-                square("briefcase.fill", "Work") { model.setHomeWork(.work, label: place.label, spot: place.spot) }
+                Button { model.directions(name: place.name, lat: place.lat, lon: place.lon, address: place.address) } label: {
+                    Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill").font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1).fixedSize()
+                        .frame(maxWidth: .infinity).frame(height: 44)
+                        .background(Capsule().fill(Color.accentColor)).foregroundColor(.white)
+                }
+                .buttonStyle(.plain)
                 // once saved: rename / add a note
-                square(entry != nil ? "square.and.pencil" : "heart", entry != nil ? "Edit" : "Save") {
+                pill(entry != nil ? "square.and.pencil" : "heart", entry != nil ? "Edit" : "Save") {
                     if let e = entry { model.editSaved = e } else { model.savePlace(name: place.name, label: place.label, spot: place.spot) }
                 }
-                square("doc.on.doc.fill", "Copy") { model.copy(place.spot) }
+                pill("doc.on.doc", "Copy") { model.copy(place.spot) }
             }
-            .padding(.top, 6)
+            .padding(.top, 12)
         }
     }
 
@@ -388,15 +388,12 @@ struct HomePlaceCard: View {
         return rest.isEmpty ? String(format: "%.5f, %.5f", place.lat, place.lon) : rest
     }
 
-    private func square(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
+    private func pill(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 22))
-                Text(title).font(.caption.weight(.semibold))
-            }
-            .frame(maxWidth: .infinity).padding(.vertical, 10)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemGroupedBackground)))
-            .foregroundColor(.accentColor)
+            Label(title, systemImage: icon).font(.system(size: 15, weight: .semibold)).lineLimit(1).fixedSize()
+                .padding(.horizontal, 16).frame(height: 44)
+                .background(Capsule().fill(Color(.secondarySystemGroupedBackground)))
+                .foregroundColor(.accentColor)
         }
         .buttonStyle(.plain)
     }
