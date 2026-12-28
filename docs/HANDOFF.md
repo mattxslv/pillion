@@ -76,6 +76,9 @@ Their preferences (learned the hard way):
   Approved by the owner 2026-12-28 (told the cost: $15 per 1,000 after 1,000 free a month): optional Google Routes
   API (TWO_WHEELER, traffic-aware) with the owner's own key entered in Settings, never in the repo or the IPA;
   Valhalla stays the fallback. The owner knows Google's terms restrict this use and chose to accept the risk.
+  Also approved 2026-12-28: Google's phone map (Maps SDK for iOS, free; app minimum iOS 17) as the default phone map
+  with the same key, Waypoint's map (MapLibre, then our offline map) when chosen, without a key, or offline
+  (PhoneMapChoice in GoogleHomeMap.swift). Quotas on the owner's project: Routes 30/day, web map 300 loads/day.
 - Never commit signing certificates, provisioning profiles or secrets.
 - Don't claim something works on the bike unless the owner tested it physically.
 

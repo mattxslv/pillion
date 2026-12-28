@@ -17,10 +17,15 @@ packages:
   MapLibre:
     url: https://github.com/maplibre/maplibre-gl-native-distribution
     from: "6.0.0"
+  # Google's phone map (GoogleHomeMap.swift), owner-approved 2026-12-28; needs iOS 17.
+  GoogleMaps:
+    url: https://github.com/googlemaps/ios-maps-sdk
+    from: "11.4.0"
 targets:
   iosApp:
     type: application
     platform: iOS
+    deploymentTarget: "17.0"
     sources:
       - path: iosApp
       - path: Shared   # app uses all of Shared since native-nav mode talks to the dash directly
@@ -44,6 +49,8 @@ targets:
         product: SmartDeviceLink
       - package: MapLibre
         product: MapLibre
+      - package: GoogleMaps
+        product: GoogleMaps
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.waypoint

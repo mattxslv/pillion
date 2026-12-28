@@ -274,7 +274,7 @@ final class HomeModel: ObservableObject {
     func setHomeWork(_ kind: PickKind, label: String, spot: String, flash: Bool = false) {
         if kind == .home { expectHome = spot; session.home = spot; homeLabel = label; UserDefaults.standard.set(label, forKey: "waypoint.homeLabel") }
         else { expectWork = spot; session.work = spot; workLabel = label; UserDefaults.standard.set(label, forKey: "waypoint.workLabel") }
-        if flash { HomeMap.shared.flash(spot: spot) }
+        if flash { PhoneMap.flash(spot: spot) }
     }
     func removeHomeWork(_ kind: PickKind) {
         if kind == .home { expectHome = ""; session.home = ""; homeLabel = ""; UserDefaults.standard.removeObject(forKey: "waypoint.homeLabel") }
@@ -332,7 +332,7 @@ final class HomeModel: ObservableObject {
             let n = pickName.trimmingCharacters(in: .whitespaces)
             let name = n.isEmpty ? (label.split(separator: ",").first.map(String.init) ?? label) : n
             saved.append(SavedPlace(name: name, label: label, spot: spot)); storeSaved()
-            HomeMap.shared.flash(spot: spot)
+            PhoneMap.flash(spot: spot)
         }
     }
     func pickCurrentLocation(_ kind: PickKind, done: @escaping () -> Void) {
@@ -353,7 +353,7 @@ final class HomeModel: ObservableObject {
 
     func startRoute() { session.command("start") }
     func endRoute() { session.command("stop"); pendingTrip = nil }
-    func chooseRoute(_ i: Int) { routeSel = i; session.chooseRoute(i); DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { HomeMap.shared.poll() } }
+    func chooseRoute(_ i: Int) { routeSel = i; session.chooseRoute(i); DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { PhoneMap.poll() } }
     /// Called with every overlay poll: the pending trip ends when the route is there (or after 25 s / a failure).
     func overlayUpdated(active: Bool, choice: Bool, sel: Int, infos: [RouteInfo], version: Int, options: Bool = true) {
         // only real changes (each assignment redraws the home screen)

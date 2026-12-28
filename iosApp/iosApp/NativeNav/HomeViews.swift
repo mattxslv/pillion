@@ -794,7 +794,7 @@ struct HomeNavOverlay: View {
                     .background(RoundedRectangle(cornerRadius: 12).fill(Color.white).shadow(color: .black.opacity(0.3), radius: 4, y: 2))
                     Spacer()
                     if !model.navFollow {
-                        Button { HomeMap.shared.glide(0.7) } label: {
+                        Button { PhoneMap.glide(0.7) } label: {
                             Label("Re-centre", systemImage: "location.north.fill").font(.subheadline.weight(.semibold))
                                 .padding(.horizontal, 18).padding(.vertical, 10)
                                 .background(Capsule().fill(Color(.systemBackground)).shadow(color: .black.opacity(0.3), radius: 6, y: 2))
@@ -903,7 +903,7 @@ struct HomeMapPickOverlay: View {
                     HStack(spacing: 10) {
                         Button("Cancel") { model.mapPick = nil }.buttonStyle(.bordered).frame(maxWidth: .infinity)
                         Button(saving ? "Saving…" : title) {
-                            guard let c = HomeMap.shared.pinPointCoordinate() else { return }
+                            guard let c = PhoneMap.pinPointCoordinate() else { return }
                             saving = true
                             model.pickOnMap(kind, at: c) { saving = false }
                         }

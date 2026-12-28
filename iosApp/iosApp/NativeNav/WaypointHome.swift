@@ -69,9 +69,9 @@ struct WaypointHome: View {
                 session.preloadPlaces()
                 dest.setHomeVisible(true)
                 dest.setDark(scheme == .dark)
-                HomeMap.shared.setSheetHeight(sheetH)
+                PhoneMap.setSheetHeight(sheetH)
                 // dragging / zooming the map lowers the sheet (like the design copy)
-                HomeMap.shared.onGesture = { if !model.navMode && sheetH > Self.peek + 1 && model.panel == .home && !tripMode {
+                PhoneMap.setOnGesture { if !model.navMode && sheetH > Self.peek + 1 && model.panel == .home && !tripMode {
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { sheetH = Self.peek } } }
                 model.refreshWeather(force: true)
                 #if DEBUG
@@ -91,9 +91,9 @@ struct WaypointHome: View {
             .onChange(of: model.searchFocused) { if !$0 && typing { typing = false } }
             .onChange(of: model.navMode) { if $0 { typing = false } }
             .onChange(of: showConfirm) { open in
-                if !open && HomeMap.shared.failed { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { dest.setMapVisible(true, browsing: true) } }
+                if !open && PhoneMap.ownMapShown { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { dest.setMapVisible(true, browsing: true) } }
             }
-            .onChange(of: sheetH) { HomeMap.shared.setSheetHeight($0) }
+            .onChange(of: sheetH) { PhoneMap.setSheetHeight($0) }
             .onChange(of: contentH) { _ in fitSheet() }
             .onChange(of: model.panel) { p in if p == .home && !tripMode { withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { sheetH = Self.peek } }; fitSheet() }
             .onChange(of: tripMode) { _ in if !tripMode && model.panel == .home { withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { sheetH = Self.peek } }; fitSheet() }
@@ -103,13 +103,13 @@ struct WaypointHome: View {
             .onReceive(tick) { _ in
                 session.pollShareChoices(); dest.poll()
                 // (also with our own map as fallback: the route state comes from the overlay poll)
-                if !showConfirm { if HomeMap.shared.failed { dest.requestRender() }; HomeMap.shared.poll() }
+                if !showConfirm { if PhoneMap.ownMapShown { dest.requestRender() }; PhoneMap.poll() }
                 model.refreshWeather()
             }
             // A destination needs the rider (branch choice, check): show the check screen.
             .onChange(of: attentionKey) { _ in autoOpenConfirm() }
             .onChange(of: dest.info) { _ in pinSharedIfReady() }
-            .onChange(of: scenePhase) { ph in if ph == .active { autoOpenConfirm(); HomeMap.shared.retryIfFailed() } }
+            .onChange(of: scenePhase) { ph in if ph == .active { autoOpenConfirm(); PhoneMap.retryIfFailed() } }
             .sheet(isPresented: $showSettings, onDismiss: {
                 // Settings asked for the Home / Work picker: open it now that the Settings sheet is gone
                 if let k = model.pickAfterSettings { model.pickAfterSettings = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { model.openPicker(k) } }
@@ -175,7 +175,7 @@ struct WaypointHome: View {
         if wasRoute {
             model.query = ""
             withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { sheetH = Self.peek }
-            if !model.navMode { HomeMap.shared.centerOnMe() }
+            if !model.navMode { PhoneMap.centerOnMe() }
         }
     }
 
@@ -184,9 +184,9 @@ struct WaypointHome: View {
         VStack(spacing: 12) {
             Spacer()
             if tripVisible || model.routeActive {
-                roundButton("point.topleft.down.curvedto.point.bottomright.up", "Show the route") { HomeMap.shared.showRoute() }
+                roundButton("point.topleft.down.curvedto.point.bottomright.up", "Show the route") { PhoneMap.showRoute() }
             }
-            roundButton("scope", "Show my position") { HomeMap.shared.centerOnMe() }
+            roundButton("scope", "Show my position") { PhoneMap.centerOnMe() }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .padding(.trailing, 14)
@@ -356,6 +356,8 @@ struct WaypointSettings: View {
     @State private var statusAskedAt: Date?
     /// Read by the script as Prefs "googleKey" (ScriptEngine getPref).
     @AppStorage("nativenav.script.googleKey") private var googleKey = ""
+    /// PhoneMapChoice: "google" (default) or "ours".
+    @AppStorage("nativenav.phoneMap") private var phoneMap = "google"
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -385,6 +387,12 @@ struct WaypointSettings: View {
                     SecureField("Google Routes API key", text: $googleKey)
                         .autocapitalization(.none).disableAutocorrection(true)
                 } header: { Text("Google routing") } footer: { Text("With a key, routes come from Google's motorcycle routing with live traffic, like the Google Maps motorcycle tab. Without one, or if Google fails, Waypoint uses its free routing. The key stays on this phone.") }
+                Section {
+                    Picker("Phone map", selection: $phoneMap) {
+                        Text("Google").tag("google"); Text("Waypoint").tag("ours")
+                    }
+                    .pickerStyle(.segmented)
+                } header: { Text("Phone map") } footer: { Text("Google's map needs your key and a connection. Without either, or with Waypoint chosen, the phone uses Waypoint's own map, which also works offline.") }
                 Section {
                     Picker("Appearance", selection: $appearance) {
                         Text("Automatic").tag("auto"); Text("Light").tag("light"); Text("Dark").tag("dark")
@@ -467,7 +475,7 @@ struct WaypointSettings: View {
                     NavigationLink(destination: DataLicencesView()) {
                         Label("Data licences and credits", systemImage: "doc.text")
                     }
-                } header: { Text("About") } footer: { Text("Map data © OpenStreetMap contributors (ODbL) · map tiles OpenFreeMap / OpenMapTiles · Places © Overture Maps Foundation · Weather data by Open-Meteo.com (CC BY 4.0)") }
+                } header: { Text("About") } footer: { Text("Google map and routes © Google · Map data © OpenStreetMap contributors (ODbL) · map tiles OpenFreeMap / OpenMapTiles · Places © Overture Maps Foundation · Weather data by Open-Meteo.com (CC BY 4.0)") }
                 Section("Advanced") {
                     NavigationLink("Test panel (all options, dash controls, PC dash)") { NativeNavPanel() }
                     if !session.perfLine.isEmpty { Text(session.perfLine).font(.caption2.monospaced()) }

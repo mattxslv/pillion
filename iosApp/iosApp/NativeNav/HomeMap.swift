@@ -91,6 +91,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         // unless the press lasted ~1.5 s, beyond the tap's own time limit)
         tap.require(toFail: long)
         map = m; styleReady = false; overlayVersion = -1; destKey = ""; doneKey = ""
+        wasNav = false; navArrow = nil   // a new view (back from the Google map): enter the navigation view again
         bind()
         startLink()
         return m
@@ -143,6 +144,9 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
             liveTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.pollLive() }
         } else if !wantLive, let t = liveTimer { t.invalidate(); liveTimer = nil; pollLive() }
     }
+
+    /// Stop the 10 Hz live poll (the Google map is on screen instead).
+    func stopLive() { liveTimer?.invalidate(); liveTimer = nil }
 
     private func pollLive() {
         let e = ScriptEngine.shared
@@ -839,17 +843,22 @@ struct HomeMapView: UIViewRepresentable {
     }
 }
 
-/// MapLibre map, or our own map when the tiles can't load.
+/// Google's map (PhoneMapChoice), else the MapLibre map, or our own map when the tiles can't load.
 struct HomeMapContainer: View {
     @ObservedObject private var homeMap = HomeMap.shared
+    @ObservedObject private var choice = PhoneMapChoice.shared
     @ObservedObject private var dest = DestinationController.shared
     var dark: Bool
     var onTouch: () -> Void
 
     var body: some View {
         ZStack {
-            HomeMapView(dark: dark, onTouch: onTouch).opacity(homeMap.failed ? 0 : 1)
-            if homeMap.failed {
+            if choice.useGoogle {
+                GoogleMapView(dark: dark, onTouch: onTouch)
+            } else {
+                HomeMapView(dark: dark, onTouch: onTouch).opacity(homeMap.failed ? 0 : 1)
+            }
+            if !choice.useGoogle && homeMap.failed {
                 ConfirmMapView(controller: dest, allowsPinPlacement: false, onTouch: onTouch)
                     .onAppear { dest.setMapVisible(true, browsing: true) }
                     .onDisappear { dest.setMapVisible(false) }

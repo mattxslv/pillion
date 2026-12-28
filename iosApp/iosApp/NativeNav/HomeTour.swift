@@ -44,7 +44,7 @@ enum HomeTour {
         step(6, 9, "route-choice-2nd") { if m.routeInfos.count > 1 { m.chooseRoute(1) } }
         step(8, 10, "nav-2d") { m.startRoute() }
         step(14, 11, "nav-riding") { }
-        step(10, 12, "nav-tilted") { HomeMap.shared.setNavPitch(50) }
+        step(10, 12, "nav-tilted") { PhoneMap.setNavPitch(50) }
         step(10, 13, "nav-tilted-riding") { }
         step(6, 14, "end-route") { m.endRoute() }
         step(10, 15, "dropped-pin") { m.openPlace(lat: 14.6430, lon: 121.0450, name: nil, category: "") }
