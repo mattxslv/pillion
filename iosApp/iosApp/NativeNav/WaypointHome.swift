@@ -361,11 +361,15 @@ struct WaypointSettings: View {
     @AppStorage("nativenav.script.googleKey") private var googleKey = ""
     /// PhoneMapChoice: "google" (default) or "ours".
     @AppStorage("nativenav.phoneMap") private var phoneMap = "google"
+    @AppStorage(WebUI.enabledKey) private var webUI = true
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
         NavigationView {
             Form {
+                Section {
+                    Toggle("New screens (update without reinstalling)", isOn: $webUI)
+                } header: { Text("Screens") } footer: { Text("On: Waypoint's screens come from the internet like the navigation script, so fixes arrive without a new install. Off: the screens built into this install.") }
                 Section {
                     HStack(spacing: 12) {
                         Circle().fill(navColor).frame(width: 12, height: 12)

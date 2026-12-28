@@ -216,3 +216,22 @@ Background docs: `docs/ACCURACY_REPORT.md` (search accuracy work), `docs/SHARE_L
   publishes it to release `waypoint-test-2026-12-21` by itself, with notes naming the commit. No manual upload.
 - Put logic in navcore (hot-updated, testable in Node); keep Swift a thin display of script values so most
   fixes never need a build.
+
+## Web screens: one build, then no builds (2026-12-28)
+- The app's screens are now `phonejs/home.html` in a WKWebView (`WebShell.swift`, root `AppScreens`). The app
+  downloads home.html, appbridge.js, host.js and the map styles from the branch at launch (cache `webui/`, bundled
+  copy as fallback) and serves them as `waypoint://app/...`. A new page version reloads when no trip is on screen.
+- The page drives the app's own ScriptEngine (the one that draws the dash, so guidance keeps going with the phone
+  locked) through `phonejs/appbridge.js`: `prompt('wp', json)` answered synchronously by `WebShellHost.handle`
+  (ops get/set/call on PhoneNav, pref, webpref, native: settings, places, routeopts, start/stop). Engine calls time
+  out after 2 s ("script busy") so the screen never freezes while the script downloads.
+- The gear opens the app's own Settings sheet (bike, offline map with progress, key, mirroring). Theme and phone map
+  are shared with it (wpTheme = waypoint.appearance, wpPhoneMap = nativenav.phoneMap); Home/Work/saved places are
+  the app's (waypoint.saved, nativenav.home/work).
+- Settings › Screens: "New screens" off = the built-in SwiftUI screens. CI tours (-WaypointUITour, -autotest) use
+  the built-in screens. A page that fails to load switches to them by itself.
+- Test without the phone: `home.html?appsim` runs the SAME bridge against a script in the page (fakeNative =
+  copy of the Swift side; keep `ScriptEngine.bridgeJS` and appbridge.js identical). `home.html?appsim&test` or
+  `node tools/phonejs/apptest.js` (playwright-core; CI ride-tests.yml) walks the main flows: 15 checks.
+- MapLibre GL and the Material Symbols font are vendored in phonejs/ (offline). Google's web map needs the Maps
+  JavaScript API enabled for the owner's key (owner approved 2026-12-28: free ~10,000 loads/month, then ~$7/1,000).

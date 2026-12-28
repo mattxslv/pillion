@@ -56,3 +56,6 @@ build_*.log
 # navsim output
 navsim-out/
 build-ipa/
+
+# app screens test screenshot (tools/phonejs/apptest.js)
+/apptest.png

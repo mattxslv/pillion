@@ -125,7 +125,7 @@ object DestinationJson {
      */
     fun toJson(r: DestRequest?, state: String, route: Pair<Double, Int>?, routes: Int, personal: List<PersonalPlace>): String {
         val o = obj()
-        o.reqId = r?.reqId
+        o.reqId = r?.reqId; o.source = r?.source
         o.state = state
         o.error = if (r?.errorCode == null) null else { val e = obj(); e.code = r.errorCode; e.message = r.errorMessage; e }
         o.query = if (r == null) null else {

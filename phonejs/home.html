@@ -6,10 +6,10 @@
      Layout is a copy, not the Swift code itself. Icons: Material Symbols (Apache-2.0); the app uses SF Symbols.
      Open via serve-phone-js.cmd (or python -I tools/phonejs/serve.py 8765): http://localhost:8765/home.html -->
 <html><head><meta charset="utf-8"><title>Waypoint – home preview</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400..600,0..1,0">
-<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="stylesheet" href="maplibre-gl.css">
+<style>@font-face { font-family:"Material Symbols Rounded"; font-style:normal; font-weight:400 600; src:url(material-symbols-rounded.woff2) format("woff2"); }</style>
+<script src="maplibre-gl.js"></script>
 <style>
  :root { --bg:#fff; --card:#fff; --sheet:#f2f2f7; --text:#111; --sub:#6b6b70; --line:#e2e2e6; --accent:#0a84ff; --chip:#eef3fb; }
  body.dark { --bg:#000; --card:#1c1c1e; --sheet:#000; --text:#f2f2f7; --sub:#98989f; --line:#38383a; --accent:#0a84ff; --chip:#1f2a3a; }
@@ -359,6 +359,12 @@
  #log { height:330px; overflow:auto; background:#111; font:11px ui-monospace, Consolas, monospace; padding:6px; white-space:pre-wrap; margin-top:8px; border-radius:6px; }
  /* no map credit on the map (the app hides it too); the credits are in Settings > About */
  .maplibregl-ctrl-attrib, .maplibregl-ctrl-logo { display:none !important; }
+ /* inside the iPhone app (appbridge.js): full screen, real status bar, safe areas */
+ body.app { background:var(--bg); overscroll-behavior:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
+ body.app #wrap { display:block; padding:0; height:100%; }
+ body.app #phone { width:100%; height:100%; border:0; border-radius:0; box-shadow:none; }
+ body.app #side, body.app #statusbar { display:none; }
+ body.app #top { top:calc(env(safe-area-inset-top, 44px) + 6px); }
 </style></head><body>
 <div id="wrap">
  <div id="phone">
@@ -598,20 +604,38 @@ const $ = id => document.getElementById(id);
 const cv = $('dash'), g = cv.getContext('2d');
 const log = s => { const l = $('log'); l.textContent += s + '\n'; l.scrollTop = 1e9; };
 </script>
+<script src="appbridge.js"></script>
 <script src="host.js"></script>
 <script>
 // Our styles (tools/mapstyle/make_style.py): OpenFreeMap liberty recoloured with the dash palette.
 const DAY = 'map-style2-day.json?t=' + Date.now(), NIGHT = 'map-style2-night.json?t=' + Date.now();
 let lastRouteKey = '', fitPending = false, nav, simT = Date.now(), last = performance.now(), dark = false, simulate = true, overlayV = -1, destKey = '';
-const pos = () => $('pos').value.split(',').map(Number);
-const ls = localStorage;
+// APP = inside the iPhone app or the ?appsim browser test (appbridge.js): `nav` is then the app's own script.
+// engine = a script running in THIS page (browser and ?appsim): it gets the position and draws the dash preview.
+const APP = window.WP || null, APP_REAL = !!(APP && APP.real);
+let engine = null, appPos = null;
+if (APP) document.body.classList.add('app');
+if (APP_REAL) { simulate = false; NavHost.getPref = k => APP.pref(k); NavHost.setPref = (k, v) => APP.setPref(k, v); }
+const pos = () => APP_REAL && appPos ? appPos : $('pos').value.split(',').map(Number);
+const ls = APP ? APP.storage : localStorage;
 // Places: home / work = {label, where} (where = "lat,lon" or text the search understands); saved = [{name, label, where, note}].
+// In the app they are the app's own (the built-in screens and the dash's Home / Office use the same list).
 const readPlace = k => { const v = ls[k]; if (!v) return null; try { const o = JSON.parse(v); if (o && o.where) return o; } catch (e) {} return { label: v, where: v }; };
-let home = readPlace('wpHome'), work = readPlace('wpWork');
-// places saved by older versions have no note
-let saved = JSON.parse(ls.wpSaved || '[]').map(p => ({ name: p.name, label: p.label || p.where, where: p.where, note: p.note || '' }));
+let home, work, saved;
+if (APP) {
+  const a = APP.native('places') || {};
+  home = a.home ? { label: a.homeLabel || a.home, where: a.home } : null;
+  work = a.work ? { label: a.workLabel || a.work, where: a.work } : null;
+  saved = (a.saved || []).map(p => ({ name: p.name, label: p.label || p.spot, where: p.spot, note: p.note || '' }));
+} else {
+  home = readPlace('wpHome'); work = readPlace('wpWork');
+  // places saved by older versions have no note
+  saved = JSON.parse(ls.wpSaved || '[]').map(p => ({ name: p.name, label: p.label || p.where, where: p.where, note: p.note || '' }));
+}
 function storePlaces() {
-  ls.wpHome = home ? JSON.stringify(home) : ''; ls.wpWork = work ? JSON.stringify(work) : ''; ls.wpSaved = JSON.stringify(saved);
+  if (APP) APP.native('saveplaces', { home: home ? home.where : '', homeLabel: home ? home.label : '', work: work ? work.where : '', workLabel: work ? work.label : '',
+    saved: saved.map(p => ({ name: p.name, label: p.label, spot: p.where, note: p.note || '' })) });
+  else { ls.wpHome = home ? JSON.stringify(home) : ''; ls.wpWork = work ? JSON.stringify(work) : ''; ls.wpSaved = JSON.stringify(saved); }
   pushPlaces(); renderChips(); drawSaved(); if (pv) renderPlace();
 }
 // The position of a spot when it is "lat,lon" (HomeModel.coordinate: two numbers, in range), else null.
@@ -990,35 +1014,45 @@ for (const ev of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) map.on
 
 // ---- script
 async function boot() {
-  const s = document.createElement('script'); s.src = 'navcore.js?t=' + Date.now();
-  await new Promise((ok, bad) => { s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
-  const [roads, route] = await Promise.all(['qc.roads.txt', 'qc.route.txt'].map(f => fetch(f).then(r => r.text())));
-  nav = new navcore.app.pillion.nav.js.PhoneNav();
-  log(nav.load(roads, route));
-  nav.command('stop');
-  // dash colours like the app's default ("Auto (sunset)"): night a little after sunset at the rider's position
-  nav.theme = ls.wpDashTheme || 'auto'; $('dashtheme').value = nav.theme;
-  nav.layout = 'full';   // app default: "Full-screen map (no left panel)" on
+  if (APP_REAL) {
+    // the app's script (it draws the dash and gets the GPS); the app loads it, wait for it
+    nav = APP.nav;
+    for (let i = 0; i < 400; i++) { try { nav.status; break; } catch (e) { await new Promise(r => setTimeout(r, 200)); } }
+    try { const o = APP.native('routeopts'); routeOpts.tolls = o.tolls; routeOpts.hwy = o.highways; } catch (e) {}
+    APP.busy = () => !!(navMode || tripMode || pendingTrip || document.activeElement === $('q'));
+  } else {
+    const s = document.createElement('script'); s.src = 'navcore.js?t=' + Date.now();
+    await new Promise((ok, bad) => { s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+    const [roads, route] = await Promise.all(['qc.roads.txt', 'qc.route.txt'].map(f => fetch(f).then(r => r.text())));
+    engine = new navcore.app.pillion.nav.js.PhoneNav();
+    log(engine.load(roads, route));
+    engine.command('stop');
+    // dash colours like the app's default ("Auto (sunset)"): night a little after sunset at the rider's position
+    engine.theme = ls.wpDashTheme || 'auto'; $('dashtheme').value = engine.theme;
+    engine.layout = 'full';   // app default: "Full-screen map (no left panel)" on
+    $('dashtheme').onchange = () => { engine.theme = ls.wpDashTheme = $('dashtheme').value; };
+    nav = engine;
+    if (APP) { APP.useEngine(engine); nav = APP.nav; APP.busy = () => !!(navMode || tripMode || pendingTrip); }
+  }
   applyRouteOpts();
-  $('dashtheme').onchange = () => { nav.theme = ls.wpDashTheme = $('dashtheme').value; };
   pushPlaces();
   feedPos();
   renderChips();
   setInterval(tick, 100);
   setInterval(slow, 1000);
 }
-function feedPos() { const [la, lo] = pos(); nav.onLocation(simT, la, lo, 0, -1, 30); }
-function pushPlaces() { try { nav && nav.setPlaces(home ? home.where : '', work ? work.where : ''); } catch (e) {} }
+function feedPos() { if (!engine) return; const [la, lo] = pos(); engine.onLocation(simT, la, lo, 0, -1, 30); }
+function pushPlaces() { if (APP) return; /* the app sets them (storePlaces -> saveplaces) */ try { nav && nav.setPlaces(home ? home.where : '', work ? work.where : ''); } catch (e) {} }
 function tick() {
   // Real time, like the phone (a faster clock made the script's network timeouts expire early).
   const now = performance.now(); simT += now - last; last = now;
-  nav.frame(simT, 480, 234); draw();
+  if (engine) { engine.frame(simT, 480, 234); draw(); }   // in the app the app draws the dash
 }
 let routeActive = false, overlay = {}, pendingTrip = null, tripVisible = false, tripMode = false, overlayVNow = -1;
 const fmtMin = m => m < 60 ? m + ' min' : Math.floor(m / 60) + ' hr' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
 function pickRoute(i) { nav.chooseRoute(i); slow(); }
 // A share from Google Maps (the app: share extension -> NativeNavSession.submit, source "share").
-const sharePinIds = new Set(); let shareSeq = 0;
+const sharePinIds = new Set(), shareSeen = new Set(); let shareSeq = 0;
 function shareToWaypoint(text) {
   text = String(text || '').trim(); if (!text) return;
   const id = 'share-' + Date.now().toString(36) + '-' + (++shareSeq);
@@ -1031,7 +1065,11 @@ $('sharebtn').onclick = () => shareToWaypoint($('sharetext').value);
 // A resolved share opens as a pin with its place card instead of a route (WaypointHome.pinSharedIfReady).
 // Places that needed the check screen keep the normal flow. True when the place card was opened.
 function pinSharedIfReady(info) {
-  const id = info && info.reqId; if (!id || !sharePinIds.has(id)) return false;
+  const id = info && info.reqId; if (!id) return false;
+  if (!sharePinIds.has(id)) {
+    if (!APP || !['share', 'url'].includes(info.source) || shareSeen.has(id)) return false;
+    shareSeen.add(id); sharePinIds.add(id);
+  }
   if (['needs_choice', 'needs_confirmation', 'unresolved', 'error'].includes(info.state)) { sharePinIds.delete(id); return false; }
   if (info.state !== 'confirmed') return false;
   const cands = info.candidates || [], c = cands.find(x => x.id === info.selected) || (cands.length === 1 ? cands[0] : null);
@@ -1057,7 +1095,7 @@ function riderCoord() { const p = me.getLngLat(); return p && isFinite(p.lat) &&
 function kmFrom(lat, lon) { const r = riderCoord(); return r ? haversine(r.lat, r.lon, lat, lon) : -1; }
 function slow() {
   let rider = pos(), hd = null;
-  try { const st = JSON.parse(nav.debugState()); const p = (st.position || st.lastPos || '').split(','); if (p.length === 2 && +p[0]) rider = [+p[0], +p[1]]; hd = st.headingDeg; } catch (e) {}
+  try { const st = JSON.parse(nav.debugState()); const p = (st.position || st.lastPos || '').split(','); if (p.length === 2 && +p[0]) { rider = [+p[0], +p[1]]; appPos = rider; } hd = st.headingDeg; } catch (e) {}
   me.setLngLat([rider[1], rider[0]]); gMe(rider[0], rider[1]); showHeading(hd);
   const riding = routeActive && !overlay.choice;
   try { const st = JSON.parse(nav.debugState());
@@ -1946,7 +1984,7 @@ $('dcheck').onclick = () => {
   if ($('dcheck').dataset.failed) { const t = $('dname').textContent; log(nav.command('stop')); pendingTrip = null; searchFor(t); return; }
   log('(the destination check screen is iPhone-only; showing the route)'); showRoute();
 };
-function openSettings(focusId) { $('q').blur(); $('settings').classList.add('open'); if (focusId) setTimeout(() => $(focusId).focus(), 320); }
+function openSettings(focusId) { $('q').blur(); if (APP) { APP.native('settings'); return; } $('settings').classList.add('open'); if (focusId) setTimeout(() => $(focusId).focus(), 320); }
 $('gear').onclick = () => openSettings();
 $('setdone').onclick = () => { $('settings').classList.remove('open'); };
 $('nbtn').onclick = () => { const on = $('nbtn').textContent === 'Stop'; $('nbtn').textContent = on ? 'Start' : 'Stop'; $('nbtn').className = 'btn ' + (on ? 'green' : 'red');
@@ -1958,7 +1996,8 @@ function applyRouteOpts() {
   ls.wpAvoidTolls = routeOpts.tolls ? '1' : '0'; ls.wpAvoidHwy = routeOpts.hwy ? '1' : '0';
   $('optTolls').classList.toggle('on', routeOpts.tolls); $('optHwy').classList.toggle('on', routeOpts.hwy);
   $('swTolls').classList.toggle('on', routeOpts.tolls); $('swHwy').classList.toggle('on', routeOpts.hwy);
-  if (nav && nav.setRouteOptions) nav.setRouteOptions(routeOpts.tolls, routeOpts.hwy);
+  if (APP) APP.native('setrouteopts', { tolls: routeOpts.tolls, highways: routeOpts.hwy });
+  else if (nav && nav.setRouteOptions) nav.setRouteOptions(routeOpts.tolls, routeOpts.hwy);
 }
 function toggleTolls() { routeOpts.tolls = !routeOpts.tolls; applyRouteOpts(); }
 function toggleHwy() { routeOpts.hwy = !routeOpts.hwy; applyRouteOpts(); }
@@ -1987,6 +2026,11 @@ function applyTheme(v) {
 document.querySelectorAll('#theme button').forEach(b => b.onclick = () => applyTheme(b.dataset.v));
 applyTheme(ls.wpTheme || 'auto');
 applyPhoneMap(ls.wpPhoneMap || 'google');
+// the app's Settings sheet closed: take over what it may have changed
+if (APP) APP.settingsClosed = () => {
+  applyTheme(ls.wpTheme || 'auto'); applyPhoneMap(ls.wpPhoneMap || 'google');
+  try { const o = APP.native('routeopts'); routeOpts.tolls = o.tolls; routeOpts.hwy = o.highways; applyRouteOpts(); } catch (e) {}
+};
 $('setupd').onclick = () => { const r = $('setupdres'); r.style.display = ''; r.firstChild.textContent = 'Downloading…';
   setTimeout(() => { r.firstChild.textContent = 'Updated ✓ (' + new Date().toTimeString().slice(0, 5) + ')'; }, 1200); };
 $('ride').onclick = () => { simulate = !simulate; $('ride').textContent = 'Simulated ride: ' + (simulate ? 'on' : 'off'); };
@@ -2165,10 +2209,10 @@ setInterval(() => {
 // nativeFrames): the script then leaves the trip pill out of the picture, and the text goes to the dash's bar,
 // left-aligned with the triangle in the corner (the app primes that layout with a too-wide text).
 setInterval(() => {
-  if (!nav) return;
+  if (!engine) return;
   try {
-    nav.stripText = null; nav.nativeFramesHex(simT);
-    const t = (nav.dashStripText(simT) || '').trim();
+    engine.stripText = null; engine.nativeFramesHex(simT);
+    const t = (engine.dashStripText(simT) || '').trim();
     $('nxbar').innerHTML = '<span style="position:absolute;left:10px;top:0">▲</span><span style="position:absolute;left:36px;right:8px;top:0;text-align:left;overflow:hidden;text-overflow:ellipsis"></span>';
     $('nxbar').children[1].textContent = t;
   } catch (e) {}
@@ -2224,6 +2268,8 @@ $('wx').onclick = () => { const p = $('wxpop'); p.style.display = p.style.displa
 greet(); weather(); setInterval(() => { greet(); weather(); }, 15 * 60 * 1000);
 setInterval(() => { const d = new Date(); $('clock').textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); }, 5000);
 boot();
+// home.html?appsim&test: the app screens test (apptest.js)
+if (/[?&]test\b/.test(location.search)) { const t = document.createElement('script'); t.src = 'apptest.js'; document.body.appendChild(t); }
 </script>
 <script>
 // Live reload (localhost only): when home.html, the script or a map style changes on disk, reload the page.

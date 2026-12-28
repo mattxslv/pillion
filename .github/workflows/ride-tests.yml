@@ -17,7 +17,7 @@ concurrency:
 jobs:
   rides:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         shell: bash   # -eo pipefail: a failing test fails the step even through | tee
@@ -34,6 +34,19 @@ jobs:
       - name: Offline map download tests (status, progress)
         if: always()
         run: node tools/phonejs/downloadtest.js phonejs | tee -a ride-tests.txt
+      - name: App screens test (home.html on the app bridge, headless Chromium)
+        if: always()
+        run: |
+          npm i --no-save --silent playwright-core@1.57
+          npx playwright-core install --with-deps chromium > /dev/null
+          node tools/phonejs/apptest.js | tee -a ride-tests.txt
+      - name: App screens screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apptest-screenshot
+          path: apptest.png
+          if-no-files-found: ignore
       - name: Summary
         if: always()
         run: |

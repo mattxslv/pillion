@@ -5,6 +5,6 @@ import SwiftUI
 /// Compose screen and the off-screen broadcast picker exactly as before).
 struct RootView: View {
     var body: some View {
-        WaypointHome()
+        AppScreens()   // the hot-updated web screens (WebShell.swift), or WaypointHome when they are off
     }
 }
