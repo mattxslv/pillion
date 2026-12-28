@@ -33,8 +33,9 @@ MAJOR = ("motorway", "trunk_primary", "trunk", "primary")
 HIGHWAY_CLASSES = ["motorway", "trunk", "primary"]
 DROP = {"building-3d", "road_area_pattern", "natural_earth",
         "road_one_way_arrow", "road_one_way_arrow_opposite"}
-# place / building names one zoom earlier than liberty (like Google Maps); collisions keep them readable
-MINZOOM = {"poi_r1": 14, "poi_r7": 15, "poi_r20": 16}
+# place / building names much earlier than liberty (15 / 16 / 17), like Google Maps: the best-known places
+# (top ranks: universities, malls, hospitals, landmarks) already from city zoom; collisions keep it readable
+MINZOOM = {"poi_r1": 12, "poi_r7": 14, "poi_r20": 15.5}
 
 # Google-Maps-like place pins (our own look; OpenStreetMap data): one colour per kind of place, the name in the
 # same colour, beside the pin. The pin images ("wp-poi-<group>") are drawn by the app (HomeMap.poiPin) and by
