@@ -17,7 +17,7 @@
  .ms { font-family:'Material Symbols Rounded'; font-weight:500; font-style:normal; font-size:22px; line-height:1; display:inline-block;
        -webkit-font-feature-settings:'liga'; font-feature-settings:'liga'; font-variation-settings:'FILL' 1; user-select:none; }
  #wrap { display:flex; gap:24px; justify-content:center; align-items:flex-start; padding:18px; }
- #phone { position:relative; flex:none; width:390px; height:844px; border-radius:46px; overflow:hidden; border:10px solid #0b0b0c;
+ #phone { position:relative; flex:none; width:390px; height:844px; border-radius:46px; overflow:hidden; overflow:clip; border:10px solid #0b0b0c;
           box-shadow:0 20px 60px rgba(0,0,0,.5); background:var(--bg); color:var(--text); }
  #map { position:absolute; inset:0; }
  #statusbar { position:absolute; top:0; left:0; right:0; height:44px; z-index:5; pointer-events:none;
@@ -1310,7 +1310,11 @@ function selectResult(i, fromList) {
   drawResults();
   const r = results[i]; if (!r) return;
   centerAboveSheet([r.lon, r.lat], Math.max(map.getZoom(), 15));
-  if (rows[i] && $('sheetbody').classList.contains('scrolls')) rows[i].scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (rows[i] && $('sheetbody').classList.contains('scrolls')) {
+    // only the sheet scrolls (scrollIntoView would also scroll the phone frame and shift the whole screen)
+    const b = $('sheetbody'), r = rows[i].getBoundingClientRect(), br = b.getBoundingClientRect();
+    b.scrollTo({ top: b.scrollTop + (r.top - br.top) - (b.clientHeight - r.height) / 2, behavior: 'smooth' });
+  }
 }
 // Directions (results row, place card): the trip card "Finding routes…" right away, then the route choice.
 function directions(r) {
@@ -1823,5 +1827,22 @@ $('wx').onclick = () => { const p = $('wxpop'); p.style.display = p.style.displa
 greet(); weather(); setInterval(() => { greet(); weather(); }, 15 * 60 * 1000);
 setInterval(() => { const d = new Date(); $('clock').textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); }, 5000);
 boot();
+</script>
+<script>
+// Live reload (localhost only): when home.html, the script or a map style changes on disk, reload the page.
+// Places, Home/Work and settings are in localStorage, so they survive the reload.
+if (['localhost', '127.0.0.1'].includes(location.hostname)) {
+  const files = ['home.html', 'navcore.js', 'map-style2-day.json', 'map-style2-night.json'], seen = {};
+  setInterval(async () => {
+    for (const f of files) {
+      try {
+        const r = await fetch(f, { method: 'HEAD', cache: 'no-store' });
+        const v = r.headers.get('Last-Modified') + '|' + r.headers.get('Content-Length');
+        if (seen[f] && seen[f] !== v) { location.reload(); return; }
+        seen[f] = v;
+      } catch (e) {}
+    }
+  }, 1000);
+}
 </script>
 </body></html>
