@@ -395,6 +395,19 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
     }
     private fun viewLabel() = (if (satellite) "Satellite" else "Map") + (if (tilt) " · 3D look ahead" else " · 2D")
     enum class ToastKind { INFO, ZOOM, VIEW, ERROR }
+    /** Map data credit (ODbL) + script build: a small line in the bottom-right corner, not a pill over the road. */
+    private var credit = ""
+    private var creditUntil = 0L
+    fun showCredit(s: String, ms: Long) { credit = s; creditUntil = wallMs() + ms }
+    private fun drawCredit(c: DashCanvas, t: DashTheme) {
+        if (credit.isEmpty() || wallMs() > creditUntil) return
+        val a = ((creditUntil - wallMs()) / 400f).coerceIn(0f, 1f)
+        val col = ((if (t.name == "night") 0xFFFFFFFF.toInt() else 0xFF3C4043.toInt()) and 0x00FFFFFF) or ((0xD0 * a).toInt() shl 24)
+        val halo = (t.mapBg and 0x00FFFFFF) or ((0xC0 * a).toInt() shl 24)
+        val y = c.height - dashBarH - 6f
+        val tw = c.textWidth(credit, 9f, false)
+        c.textHalo(credit, c.width - 8f - tw / 2, y - 9f * 0.35f, 9f, col, false, 0f, halo)
+    }
     private var toastKind = ToastKind.INFO
     private var toastStart = 0L
     fun showToast(s: String, ms: Long = 1800, kind: ToastKind = ToastKind.INFO) {
@@ -576,6 +589,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         } else { cardRight = 0f; cardBottom = 0f }
         drawMap(c, theme, panelW, sc)
         if (fullScreen) drawCards(c, s, theme, clock) else drawPanel(c, s, theme, clock, panelW)
+        drawCredit(c, theme)
         drawToast(c, theme)
     }
 
@@ -608,6 +622,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         for (i in summary.indices) { c.text(summary[i].first, sx, 47f, sumSizes[i], if (i == 0) t.panelText else t.panelSubText, i == 0); sx += c.textWidth(summary[i].first, sumSizes[i], i == 0) }
         c.text(c.fit(hint, 12f, false, maxOf(20f, cw - 6f - sx)), sx, 47f, 12f, t.panelSubText, false)
         fullScreen = wasFull
+        drawCredit(c, t)
         drawToast(c, t)
     }
 
@@ -818,15 +833,19 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         val r = s.route; val m = s.nextManeuver
         if (r != null && s.status == NavStatus.ARRIVED) {
             val (name, side) = arrivalLines(r, m)
-            // One line: the dash's own strip under the map already says "Arrived".
-            val line = c.fit(if (side.isEmpty()) name else "Destination $side", 16f, true, w - 90f)
-            val tw = c.textWidth(line, 16f, true)
-            // On a card like the turn card (outlined text straight on the map looked smudged).
-            val cw = 14f + 24f + 10f + tw + 16f; val cx0 = (w - cw) / 2
-            c.fillRoundRect(cx0, 10f, cw, 40f, 12f, (t.panelBg and 0x00FFFFFF) or (0xB8 shl 24))
+            // A clear card at the top: "You've arrived · on your right" and the place's name (up to 2 lines, no dots).
+            val cap = "You\u2019ve arrived" + if (side.isEmpty()) "" else " \u00b7 $side"
+            val maxW = w - 120f
+            val nameLines = wrap2(c, name, 17f, true, maxW)
+            val tw = maxOf(c.textWidth(cap, 12f, true), nameLines.maxOf { c.textWidth(it, 17f, true) })
+            val ch = 30f + 19f * nameLines.size
+            val cw = 14f + 30f + 12f + tw + 18f; val cx0 = (w - cw) / 2
+            card(c, cx0, 10f, cw, ch, 12f, (t.panelBg and 0x00FFFFFF) or (0xE6 shl 24))
             onCard = true
-            checkBadge(c, cx0 + 14f + 12f, 30f, 11f, t)
-            hText(c, line, cx0 + 14f + 24f + 10f, 36f, 16f, ink(t), true, t)
+            checkBadge(c, cx0 + 14f + 15f, 10f + ch / 2, 14f, t)
+            val tx = cx0 + 14f + 30f + 12f
+            hText(c, cap, tx, 29f, 12f, subInk(t), true, t)
+            nameLines.forEachIndexed { i, l -> hText(c, l, tx, 48f + 19f * i, 17f, ink(t), true, t) }
             onCard = false
             pill(c, w, h - dashBarH, t, listOf(distText(r.length) to t.barText, " trip \u00b7 ${clock.clock}" to t.barSubText))
         } else if (r != null && m != null) {
@@ -838,7 +857,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             val hint = m.levelHint?.takeIf { it != m.street }?.let { shortLevelHint(it) }
             val iconSize0 = 30f
             val textMax0 = rightX - 8f - (left + 8f + iconSize0 + 8f)
-            val streetLines = wrap2(c, m.street.ifEmpty { m.type.label }, 12f, true, textMax0)
+            val cardName = if (m.type.isArrival && destinationLabel.isNotEmpty()) destinationLabel else m.street.ifEmpty { m.type.label }
+            val streetLines = wrap2(c, cardName, 12f, true, textMax0)
             val hintLines = if (hint != null) wrap2(c, hint, 12f, true, textMax0) else emptyList()
             val ch = 44f + 14f * (streetLines.size - 1) + 14f * hintLines.size
             val (d, unit0) = NavInfoPayloads.formatDistance(s.distanceToNextM)

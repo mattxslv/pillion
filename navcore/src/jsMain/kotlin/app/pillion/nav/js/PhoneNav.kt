@@ -1765,7 +1765,7 @@ class PhoneNav {
         val now = Date(nowMs)
         val eta = Date(nowMs + s.remainingS * 1000)
         // First frame of each dash session: the map data credit (ODbL attribution, docs/DATA_SOURCES.md) + script build.
-        if (!buildShown) { buildShown = true; renderer!!.showToast("© OpenStreetMap contributors" + scriptBuild().let { if (it.isEmpty()) "" else " · $it" }, 5000) }
+        if (!buildShown) { buildShown = true; renderer!!.showCredit("© OpenStreetMap contributors" + scriptBuild().let { if (it.isEmpty()) "" else " · $it" }, 8000) }
         renderer!!.satellite = false
         renderer!!.fullScreen = layout == "full"
         renderer!!.tripInDashBar = nowMs - autoBarAt < 3000
