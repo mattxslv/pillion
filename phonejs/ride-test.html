@@ -32,6 +32,12 @@
  Speed <select id="mult"><option value="1">1x (real time)</option><option value="2">2x</option><option value="5">5x</option><option value="10" selected>10x</option><option value="30">30x</option><option value="0">Max</option></select>
  <button class="s" id="all">Run all scenarios</button>
 </div>
+<div class="row" style="margin-top:8px">
+ Look <select id="theme"><option value="day">Day</option><option value="night">Night</option></select>
+ <label><input type="checkbox" id="tilt"> 3D</label>
+ <label><input type="checkbox" id="traffic" checked> Sample traffic (orange / red on the route)</label>
+ <label><input type="checkbox" id="dashframe" checked> Show the dash's own bar and +/- buttons</label>
+</div>
 <p id="desc"></p>
 <div class="wrap">
  <div class="col">
@@ -84,7 +90,12 @@ function newNav() {
 }
 function start(sc) {
   stop(); fixes = []; $('log').textContent = '';
-  ride = new RideTest.Ride(newNav(), sc, routeText);
+  // The dash remembers 3D / zoom (Prefs "view", localStorage here): auto zoom, and 3D as ticked.
+  localStorage.setItem('wpPref.view', ($('tilt').checked ? '3D' : '2D') + ' 0');
+  const nav = newNav(); nav.theme = $('theme').value;
+  // Google-style traffic on the test route (the real thing comes with Google routing): slow, then jammed.
+  if ($('traffic').checked) nav.testTraffic = 'slow:300-900,jam:900-1500,slow:4200-5000';
+  ride = new RideTest.Ride(nav, sc, routeText);
   ride._ev = 0;
   log(`${sc.name}: ${(ride.path.length / 1000).toFixed(1)} km`);
   $('checks').innerHTML = '<tr><td>Riding…</td></tr>';
@@ -107,9 +118,24 @@ $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ?
 
 function fmt(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 function clock(ms) { const d = new Date(ms); return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }); }
+// What the NMAX itself draws over our picture: its bar over the bottom 46 px (the trip / road text) and the
+// +/- buttons on the left (positions from home.html's dash preview).
+function dashOverlay(text) {
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+  g.fillStyle = '#0c0c0c'; g.fillRect(0, 188, 480, 46);
+  g.fillStyle = '#fff'; g.font = '600 22px system-ui'; g.textBaseline = 'middle'; g.textAlign = 'left';
+  g.fillText('▲', 10, 212); g.fillText(text, 36, 212, 436);
+  g.fillStyle = 'rgba(230,230,230,.85)';
+  g.beginPath(); g.moveTo(29, 84); g.lineTo(49, 124); g.lineTo(9, 124); g.fill();
+  g.beginPath(); g.moveTo(9, 132); g.lineTo(49, 132); g.lineTo(29, 172); g.fill();
+  g.restore();
+}
 function show() {
   draw();
   const s = ride.samples[ride.samples.length - 1]; if (!s) return;
+  const framed = $('dashframe').checked;
+  if (framed) dashOverlay(s.strip.trim());
+  $('strip').style.display = framed ? 'none' : '';
   $('strip').textContent = s.strip.trim() || ' ';
   $('sT').textContent = fmt(s.t); $('sV').textContent = s.kmh + ' km/h';
   const st = { NAVIGATING: 'Guiding', OFF_ROUTE: 'Recalculating', REROUTING: 'Recalculating', ARRIVED: 'Arrived', IDLE: 'Live map', GPS_LOST: 'No GPS' }[s.status] || s.status;
