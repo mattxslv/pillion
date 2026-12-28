@@ -1166,11 +1166,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                     val dx = max(0.0, max(b[0] - ctrX, ctrX - b[2])); val dy = max(0.0, max(b[1] - ctrY, ctrY - b[3]))
                     dx * dx + dy * dy <= farR.toDouble() * farR
                 }
-                // Only roads a motorcycle rides: no footpaths, alleys or driveways (the route line is drawn on its
-                // own, so a route through one still shows). Named pedestrian streets stay: in Metro Manila many
-                // are ordinary streets that bikes use (Google shows them as roads).
-                val w = net.ways[i]
-                val street = rk >= 0 || (w.pedestrian && w.name.isNotBlank())
+                // Only roads a motorcycle rides: no footpaths, unnamed alleys or driveways (the route line is drawn
+                // on its own, so a route through one still shows).
+                val street = rk >= 0 || streetLike(net.ways[i])
                 if ((rk >= 3 || near(b) || farOk) && street && inView(b, 24f)) vis.add(i)
             }
             visible = vis
@@ -1217,26 +1215,27 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                 val width = roadWidth(w, mpp)
                 val n = wayCnt[j]; val off = wayOff[j]
                 val faint = w.tunnel
+                val st = streetLike(w)
                 val nf = 1f
                 fun fade(col0: Int): Int {
                     val col = if (nf < 1f) blend(t.mapBg, col0, nf) else col0
                     return if (faint) (col and 0x00FFFFFF) or (0x70 shl 24) else col
                 }
                 if (pass == 0) {
-                    if ((w.roadClass != RoadClass.PATH || w.pedestrian) && w.roadClass != RoadClass.SERVICE && !wayFar[j] &&
+                    if ((st || (w.roadClass != RoadClass.PATH && w.roadClass != RoadClass.SERVICE)) && !wayFar[j] &&
                         !(lite >= 3 && width < 3.5f && w.roadClass.drawRank < 3 && !w.bridge)) {
                         // Bridges: the normal edge, a shade darker (a black outline made pill shapes wherever a
                         // flyover's two carriageways split and rejoin).
                         val edge = if (w.bridge) 2f else 1.5f
                         var col = if (w.bridge) blend(t.casing(w.roadClass), if (night) 0xFF000000.toInt() else 0xFF56687E.toInt(), 0.25f)
-                            else if (w.pedestrian) t.casing(RoadClass.RESIDENTIAL) else t.casing(w.roadClass)
-                        if (lite >= 1 && !clear && !w.bridge) col = blend(col, if (w.pedestrian) t.roadFill(RoadClass.RESIDENTIAL) else t.roadFill(w.roadClass), 0.45f)
+                            else if (st) t.casing(RoadClass.RESIDENTIAL) else t.casing(w.roadClass)
+                        if (lite >= 1 && !clear && !w.bridge) col = blend(col, if (st) t.roadFill(RoadClass.RESIDENTIAL) else t.roadFill(w.roadClass), 0.45f)
                         c.polyline(wayPX, wayPY, off, n, width + edge, fade(roadInk(col, night)))
                     }
                 }
                 else if (sat) c.polyline(wayPX, wayPY, off, n, max(1.5f, width * 0.6f), if (w.roadClass.drawRank >= 4) 0x99FFE082.toInt() else 0x66FFFFFF)
-                // Pedestrian streets look like streets (Google), not like the near-white plaza areas.
-                else c.polyline(wayPX, wayPY, off, n, width, fade(roadInk(if (w.pedestrian) t.roadFill(RoadClass.RESIDENTIAL)
+                // Named alleys and pedestrian streets look like streets (Google), not like the near-white plaza areas.
+                else c.polyline(wayPX, wayPY, off, n, width, fade(roadInk(if (st) t.roadFill(RoadClass.RESIDENTIAL)
                     else if (lite >= 2 && w.roadClass == RoadClass.PATH) blend(t.roadFill(w.roadClass), t.mapBg, 0.5f)   // fainter footpaths
                     // Alleys / driveways faint: Metro Manila is full of them and they were the costliest part of a
                     // frame (PC test, 12 views: 8 KB JPEG quality 21 -> 26 with them 70 % faded, 27.5 with none).
@@ -2085,12 +2084,19 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
     }
 
     /**
+     * A named alley or pedestrian street: in Metro Manila many are ordinary streets that motorcycles use (OSM tags
+     * them service=alley or highway=pedestrian; Google draws them as roads), so they are drawn like a street.
+     * Unnamed ones (driveways, parking aisles, footpaths) stay hidden.
+     */
+    private fun streetLike(w: Way) = w.name.isNotBlank() && (w.pedestrian || w.roadClass == RoadClass.SERVICE)
+
+    /**
      * Drawn width from the road's real size: OSM lanes × 3.2 m (+ edges) when known, else a typical width for
      * its class; one carriageway of a divided road (one-way major road without lane data) is about half.
      */
     private fun roadWidth(w: Way, mpp: Double): Float {
         val rc = w.roadClass
-        if (w.pedestrian) return roadWidth(RoadClass.RESIDENTIAL, mpp)
+        if (streetLike(w)) return roadWidth(RoadClass.RESIDENTIAL, mpp)
         if (w.lanes > 0 && rc != RoadClass.PATH) {
             val metres = w.lanes * 3.2 + 1.2
             val minPx = if (rc == RoadClass.SERVICE) 2f else if (clear) 3.5f else 2.5f
