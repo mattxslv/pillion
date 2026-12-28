@@ -1784,6 +1784,10 @@ class PhoneNav {
         renderer!!.satellite = false
         renderer!!.fullScreen = layout == "full"
         renderer!!.tripInDashBar = nowMs - autoBarAt < 3000
+        // Prefs "barMode": "trip" (default: turn card top right, trip line in the dash's bar) or "turn" (the next
+        // turn in the dash's bar at any distance and no turn card: more map at the top).
+        turnBarMode = Prefs.get("barMode") == "turn"
+        renderer!!.hideTurnCard = turnBarMode
         renderer!!.destinationLabel = if (target != null) targetName.substringBefore(",") else ""
         steerDetail(nowMs)
         renderer!!.detail = mapDetail
@@ -2094,6 +2098,7 @@ class PhoneNav {
     /** false (default): on a trip the bar shows time / distance / arrival (the turn card already shows the next
      *  turn; owner 2026-12-28: the turn in the bar only repeated the card); true: also the next turn. */
     var showTurnsInBar = false
+    private var turnBarMode = false
 
     private var freeStreetAt = 0.0
     private var freeStreetName = ""
@@ -2186,7 +2191,7 @@ class PhoneNav {
         val d = s.distanceToNextM
         val (dv, du) = NavInfoPayloads.formatDistance(d)
         val dist = if (du == "m") "${dv.toInt()} m" else "$dv km"
-        if (showTurnsInBar && m != null && d < 800) {
+        if (m != null && (turnBarMode || (showTurnsInBar && d < 800))) {
             val arrow = stripArrow(m.type)
             val what = if (m.type.isArrival) "Arrive" else m.type.label
             val head = (if (arrow != null) "$arrow " else "") + (if (d < 15) "$what now" else "$what in $dist")

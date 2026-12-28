@@ -35,6 +35,7 @@
 <div class="row" style="margin-top:8px">
  Look <select id="theme"><option value="day">Day</option><option value="night">Night</option></select>
  <label><input type="checkbox" id="tilt"> 3D</label>
+ Turn shown <select id="barmode"><option value="trip">Card top right, trip in the bar</option><option value="turn">In the bar, no card</option></select>
  <label><input type="checkbox" id="traffic" checked> Sample traffic (orange / red on the route)</label>
  <label><input type="checkbox" id="dashframe" checked> Show the dash's own bar and +/- buttons</label>
 </div>
@@ -92,6 +93,7 @@ function start(sc) {
   stop(); fixes = []; $('log').textContent = '';
   // The dash remembers 3D / zoom (Prefs "view", localStorage here): auto zoom, and 3D as ticked.
   localStorage.setItem('wpPref.view', ($('tilt').checked ? '3D' : '2D') + ' 0');
+  localStorage.setItem('wpPref.barMode', $('barmode').value);
   const nav = newNav(); nav.theme = $('theme').value;
   // Google-style traffic on the test route (the real thing comes with Google routing): slow, then jammed.
   if ($('traffic').checked) nav.testTraffic = 'slow:300-900,jam:900-1500,slow:4200-5000';

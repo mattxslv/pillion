@@ -461,6 +461,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
     //  - never closer than 0.72 m/px (street detail) nor further than 3.2 m/px (roads stay readable);
     //  - no zoom change while the rider is turning; small changes (< 8 %) are ignored; zooming in is quicker than out.
     private var speedEma = Double.NaN
+    /** No turn card (the next turn is in the dash's bar instead, PhoneNav "barMode" = "turn"). */
+    var hideTurnCard = false
     /** Small road-name pill above the dash's bar while guiding (off). */
     var showRoadPill = false
     /** Close to a fork / ramp / flyover (closer zoom allowed there). */
@@ -592,6 +594,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         )
         cardLeft = 0f
         if (fullScreen && s.route == null) { cardRight = 0f; cardBottom = 0f }
+        else if (fullScreen && hideTurnCard) { cardRight = 0f; cardBottom = 0f }
         else if (fullScreen) {
             cardLeft = c.width - turnCardW - 12f; cardRight = c.width.toFloat()
             cardBottom = if (s.followingManeuver != null) 80f else 56f
@@ -857,6 +860,8 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             nameLines.forEachIndexed { i, l -> hText(c, l, tx, 48f + 19f * i, 17f, ink(t), true, t) }
             onCard = false
             pill(c, w, h - dashBarH, t, listOf(distText(r.length) to t.barText, " trip \u00b7 ${clock.clock}" to t.barSubText))
+        } else if (r != null && m != null && hideTurnCard) {
+            // The next turn is in the dash's own bar: no card over the map.
         } else if (r != null && m != null) {
             // Next turn, top-right, always the same small size (a long street name is shortened with dots
             // instead of widening the card into the middle of the map, where the road ahead is).
