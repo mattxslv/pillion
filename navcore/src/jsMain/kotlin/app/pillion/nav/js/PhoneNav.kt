@@ -1529,8 +1529,10 @@ class PhoneNav {
             val pts = Online.decodePolyline(r0.polyline.encodedPolyline as String, 1e5)
             Online.parseGoogle(r0, pts.last())
         } else if (routeText.isBlank()) baseRoute!! else ValhallaFixture.parse(routeText)
-        route.liveFromAlong = if (durationS > 0) 0.0 else -1.0
-        route.liveRemainingS = durationS
+        // A saved Google route keeps Google's own time (the test's guess is for the offline fixture only).
+        val dur = if (testGoogleJson.isNotBlank()) (route.durationS ?: durationS) else durationS
+        route.liveFromAlong = if (dur > 0) 0.0 else -1.0
+        route.liveRemainingS = dur
         // Ride tests / dash pictures: Google-style traffic on the test route, "slow:2000-2600,jam:2600-3000" (metres).
         if (testTraffic.isNotBlank()) {
             val cum = route.polyline.cumulative
