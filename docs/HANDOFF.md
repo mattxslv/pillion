@@ -163,7 +163,8 @@ Session checkpoint 2026-12-28 ~15:30 (owner left to road-test):
   `app.waypoint.GKP47A7AWL` and the App Group to `group.app.waypoint.GKP47A7AWL` without `ALTAppGroups`, and the
   named-pasteboard fallback (ShareInbox) did not work either (phone syslog: extension ran, app logged no request).
   Fixes: AppGroup.renamedGroup (998d528) and the share text in `waypointnav://share?t=` when there is no App Group
-  (122f336). Both untested on the phone. IPA build for 122f336: run 52246711174 (publish it if it passed).
+  (122f336). Both untested on the phone. Published: release `waypoint-test-2026-12-21` now holds the 122f336
+  IPA (CI run 52248943392, tag `road-test-122f336`, checked: no .mobileprovision/.p12, no Google key).
 - Phone traffic colours (Swift part in HomeMap.swift / GoogleHomeMap.swift) were pushed with [skip ci] so the
   122f336 build was not restarted: the Swift side is NOT compiled yet and not in any IPA. Next push without
   [skip ci] builds it. The navcore side (dash traffic removed, overlay "traffic") is live via the script update.
@@ -175,6 +176,10 @@ Session checkpoint 2026-12-28 ~15:30 (owner left to road-test):
 
 ## 7. Next steps
 
+0. Resume here (2026-12-28 evening): ask the owner how the road test went (share from Google Maps on 122f336,
+   faster-route toast "Press + twice" on the dash). Then push a commit without [skip ci] (or dispatch the IPA
+   workflow on the branch) to compile the phone traffic Swift code; fix any compile errors; publish.
+   Google map tiles on the dash (Map Tiles API) is NOT started and needs the owner's explicit OK (paid past free tier).
 1. Owner installs the latest IPA (Sideloadly) and reports bugs with screenshots; fix in Swift (and in
    `home.html` if it is a design change), push, wait for CI, publish.
 2. Look at every `ui-tour-*` screenshot after each Swift change (`gh run download <id> -n ui-tour-<os>`).
