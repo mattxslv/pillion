@@ -69,8 +69,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         m.isPitchEnabled = true             // two-finger swipe up / down tilts the map (3-D)
         m.compassView.isHidden = true
         m.logoView.isHidden = true
-        m.attributionButtonPosition = .bottomLeft
-        m.attributionButtonMargins = CGPoint(x: 10, y: sheetHeight + 8)
+        m.attributionButton.isHidden = true      // credits stay in Settings > About
         if let f = NativeNavSession.savedFix() { m.setCenter(f.coordinate, zoomLevel: 15, animated: false) }
         else { m.setCenter(CLLocationCoordinate2D(latitude: 14.6518, longitude: 121.0493), zoomLevel: 14, animated: false) }
         // our tap (after the map's own double tap) and long press
@@ -111,10 +110,9 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         m.styleURL = d ? Self.nightStyle : Self.dayStyle
     }
 
-    /// The bottom sheet's height: the map credit stays just above it.
+    /// The bottom sheet's height (map padding when fitting and centring).
     func setSheetHeight(_ h: CGFloat) {
         sheetHeight = h
-        map?.attributionButtonMargins = CGPoint(x: 10, y: (model.navMode ? 96 : h + 8))
     }
 
     func retryIfFailed() {
@@ -654,7 +652,6 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         m.showsUserLocation = false
         navPitch = 0; navZoom = 17; navAdjusting = false; navResumeGlide = false    // every trip starts flat (2-D)
         if let l = model.live { navTo = (l.lat, l.lon, l.heading >= 0 ? l.heading : 0, CACurrentMediaTime()); navFrom = nil }
-        m.attributionButtonMargins = CGPoint(x: 10, y: 96)
         glide(1.4)
     }
     private func leaveNav() {
@@ -664,7 +661,6 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         shapeSource("wp-me")?.shape = nil; shapeSource("wp-street")?.shape = nil; shapeSource("wp-done")?.shape = nil
         m.showsUserLocation = true
         m.showsUserHeadingIndicator = true
-        m.attributionButtonMargins = CGPoint(x: 10, y: sheetHeight + 8)
         if let c = model.riderCoord {
             let cam = MLNMapCamera(lookingAtCenter: c, altitude: MLNAltitudeForZoomLevel(15, 0, c.latitude, m.bounds.size), pitch: 0, heading: 0)
             m.setCamera(cam, withDuration: 0.9, animationTimingFunction: CAMediaTimingFunction(name: .easeInEaseOut))
