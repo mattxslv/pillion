@@ -729,7 +729,10 @@ const fmtMin = m => m < 60 ? m + ' min' : Math.floor(m / 60) + ' hr' + (m % 60 ?
 function pickRoute(i) { nav.chooseRoute(i); slow(); }
 // The trip card shows "Finding routes…" right away (Directions, Home / Work, a saved place without a position);
 // it ends when a NEW route version is there, after 25 s, or when the place can't be found (HomeModel.startPending).
-function startPending(name) { pendingTrip = { name, t: Date.now(), fromV: overlayVNow }; }
+function startPending(name) {
+  let req = null; try { req = (JSON.parse(nav.destinationInfo() || 'null') || {}).reqId || null; } catch (e) {}
+  pendingTrip = { name, t: Date.now(), fromV: overlayVNow, fromReq: req };
+}
 // The rider's position (the app: the GPS fix; here the script's position, else the preview field), or null.
 function riderCoord() { const p = me.getLngLat(); return p && isFinite(p.lat) && isFinite(p.lng) ? { lat: p.lat, lon: p.lng } : null; }
 function kmFrom(lat, lon) { const r = riderCoord(); return r ? haversine(r.lat, r.lon, lat, lon) : -1; }
@@ -780,6 +783,8 @@ function slow() {
   // After ✕ the destination stays "confirmed" in the script, but without a route there is nothing to show.
   const st0 = inf.state;
   if (pendingTrip && ((routeActive && o.v !== pendingTrip.fromV) || Date.now() - pendingTrip.t > 25000 || st0 === 'unresolved' || st0 === 'error')) pendingTrip = null;
+  // a text Home / Work or a chain: the new request asks the rider to choose (show the choices, not the skeleton)
+  if (pendingTrip && ['needs_choice', 'needs_confirmation', 'choosing'].includes(st0) && (inf.reqId || null) !== pendingTrip.fromReq) pendingTrip = null;
   const has = (!!st0 && st0 !== 'idle' && (routeActive || ['resolving', 'needs_choice', 'needs_confirmation', 'choosing', 'unresolved', 'error'].includes(st0))) || !!pendingTrip;
   const wasShown = tripVisible;
   tripVisible = has;

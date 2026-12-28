@@ -93,6 +93,7 @@ final class HomeModel: ObservableObject {
     @Published var pendingTrip: String?         // name while the route is being computed (after Directions)
     private var pendingAt = Date.distantPast
     private var pendingFromVersion = -2
+    private var pendingFromReq: String?
     private var overlayVersion = -1
     @Published var routeActive = false
     @Published var routeChoice = false
@@ -263,6 +264,7 @@ final class HomeModel: ObservableObject {
     }
     private func startPending(_ name: String) {
         pendingTrip = name; pendingAt = Date(); pendingFromVersion = overlayVersion
+        pendingFromReq = DestinationController.shared.info?.reqId
         let at = pendingAt
         DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in
             if let self = self, self.pendingAt == at { self.pendingTrip = nil }
@@ -362,8 +364,13 @@ final class HomeModel: ObservableObject {
         if routeInfos != infos { routeInfos = infos }
         overlayVersion = version
         if pendingTrip != nil && ((active && version != pendingFromVersion) || Date().timeIntervalSince(pendingAt) > 25) { pendingTrip = nil }
-        let st = DestinationController.shared.info?.state ?? ""
+        let info = DestinationController.shared.info
+        let st = info?.state ?? ""
         if pendingTrip != nil && (st == "unresolved" || st == "error") { pendingTrip = nil }
+        // A text Home / Work or a chain: the new request asks the rider to choose (the card shows the choices
+        // right away instead of the skeleton until the 25 s limit).
+        let choosing = st == "needs_choice" || st == "needs_confirmation" || st == "choosing"
+        if pendingTrip != nil && choosing && info?.reqId != pendingFromReq { pendingTrip = nil }
     }
     func liveUpdated(_ json: String) {
         guard let d = json.data(using: .utf8), let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return }
