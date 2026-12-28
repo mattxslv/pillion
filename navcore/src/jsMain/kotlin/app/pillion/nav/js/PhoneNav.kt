@@ -2200,7 +2200,18 @@ class PhoneNav {
         // A plain "continue" (the road only changes its name) is no instruction: the bar names the next real turn
         // instead (owner 2026-12-28: "Continue in 860 m" counting down on a straight road was too much). Level
         // hints ("Take the flyover") are kept: they are a choice.
-        fun real(x: app.pillion.nav.route.Maneuver) = x.type != app.pillion.nav.route.ManeuverType.CONTINUE || x.levelHint != null
+        // Likewise a "keep left / right" that only stays on the road you are on (EDSA's forks at every flyover) is
+        // said when it is close (under 300 m, to pick the side), not counted down from kilometres away: until then
+        // the bar names the next real turn (owner 2026-12-28: "Keep left in 1 km", then again "in 1.5 km").
+        val keepTypes = setOf(app.pillion.nav.route.ManeuverType.KEEP_LEFT, app.pillion.nav.route.ManeuverType.KEEP_RIGHT,
+            app.pillion.nav.route.ManeuverType.SLIGHT_LEFT, app.pillion.nav.route.ManeuverType.SLIGHT_RIGHT)
+        // Flyover / underpass forks on the same road are said from 500 m (enough to change lanes), with what they are.
+        fun real(x: app.pillion.nav.route.Maneuver): Boolean {
+            if (x.type == app.pillion.nav.route.ManeuverType.CONTINUE && x.levelHint == null) return false
+            val sameRoad = (x.type in keepTypes || x.type == app.pillion.nav.route.ManeuverType.CONTINUE) &&
+                (x.street == x.levelHint || (x.street.isNotBlank() && x.street.equals(s.currentStreet, ignoreCase = true)))
+            return !sameRoad || x.along - s.along < (if (x.levelHint != null) 500.0 else 300.0)
+        }
         val m0 = s.nextManeuver
         val m = if (m0 == null || real(m0)) m0 else s.route?.maneuvers?.firstOrNull { it.along > s.along + 1.0 && real(it) } ?: m0
         val skipped = m !== m0
@@ -2216,7 +2227,12 @@ class PhoneNav {
         val dist = barDist(d)
         if (m != null && (turnBarMode || (showTurnsInBar && d < 800))) {
             val arrow = if (turnBarMode) null else stripArrow(m.type)
-            val what = if (m.type.isArrival) "Arrive" else if (m.levelHint != null && m.type == app.pillion.nav.route.ManeuverType.CONTINUE) m.levelHint!! else m.type.label
+            // A flyover / underpass fork says what it is: "Flyover: keep left", "Take the underpass".
+            val lvl = m.levelHint?.let { h -> when (h) { app.pillion.nav.guidance.RouteLevels.FLYOVER -> "Flyover"; app.pillion.nav.guidance.RouteLevels.UNDERPASS -> "Underpass"; else -> "Ground level" } }
+            val what = if (m.type.isArrival) "Arrive"
+                else if (m.levelHint != null && m.type == app.pillion.nav.route.ManeuverType.CONTINUE) m.levelHint!!
+                else if (lvl != null && m.type in keepTypes) "$lvl: ${m.type.label.lowercase()}"
+                else m.type.label
             val head = (if (arrow != null) "$arrow " else "") + (if (d < 15) "$what now" else "$what in $dist")
             fun fits(t: String) = t.encodeToByteArray().size <= 30
             val f = if (skipped) null else s.followingManeuver
