@@ -104,7 +104,7 @@ final class ShareViewController: UIViewController {
             }
             CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
                                                  CFNotificationName(Self.darwinName as CFString), nil, nil, true)
-            close("Saved to Waypoint \u{2713}\nOpen Waypoint to see it on the map", after: 1.4)
+            close("Sent to Waypoint \u{2713}\nOpen Waypoint to see the place", after: 1.4)
             return
         }
         do {
@@ -116,7 +116,7 @@ final class ShareViewController: UIViewController {
         // Saved first, then the nudge: a running app reads the file the moment it gets this.
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
                                              CFNotificationName(Self.darwinName as CFString), nil, nil, true)
-        close("Saved to Waypoint \u{2713}\nOpen Waypoint to see it on the map", after: 1.4)
+        close("Sent to Waypoint \u{2713}\nOpen Waypoint to see the place", after: 1.4)
     }
 
     /// Shows [msg], then closes the share sheet (the request is already on disk by then).
