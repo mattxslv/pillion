@@ -43,11 +43,11 @@ POI_GROUPS = [
     ("lodging", ["lodging"], "#C2185B", "#FF9DBE"),
     ("fuel", ["fuel"], "#3B5BDB", "#9DB6FF"),
     ("car", ["car", "bicycle", "motorcycle"], "#3B5BDB", "#9DB6FF"),
-    ("education", ["school", "college", "university", "library", "kindergarten"], "#5F6368", "#C9D1DB"),
-    ("worship", ["place_of_worship"], "#5F6368", "#C9D1DB"),
+    ("education", ["school", "college", "university", "library", "kindergarten"], "#3B5BDB", "#9DB6FF"),
+    ("worship", ["place_of_worship"], "#3B5BDB", "#9DB6FF"),
     ("park", ["park", "playground", "garden", "zoo", "pitch", "stadium", "golf", "swimming", "campsite", "dog_park", "sports"], "#188038", "#8FE0A6"),
     ("fun", ["cinema", "theatre", "museum", "art_gallery", "attraction", "music", "castle", "monument", "entertainment"], "#0B8A9B", "#7FE3F0"),
-    ("civic", ["town_hall", "police", "fire_station", "post", "prison", "embassy"], "#5F6368", "#C9D1DB"),
+    ("civic", ["town_hall", "police", "fire_station", "post", "prison", "embassy"], "#3B5BDB", "#9DB6FF"),
 ]
 
 
@@ -59,7 +59,7 @@ def poi_layout(l, night):
         img += [classes, "wp-poi-" + g]
         col += [classes, night_c if night else day_c]
     img.append("wp-poi-other")
-    col.append("#C9D1DB" if night else "#5F6368")
+    col.append("#9DB6FF" if night else "#3B5BDB")
     lay["icon-image"] = img
     lay["icon-anchor"] = "center"
     lay.pop("text-anchor", None)

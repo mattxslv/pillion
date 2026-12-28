@@ -1000,8 +1000,8 @@ function makePin(icon, sel) {
 // Place pins of our map style ("wp-poi-<group>", tools/mapstyle/make_style.py), like HomeMap.poiPin in the app.
 const POI_GROUPS = { food: ['restaurant', '#F57C00'], cafe: ['local_cafe', '#F57C00'], shop: ['shopping_bag', '#4A7BE8'],
   bank: ['payments', '#7C80C9'], health: ['local_hospital', '#E8453C'], lodging: ['hotel', '#E8457C'], fuel: ['local_gas_station', '#4A7BE8'],
-  car: ['directions_car', '#4A7BE8'], education: ['school', '#7A8089'], worship: ['church', '#7A8089'], park: ['park', '#34A853'],
-  fun: ['theater_comedy', '#12B5CB'], civic: ['account_balance', '#7A8089'], other: ['location_on', '#7A8089'] };
+  car: ['directions_car', '#4A7BE8'], education: ['school', '#4A7BE8'], worship: ['church', '#4A7BE8'], park: ['park', '#34A853'],
+  fun: ['theater_comedy', '#12B5CB'], civic: ['account_balance', '#4A7BE8'], other: ['location_on', '#4A7BE8'] };
 function teardrop(id, icon, color, k) {
   if (map.hasImage(id)) return id;
   const pr = 2, r = 10 * k, tip = 5.5 * k, w = 2 * r + 4, h = 2 * (r + tip + 2), cx = w / 2, cy = h / 2;

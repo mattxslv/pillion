@@ -287,9 +287,9 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
     static let poiGroups: [String: (symbol: String, color: UInt32)] = [
         "food": ("fork.knife", 0xF57C00), "cafe": ("cup.and.saucer.fill", 0xF57C00), "shop": ("bag.fill", 0x4A7BE8),
         "bank": ("banknote.fill", 0x7C80C9), "health": ("cross.fill", 0xE8453C), "lodging": ("bed.double.fill", 0xE8457C),
-        "fuel": ("fuelpump.fill", 0x4A7BE8), "car": ("car.fill", 0x4A7BE8), "education": ("graduationcap.fill", 0x7A8089),
-        "worship": ("building.columns.fill", 0x7A8089), "park": ("leaf.fill", 0x34A853), "fun": ("theatermasks.fill", 0x12B5CB),
-        "civic": ("building.2.fill", 0x7A8089), "other": ("mappin", 0x7A8089),
+        "fuel": ("fuelpump.fill", 0x4A7BE8), "car": ("car.fill", 0x4A7BE8), "education": ("graduationcap.fill", 0x4A7BE8),
+        "worship": ("building.columns.fill", 0x4A7BE8), "park": ("leaf.fill", 0x34A853), "fun": ("theatermasks.fill", 0x12B5CB),
+        "civic": ("building.2.fill", 0x4A7BE8), "other": ("mappin", 0x4A7BE8),
     ]
 
     func mapViewDidFailLoadingMap(_ mapView: MLNMapView, withError error: Error) {
