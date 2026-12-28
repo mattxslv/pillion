@@ -511,12 +511,23 @@ class PhoneNav {
         navigateDirectSearch(q, Double.NaN, Double.NaN, demo != null || simulateOnline)
     }
 
-    fun stopNavigation() {
+    fun stopNavigation() = endNavigation("Navigation stopped")
+
+    /** Arrived: after [ARRIVED_HOLD_MS] on the "Arrived" screen the dash goes back to the live map (free ride). */
+    private val ARRIVED_HOLD_MS = 8000.0
+    private var arrivedAt = -1.0
+    private fun checkArrived(s: NavState, nowMs: Double) {
+        if (s.status != NavStatus.ARRIVED || target == null) { arrivedAt = -1.0; return }
+        if (arrivedAt < 0) { arrivedAt = nowMs; return }
+        if (nowMs - arrivedAt >= ARRIVED_HOLD_MS) { arrivedAt = -1.0; endNavigation("Arrived") }
+    }
+
+    private fun endNavigation(toast: String) {
         dest?.let { r -> if (r.state != "idle") { r.state = "idle"; r.clearError(); busy(null); shareChoices = "" } }
         afterFix = null
         target = null; preview = null; viaPoints = ArrayList()
-        say("navigation stopped")
-        renderer?.showToast("Navigation stopped")
+        say(if (toast == "Arrived") "arrived: live map" else "navigation stopped")
+        renderer?.showToast(toast)
         freeRide()
     }
 
@@ -744,6 +755,21 @@ class PhoneNav {
             if (link == null && final != null && final != url) NavHost.log("nav: share: link format not recognised")
             // Most specific first: the shared name + address, the link's "name, address", the name alone.
             val shared = cleanLines.joinToString(", ")
+            // A Google link with no position (the iPhone's "?q=<name, address>&ftid="): ask Google where that place
+            // is, so the pin lands where Google Maps shows it, with no open-data search and no "Is this the place?".
+            // Falls back to the open-data search when there is no key or Google has no answer.
+            val googleText = if (linkText.length > shared.length) linkText else shared
+            val from = near ?: lastPos
+            if (link?.provider == MapLinks.Provider.GOOGLE && !r.googleTried && from != null && meaningful(googleText) && Online.hasGoogleKey()) {
+                r.googleTried = true
+                say("asking Google for \"${name.take(40)}\"…")
+                Online.googlePlace(from, googleText) { gp, why ->
+                    if (dest !== r) return@googlePlace
+                    if (gp != null) { NavHost.log("nav: share: Google's position"); resolvedPoint(r, gp, name.ifEmpty { googleText.substringBefore(",") }, lat, lon) }
+                    else { NavHost.log("nav: share: Google lookup failed ($why): open-data search"); handle(resolved) }
+                }
+                return
+            }
             // The link's "Name, address" (Google ?q=) is more specific than a share text holding only the name.
             val first = if (linkText.length > shared.length && linkText.lowercase().contains(name.lowercase())) listOf(linkText, shared)
                 else listOf(shared, linkText)
@@ -1324,7 +1350,7 @@ class PhoneNav {
                 preview = routes; previewSel = 0; previewFrom = from; previewQuery = query.trim(); previewTarget = pos; previewArrival = arrival
                 previewDeadline = Date.now() + 10_000
                 warnSnap(routes[0], pos, arrival, onCheck)
-                say("${routes.size} route${if (routes.size > 1) "s" else ""} to ${targetName.substringBefore(",")} — choose, then Go / Start")
+                say("${routes.size} route${if (routes.size > 1) "s" else ""} to ${targetName.substringBefore(",")}: choose, then Go / Start")
             }
         }
     }
@@ -1380,7 +1406,7 @@ class PhoneNav {
             startOfflineCorridor(route)
             say("navigating: $km km to $targetName (offline map)"); return
         }
-        say("${if (firstStart) "route" else "rerouted"}: $km km to $targetName — downloading map…")
+        say("${if (firstStart) "route" else "rerouted"}: $km km to $targetName, downloading map…")
         // Roads 800 m either side: the auto zoom shows up to about 770 m to each side when it zooms out for a
         // turn ahead (300 m left the edges of the picture empty). Parks and water stay at 300 m (smaller answer).
         Online.corridor(route, 800, 300) { net, msg ->
@@ -1478,7 +1504,7 @@ class PhoneNav {
     fun startLive() {
         parked = false
         target = null; preview = null
-        freeRide(); say("map only — set a destination to navigate")
+        freeRide(); say("map only: set a destination to navigate")
     }
 
     /** Simulated ride along the test route with NO guidance (map-only demo for parked tests). */
@@ -1688,6 +1714,7 @@ class PhoneNav {
                 headingDeg = if (shownHead.isNaN()) s0.headingDeg else shownHead)
         } else { shownHead = Double.NaN; s0 }
         lastState = s
+        checkArrived(s, nowMs)
         checkFaster(s)
         lastPos?.let { if (!ensureOfflineMap(it) && s.route == null) ensureAreaMap(it) }
         // Index the next map area a slice per frame (same budget as reading it); the current one stays on screen.

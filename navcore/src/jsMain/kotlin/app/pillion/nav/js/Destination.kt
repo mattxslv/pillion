@@ -23,6 +23,8 @@ import app.pillion.nav.search.Reason
  */
 class DestRequest(val reqId: String, val text: String, val source: String) {
     var state = "resolving"
+    /** A Google link with no position was already looked up at Google (Online.googlePlace). */
+    var googleTried = false
     var errorCode: String? = null
     var errorMessage = ""
     var queryName = ""

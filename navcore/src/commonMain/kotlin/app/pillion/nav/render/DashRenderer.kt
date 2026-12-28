@@ -1566,7 +1566,7 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
         // Status banner on top of the map.
         val banner = when (sc.status) {
             NavStatus.GPS_LOST -> "GPS signal lost"
-            NavStatus.OFF_ROUTE -> "Off route — recalculating"
+            NavStatus.OFF_ROUTE -> "Recalculating…"
             NavStatus.REROUTING -> "Recalculating…"
             else -> null
         }

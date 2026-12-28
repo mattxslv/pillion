@@ -48,6 +48,8 @@ data class NavState(
 data class NavConfig(
     val offRouteMinM: Double = 35.0,
     val offRouteFixes: Int = 3,
+    /** ...and off for at least this long (one bad patch of GPS under a flyover is not a missed turn). */
+    val offRouteMinMs: Long = 6000,
     val wrongWayDeg: Double = 120.0,
     val rerouteCooldownMs: Long = 4000,
     val arriveM: Double = 20.0,
@@ -77,6 +79,10 @@ class NavigationSession(
     private var along = 0.0
     private var lastFix: GpsFix? = null
     private var offCount = 0
+    private var offSinceMs = 0L
+    /** Last position matched from a real fix; [along] may run ahead of it by dead reckoning (see [tick]). */
+    private var matchedAlong = 0.0
+    private var deadReckoned = false
     private var lastOffset = 0.0
     private var lastRerouteMs = Long.MIN_VALUE / 2
     private var rerouteCount = 0
@@ -103,7 +109,7 @@ class NavigationSession(
     fun start(route: Route) {
         this.route = route
         destination = route.destination
-        along = 0.0; offCount = 0; arrived = false; lastOffset = 0.0; shownAlong = 0.0
+        along = 0.0; offCount = 0; arrived = false; lastOffset = 0.0; shownAlong = 0.0; matchedAlong = 0.0; deadReckoned = false
         event("route started (${route.source}, ${(route.length / 100).toInt() / 10.0} km, ${route.maneuvers.size} maneuvers)")
     }
 
@@ -111,12 +117,17 @@ class NavigationSession(
         route = null; destination = null; tripStartMs = -1L; tripM = 0.0; event("navigation stopped")
     }
 
-    /** Remaining time: the route's estimate, then more and more the rider's own pace (up to 75 % after 20 min). */
+    /**
+     * Remaining time: the route's estimate, then more and more the rider's own pace (up to 60 % after 20 min;
+     * up to 35 % on a Google route, whose time already includes live traffic). The pace clock starts when the
+     * rider first moves, so waiting before setting off does not make the arrival time late.
+     */
     fun blendedRemainingS(routeS: Double, remainingM: Double, nowMs: Long): Double {
         val elapsedS = if (tripStartMs < 0) 0.0 else (nowMs - tripStartMs) / 1000.0
         if (elapsedS < 180 || tripM < 800) return routeS
         val pace = max(tripM / elapsedS, 1.5)                    // m/s, stops included
-        val w = min(0.75, elapsedS / 1600.0)
+        val cap = if (route?.source == "google") 0.35 else 0.6
+        val w = min(cap, elapsedS / 2000.0)
         return routeS * (1 - w) + remainingM / pace * w
     }
 
@@ -132,7 +143,7 @@ class NavigationSession(
         yawRate = if (prev?.headingDeg != null && fix.headingDeg != null && dts in 0.2..3.0 && fix.speedMps > 2 && prev.speedMps > 2)
             (yawRate + (Geo.angleDiff(prev.headingDeg, fix.headingDeg) / dts).coerceIn(-70.0, 70.0)) / 2 else 0.0
         val r = route ?: return
-        if (tripStartMs < 0) tripStartMs = fix.timeMs
+        if (tripStartMs < 0) { if (fix.speedMps > 2.0) tripStartMs = fix.timeMs }
         else if (prev != null && fix.accuracyM < 30) {
             // Distance ridden, ignoring GPS jumps faster than 200 km/h.
             val d = Geo.distance(prev.position, fix.position)
@@ -143,18 +154,27 @@ class NavigationSession(
         val dt = if (prev != null) (fix.timeMs - prev.timeMs).coerceIn(0, 10_000) / 1000.0 else 1.0
         // Monotonic search window: a bit behind (GPS jitter) to plausibly far ahead.
         val ahead = 60.0 + max(fix.speedMps, 15.0) * max(dt, 1.0) * 3
-        val proj = r.polyline.project(fix.position, along - 40.0, along + ahead)
+        // After dead reckoning (no fixes for a while) [along] may be ahead of the rider: search from the last
+        // real match so the rider is not "off route" behind the search window.
+        val from = (if (deadReckoned) min(along, matchedAlong) else along) - 40.0
+        val heading = fix.headingDeg
+        val moving = heading != null && fix.speedMps > 3.0
+        val proj = r.polyline.project(fix.position, from, along + ahead, if (moving) heading else null)
         lastOffset = proj.offset
         val routeBearing = r.polyline.bearingAt(proj.along)
-        val wrongWay = fix.headingDeg != null && fix.speedMps > 3.0 &&
-            abs(Geo.angleDiff(routeBearing, fix.headingDeg)) > config.wrongWayDeg
+        // Near a turn the route line bends sharply and the GPS course lags the real heading.
+        val nearTurn = r.maneuvers.any { abs(it.along - proj.along) < 30.0 }
+        val wrongWay = moving && !nearTurn && abs(Geo.angleDiff(routeBearing, heading!!)) > config.wrongWayDeg
         val threshold = max(config.offRouteMinM, fix.accuracyM * 1.5)
         if (proj.offset > threshold || wrongWay) {
+            if (offCount == 0) offSinceMs = fix.timeMs
             offCount++
-            if (offCount >= config.offRouteFixes) tryReroute(fix, if (wrongWay) "wrong direction" else "off route ${proj.offset.toInt()} m")
+            if (offCount >= config.offRouteFixes && fix.timeMs - offSinceMs >= config.offRouteMinMs)
+                tryReroute(fix, if (wrongWay) "wrong direction" else "off route ${proj.offset.toInt()} m")
         } else {
             offCount = 0
-            along = max(along, proj.along)
+            along = if (deadReckoned) proj.along else max(along, proj.along)
+            matchedAlong = along; deadReckoned = false
             if (r.length - along <= config.arriveM) {
                 arrived = true; event("arrived")
             }
@@ -166,9 +186,14 @@ class NavigationSession(
         val f = lastFix ?: return
         val r = route ?: return
         val age = nowMs - f.timeMs
-        if (age > config.gpsTimeoutMs && age < config.deadReckonMaxMs && !arrived && offCount == 0) {
+        // Only when it was really moving: slowing for a light the last fix still has some speed, and the phone
+        // sends few fixes standing still, so the arrow would run on ahead.
+        if (age > config.gpsTimeoutMs && age < config.deadReckonMaxMs && !arrived && offCount == 0 && f.speedMps > 4.0) {
             val dt = (nowMs - max(lastTick, f.timeMs)) / 1000.0
-            if (dt > 0) along = (along + f.speedMps * dt).coerceAtMost(r.length)
+            if (dt > 0) {
+                if (!deadReckoned) { matchedAlong = along; deadReckoned = true }
+                along = (along + f.speedMps * dt).coerceAtMost(r.length)
+            }
         }
         lastTick = max(lastTick, nowMs)
     }
@@ -180,9 +205,16 @@ class NavigationSession(
         event("$why — rerouting")
         val next = router.route(fix.position, dest, fix.headingDeg)
         if (next == null) { event("reroute failed (no route)"); return }
+        // The instant offline answer uses map speed limits (much slower than real riding): give it the old
+        // route's time per metre instead, so the arrival time does not jump until the online route lands.
+        val old = route
+        if (next.source == "offline-graph" && old?.durationS != null && old.length > 0 && next.length > 0) {
+            next.liveFromAlong = 0.0; next.liveRemainingS = old.durationS * next.length / old.length
+        }
         rerouteCount++
         route = next
         along = next.polyline.project(fix.position, 0.0, 200.0).along
+        matchedAlong = along; deadReckoned = false
         shownAlong = along
         offCount = 0
         event("rerouted #$rerouteCount (${next.source}, ${(next.length / 100).toInt() / 10.0} km)")

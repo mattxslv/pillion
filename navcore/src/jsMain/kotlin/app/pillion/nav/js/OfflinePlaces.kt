@@ -151,7 +151,7 @@ object OfflinePlaces {
                 if (m.admin != null) attribution += " · " + ((m.admin.attribution as String?) ?: "Boundaries: NAMRIA, PSA via OCHA COD-AB")
                 meta = "${(m.count as Number).toInt()} places, Overture ${m.release}"
                 val scope = if (m.index != null) "nationwide search" else "search near you only (update the map for nationwide search)"
-                "Places: $meta, $scope — works with no signal"
+                "Places: $meta, $scope, works with no signal"
             }
         }
     }

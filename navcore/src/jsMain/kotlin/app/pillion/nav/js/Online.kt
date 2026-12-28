@@ -317,6 +317,31 @@ object Online {
         googleRoutes(key, from, to, headingDeg, via, cb)
     }
 
+    /**
+     * Google's own position of a shared place whose link has no position (Google Maps on the iPhone shares
+     * `?q=<name, address>&ftid=…`): one Routes API request to [text] as an address, reading only where Google
+     * ends the route. Cheapest Routes tier (DRIVE, no traffic, no options: "Compute Routes Essentials"), counted in
+     * the daily Google requests. cb(null, why) when there is no key, no answer, or the spot is implausibly far.
+     */
+    fun googlePlace(from: LatLng, text: String, cb: (LatLng?, String) -> Unit) {
+        val key = googleKey() ?: run { cb(null, "no Google key"); return }
+        if (googleUsedToday() >= 28) { cb(null, "daily Google requests used up"); return }
+        val body = """{"origin":{"location":{"latLng":{"latitude":${from.lat},"longitude":${from.lon}}}},""" +
+            """"destination":{"address":${JSON.stringify(text)}},"travelMode":"DRIVE","routingPreference":"TRAFFIC_UNAWARE","languageCode":"en"}"""
+        val headers = """{"Content-Type":"application/json","X-Goog-Api-Key":${JSON.stringify(key)},"X-Goog-FieldMask":"routes.legs.endLocation"}"""
+        countGoogleRequest()
+        NavHost.post("https://routes.googleapis.com/directions/v2:computeRoutes", body, headers) { t, code ->
+            if (t == null) { cb(null, "no connection"); return@post }
+            val j = try { JSON.parse<dynamic>(t) } catch (e: Throwable) { null }
+            if (j == null || code != 200) { cb(null, "HTTP $code ${j?.error?.status ?: ""}".trim()); return@post }
+            val ll = try { j.routes[0].legs[0].endLocation.latLng } catch (e: Throwable) { null }
+            if (ll == null || ll == undefined) { cb(null, "no place"); return@post }
+            val p = LatLng((ll.latitude as Number).toDouble(), (ll.longitude as Number).toDouble())
+            if (Geo.distance(from, p) > 300_000) { cb(null, "too far"); return@post }
+            cb(p, "ok")
+        }
+    }
+
     /** Google route requests sent today (phone clock), all kinds: the daily cap is 30 (Cloud console quota). */
     fun googleUsedToday(): Int {
         val parts = (Prefs.get("googleDay") ?: "").split(' ')

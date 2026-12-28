@@ -67,7 +67,7 @@ object OfflineMap {
         cellDeg = (m.cellDeg as? Number)?.toDouble() ?: 0.01
         name = (m.name as? String) ?: "Offline map"
         val mb = ((m.totalBytes as Number).toDouble() / 1e6).toInt()
-        status = "$name on phone ($mb MB, OpenStreetMap ${m.built}) — works with no signal"
+        status = "$name on phone ($mb MB, OpenStreetMap ${m.built}), works with no signal"
         ready = true
         NavHost.log("nav: offline map ready: $status, ${map.size} cells")
         return true
@@ -127,7 +127,7 @@ object OfflineMap {
                 if (!fresh && NavHost.fileSize(local(file)) == size) { have += size; next(i + 1); return }
                 NavHost.download(baseUrl + file, local(file)) { d, bytes, e ->
                     if (!d) { status = "Downloading map ${((have + bytes) / 1e6).toInt()} / ${(total / 1e6).toInt()} MB…"; return@download }
-                    if (e != null) { downloading = false; status = "Download failed ($file): $e — tap Download to resume"; return@download }
+                    if (e != null) { downloading = false; status = "Download failed ($file): $e. Tap Download to resume"; return@download }
                     have += size; next(i + 1)
                 }
             }

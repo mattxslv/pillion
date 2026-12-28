@@ -37,8 +37,11 @@ class Polyline(val points: List<LatLng>, projection: LocalProjection? = null) {
      * Snap [p] to the closest point. [fromAlong]/[toAlong] restrict the search window, which keeps
      * route matching monotonic and stops a snap jumping to a parallel/overlapping stretch.
      */
-    fun project(p: LatLng, fromAlong: Double = 0.0, toAlong: Double = Double.MAX_VALUE): PolylineProjection {
+    fun project(p: LatLng, fromAlong: Double = 0.0, toAlong: Double = Double.MAX_VALUE, headingDeg: Double? = null): PolylineProjection {
         val q = projection.toXY(p)
+        // With a heading: a stretch going the other way (the far side of a U-turn slot, a parallel carriageway)
+        // counts as 30 m further away, so the snap stays on the stretch the rider is actually riding.
+        var bestScore = Double.MAX_VALUE
         var best: PolylineProjection? = null
         var bestD = Double.MAX_VALUE
         for (i in 0 until xy.size - 1) {
@@ -57,12 +60,17 @@ class Polyline(val points: List<LatLng>, projection: LocalProjection? = null) {
             }
             val s = a + ab * t
             val d = (q - s).length()
-            if (d < bestD) {
+            val score = if (headingDeg == null || len2 == 0.0) d else {
+                val segBearing = Geo.normalize(Geo.toDeg(atan2(ab.x, ab.y)))
+                if (kotlin.math.abs(Geo.angleDiff(segBearing, headingDeg)) > 100.0) d + 30.0 else d
+            }
+            if (score < bestScore) {
+                bestScore = score
                 bestD = d
                 best = PolylineProjection(cumulative[i] + segLen * t, d, i, projection.toLatLng(s))
             }
         }
-        return best ?: project(p) // empty window → global search
+        return best ?: project(p, headingDeg = headingDeg) // empty window → global search
     }
 
     private fun segmentAt(along: Double): Int {
