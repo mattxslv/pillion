@@ -208,3 +208,11 @@ Session checkpoint 2026-12-28 ~15:30 (owner left to road-test):
 
 Background docs: `docs/ACCURACY_REPORT.md` (search accuracy work), `docs/SHARE_LIFECYCLE.md`,
 `docs/DESTINATION_MODEL.md`, `docs/SEARCH.md`, `docs/DESK_TEST.md`.
+
+## No waiting on builds (2026-12-28)
+- Owner rule: do not wait for or watch IPA builds. Test in the simulators (`node tools/phonejs/ridetest.js`,
+  `sharetest.js`, `downloadtest.js`, `ride-test.html`), push, and move on.
+- `ios-nativenav-ipa.yml` now checks the IPA (no .mobileprovision/.p12/.cer/.pem, no `AIza…` Google key) and
+  publishes it to release `waypoint-test-2026-12-21` by itself, with notes naming the commit. No manual upload.
+- Put logic in navcore (hot-updated, testable in Node); keep Swift a thin display of script values so most
+  fixes never need a build.

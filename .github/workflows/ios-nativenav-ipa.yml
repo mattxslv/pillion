@@ -15,6 +15,9 @@ concurrency:
   group: ios-ipa2-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write
+
 jobs:
   ipa:
     # Race several runner pools (free on a public repo): each pool alone was often never acquired
@@ -56,3 +59,24 @@ jobs:
           name: waypoint-nativenav-ipa-${{ matrix.os }}
           path: iosApp/Waypoint.ipa
           if-no-files-found: error
+      # Publish without anyone waiting on the build: check the IPA holds no signing files and no Google key,
+      # then put it on the test release (both racing runners build the same commit; the later one just
+      # replaces the file).
+      - name: Check IPA has no secrets
+        run: |
+          set -euo pipefail
+          if unzip -l iosApp/Waypoint.ipa | grep -Eiq '\.(mobileprovision|p12|cer|pem)$'; then echo "signing file in IPA"; exit 1; fi
+          mkdir -p /tmp/ipa && unzip -q -o iosApp/Waypoint.ipa -d /tmp/ipa
+          if grep -rIlE 'AIza[0-9A-Za-z_-]{35}' /tmp/ipa; then echo "Google key in IPA"; exit 1; fi
+          if grep -rlaE 'AIza[0-9A-Za-z_-]{35}' /tmp/ipa; then echo "Google key in IPA binary"; exit 1; fi
+          echo "no signing files, no Google key"
+      - name: Publish to the test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload waypoint-test-2026-12-21 iosApp/Waypoint.ipa --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit waypoint-test-2026-12-21 --repo "$GITHUB_REPOSITORY" --notes "Waypoint test IPA, built automatically by CI from commit ${GITHUB_SHA::7} ($(date -u '+%Y-%m-%d %H:%M UTC'), runner ${{ matrix.os }}).
+
+          Checked by CI: no .mobileprovision/.p12, no Google key in the IPA. Install with Sideloadly.
+          Not tested on the phone or the bike until the owner says so. The navigation script updates itself on launch, so script fixes need no reinstall."
