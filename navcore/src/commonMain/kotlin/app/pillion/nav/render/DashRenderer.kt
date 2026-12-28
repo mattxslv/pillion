@@ -1388,11 +1388,9 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
             var n = 0
             for (k in cachedRouteXY.indices) if (cum[k] <= backAlong && n < bufX.size - 1) { bufX[n] = sx(cachedRouteXY[k]); bufY[n] = sy(cachedRouteXY[k]); n++ }
             bufX[n] = sx(split); bufY[n] = sy(split); n++
-            if (n >= 2) {
-                val tw0 = (11.0 / mpp).toFloat().coerceIn(9f, 18f) + 2f
-                val tw = if (camTilt > 0.02) tw0 * (1.0 + (h - bufY[n - 1]) * 0.5 * (sin(theta) / cos(theta)) / camD).coerceIn(1.0, 2.4).toFloat() else tw0
-                c.polyline(bufX, bufY, n, tw, t.routeTraveled)
-            }
+            // The part already ridden: no wider than the line ahead (owner 2026-12-28: in 3D it was drawn up to
+            // ~45 px under the arrow, bigger than the road ahead). Same width as the route, no perspective growth.
+            if (n >= 2) c.polyline(bufX, bufY, n, (5.5 / mpp).toFloat().coerceIn(7f, 9f), t.routeTraveled)
             // Remaining route in runs of one level: flyovers a little brighter with a light edge, underpasses
             // dimmer, so the line is seen to climb or dive before the ramp.
             val hasLevels = r.levels != null
@@ -1449,22 +1447,29 @@ class DashRenderer(private val network: RoadNetwork?, eager: Boolean = true) {
                         for (i in i0..i1) { bufX[i - i0] = pX[i]; bufY[i - i0] = pY[i] }
                         c.polyline(bufX, bufY, cnt, base, col); return
                     }
-                    for (i in i0..i1) {
-                        // Direction at the vertex: the segment after it (before it at the end).
-                        val j0 = if (i < i1) i else i - 1; val j1 = j0 + 1
-                        var dx = pX[j1] - pX[j0]; var dy = pY[j1] - pY[j0]
-                        val len = sqrt(dx * dx + dy * dy); if (len < 1e-3f) { dx = 0f; dy = -1f } else { dx /= len; dy /= len }
-                        val hw = base * wAt(pY[i]) * 0.5f
-                        val q = i - i0
-                        ex[q] = pX[i] - dy * hw; ey[q] = pY[i] + dx * hw
-                        ex[2 * cnt - 1 - q] = pX[i] + dy * hw; ey[2 * cnt - 1 - q] = pY[i] - dx * hw
+                    // One convex quad per segment (its width at each end from the perspective) and a disc at each
+                    // bend. The old single strip per run used only the next segment's direction at a vertex, so at
+                    // a bend its outline crossed itself and left notches ("teeth") in the line (owner 2026-12-28).
+                    val qx = FloatArray(4); val qy = FloatArray(4)
+                    val W = c.width.toFloat()
+                    for (i in i0 until i1) {
+                        val x0 = pX[i]; val y0 = pY[i]; val x1 = pX[i + 1]; val y1 = pY[i + 1]
+                        if ((x0 < -30f && x1 < -30f) || (x0 > W + 30f && x1 > W + 30f) || (y0 < -30f && y1 < -30f) || (y0 > h + 30f && y1 > h + 30f)) continue
+                        var dx = x1 - x0; var dy = y1 - y0
+                        val len = sqrt(dx * dx + dy * dy); if (len < 1e-3f) continue
+                        dx /= len; dy /= len
+                        val h0 = base * wAt(y0) * 0.5f; val h1 = base * wAt(y1) * 0.5f
+                        qx[0] = x0 - dy * h0; qy[0] = y0 + dx * h0
+                        qx[1] = x1 - dy * h1; qy[1] = y1 + dx * h1
+                        qx[2] = x1 + dy * h1; qy[2] = y1 - dx * h1
+                        qx[3] = x0 + dy * h0; qy[3] = y0 - dx * h0
+                        c.fillPolygon(qx, qy, 4, col)
                     }
-                    c.fillPolygon(ex, ey, 2 * cnt, col)
-                    // Discs where the line bends (the strip's corners leave a wedge there).
                     for (i in i0 + 1 until i1) {
                         val ax = pX[i] - pX[i - 1]; val ay = pY[i] - pY[i - 1]; val bx = pX[i + 1] - pX[i]; val by = pY[i + 1] - pY[i]
                         val cross = ax * by - ay * bx; val dot = ax * bx + ay * by
-                        if (abs(atan2(cross, dot)) > 0.12) c.fillCircle(pX[i], pY[i], base * wAt(pY[i]) * 0.5f, col)
+                        if (abs(atan2(cross, dot)) > 0.03 && pX[i] > -30f && pX[i] < W + 30f && pY[i] > -30f && pY[i] < h + 30f)
+                            c.fillCircle(pX[i], pY[i], base * wAt(pY[i]) * 0.5f, col)
                     }
                 }
                 var i0 = 0
