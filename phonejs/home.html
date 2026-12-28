@@ -182,6 +182,20 @@
           background-size:300% 100%; animation:psk 1.3s ease-in-out infinite; }
  @keyframes psk { from { background-position:100% 0; } to { background-position:0 0; } }
  @media (prefers-reduced-motion: reduce) { .pskel { animation:none; } }
+ /* destination card while the place is looked up: spinner line, shimmer for the name / address, only Cancel */
+ #destcard { position:relative; overflow:hidden; }
+ #destcard .dloadbar { display:none; position:absolute; left:0; right:0; top:0; height:3px; background:color-mix(in srgb, var(--accent) 18%, transparent); overflow:hidden; }
+ #destcard .dloadbar::after { content:''; position:absolute; top:0; bottom:0; width:40%; background:var(--accent); border-radius:3px; animation:dlb 1.1s ease-in-out infinite; }
+ @keyframes dlb { from { left:-40%; } to { left:100%; } }
+ #destcard.loading .dloadbar { display:block; }
+ #destcard.loading #dcap { display:flex !important; align-items:center; gap:8px; color:var(--accent); font-weight:600; }
+ #destcard.loading #dcap .spin { margin:0; }
+ #destcard.loading #dname.ph { display:none; }
+ #destcard #dskel { display:none; }
+ #destcard.loading #dskel { display:block; }
+ #destcard.loading #dcheck, #destcard.loading #dkm { display:none !important; }
+ #destcard.loading #dend { color:var(--text); }
+ @media (prefers-reduced-motion: reduce) { #destcard .dloadbar::after { animation:none; left:30%; } }
  .pskrow { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
  .pskgo { display:flex; align-items:center; justify-content:center; gap:8px; margin-top:12px; height:48px; border-radius:14px;
           background:color-mix(in srgb, var(--accent) 14%, transparent); color:var(--accent); font-size:15px; font-weight:600; }
@@ -408,8 +422,10 @@
     </div>
     <div id="homebody">
     <div class="card" id="destcard" style="display:none">
+     <div class="dloadbar"></div>
      <div class="cap" id="dcap">Destination</div>
      <div class="row"><div class="title" id="dname" style="flex:1"></div><div class="cap" id="dkm"></div></div>
+     <div id="dskel"><span class="pskel dsk1" style="width:62%;height:20px;margin-top:4px"></span><span class="pskel" style="width:40%;height:12px;margin-top:8px"></span></div>
      <div class="banner" id="dbanner" style="display:none"><span class="ms">warning</span> Check destination</div>
      <div class="cap" id="derr" style="display:none;margin-top:6px;color:#d93025;font-size:14px"></div>
      <div class="tripline" id="dtrip" style="display:none"></div>
@@ -1082,7 +1098,8 @@ function pinSharedIfReady(info) {
   const lat = c ? c.lat : info.arrival && info.arrival.lat, lon = c ? c.lon : info.arrival && info.arrival.lon;
   if (lat == null || lon == null) return false;
   sharePinIds.delete(id);
-  const n = c ? (c.name || 'Unnamed place') : '', b = c && c.branch ? c.branch.trim() : '';
+  const ap = !!(c && /^≈/.test(c.name || '')), qn = info.query && info.query.name;
+  const n = c ? (ap ? qn || c.name.replace(/^≈\s*/, '') : c.name || 'Unnamed place') : '', b = c && c.branch && !ap ? c.branch.trim() : '';
   const name = c ? (b && !n.toLowerCase().includes(b.toLowerCase()) ? n + ' – ' + b : n)
     : (info.query && info.query.name) || info.label || (info.query && info.query.raw) || 'Destination';
   nav.cancelDestination(id); pendingTrip = null;
@@ -1167,10 +1184,18 @@ function slow() {
   if (has) {
     const cands = inf.candidates || [], sel = cands.find(c => c.id === inf.selected) || (cands.length === 1 ? cands[0] : null);
     const title = c => c.branch && !c.name.toLowerCase().includes(c.branch.toLowerCase()) ? c.name + ' – ' + c.branch : c.name;
-    $('dname').textContent = pendingTrip && !routeActive ? pendingTrip.name : sel ? title(sel) : (inf.query && inf.query.name) || inf.label || 'Destination';
+    const approx = !!(sel && /^≈/.test(sel.name)), near = approx ? sel.name.replace(/^≈\s*/, '') : '';
+    const qn = (inf.query && inf.query.name) || inf.label || '';
+    $('dname').textContent = pendingTrip && !routeActive ? pendingTrip.name : approx ? (qn || near) : sel ? title(sel) : qn || 'Destination';
     const failed = st0 === 'unresolved' || st0 === 'error' || (!!inf.error && !sel && !routeActive);
-    $('dcap').textContent = failed ? 'Not found' : { resolving: 'Looking it up…', needs_choice: 'Choose the branch', needs_confirmation: 'Is this the place?',
+    const loading = st0 === 'resolving' && !failed;
+    $('destcard').classList.toggle('loading', loading && !pendingTrip && !routeActive);
+    $('dname').classList.toggle('ph', !qn && !sel && !pendingTrip);
+    if (loading) $('dcap').innerHTML = '<span class="spin"></span>Finding the place';
+    else $('dcap').textContent = failed ? 'Not found' : approx && !routeActive ? 'Approximate location' : { needs_choice: 'Choose the branch', needs_confirmation: 'Is this the place?',
       choosing: 'Is this the place?', confirmed: 'Confirmed', navigating: 'On the way to' }[st0] || 'Destination';
+    $('dbanner').innerHTML = approx ? '<span class="ms">warning</span> <span></span>' : '<span class="ms">warning</span> Check destination';
+    if (approx) $('dbanner').lastChild.textContent = 'Exact address not on the map. Pin is near ' + near;
     $('derr').style.display = failed ? '' : 'none';
     if (failed) $('derr').textContent = (inf.error && inf.error.message) || ('Couldn\'t find “' + $('dname').textContent + '”. Check the spelling or try another name.');
     $('dcheck').dataset.failed = failed ? '1' : '';
@@ -1219,7 +1244,7 @@ function slow() {
     } else {
       $('dchoices').style.display = 'none'; $('dopts').style.display = 'none';
       $('dcheck').innerHTML = failed ? '<span class="ms">search</span>Search again' : '<span class="ms">map</span>Details';
-      $('dend').innerHTML = '<span class="ms">close</span><span id="dendt">' + (routeActive ? 'End route' : 'Not this') + '</span>';
+      $('dend').innerHTML = '<span class="ms">close</span><span id="dendt">' + (routeActive ? 'End route' : loading ? 'Cancel' : 'Not this') + '</span>';
     }
     const pts = (sel ? [sel] : cands).filter(c => c.lat != null);
     const key = pts.map(c => c.lat + ',' + c.lon).join(';');
@@ -2030,11 +2055,11 @@ function applyTheme(v) {
   setDark(v === 'dark' || (v === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches));
 }
 document.querySelectorAll('#theme button').forEach(b => b.onclick = () => applyTheme(b.dataset.v));
-applyTheme(ls.wpTheme || 'auto');
+applyTheme(ls.wpTheme || (APP_REAL ? 'auto' : 'dark'));   // browser / simulation: dark by default
 applyPhoneMap(ls.wpPhoneMap || 'google');
 // the app's Settings sheet closed: take over what it may have changed
 if (APP) APP.settingsClosed = () => {
-  applyTheme(ls.wpTheme || 'auto'); applyPhoneMap(ls.wpPhoneMap || 'google');
+  applyTheme(ls.wpTheme || (APP_REAL ? 'auto' : 'dark')); applyPhoneMap(ls.wpPhoneMap || 'google');
   try { const o = APP.native('routeopts'); routeOpts.tolls = o.tolls; routeOpts.hwy = o.highways; applyRouteOpts(); } catch (e) {}
 };
 $('setupd').onclick = () => { const r = $('setupdres'); r.style.display = ''; r.firstChild.textContent = 'Downloading…';
