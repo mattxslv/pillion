@@ -2229,7 +2229,10 @@ class PhoneNav {
             }
             // The last instruction names the place you are going to ("Arrive in 200 m · Jollibee"), not the street.
             val onto = if (m.type.isArrival && target != null && targetName.isNotBlank()) targetName.substringBefore(",").trim()
-                else if (m.street == m.levelHint) "" else m.street
+                else if (m.street == m.levelHint) ""
+                // The road you are already on is the label above the bar: not repeated ("Keep left in 300 m", not
+                // "... · EDSA" on EDSA; owner 2026-12-28). A different road (the one you turn onto) is kept.
+                else if (m.street.equals(s.currentStreet, ignoreCase = true)) "" else m.street
             val full = if (onto.isEmpty()) head else "$head · $onto"
             // The dash holds about 30 bytes; never cut with dots (owner): drop the street instead.
             return if (fits(full)) full else if (arrow != null && onto.isNotEmpty() && fits("$arrow $dist · $onto")) "$arrow $dist · $onto" else head
