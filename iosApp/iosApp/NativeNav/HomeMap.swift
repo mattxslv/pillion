@@ -71,6 +71,7 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         m.logoView.isHidden = true
         m.attributionButton.isHidden = true      // credits stay in Settings > About
         if let f = NativeNavSession.savedFix() { m.setCenter(f.coordinate, zoomLevel: 15, animated: false) }
+        else if let h = HomeModel.coordinate(NativeNavSession.shared.home) { m.setCenter(h, zoomLevel: 15, animated: false) }
         else { m.setCenter(CLLocationCoordinate2D(latitude: 14.6518, longitude: 121.0493), zoomLevel: 14, animated: false) }
         // our tap (after the map's own double tap) and long press
         let tap = UITapGestureRecognizer(target: self, action: #selector(onTap(_:)))

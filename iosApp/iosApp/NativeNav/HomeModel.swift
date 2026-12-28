@@ -429,7 +429,7 @@ final class HomeModel: ObservableObject {
     private var weatherAt = Date.distantPast
     func refreshWeather(force: Bool = false) {
         guard force || Date().timeIntervalSince(weatherAt) > 15 * 60 else { return }
-        let c = riderCoord ?? CLLocationCoordinate2D(latitude: 14.6518, longitude: 121.0493)
+        let c = riderCoord ?? Self.coordinate(session.home) ?? CLLocationCoordinate2D(latitude: 14.6518, longitude: 121.0493)
         weatherAt = Date()
         let s = String(format: "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,weather_code,is_day,precipitation&hourly=precipitation_probability,temperature_2m,weather_code&forecast_hours=6&timezone=auto", c.latitude, c.longitude)
         guard let url = URL(string: s) else { return }
