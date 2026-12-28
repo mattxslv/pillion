@@ -10,9 +10,8 @@ import UniformTypeIdentifiers
 ///     extension is closed, so two quick shares can't overwrite each other,
 ///  3. posts a Darwin notification: a running app (e.g. connected to the dash in the background) takes the
 ///     request at once; a suspended or closed app takes it the next time it runs or is opened.
-/// A share extension cannot launch its app (Apple supports that only for Today widgets / iMessage apps), so
-/// the card tells the rider to open Waypoint to confirm the destination. The old responder-chain
-/// `openURL:` call was an unsupported private-API trick and was removed (2026-12-27).
+///  4. opens Waypoint (`waypointnav://share`), which pins the place with its card. If iOS refuses, the card
+///     tells the rider to open Waypoint.
 final class ShareViewController: UIViewController {
     static let darwinName = "app.pillion.navshare"
     /// Item providers that don't answer by then are skipped (the rest is saved).
@@ -104,7 +103,7 @@ final class ShareViewController: UIViewController {
             }
             CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
                                                  CFNotificationName(Self.darwinName as CFString), nil, nil, true)
-            close("Sent to Waypoint \u{2713}\nOpen Waypoint to see the place", after: 1.4)
+            openWaypoint()
             return
         }
         do {
@@ -116,7 +115,29 @@ final class ShareViewController: UIViewController {
         // Saved first, then the nudge: a running app reads the file the moment it gets this.
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
                                              CFNotificationName(Self.darwinName as CFString), nil, nil, true)
-        close("Sent to Waypoint \u{2713}\nOpen Waypoint to see the place", after: 1.4)
+        openWaypoint()
+    }
+
+    /// Brings Waypoint forward (it then pins the shared place). Personal build: uses the responder chain to
+    /// reach UIApplication's openURL:options:completionHandler:, which extensions aren't officially given.
+    private func openWaypoint() {
+        label.text = "Opening Waypoint\u{2026}"
+        let url = URL(string: "waypointnav://share")!
+        var r: UIResponder? = self
+        while let cur = r, !(cur is UIApplication) { r = cur.next }
+        let sel = NSSelectorFromString("openURL:options:completionHandler:")
+        guard let app = r, app.responds(to: sel) else {
+            close("iOS blocked opening Waypoint\nOpen it to see the place", after: 1.4)
+            return
+        }
+        typealias OpenFn = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, (@convention(block) (Bool) -> Void)?) -> Void
+        let open = unsafeBitCast(app.method(for: sel), to: OpenFn.self)
+        let done: @convention(block) (Bool) -> Void = { [weak self] ok in
+            DispatchQueue.main.async {
+                if ok { self?.close("", after: 0) } else { self?.close("iOS blocked opening Waypoint\nOpen it to see the place", after: 1.4) }
+            }
+        }
+        open(app, sel, url as NSURL, NSDictionary(), done)
     }
 
     /// Shows [msg], then closes the share sheet (the request is already on disk by then).
