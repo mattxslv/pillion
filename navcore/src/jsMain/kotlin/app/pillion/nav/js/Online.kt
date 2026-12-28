@@ -303,22 +303,45 @@ object Online {
             """"use_tolls":${if (tolls) 0 else 0.5}}}$alt,"directions_options":{"units":"kilometers"}}"""
         val plain = request("""{"lat":${end.lat},"lon":${end.lon}}""")
         val withOptions = request(Arrival.valhallaLocation(arr, preferSameSide))
+        // With tolls / expressways avoided the routes never show them, so ask (in parallel, one route, no options)
+        // whether the router would use one on this trip: only then are the options worth showing.
+        var probe: Boolean? = if (tolls || highways) null else false
+        var result: Pair<List<Route>, String>? = null
+        fun finish() {
+            val (rs, msg) = result ?: return
+            val p = probe ?: return
+            for (r in rs) r.optionsMatter = p || r.hasToll || r.hasHighway
+            cb(rs, msg)
+        }
+        val done: (List<Route>, String) -> Unit = { rs, msg -> result = rs to msg; finish() }
+        if (probe == null) {
+            val probeReq = """{"locations":[{"lat":${from.lat},"lon":${from.lon}$h}$mid,{"lat":${end.lat},"lon":${end.lon}}],""" +
+                """"costing":"motorcycle","directions_options":{"units":"kilometers"}}"""
+            NavHost.fetch("${valhalla}route?json=${enc(probeReq)}") { body, code ->
+                val s = if (body != null && code == 200) try { JSON.parse<dynamic>(body).trip.summary } catch (e: Throwable) { null } else null
+                probe = s != null && (s.has_toll == true || s.has_highway == true)
+                finish()
+            }
+        }
         fun send(req: String, fallback: Boolean) {
             NavHost.fetch("${valhalla}route?json=${enc(req)}") { body, code ->
-                if (body == null) { cb(emptyList(), "routing failed (no connection)"); return@fetch }
+                if (body == null) { done(emptyList(), "routing failed (no connection)"); return@fetch }
                 val j = try { JSON.parse<dynamic>(body) } catch (e: Throwable) { null }
                 if (fallback && code == 400 && req != plain) {
                     // Arrival options rejected by this server: the old request (plain destination point).
                     NavHost.log("nav: arrival options rejected (${j?.error ?: "HTTP 400"}): plain destination")
                     send(plain, false); return@fetch
                 }
-                if (j == null || code != 200 || j.trip == undefined) { cb(emptyList(), "routing failed: ${j?.error ?: "HTTP $code"}"); return@fetch }
+                if (j == null || code != 200 || j.trip == undefined) { done(emptyList(), "routing failed: ${j?.error ?: "HTTP $code"}"); return@fetch }
                 val out = arrayListOf(parseValhalla(j, end))
                 val alts = j.alternates
                 if (alts != undefined) for (i in 0 until (alts.length as Int)) {
                     try { out += parseValhalla(alts[i], end) } catch (e: Throwable) { NavHost.log("nav: bad alternate: ${e.message}") }
                 }
-                cb(out, "ok")
+                // Valhalla orders by its cost (which includes the toll / expressway penalties), not by time: the
+                // fastest first, so the first choice ("Fastest") really is the quickest.
+                out.sortBy { it.durationS ?: Double.MAX_VALUE }
+                done(out, "ok")
                 // Lane arrows: the same request in OSRM format carries lane data; attach it to the turns afterwards
                 // (guidance does not wait for it).
                 NavHost.fetch("${valhalla}route?json=${enc(req.replace(alt, "").dropLast(1) + ""","format":"osrm"}""")}") { b2, c2 ->
@@ -437,6 +460,7 @@ object Online {
             ms += Maneuver(poly.cumulative[idx], ValhallaFixture.mapType(m.type as Int), street, m.instruction as String, exit)
         }
         val r = Route(poly, ms, durationS = (j.trip.summary.time as Number).toDouble() * timeFactor, source = "valhalla")
+        r.hasToll = j.trip.summary.has_toll == true; r.hasHighway = j.trip.summary.has_highway == true
         if (requestedEnd != null) r.snapM = Geo.distance(requestedEnd, poly.points.last())
         return r
     }

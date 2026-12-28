@@ -102,6 +102,8 @@ final class HomeModel: ObservableObject {
     private var overlayVersion = -1
     @Published var routeActive = false
     @Published var routeChoice = false
+    /// Tolls / expressways matter for this trip (the script asked the router): show the route option chips.
+    @Published var routeOptionsMatter = true
     @Published var routeSel = 0
     @Published var routeInfos: [RouteInfo] = []
     // navigation view
@@ -376,8 +378,9 @@ final class HomeModel: ObservableObject {
     func endRoute() { session.command("stop"); pendingTrip = nil }
     func chooseRoute(_ i: Int) { routeSel = i; session.chooseRoute(i); DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { HomeMap.shared.poll() } }
     /// Called with every overlay poll: the pending trip ends when the route is there (or after 25 s / a failure).
-    func overlayUpdated(active: Bool, choice: Bool, sel: Int, infos: [RouteInfo], version: Int) {
+    func overlayUpdated(active: Bool, choice: Bool, sel: Int, infos: [RouteInfo], version: Int, options: Bool = true) {
         // only real changes (each assignment redraws the home screen)
+        if routeOptionsMatter != options { routeOptionsMatter = options }
         if routeActive != active { routeActive = active }
         if routeChoice != choice { routeChoice = choice }
         if routeSel != sel { routeSel = sel }

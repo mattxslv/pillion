@@ -154,7 +154,8 @@ final class HomeMap: NSObject, ObservableObject, MLNMapViewDelegate, UIGestureRe
         let raw = o["routes"] as? [[[Double]]] ?? []
         let rs = raw.map { r in r.compactMap { $0.count >= 2 ? CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) : nil } }
         let active = rs.contains { $0.count >= 2 }
-        model.overlayUpdated(active: active, choice: o["choice"] as? Bool ?? false, sel: o["sel"] as? Int ?? 0, infos: infos, version: v)
+        model.overlayUpdated(active: active, choice: o["choice"] as? Bool ?? false, sel: o["sel"] as? Int ?? 0, infos: infos, version: v,
+                             options: o["opts"] as? Bool ?? true)
         guard v != overlayVersion else { return }
         overlayVersion = v
         routes = rs; sel = o["sel"] as? Int ?? 0; choice = o["choice"] as? Bool ?? false

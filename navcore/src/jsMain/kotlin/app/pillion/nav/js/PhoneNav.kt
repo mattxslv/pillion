@@ -1690,6 +1690,7 @@ class PhoneNav {
         overlayRoutes = routes; overlaySel = sel; overlayVersion++
         val sb = StringBuilder("{\"v\":").append(overlayVersion).append(",\"sel\":").append(sel)
             .append(",\"choice\":").append(pv != null)
+            .append(",\"opts\":").append(routes.any { it.optionsMatter })
         // Minutes and km of each route (the phone shows them as choices to tap).
         sb.append(",\"info\":[")
         for ((i, r) in routes.withIndex()) {

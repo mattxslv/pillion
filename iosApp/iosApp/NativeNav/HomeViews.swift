@@ -531,8 +531,9 @@ struct HomeTripCard: View {
                 }
                 .padding(.top, 12)
             }
-            if model.routeChoice {
+            if model.routeChoice && model.routeOptionsMatter {
                 // route options, like Google Maps' "Avoid tolls" chip: tap to switch, the routes are fetched again
+                // (only when the trip could use a toll road / expressway: a QC-to-QC ride shows none)
                 HStack(spacing: 8) {
                     optionChip("Avoid tolls", on: session.avoidTolls) {
                         session.avoidTolls.toggle()

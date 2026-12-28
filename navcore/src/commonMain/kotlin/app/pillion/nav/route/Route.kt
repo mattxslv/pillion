@@ -73,6 +73,12 @@ class Route(
     val destination: LatLng get() = polyline.points.last()
     /** Metres from the destination asked for to where the route ends (the router snaps to the nearest road). */
     var snapM: Double = 0.0
+    /** The router says this route uses a tolled road / an expressway (Valhalla summary has_toll / has_highway). */
+    var hasToll = false
+    var hasHighway = false
+    /** Tolls / expressways matter for this trip: the route uses one, or the router would use one if allowed (the
+     *  phone shows the "Avoid tolls / expressways" chips only then). */
+    var optionsMatter = false
 
     /** Level of the road under the route every [levelStepM] (RouteLevels.UNKNOWN where no map), or null. */
     var levels: IntArray? = null

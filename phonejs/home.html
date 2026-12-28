@@ -834,7 +834,8 @@ function slow() {
       }
       const ch = $('dchoices'), n = (overlay.info || []).length;
       ch.style.display = overlay.choice && n > 1 ? '' : 'none';
-      $('dopts').style.display = overlay.choice ? 'flex' : 'none';
+      // route options only when the trip could use a toll road / expressway (navcore "opts")
+      $('dopts').style.display = overlay.choice && overlay.opts !== false ? 'flex' : 'none';
       const key = n + ':' + overlay.sel + ':' + (overlay.info || []).map(x => x.min).join(',');
       if (ch.dataset.key !== key) {
         ch.dataset.key = key; ch.innerHTML = '';
