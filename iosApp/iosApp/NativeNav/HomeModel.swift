@@ -232,10 +232,10 @@ final class HomeModel: ObservableObject {
     }
     func closeResults() { panel = place != nil ? .place : .home; results = []; resultSel = nil; searching = false; resultsRevision += 1 }
     func selectResult(_ i: Int) { resultSel = i }
-    /// ✕ in the search bar: clears it; open results / place card close. The map stays where it is.
+    /// ✕ in the search bar: clears it; open results / place card close and the map goes back to the rider.
     func clearSearch() {
         query = ""; session.updateSuggestions("")
-        if panel != .home { closeResults(); closePlace() }
+        if panel != .home { closeResults(); closePlace(); HomeMap.shared.centerOnMe() }
     }
 
     // MARK: place card

@@ -1097,7 +1097,7 @@ $('q').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
 $('clear').addEventListener('mousedown', e => e.preventDefault());
 $('clear').onclick = () => {
   setQuery('');
-  if (curPanel() !== 'home') { closeResults(); closePlace(); }
+  if (curPanel() !== 'home') { closeResults(); closePlace(); centerOnMe(); }   // results / card close: back to you
   if (searchOpen) suggest();
 };
 function suggest() {
@@ -1384,7 +1384,7 @@ function pvLabel() {
   const rest = pv.addr.split(',').map(t => t.trim()).filter(t => t && t !== pv.name).slice(0, 2).join(', ');
   return rest ? pv.name + ', ' + rest : pv.name;
 }
-$('pvclose').onclick = () => closePlace();   // the map stays where it is; the sheet goes down
+$('pvclose').onclick = () => { closePlace(); centerOnMe(); };   // card closes, the map goes back to you
 $('pvgo').onclick = () => { const p = pv; directions({ name: p.name, lat: p.lat, lon: p.lon, address: p.addr }); };
 $('pvnote').onclick = () => { const e = pv && savedEntry(pv.lat, pv.lon); if (e) openEditor(e); };
 $('pvsave').onclick = () => {
