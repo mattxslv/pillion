@@ -26,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-15]
+        os: [macos-15-intel, macos-15, macos-14]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
@@ -49,6 +49,11 @@ jobs:
         with:
           path: iosApp/build/spm
           key: spm-${{ runner.os }}-${{ hashFiles('iosApp/project.yml') }}
+      - name: Use Xcode 16 (macos-14 defaults to Xcode 15)
+        run: |
+          x=$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$x" ]; then sudo xcode-select -s "$x/Contents/Developer"; fi
+          xcodebuild -version
       - name: Install xcodegen
         run: brew install xcodegen
       - name: Build sideloadable IPA

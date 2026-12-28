@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   rides:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # playwright's Chromium deps don't install on ubuntu-latest (26.04) yet
     timeout-minutes: 15
     defaults:
       run:
