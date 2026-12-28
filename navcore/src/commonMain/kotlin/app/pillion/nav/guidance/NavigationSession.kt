@@ -105,6 +105,22 @@ class NavigationSession(
     // stops included. Blended into the remaining time once there is enough of it (see [state]).
     private var tripStartMs = -1L
     private var tripM = 0.0
+    // Shown arrival time (session clock), eased towards the estimate so the dash's minutes and clock do not go
+    // up and down with every light, pace change or traffic refresh (rider report 2026-12-28). Kept across
+    // reroutes; a change of more than [ETA_SNAP_MS] (a different route, a long jam) shows at once.
+    private var shownArrivalMs = Double.NaN
+    private var arrivalT = 0L
+    private val ETA_SNAP_MS = 4 * 60_000.0
+    private val ETA_TAU_S = 45.0
+
+    private fun smoothArrival(nowMs: Long, rawS: Double): Double {
+        val raw = nowMs + rawS * 1000
+        val dt = if (arrivalT == 0L) 0.0 else ((nowMs - arrivalT).coerceIn(0L, 5000L)) / 1000.0
+        arrivalT = nowMs
+        shownArrivalMs = if (shownArrivalMs.isNaN() || abs(raw - shownArrivalMs) > ETA_SNAP_MS) raw
+            else shownArrivalMs + (raw - shownArrivalMs) * (1 - exp(-dt / ETA_TAU_S))
+        return max(0.0, (shownArrivalMs - nowMs) / 1000.0)
+    }
 
     fun start(route: Route) {
         this.route = route
@@ -114,7 +130,8 @@ class NavigationSession(
     }
 
     fun stop() {
-        route = null; destination = null; tripStartMs = -1L; tripM = 0.0; event("navigation stopped")
+        route = null; destination = null; tripStartMs = -1L; tripM = 0.0; shownArrivalMs = Double.NaN; arrivalT = 0L
+        event("navigation stopped")
     }
 
     /**
@@ -286,11 +303,12 @@ class NavigationSession(
         val following = r.maneuvers.getOrNull(idx + 1)
         val current = r.maneuvers.lastOrNull { it.along <= along + 1.0 }
         val remaining = max(0.0, r.length - along)
-        val remainingS = blendedRemainingS(when {
+        val rawS = blendedRemainingS(when {
             r.liveFromAlong >= 0 && r.length - r.liveFromAlong > 1.0 -> r.liveRemainingS * remaining / (r.length - r.liveFromAlong)
             r.durationS != null && r.length > 0 -> r.durationS * remaining / r.length
             else -> remaining / config.fallbackSpeedMps
         }, remaining, nowMs)
+        val remainingS = if (arrived) 0.0 else smoothArrival(nowMs, rawS)
         val status = when {
             arrived -> NavStatus.ARRIVED
             gpsLost -> NavStatus.GPS_LOST
