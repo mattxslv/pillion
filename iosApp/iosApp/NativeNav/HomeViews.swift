@@ -811,28 +811,30 @@ struct HomeNavOverlay: View {
                 if !l.arrived, !l.thenType.isEmpty, l.thenGap < 300, l.thenType != "CONTINUE" {
                     HStack(spacing: 6) { Text("Then"); Image(systemName: HomeModel.turnSymbol(l.thenType)).font(.system(size: 22, weight: .bold)) }
                         .font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
-                        .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 7)
-                        .background(UnevenBottomRect(radius: 12).fill(wpThenGreen))
-                        .padding(.top, -4)
+                        .padding(.horizontal, 14).padding(.vertical, 7)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(wpThenGreen).shadow(color: .black.opacity(0.25), radius: 4, y: 2))
+                        .padding(.top, 6)
                 }
             }
         }
     }
 
     private func bottomBar(_ l: HomeModel.Live?) -> some View {
+        // time centred, End on the right, a same-size space on the left (symmetric)
         HStack(spacing: 14) {
-            Button { onEnd() } label: {
-                Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundColor(.primary)
-                    .frame(width: 46, height: 46).background(Circle().fill(Color(.tertiarySystemFill)))
-            }
-            .accessibilityLabel("End route")
-            VStack(alignment: .leading, spacing: 1) {
+            Color.clear.frame(width: 46, height: 46)
+            VStack(alignment: .center, spacing: 1) {
                 if let s = l?.remainS {
                     Text(HomeModel.fmtMin(max(1, Int((Double(s) / 60).rounded())))).font(.system(size: 26, weight: .bold)).foregroundColor(scheme == .dark ? wpGreenDark : wpGreen)
                     Text(HomeModel.fmtDist(l?.remainM ?? 0) + " · " + HomeModel.hhmm(Date().addingTimeInterval(Double(s)))).font(.subheadline).foregroundColor(.secondary)
                 }
             }
-            Spacer()
+            .frame(maxWidth: .infinity)
+            Button { onEnd() } label: {
+                Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundColor(.primary)
+                    .frame(width: 46, height: 46).background(Circle().fill(Color(.tertiarySystemFill)))
+            }
+            .accessibilityLabel("End route")
         }
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 26)
         .background(RoundedCornersTop(radius: 22).fill(Color(.systemGroupedBackground)).shadow(color: .black.opacity(0.25), radius: 10, y: -2).ignoresSafeArea(edges: .bottom))
@@ -847,13 +849,6 @@ struct HomeNavOverlay: View {
     }
 }
 
-/// Rectangle with rounded bottom corners only (the "Then" box under the turn card).
-struct UnevenBottomRect: Shape {
-    var radius: CGFloat
-    func path(in r: CGRect) -> Path {
-        Path(UIBezierPath(roundedRect: r, byRoundingCorners: [.bottomLeft, .bottomRight], cornerRadii: CGSize(width: radius, height: radius)).cgPath)
-    }
-}
 /// Rectangle with rounded top corners only (sheets, bottom bars).
 struct RoundedCornersTop: Shape {
     var radius: CGFloat
