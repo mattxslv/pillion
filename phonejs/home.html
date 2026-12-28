@@ -583,6 +583,10 @@
    <div class="note" style="color:#aaa;margin-top:4px">Zoom &minus; / + are the bike's volume down / up switches (the triangles on the dash work too). Press + twice quickly for 3D, &minus; twice for 2D; while choosing a route, + / &minus; pick the route and + twice starts it.</div>
   </div>
   <canvas id="dash" width="480" height="234" style="display:none"></canvas>
+  <h3 style="margin-top:14px">Share from Google Maps</h3>
+  <div class="note" style="color:#aaa">Stands in for the phone's share sheet: paste what Google Maps shares (Share &rarr; Copy), then Share to Waypoint.</div>
+  <textarea id="sharetext" rows="3" style="width:100%;box-sizing:border-box;margin-top:4px" placeholder="https://maps.app.goo.gl/..."></textarea>
+  <div style="margin-top:4px"><button id="sharebtn">Share to Waypoint</button></div>
   <h3 style="margin-top:14px">Live location</h3>
   <div id="live" class="mono" style="color:#ddd;font-size:13px;line-height:1.7;background:#1e2228;border-radius:8px;padding:8px 10px">–</div>
   <div style="margin-top:6px"><button id="slower">Ride slower</button><button id="faster">Ride faster</button> <span id="ridest" class="mono" style="color:#aaa"></span></div>
@@ -1004,6 +1008,35 @@ function tick() {
 let routeActive = false, overlay = {}, pendingTrip = null, tripVisible = false, tripMode = false, overlayVNow = -1;
 const fmtMin = m => m < 60 ? m + ' min' : Math.floor(m / 60) + ' hr' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
 function pickRoute(i) { nav.chooseRoute(i); slow(); }
+// A share from Google Maps (the app: share extension -> NativeNavSession.submit, source "share").
+const sharePinIds = new Set(); let shareSeq = 0;
+function shareToWaypoint(text) {
+  text = String(text || '').trim(); if (!text) return;
+  const id = 'share-' + Date.now().toString(36) + '-' + (++shareSeq);
+  const [la, lo] = pos();
+  sharePinIds.add(id);
+  nav.submitRequest(id, text, la, lo, 10, 'share');
+  slow();
+}
+$('sharebtn').onclick = () => shareToWaypoint($('sharetext').value);
+// A resolved share opens as a pin with its place card instead of a route (WaypointHome.pinSharedIfReady).
+// Places that needed the check screen keep the normal flow. True when the place card was opened.
+function pinSharedIfReady(info) {
+  const id = info && info.reqId; if (!id || !sharePinIds.has(id)) return false;
+  if (['needs_choice', 'needs_confirmation', 'unresolved', 'error'].includes(info.state)) { sharePinIds.delete(id); return false; }
+  if (info.state !== 'confirmed') return false;
+  const cands = info.candidates || [], c = cands.find(x => x.id === info.selected) || (cands.length === 1 ? cands[0] : null);
+  const lat = c ? c.lat : info.arrival && info.arrival.lat, lon = c ? c.lon : info.arrival && info.arrival.lon;
+  if (lat == null || lon == null) return false;
+  sharePinIds.delete(id);
+  const n = c ? (c.name || 'Unnamed place') : '', b = c && c.branch ? c.branch.trim() : '';
+  const name = c ? (b && !n.toLowerCase().includes(b.toLowerCase()) ? n + ' – ' + b : n)
+    : (info.query && info.query.name) || info.label || (info.query && info.query.raw) || 'Destination';
+  nav.cancelDestination(id); pendingTrip = null;
+  setQuery(name);
+  openPlace(lat, lon, name, (c && c.category) || '', (info.query && info.query.address) || '');
+  return true;
+}
 // The trip card shows "Finding routes…" right away (Directions, Home / Work, a saved place without a position);
 // it ends when a NEW route version is there, after 25 s, or when the place can't be found (HomeModel.startPending).
 function startPending(name) {
@@ -1060,6 +1093,7 @@ function slow() {
     lastRouteKey = rkey;
   }
   let info = null; try { info = JSON.parse(nav.destinationInfo() || 'null'); } catch (e) {}
+  if (pinSharedIfReady(info)) info = null;
   const inf = info || {};
   // The card only while it means something: looking up, needs the rider, not found, a pending trip or a route.
   // After ✕ the destination stays "confirmed" in the script, but without a route there is nothing to show.
