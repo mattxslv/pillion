@@ -2254,6 +2254,9 @@ class PhoneNav {
             // The last instruction names the place you are going to ("Arrive in 200 m · Jollibee"), not the street.
             val onto = if (m.type.isArrival && target != null && targetName.isNotBlank()) targetName.substringBefore(",").trim()
                 else if (m.street == m.levelHint) ""
+                // Turn mode: no street names in the bar at all (owner 2026-12-29, ride test: "Feria" still showed
+                // whenever the road label and the turn's street were spelled differently or the label was empty).
+                else if (turnBarMode) ""
                 // The road you are already on is the label above the bar: not repeated ("Keep left in 300 m", not
                 // "... · EDSA" on EDSA; owner 2026-12-28). A different road (the one you turn onto) is kept.
                 else if (m.street.equals(s.currentStreet, ignoreCase = true)) "" else m.street

@@ -1411,7 +1411,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         var latencySent = -1.0
         var pacer = FramePacer(fps: Self.storedFpsCap())
         var gaps = FrameIntervals()         // time between image writes (perf line)
-        var lastSentJpg: [UInt8] = [], lastSentAt = Date.distantPast, skippedSame = 0, skipLogAt = Date()
+        var lastSentJpg: [UInt8] = [], lastSentAt = Date.distantPast, skippedSame = 0, skipLogAt = Date(), skippedRun = 0
         if depth > 1 { navLog("EXPERIMENTAL pipelining: up to \(depth) frames in flight (unverified on the bike)") }
         defer { if aheadPending { aheadReady.wait() } }   // never leave a draw running into the next session
         while running {
@@ -1432,7 +1432,11 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             if jpg == lastSentJpg && t0.timeIntervalSince(lastSentAt) < 0.5 {
                 skippedSame += 1
                 if t0.timeIntervalSince(skipLogAt) > 30 { navLog("unchanged frames not resent: \(skippedSame) in 30 s"); skipLogAt = t0; skippedSame = 0 }
-                usleep(80_000)
+                // Stopped (red light): check far less often. Each check draws and encodes a full frame; at 80 ms
+                // that is ~12 a second, more work than riding, and iOS kills a background app that keeps the CPU
+                // busy for about a minute (ride test 2026-12-29: link lost after a minute at a light).
+                usleep(skippedRun >= 3 ? 220_000 : 80_000)
+                skippedRun += 1
                 continue
             }
             if renderMs + jpegMs > (diag ? 150 : 400) {
@@ -1466,7 +1470,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             conn.write(NaviLite.frame(6, 0, 1, pl))
             let wroteAt = Date()
             pacer.sent(at: wroteAt); gaps.add(wroteAt, targetInterval: pacer.minInterval)
-            lastSentJpg = jpg; lastSentAt = wroteAt
+            lastSentJpg = jpg; lastSentAt = wroteAt; skippedRun = 0
             sentAt.append(wroteAt); outstanding += 1
             frames += 1; st.frames += 1; st.bytes += jpg.count; st.renderMs += renderMs; st.jpegMs += jpegMs
             let scripted = currentMode != .poc && engine.isReady
