@@ -11,6 +11,74 @@ func navLog(_ s: String) {
     os_log("%{public}@", log: navOSLog, type: .default, s)
     DebugLog.append("NativeNav: \(s)")
     BugReport.shared.addLog(s)
+    RideLog.shared.line(s)
+}
+
+/// Always-on ride log in Documents/Logs (visible over USB: the app has UIFileSharingEnabled), so a bug seen on a
+/// ride can be read later from a PC without saving or sharing anything (owner 2026-12-29). One text file a day
+/// (waypoint-YYYY-MM-DD.log, full timestamps) plus a dash picture every 5 s (frames-YYYY-MM-DD/HHmmss.jpg).
+/// Kept 7 days (pictures 3 days).
+final class RideLog {
+    static let shared = RideLog()
+    private let q = DispatchQueue(label: "app.pillion.ridelog", qos: .utility)
+    private var handle: FileHandle?
+    private var day = ""
+    private var lastFrame = Date.distantPast
+    private let dir: URL? = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent("Logs", isDirectory: true)
+    private static func fmt(_ f: String) -> DateFormatter { let d = DateFormatter(); d.locale = Locale(identifier: "en_US_POSIX"); d.dateFormat = f; return d }
+    private let dayF = fmt("yyyy-MM-dd"), timeF = fmt("HH:mm:ss.SSS"), fileF = fmt("HHmmss")
+
+    func line(_ s: String) {
+        let now = Date()
+        q.async {
+            guard let h = self.open(now) else { return }
+            let t = "\(self.timeF.string(from: now)) \(s)\n"
+            if let d = t.data(using: .utf8) { h.write(d) }
+        }
+    }
+
+    /// A dash picture (from the push loop); one every 5 s is kept.
+    func frame(_ jpeg: [UInt8]) {
+        let now = Date()
+        guard now.timeIntervalSince(lastFrame) >= 5 else { return }
+        lastFrame = now
+        q.async {
+            guard let base = self.dir else { return }
+            let d = base.appendingPathComponent("frames-\(self.dayF.string(from: now))", isDirectory: true)
+            try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+            try? Data(jpeg).write(to: d.appendingPathComponent("\(self.fileF.string(from: now)).jpg"))
+        }
+    }
+
+    /// q only. The day's file, opened (and old files pruned) when the day changes.
+    private func open(_ now: Date) -> FileHandle? {
+        let today = dayF.string(from: now)
+        if today == day, let h = handle { return h }
+        guard let base = dir else { return nil }
+        let fm = FileManager.default
+        try? fm.createDirectory(at: base, withIntermediateDirectories: true)
+        try? handle?.close(); handle = nil
+        let f = base.appendingPathComponent("waypoint-\(today).log")
+        if !fm.fileExists(atPath: f.path) { fm.createFile(atPath: f.path, contents: nil) }
+        // not readable while the phone is locked would lose the ride: keep it readable after the first unlock
+        try? fm.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: f.path)
+        handle = try? FileHandle(forWritingTo: f); _ = try? handle?.seekToEnd()
+        day = today
+        prune(base, now)
+        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        handle?.write("---- \(timeF.string(from: now)) log opened (app \(v), \(UIDevice.current.model) iOS \(UIDevice.current.systemVersion))\n".data(using: .utf8)!)
+        return handle
+    }
+
+    private func prune(_ base: URL, _ now: Date) {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(at: base, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
+        for u in items {
+            let m = (try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? now
+            let keepDays: Double = u.lastPathComponent.hasPrefix("frames-") ? 3 : 7
+            if now.timeIntervalSince(m) > keepDays * 86400 { try? fm.removeItem(at: u) }
+        }
+    }
 }
 
 /// Native-navigation proof of concept (no ReplayKit, no screen mirroring).
@@ -1449,6 +1517,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             let isPoc = currentMode == .poc
             lock.lock(); let rs = isPoc ? "test frame" : renderStatus; lock.unlock()
             BugReport.shared.record(jpg, status: rs)
+            RideLog.shared.frame(jpg)
             // Image type 3 = plain map; 1 = junction view (the dash hides its +/- buttons for it).
             // "While moving": hide above ~11 km/h, show again below ~5 km/h (so the switches work when stopped).
             lock.lock(); let spd = loc?.speed ?? -1; lock.unlock()

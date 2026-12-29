@@ -135,7 +135,10 @@ final class WebShellHost: NSObject, ObservableObject, WKUIDelegate, WKNavigation
     func settingsClosed() { web?.evaluateJavaScript("window.WP && WP.settingsClosed && WP.settingsClosed()", completionHandler: nil) }
 
     // presence of the "wp" handler tells the page it runs in the app
-    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {}
+    // and carries the page's own log lines and errors into the ride log (navLog -> Documents/Logs)
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        if let d = message.body as? [String: Any], let s = d["log"] as? String { navLog("web: \(s.prefix(600))") }
+    }
 
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {

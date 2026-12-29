@@ -622,7 +622,15 @@
 <script>
 const $ = id => document.getElementById(id);
 const cv = $('dash'), g = cv.getContext('2d');
-const log = s => { const l = $('log'); l.textContent += s + '\n'; l.scrollTop = 1e9; };
+const log = s => { const l = $('log'); l.textContent += s + '\n'; l.scrollTop = 1e9; appLog(s); };
+// In the app: page lines, errors and taps go to the ride log (Documents/Logs, read over USB; owner 2026-12-29).
+function appLog(s) { try { const h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.wp; if (h) h.postMessage({ log: String(s) }); } catch (e) {} }
+window.addEventListener('error', e => appLog('ERROR ' + e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
+window.addEventListener('unhandledrejection', e => appLog('ERROR (promise) ' + ((e.reason && (e.reason.stack || e.reason.message)) || e.reason)));
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('button,[id],.rrow,.chip,.prow'); if (!b) return;
+  appLog('tap ' + (b.id ? '#' + b.id : b.className) + ' "' + (b.innerText || b.title || '').replace(/\s+/g, ' ').trim().slice(0, 40) + '"');
+}, true);
 </script>
 <script src="appbridge.js"></script>
 <script src="host.js"></script>
@@ -1114,7 +1122,7 @@ function pinSharedIfReady(info) {
   const id = info && info.reqId; if (!id) return false;
   if (!sharePinIds.has(id)) {
     if (!APP || !['share', 'url'].includes(info.source) || shareSeen.has(id)) return false;
-    shareSeen.add(id); sharePinIds.add(id);
+    shareSeen.add(id); sharePinIds.add(id); appLog('share ' + id + ' arrived: ' + JSON.stringify(info.query || {}).slice(0, 300));
   }
   // A new share while a place card (or search results) is open: back to the home sheet, where the share's card
   // ("Finding the place", "Is this the place?") is; it was hidden behind the old card (ride test 2026-12-29).
@@ -1842,7 +1850,7 @@ const POI_LAYERS = () => map.getStyle().layers.filter(l => l.type === 'symbol' &
 function catName(c) { return c ? c.replace(/_/g, ' ').replace(/^./, x => x.toUpperCase()) : ''; }
 // address given (suggestion, saved place): no reverse geocoding; a dropped pin is named after its address.
 async function openPlace(lat, lon, name, cat, address, google) {
-  const seq = ++pvSeq; $('q').blur();
+  const seq = ++pvSeq; $('q').blur(); appLog('place card: ' + (name || 'dropped pin') + ' @' + lat.toFixed(5) + ',' + lon.toFixed(5));
   closeResults(); $('homebody').style.display = 'none'; $('placeview').style.display = 'block';
   pv = { lat, lon, name: name || 'Dropped pin', cat: cat || '', addr: address || '', dropped: !name, km: kmFrom(lat, lon) };
   if (pvMarker) pvMarker.remove();
