@@ -409,7 +409,7 @@
      <div id="rlist" style="margin-top:4px"></div>
     </div>
     <div id="placeview">
-     <div class="rhead" style="align-items:flex-start;margin-top:4px"><div class="pv-title" id="pvname" style="flex:1"></div><button id="pvclose" title="Close"><span class="ms">close</span></button></div>
+     <div class="rhead" style="align-items:flex-start;margin-top:4px"><div class="pv-title" id="pvname" style="flex:1;min-width:0;overflow-wrap:anywhere"></div><button id="pvclose" title="Close"><span class="ms">close</span></button></div>
      <span id="pvcap" style="display:none"></span>
      <div class="pv-meta" id="pvmeta"></div>
      <div class="pv-meta" id="pvaddr"></div>
@@ -566,6 +566,7 @@
    <div id="navbanner"><div class="tcol"><span class="ms" id="nvic">straight</span><div class="nd" id="nvdist"></div></div>
     <div style="min-width:0;flex:1"><div class="ns" id="nvst"></div><div class="nto" id="nvto"></div><div class="nh" id="nvhint"></div></div></div>
    <div id="navthen">Then <span class="ms" id="nvthenic">turn_left</span></div>
+   <div id="navshare" style="display:none;margin-top:8px;background:rgba(32,33,36,.92);color:#fff;border-radius:14px;padding:10px 14px;font-size:14px;font-weight:600"></div>
   </div>
   <div id="navspeed"><b id="nvspd">0</b><small>km/h</small></div>
   <button id="recenter"><span class="ms">navigation</span>Re-centre</button>
@@ -1089,6 +1090,26 @@ $('sharebtn').onclick = () => shareToWaypoint($('sharetext').value);
 // A resolved share opens as a pin with its place card instead of a route (WaypointHome.pinSharedIfReady).
 // Places that needed the check screen keep the normal flow. True when the place card was opened.
 const shareFronted = new Set();
+let heldShare = null;   // a share that came during navigation (destinationInfo), opened when the trip ends
+// The places of a destination waiting for the rider ("Is this the place?", "Choose the branch"): one place opens its
+// card (Directions confirms it: PhoneNav.navigateToPlace), several open as a list. False when there is none.
+function showDestChoices(inf) {
+  inf = inf || {};
+  const cands = (inf.candidates || []).filter(c => c.lat != null), sel = cands.find(c => c.id === inf.selected) || (cands.length === 1 ? cands[0] : null);
+  const title = c => c.branch && !c.name.toLowerCase().includes(c.branch.toLowerCase()) ? c.name + ' – ' + c.branch : c.name;
+  const qn = (inf.query && inf.query.name) || inf.label || '';
+  if (sel) {
+    const approx = /^≈/.test(sel.name || ''), pin = /^dropped pin$/i.test(sel.name || '');
+    const n = approx ? (qn || sel.name.replace(/^≈\s*/, '')) : pin ? '' : title(sel);
+    setQuery(n); openPlace(sel.lat, sel.lon, n, sel.category || '', sel.address || '', true); return true;
+  }
+  if (cands.length > 1) {
+    setQuery(qn);
+    openResults(qn || 'Places', cands.map(c => ({ name: title(c), lat: c.lat, lon: c.lon, category: c.category || '', address: c.address || '', km: kmFrom(c.lat, c.lon) })));
+    return true;
+  }
+  return false;
+}
 function pinSharedIfReady(info) {
   const id = info && info.reqId; if (!id) return false;
   if (!sharePinIds.has(id)) {
@@ -1097,7 +1118,20 @@ function pinSharedIfReady(info) {
   }
   // A new share while a place card (or search results) is open: back to the home sheet, where the share's card
   // ("Finding the place", "Is this the place?") is; it was hidden behind the old card (ride test 2026-12-29).
-  if (!shareFronted.has(id)) { shareFronted.add(id); if (pv) closePlace(); if (resultsQuery) { closeResults(); setQuery(''); } }
+  // During navigation: nothing opens over the trip; a note says it came, it opens when the trip ends (endTrip).
+  if (navMode) {
+    if (['confirmed', 'needs_choice', 'needs_confirmation', 'choosing'].includes(info.state)) {
+      heldShare = info;
+      const cs = info.candidates || [], c0 = cs.find(x => x.id === info.selected) || (cs.length === 1 ? cs[0] : null);
+      const nm = (info.query && info.query.name) || (c0 && !/^dropped pin$/i.test(c0.name) ? c0.name.replace(/^≈\s*/, '') : '') || 'Shared place';
+      $('navshare').textContent = nm + ' received · opens when this trip ends'; $('navshare').style.display = '';
+    }
+    return false;
+  }
+  if (!shareFronted.has(id)) {
+    shareFronted.add(id); if (pv) closePlace(); if (resultsQuery) { closeResults(); setQuery(''); }
+    $('q').blur(); setSearchPage(false); $('sugg').style.display = 'none';
+  }
   if (['needs_choice', 'needs_confirmation', 'unresolved', 'error'].includes(info.state)) { sharePinIds.delete(id); return false; }
   if (info.state !== 'confirmed') return false;
   const cands = info.candidates || [], c = cands.find(x => x.id === info.selected) || (cands.length === 1 ? cands[0] : null);
@@ -1195,7 +1229,8 @@ function slow() {
     const approx = !!(sel && /^≈/.test(sel.name)), near = approx ? sel.name.replace(/^≈\s*/, '') : '';
     const qn = (inf.query && inf.query.name) || inf.label || '';
     $('dname').textContent = pendingTrip && !routeActive ? pendingTrip.name : approx ? (qn || near) : sel ? title(sel) : qn || 'Destination';
-    const failed = st0 === 'unresolved' || st0 === 'error' || (!!inf.error && !sel && !routeActive);
+    // "Several found: choose one" (needs_choice) is a choice, not a failure
+    const failed = st0 === 'unresolved' || st0 === 'error' || (!!inf.error && !sel && !routeActive && !(st0 === 'needs_choice' && (inf.candidates || []).length > 1));
     const loading = st0 === 'resolving' && !failed;
     $('destcard').classList.toggle('loading', loading && !pendingTrip && !routeActive);
     $('dname').classList.toggle('ph', !qn && !sel && !pendingTrip);
@@ -1345,6 +1380,7 @@ function longPress(el, fn) {
   let t = null, sx = 0, sy = 0;
   el.addEventListener('contextmenu', e => { e.preventDefault(); clearTimeout(t); t = null; fn(); });
   el.addEventListener('pointerdown', e => {
+    delete el.dataset.long;   // a new press: the last long press (its release landed on the menu's backdrop) is over
     if (e.button !== 0) return; sx = e.clientX; sy = e.clientY; clearTimeout(t);
     t = setTimeout(() => { t = null; el.dataset.long = '1'; fn(); }, 500);
   });
@@ -1353,16 +1389,16 @@ function longPress(el, fn) {
   el.addEventListener('click', e => { if (el.dataset.long) { delete el.dataset.long; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 }
 // ---- chip menu (long press on a saved place's chip)
-let ctxPlace = null;
+let ctxPlace = null, ctxAt = 0;
 function openChipMenu(p, el) {
   ctxPlace = p; const m = $('ctxmenu'), pr = $('phone').getBoundingClientRect(), cr = el.getBoundingClientRect();
-  m.classList.add('on'); $('ctxshade').classList.add('on');
+  m.classList.add('on'); $('ctxshade').classList.add('on'); ctxAt = Date.now();
   const left = cr.left - pr.left - 10, top = cr.top - pr.top - 10;   // (inside the phone's 10 px frame)
   m.style.left = Math.max(12, Math.min($('phone').clientWidth - m.offsetWidth - 12, left)) + 'px';
   m.style.top = (top - m.offsetHeight - 8 > 50 ? top - m.offsetHeight - 8 : top + cr.height + 8) + 'px';
 }
 function closeChipMenu() { $('ctxmenu').classList.remove('on'); $('ctxshade').classList.remove('on'); ctxPlace = null; }
-$('ctxshade').onclick = closeChipMenu;
+$('ctxshade').onclick = () => { if (Date.now() - ctxAt > 400) closeChipMenu(); };   // not the long press's own release
 $('ctxedit').onclick = () => { const p = ctxPlace; closeChipMenu(); if (p) openEditor(p); };
 $('ctxdel').onclick = () => { const p = ctxPlace; closeChipMenu(); if (p) deleteSaved(p); };
 // ---- saved place editor (rename, note): from the place card, a chip's menu or Settings > Saved places
@@ -1393,10 +1429,11 @@ function openPicker(kind) {
   $('settings').classList.remove('open'); $('picker').classList.add('open');
   setTimeout(() => (kind === 'add' ? $('pkname') : $('pkq')).focus(), 320);
 }
-function closePicker() { $('picker').classList.remove('open'); pkKind = null; }
+let pkTok = 0;   // bumped by every close: an address lookup that answers after Cancel saves nothing
+function closePicker() { $('picker').classList.remove('open'); pkKind = null; pkTok++; }
 // Every save shows itself: the chip changes and the map shows the place for a moment.
 function savePicked(label, where) {
-  const kind = pkKind;
+  const kind = pkKind; if (!kind) return;
   if (kind === 'home') home = { label, where };
   else if (kind === 'work') work = { label, where };
   else { const name = $('pkname').value.trim() || label.split(',')[0]; saved.push({ name, label, where, note: '' }); }
@@ -1440,7 +1477,8 @@ async function googleReverse(lat, lon, building = true) {
 }
 async function placeName(lat, lon) {
   try {
-    const r = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&limit=1`);
+    const ac = new AbortController(); setTimeout(() => ac.abort(), 8000);   // a weak signal: coordinates after 8 s
+    const r = await fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&limit=1`, { signal: ac.signal });
     const p = ((await r.json()).features || [])[0]?.properties || {};
     const parts = [p.name, p.street && (p.housenumber ? p.housenumber + ' ' : '') + p.street, p.district || p.locality, p.city].filter(Boolean);
     const uniq = parts.filter((x, i) => parts.indexOf(x) === i);
@@ -1473,9 +1511,12 @@ $('pkq').addEventListener('input', () => {
     done = true; show(list.length ? list : offline);
   }), 400);
 });
+let pkBusy = false;
 $('pkhere').onclick = async () => {
-  const p = me.getLngLat(); $('pkhere').querySelector('small').textContent = 'Finding the address…';
-  const name = await placeName(p.lat, p.lng); $('pkhere').querySelector('small').textContent = 'Your position now';
+  if (pkBusy) return; pkBusy = true;
+  const tok = pkTok, p = me.getLngLat(); $('pkhere').querySelector('small').textContent = 'Finding the address…';
+  const name = await placeName(p.lat, p.lng); $('pkhere').querySelector('small').textContent = 'Your position now'; pkBusy = false;
+  if (tok !== pkTok) return;   // cancelled meanwhile
   savePicked(name, p.lat.toFixed(6) + ',' + p.lng.toFixed(6));
 };
 let mpDone = () => {};
@@ -1487,12 +1528,15 @@ $('pkmap').onclick = () => {
   const kind = pkKind, name = $('pkname').value; $('picker').classList.remove('open');
   $('mptitle').textContent = PK[kind][1]; $('mpok').textContent = PK[kind][1];
   showMapPick(true);
+  let mpTok = 0;
   mpDone = async ok => {
-    if (!ok) { showMapPick(false); return; }
+    const tok = ++mpTok;
+    if (!ok) { $('mpok').disabled = false; showMapPick(false); return; }
     // the pin's tip: 60 px above the centre of the map
     const r = map.getContainer().getBoundingClientRect(), c = (G.on && gPx2ll(r.width / 2, r.height / 2 - 60)) || map.unproject([r.width / 2, r.height / 2 - 60]);
     $('mpok').textContent = 'Saving…'; $('mpok').disabled = true;
     const label = await placeName(c.lat, c.lng);
+    if (tok !== mpTok) return;   // Cancel while saving
     $('mpok').disabled = false;
     showMapPick(false);
     pkKind = kind; $('pkname').value = name;
@@ -1808,7 +1852,11 @@ async function openPlace(lat, lon, name, cat, address, google) {
   if (address && name) return;
   const addr = (google && await googleReverse(lat, lon, pv.dropped)) || await placeName(lat, lon);
   if (seq !== pvSeq || !pv) return;
+  if (/^-?\d+\.\d+, -?\d+\.\d+$/.test(addr)) { pv.addr = addr; if (pv.dropped) { pv.dropped = false; pv.name = 'Dropped pin'; } renderPlace(); return; }   // no address found
   if (pv.dropped && google) setQuery(addr.split(',')[0]);
+  // saved before the address came: it gets the name now
+  const se = savedEntry(lat, lon);
+  if (se && se.name === 'Dropped pin' && pv.dropped) { se.name = addr.split(',')[0]; se.label = addr; storePlaces(); }
   pv.addr = addr;
   if (pv.dropped) pv.name = addr.split(',')[0];
   renderPlace();
@@ -2029,9 +2077,12 @@ $('dend').onclick = () => {
 };
 // End route (trip card ✕, navigation ✕): back to the rider, search cleared, sheet down (WaypointHome.endTrip).
 function endTrip() {
-  const wasRoute = routeActive || !!pendingTrip;
+  const wasRoute = routeActive || !!pendingTrip, held = heldShare;
+  heldShare = null; $('navshare').style.display = 'none';
   log(nav.command('stop')); pendingTrip = null;
   if (wasRoute) { setQuery(''); placeSheet(PEEK, true); if (!navMode) centerOnMe(); }
+  // a share that came during the trip: its place now (the stop above ended its request in the script)
+  if (held) { sharePinIds.delete(held.reqId); shareFronted.add(held.reqId); setTimeout(() => showDestChoices(held), 50); }
 }
 // Show my position: back to north-up and flat as well, at least street level (HomeMap.centerOnMe).
 function centerOnMe() {
@@ -2046,7 +2097,9 @@ $('faster').onclick = () => log(nav.command('faster'));
 $('slower').onclick = () => log(nav.command('slower'));
 $('dcheck').onclick = () => {
   if ($('dcheck').dataset.failed) { const t = $('dname').textContent; log(nav.command('stop')); pendingTrip = null; searchFor(t); return; }
-  log('(the destination check screen is iPhone-only; showing the route)'); showRoute();
+  let inf = null; try { inf = JSON.parse(nav.destinationInfo() || 'null'); } catch (e) {}
+  if (inf && ['needs_choice', 'needs_confirmation', 'choosing'].includes(inf.state) && showDestChoices(inf)) return;
+  showRoute();
 };
 function openSettings(focusId) { $('q').blur(); if (APP) { APP.native('settings'); return; } $('settings').classList.add('open'); if (focusId) setTimeout(() => $(focusId).focus(), 320); }
 $('gear').onclick = () => openSettings();
@@ -2212,7 +2265,7 @@ function navTick() {
   const t = ni.turn, th = ni.then;
   if (ni.arrived) {
     $('nvic').textContent = 'sports_score'; $('nvdist').textContent = ''; $('nvst').textContent = 'You have arrived';
-    $('nvto').textContent = $('dname').textContent; $('nvhint').textContent = ''; $('navthen').style.display = 'none';
+    $('nvto').textContent = navName || $('dname').textContent; $('nvhint').textContent = ''; $('navthen').style.display = 'none';
   } else if (t) {
     $('nvic').textContent = TURN_ICON[t.type] || 'straight';
     $('nvdist').textContent = fmtDist(t.distM);
@@ -2246,7 +2299,9 @@ function navTick() {
     $('nvsub').textContent = fmtDist(ni.remainM) + ' · ' + eta.getHours() + ':' + String(eta.getMinutes()).padStart(2, '0');
   }
 }
+let navName = '';   // the trip's destination (a share during the trip changes the destination card, not this)
 function enterNav(ni) {
+  navName = $('dname').textContent;
   navMode = true; document.body.classList.add('navmode'); setNavFollow(true);
   navPitch = 0; navZoom = 17; navAdjusting = false; navResumeGlide = false;   // every trip starts flat (2-D)
   me.getElement().style.display = 'none'; if (G.me) G.me.content.style.display = 'none';
