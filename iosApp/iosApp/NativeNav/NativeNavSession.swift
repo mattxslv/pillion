@@ -974,21 +974,23 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         })
         observeAppState()
         let m = mode, n = themeMode
-        // The saved copy first (no waiting for the network: the dash showed a test screen and a share waited up to
-        // ~36 s on a weak signal), then the download; the new copy replaces it only while no trip or request runs.
+        // The download gets 4 s, then the saved copy is used (a share waited up to ~36 s on a weak signal) and the
+        // download, still running, is used next start. Never swapped into the running engine: the simulator test
+        // 2026-12-30 crashed 2 s after start doing that while the dash was being drawn (other threads read it).
         engine.queue.async {
-            if !self.engine.isReady { self.engine.load(fetch: false); self.publishScriptInfo() }
-            self.applyModeOnQueue(m, n); self.engineDidLoad()
-            DispatchQueue.global(qos: .utility).async {
-                guard self.engine.downloadFiles() else { navLog("script: download failed, using the saved copy"); return }
-                self.engine.queue.async {
-                    guard self.running else { return }
-                    if self.engineIdle() {
-                        self.engine.load(fetch: false); self.publishScriptInfo(); self.applyModeOnQueue(m, n); self.engineDidLoad()
-                        navLog("script: downloaded copy loaded")
-                    } else { navLog("script: downloaded copy saved, used next start (a trip or request is running)") }
+            if !self.engine.isReady {
+                let done = DispatchSemaphore(value: 0)
+                var ok = false
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let got = self.engine.downloadFiles()
+                    ok = got; done.signal()
+                    if !got { navLog("script: download failed, using the saved copy") }
                 }
+                let fresh = done.wait(timeout: .now() + 4) == .success && ok
+                if !fresh { navLog("script: download slow or failed, using the saved copy (a new one is used next start)") }
+                self.engine.load(fetch: false); self.publishScriptInfo()
             }
+            self.applyModeOnQueue(m, n); self.engineDidLoad()
         }
         UIApplication.shared.isIdleTimerDisabled = false // we WANT the phone to lock for the test
         setStatus("starting")

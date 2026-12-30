@@ -42,7 +42,7 @@ final class ScriptEngine {
         for f in Self.files {
             guard let url = URL(string: base + f + "?t=\(Int(Date().timeIntervalSince1970))"),
                   let data = Self.httpGet(url) else { navLog("script: download failed \(base)\(f)"); return false }
-            try? data.write(to: cacheDir.appendingPathComponent(f))
+            try? data.write(to: cacheDir.appendingPathComponent(f), options: .atomic)   // never read half-written
         }
         return true
     }
