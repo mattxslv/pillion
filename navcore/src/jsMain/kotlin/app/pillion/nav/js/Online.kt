@@ -764,28 +764,30 @@ object Online {
         val coords = samples.joinToString(",") { "${(it.lat * 1e5).toInt() / 1e5},${(it.lon * 1e5).toInt() / 1e5}" }
         // Roads (incl. alleys and footpaths for the map; footpaths are never routed), plus buildings, parks and
         // water closer in. Ways with tags first, then their points without tags (smaller answer).
-        val q = "[out:json][timeout:60];(" +
-            "way(around:$radiusM,$coords)[\"highway\"~\"^($DRIVABLE|$MINOR)$\"][\"footway\"!~\"^(sidewalk|crossing)$\"][\"area\"!=\"yes\"];" +
-            "way(around:$b,$coords)[\"building\"];" +
-            "way(around:$b,$coords)[\"leisure\"~\"^(park|garden|pitch|playground|golf_course)$\"];" +
-            "way(around:$b,$coords)[\"landuse\"~\"^(grass|recreation_ground|cemetery|forest|meadow)$\"];" +
-            "way(around:$b,$coords)[\"natural\"~\"^(water|wood|scrub|grassland)$\"];" +
-            "way(around:$b,$coords)[\"landuse\"=\"village_green\"];" +
-            "way(around:$b,$coords)[\"leisure\"=\"track\"][\"area\"=\"yes\"];" +
-            "way(around:$b,$coords)[\"waterway\"~\"^(river|canal|stream|drain|ditch)$\"][\"tunnel\"!~\".\"];" +
-            "way(around:$b,$coords)[\"highway\"=\"pedestrian\"][\"area\"=\"yes\"];" +
-            "way(around:$b,$coords)[\"place\"=\"square\"];" +
-            "way(around:$b,$coords)[\"landuse\"~\"^(residential|commercial|retail|industrial|education)$\"];" +
-            "way(around:$b,$coords)[\"amenity\"~\"^(university|college|school|hospital)$\"];" +
-            "rel(around:$b,$coords)[\"type\"=\"multipolygon\"][\"landuse\"~\"^(residential|commercial|retail|industrial|education)$\"];" +
-            "rel(around:$b,$coords)[\"type\"=\"multipolygon\"][\"amenity\"~\"^(university|college|school|hospital)$\"];" +
-            "way(around:$b,$coords)[\"amenity\"=\"parking\"][\"parking\"!~\"^(multi-storey|underground|rooftop)$\"];" +
-            "way(around:$radiusM,$coords)[\"railway\"~\"^(rail|light_rail|subway|monorail)$\"][!\"service\"];" +
+        // The point list once per radius (named sets) instead of in every statement: the request was ~20x the
+        // route and long routes got HTTP 414 "URI too long" (ride log 2026-12-30).
+        val q = "[out:json][timeout:60];way(around:$radiusM,$coords)->.wr;way(around:$b,$coords)->.wb;rel(around:$b,$coords)->.rb;(" +
+            "way.wr[\"highway\"~\"^($DRIVABLE|$MINOR)$\"][\"footway\"!~\"^(sidewalk|crossing)$\"][\"area\"!=\"yes\"];" +
+            "way.wb[\"building\"];" +
+            "way.wb[\"leisure\"~\"^(park|garden|pitch|playground|golf_course)$\"];" +
+            "way.wb[\"landuse\"~\"^(grass|recreation_ground|cemetery|forest|meadow)$\"];" +
+            "way.wb[\"natural\"~\"^(water|wood|scrub|grassland)$\"];" +
+            "way.wb[\"landuse\"=\"village_green\"];" +
+            "way.wb[\"leisure\"=\"track\"][\"area\"=\"yes\"];" +
+            "way.wb[\"waterway\"~\"^(river|canal|stream|drain|ditch)$\"][\"tunnel\"!~\".\"];" +
+            "way.wb[\"highway\"=\"pedestrian\"][\"area\"=\"yes\"];" +
+            "way.wb[\"place\"=\"square\"];" +
+            "way.wb[\"landuse\"~\"^(residential|commercial|retail|industrial|education)$\"];" +
+            "way.wb[\"amenity\"~\"^(university|college|school|hospital)$\"];" +
+            "rel.rb[\"type\"=\"multipolygon\"][\"landuse\"~\"^(residential|commercial|retail|industrial|education)$\"];" +
+            "rel.rb[\"type\"=\"multipolygon\"][\"amenity\"~\"^(university|college|school|hospital)$\"];" +
+            "way.wb[\"amenity\"=\"parking\"][\"parking\"!~\"^(multi-storey|underground|rooftop)$\"];" +
+            "way.wr[\"railway\"~\"^(rail|light_rail|subway|monorail)$\"][!\"service\"];" +
             // Big parks, rivers and lakes are often multipolygon relations (their outlines are member ways).
-            "rel(around:$b,$coords)[\"type\"=\"multipolygon\"][\"leisure\"~\"^(park|garden|pitch|playground|golf_course)$\"];" +
-            "rel(around:$b,$coords)[\"type\"=\"multipolygon\"][\"landuse\"~\"^(grass|recreation_ground|cemetery|forest|meadow)$\"];" +
-            "rel(around:$b,$coords)[\"type\"=\"multipolygon\"][\"natural\"~\"^(water|wood|scrub|grassland)$\"];" +
-            "rel(around:$b,$coords)[\"type\"=\"multipolygon\"][\"building\"];" +
+            "rel.rb[\"type\"=\"multipolygon\"][\"leisure\"~\"^(park|garden|pitch|playground|golf_course)$\"];" +
+            "rel.rb[\"type\"=\"multipolygon\"][\"landuse\"~\"^(grass|recreation_ground|cemetery|forest|meadow)$\"];" +
+            "rel.rb[\"type\"=\"multipolygon\"][\"natural\"~\"^(water|wood|scrub|grassland)$\"];" +
+            "rel.rb[\"type\"=\"multipolygon\"][\"building\"];" +
             ");out body qt;>;out skel qt;"
         fun attempt(i: Int) {
             NavHost.fetch("${overpass[i]}?data=${enc(q)}") { body, code ->

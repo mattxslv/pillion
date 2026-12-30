@@ -242,6 +242,12 @@ class PhoneNav {
     private var areaBusy = false
     /** The roads along a new route are downloading (the area map waits for it). */
     private var corridorBusy = false
+    /** The current route's corridor map is on screen. */
+    private var corridorLoaded = false
+    /** Longer routes: no corridor download (too big a request), area maps along the way. */
+    private val LONG_ROUTE_M = 8_000.0
+    /** On a route: a bigger area, fetched again halfway to its edge (time to download before the rider gets there). */
+    private val ROUTE_AREA_M = 2500
     /** Human-readable progress of the online destination flow (shown in the app panel). */
     var status: String = "idle"
         private set
@@ -562,11 +568,13 @@ class PhoneNav {
         val net = roads
         val near = net != null && net.nodes.any { app.pillion.nav.geo.Geo.distance(it, pos) < 400 }
         val ac = areaCenter
-        val keep = areaRadiusM * 0.8
+        val onRoute = target != null && lastState?.route != null
+        val radius = if (onRoute) maxOf(areaRadiusM, ROUTE_AREA_M) else areaRadiusM
+        val keep = radius * (if (onRoute) 0.5 else 0.8)
         if (near && (ac == null || app.pillion.nav.geo.Geo.distance(ac, pos) < keep)) return
         if (ac != null && app.pillion.nav.geo.Geo.distance(ac, pos) < keep) return
         areaBusy = true; areaCenter = pos
-        Online.area(pos, areaRadiusM) { got, msg ->
+        Online.area(pos, radius) { got, msg ->
             areaBusy = false
             if (got == null) {
                 // Forget this attempt so it is retried (after ~15 s) instead of leaving a blank map until restart.
@@ -577,7 +585,8 @@ class PhoneNav {
             }
             val rd = roads; val here = lastPos ?: pos
             val bare = rd == null || rd.nodes.none { app.pillion.nav.geo.Geo.distance(it, here) < 400 }
-            if ((target == null && preview == null) || bare) useNetwork(got)
+            // On a route the downloaded roads along it stay (they cover the whole way) unless the rider left them.
+            if ((target == null && preview == null) || bare || !corridorLoaded) useNetwork(got)
         }
     }
 
@@ -815,7 +824,20 @@ class PhoneNav {
         }
         // [lifecycle] Only Google short links are resolved (redirect target only, see ShortLinks); everything else,
         // full Google and Apple Maps URLs included, is parsed locally.
-        if (ShortLinks.isShort(url) && ShortLinks.enabled()) NavHost.resolve(url) { handle(it) } else handle(null)
+        // A link shared a moment ago can answer "not found" (HTTP 404) for the first seconds (ride log 2026-12-30: 404
+        // at once, the same link worked 5 s later): try again twice, 2 s apart, before saying so.
+        fun resolveShort(attempt: Int) {
+            NavHost.resolve(url) { res ->
+                if (dest !== r) return@resolve
+                if (res == "" && attempt < 2) {
+                    NavHost.log("nav: short link not ready yet, trying again in 2 s (${attempt + 1})")
+                    Online.after(2000) { if (dest === r) resolveShort(attempt + 1) }
+                    return@resolve
+                }
+                handle(res)
+            }
+        }
+        if (ShortLinks.isShort(url) && ShortLinks.enabled()) resolveShort(0) else handle(null)
     }
 
     /** The request failed with a contract error code; the dash shows the message. */
@@ -1116,23 +1138,36 @@ class PhoneNav {
      */
     private fun navigateDirections(r: DestRequest, d: MapLinks.Directions, near: LatLng?, lat: Double, lon: Double, label: String) {
         val stops = ArrayList<LatLng>()
+        val names = ArrayList<String>()
         r.queryName = label
         fun next(i: Int) {
             if (dest !== r) { NavHost.log("nav: shared directions dropped (a newer request came in)"); return }
             if (i == d.stops.size) {
-                r.via = stops.toList()
+                r.via = stops.toList(); r.viaNames = names.toList()
+                NavHost.log("nav: shared route: ${stops.size} of ${d.stops.size} stops found")
                 val dp = d.destination.point
                 if (dp != null) { resolvedPoint(r, dp, label, lat, lon); return }
-                resolveShare(r, listOf(d.destination.text, d.destination.text.substringBefore(",")), d.destination.text.substringAfter(",", "").trim(), label, lat, lon)
+                fun openData() = resolveShare(r, listOf(d.destination.text, d.destination.text.substringBefore(",")), d.destination.text.substringAfter(",", "").trim(), label, lat, lon)
+                // Google's pin for the destination as well (as for a shared place), else the open-data search.
+                if (Online.hasGoogleKey() && meaningful(d.destination.text)) Online.googlePlace(near ?: lastPos, d.destination.text) { gp, _ ->
+                    if (dest !== r) return@googlePlace
+                    if (gp != null) resolvedPoint(r, gp, label, lat, lon) else openData()
+                } else openData()
                 return
             }
             val s = d.stops[i]
             val pt = s.point
-            if (pt != null) { stops += pt; next(i + 1); return }
-            ShareResolver.resolve(listOf(s.text, s.text.substringBefore(",")), s.text.substringAfter(",", "").trim(), near) { res, _ ->
-                if (res != null) stops += res.pos else NavHost.log("nav: stop \"${s.text.take(30)}\" not found or ambiguous: skipped")
+            val nm = s.text.substringBefore(",").trim()
+            if (pt != null) { stops += pt; names += nm; next(i + 1); return }
+            fun openData() = ShareResolver.resolve(listOf(s.text, s.text.substringBefore(",")), s.text.substringAfter(",", "").trim(), near) { res, _ ->
+                if (res != null) { stops += res.pos; names += nm } else NavHost.log("nav: stop \"${s.text.take(30)}\" not found or ambiguous: skipped")
                 next(i + 1)
             }
+            // Google's pin for the stop's "name, address" (as Google Maps placed it), else the open-data search.
+            if (Online.hasGoogleKey() && meaningful(s.text)) Online.googlePlace(near ?: lastPos, s.text) { gp, _ ->
+                if (dest !== r) return@googlePlace
+                if (gp != null) { stops += gp; names += nm; next(i + 1) } else openData()
+            } else openData()
         }
         next(0)
     }
@@ -1382,7 +1417,13 @@ class PhoneNav {
         r.selected = c; r.classification = c.classification; r.kind = c.kind; r.reasons = c.reasons.toList(); r.confidence = c.dims
         r.clearError(); r.state = "confirmed"; r.how = "picked from the list"; r.routeTarget = pos
         r.arrival = app.pillion.nav.search.ArrivalPlan(pos, "place", "The place itself (no entrance data)", null, null)
-        navigate("$placeLat,$placeLon", lat, lon, simulate, name, onFail = { code, msg -> if (dest === r) r.setError(code, msg) })
+        // A shared route's stops (Google Maps "Add stop", shared): the place card's Directions keeps them (ride log
+        // 2026-12-30: a route with 2 stops was routed straight to the last place).
+        // (the shared place is usually "confirmed" already: match the request by its place, within 5 m)
+        val share = cur?.takeIf { q -> q.via.isNotEmpty() && q.candidates.any { app.pillion.nav.geo.Geo.distance(it.pos, pos) < 5 } }
+        val via = share?.via ?: emptyList()
+        if (share != null) { stopNames.clear(); via.forEachIndexed { i, p -> share.viaNames.getOrNull(i)?.takeIf { it.isNotEmpty() }?.let { stopNames[p] = it } } }
+        navigate("$placeLat,$placeLon", lat, lon, simulate, name, onFail = { code, msg -> if (dest === r) r.setError(code, msg) }, via = via)
     }
 
     /**
@@ -1403,14 +1444,15 @@ class PhoneNav {
     private fun navigate(query: String, lat: Double, lon: Double, simulate: Boolean, label: String, fallbacks: List<String> = emptyList(),
                          onFound: ((LatLng, String) -> Unit)? = null, onFail: ((String, String) -> Unit)? = null,
                          arrival: app.pillion.nav.route.ArrivalCandidate? = null, startNow: Boolean = false,
-                         onCheck: ((Route, app.pillion.nav.route.ArrivalCheck) -> Unit)? = null) {
+                         onCheck: ((Route, app.pillion.nav.route.ArrivalCheck) -> Unit)? = null,
+                         via: List<LatLng> = emptyList()) {
         val from = if (!lat.isNaN() && !lon.isNaN()) LatLng(lat, lon) else lastPos
         val gen = ++requestGen
         if (from == null) {
             waitForFix(label.ifEmpty { query }, onTimeout = { onFail?.invoke(ErrorCode.GPS_UNAVAILABLE, "No GPS position: go outside and try again") }) {
-                navigate(query, Double.NaN, Double.NaN, simulate, label, fallbacks, onFound, onFail, arrival, startNow, onCheck) }; return
+                navigate(query, Double.NaN, Double.NaN, simulate, label, fallbacks, onFound, onFail, arrival, startNow, onCheck, via) }; return
         }
-        viaPoints = ArrayList()
+        viaPoints = via.toMutableList()
         // Go again on the same destination while choosing = start the selected route.
         if (preview != null && query.trim().equals(previewQuery, ignoreCase = true)) { startPreview(); return }
         preview = null
@@ -1432,7 +1474,7 @@ class PhoneNav {
             // The running route (if any) keeps its target until the new route actually starts (Go / confirm).
             val label2 = label.ifEmpty { name }
             say("routing to $label2…")
-            Online.routes(from, pos, lastHeading, if (startNow) 0 else 2, arrival = arrival) { routes, msg ->
+            Online.routes(from, pos, lastHeading, if (startNow) 0 else 2, viaPoints.toList(), arrival = arrival) { routes, msg ->
                 if (gen != requestGen) { NavHost.log("nav: routes for \"$query\" dropped (a newer request came in)"); return@routes }
                 if (routes.isEmpty()) { onFail?.invoke(ErrorCode.ROUTING_FAILED, msg); say(msg); fail(msg); return@routes }
                 busy(null)
@@ -1491,6 +1533,7 @@ class PhoneNav {
 
     private fun startOnlineRoute(route: Route, firstStart: Boolean) {
         parked = false
+        corridorLoaded = false
         saveTrip()
         fasterOffer = null; fasterNextAt = Date.now() + FASTER_EVERY_MS
         val km = (route.length / 100).toInt() / 10.0
@@ -1506,6 +1549,12 @@ class PhoneNav {
             startOfflineCorridor(route)
             say("navigating: $km km to $targetName (offline map)"); return
         }
+        // A long route's corridor is one huge request the map servers refuse (HTTP 414 on a 54.6 km ride, 2026-12-30:
+        // no roads on the dash the whole way): long routes get the map around the rider instead, as they ride.
+        if (route.length > LONG_ROUTE_M) {
+            corridorBusy = false
+            say("${if (firstStart) "route" else "rerouted"}: $km km to $targetName (map loads around you as you ride)"); return
+        }
         say("${if (firstStart) "route" else "rerouted"}: $km km to $targetName, downloading map…")
         // Roads 800 m either side: the auto zoom shows up to about 770 m to each side when it zooms out for a
         // turn ahead (300 m left the edges of the picture empty). Parks and water stay at 300 m (smaller answer).
@@ -1513,7 +1562,7 @@ class PhoneNav {
         Online.corridor(route, 800, 300) { net, msg ->
             corridorBusy = false
             if (net == null) { say("$km km to $targetName ($msg; no map, guidance still works)"); return@corridor }
-            useNetwork(net)
+            useNetwork(net); corridorLoaded = true
             say("navigating: $km km to $targetName (${net.ways.size} roads)")
         }
     }
@@ -1651,8 +1700,28 @@ class PhoneNav {
     fun startLive() {
         parked = false
         target = null; preview = null
+        installKeyFile()
         freeRide(); say("map only: set a destination to navigate")
         restoreTrip()
+    }
+
+    /**
+     * The owner's Google key put into the app's maps folder from the PC (over USB / Wi-Fi, tools/iphone_logs.py
+     * style, never through a chat or the repo): saved as the Settings key, then the file is deleted. Only when no
+     * key is set yet (owner 2026-12-30: no key on the phone, so routes and arrival times had no Google traffic).
+     */
+    private fun installKeyFile() {
+        try {
+            if (!OfflineMap.supported()) return
+            val f = "google-key.txt"
+            val size = NavHost.fileSize(f)
+            if (size <= 0 || size > 200) return
+            val k = (NavHost.readChunk(f, 0.0, size, false) ?: "").trim()
+            NavHost.deleteFile(f)
+            if (!Regex("^AIza[0-9A-Za-z_-]{30,45}$").matches(k)) { NavHost.log("nav: key file ignored (not a Google key)"); return }
+            if (Prefs.get("googleKey").isNullOrBlank()) { Prefs.set("googleKey", k); NavHost.log("nav: Google key installed from the PC") }
+            else NavHost.log("nav: key file deleted (a key is already set)")
+        } catch (e: Throwable) { NavHost.log("nav: key file: ${e.message}") }
     }
 
     // ---- trip restore: iOS ending the app mid-ride (or a script reload) no longer drops the route ----

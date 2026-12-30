@@ -42,6 +42,8 @@ class DestRequest(val reqId: String, val text: String, val source: String) {
     var simulate = false
     /** Stops of shared directions, routed through once the destination is confirmed. */
     var via: List<LatLng> = emptyList()
+    /** Names of [via] (the shared route's stop texts), shown in the trip card's stop list. */
+    var viaNames: List<String> = emptyList()
     /** The point the route was asked to (to tell "navigating" this request from another route). */
     var routeTarget: LatLng? = null
     /** The rider confirmed this destination on the iPhone (confirmDestination): its route starts at once. */

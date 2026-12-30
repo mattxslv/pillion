@@ -11,7 +11,7 @@ function app({ key, resolveTo, google, geocode, noFix }) {
     log(s) { logs.push(s); },
     fetch(url, cb) { if (url.includes('/geocode/json') && geocode) { geos.push(url); later(() => geocode(cb)); } else later(() => cb(null, 0)); },   // no open-data search (offline)
     post(url, body, headers, cb) { posts.push({ url, body: JSON.parse(body), headers: JSON.parse(headers) }); later(() => google(cb, posts.at(-1))); },
-    resolve(url, cb) { later(() => cb(resolveTo)); },
+    resolve(url, cb) { later(() => cb(Array.isArray(resolveTo) ? resolveTo.shift() : resolveTo)); },
     getPref: k => prefs.has(k) ? prefs.get(k) : null, setPref: (k, v) => prefs.set(k, v),
     fileSize: () => -1, deleteFile: () => false, readChunk: () => null, download: (u, n, cb) => later(() => cb(true, 0, 'offline')),
   }, console, Date, Math, setTimeout, clearTimeout };
@@ -22,7 +22,7 @@ function app({ key, resolveTo, google, geocode, noFix }) {
   if (!noFix) nav.onLocation(Date.now(), 14.6760, 121.0437, 0, -1, 10, -1);          // rider near Quezon Memorial Circle
   return { nav, posts, logs, geos };
 }
-const settle = async nav => { for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 5)); nav.frame(Date.now(), 480, 234); } };
+const settle = async (nav, n = 40) => { for (let i = 0; i < n; i++) { await new Promise(r => setTimeout(r, 5)); nav.frame(Date.now(), 480, 234); } };
 const info = nav => JSON.parse(nav.destinationInfo() || '{}');
 const googleAt = (lat, lon) => (cb) => cb(JSON.stringify({ routes: [{ legs: [{ endLocation: { latLng: { latitude: lat, longitude: lon } } }] }] }), 200);
 const near = (a, b, m) => a != null && b != null && Math.hypot((a[0] - b[0]) * 110574, (a[1] - b[1]) * 107550) <= m;
@@ -50,6 +50,16 @@ const tests = [
       ['pin within 5 m of Google\'s geocode', near(pos(i), ETON, 5), JSON.stringify(pos(i))],
       ['one geocoding request', a.geos.length === 1, a.geos.length],
     ] },
+  { name: 'Route shared with 2 stops; the link 404s at first (ride 2026-12-30): retried, and Directions keeps both stops',
+    share: 'https://maps.app.goo.gl/tanay1', submit: true, settle: 600, after: a => { const i = info(a.nav), c = (i.candidates || [])[0]; if (c) a.nav.navigateToPlace(c.name, c.lat, c.lon, 14.6760, 121.0437, false); },
+    opts: { key: 'test-key', resolveTo: ['', 'https://maps.google.com/?daddr=Pico+de+Pino+Cafe+and+Restaurant,+Brgy.+Cuyambay,+Marikina-Infanta+Hwy,+Tanay,+Rizal+to:BNK+Cafe+%26+Resto+-+Budbod+ni+Nanay+Kaling,+Marikina-Infanta+Hwy,+Tanay,+Rizal+to:Natividad,+H9C9+W42,+Marikina-Infanta+Hwy,+Tanay,+Rizal'],
+      google: googleAt(14.5736, 121.3686),
+      geocode: (() => { const pts = [[14.6105, 121.2602], [14.5951, 121.3002], [14.57364, 121.36864]]; return cb => geoAt(...pts.shift())(cb); })() },
+    check: (i, a) => { const st = JSON.parse(a.nav.stopsInfo() || '[]'); return [
+      ['link tried again after the 404', a.logs.some(l => /short link not ready yet/.test(l)), a.logs.filter(l => /short|link/.test(l)).join(' | ')],
+      ['both stops kept for the route', st.length === 2, JSON.stringify(st)],
+      ['stop names from the share', st[0] && /Pico de Pino/.test(st[0].name) && st[1] && /BNK/.test(st[1].name), JSON.stringify(st.map(x => x.name))],
+    ]; } },
   { name: 'Geocoding not enabled for the key: Routes road spot instead',
     share: 'Eton Centris\nhttps://maps.app.goo.gl/eton9',
     opts: { key: 'test-key', resolveTo: 'https://maps.google.com/?q=Eton+Centris,+EDSA,+Quezon+City&ftid=0x1:0x2', google: googleAt(...ETON),
@@ -100,7 +110,8 @@ const tests = [
     const a = app(t.opts);
     if (t.submit) a.nav.submitRequest('r1', t.share, NaN, NaN, NaN, 'url');   // what the app does (no fix: NaN)
     else a.nav.navigateShared(t.share, 14.6760, 121.0437, false);
-    await settle(a.nav);
+    await settle(a.nav, t.settle);
+    if (t.after) { t.after(a); await settle(a.nav); }
     const i = info(a.nav);
     console.log('\n' + t.name);
     for (const [n, ok, v] of t.check(i, a)) { total++; if (!ok) failed++; console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${n}${ok ? '' : `  (got: ${v})`}`); }
