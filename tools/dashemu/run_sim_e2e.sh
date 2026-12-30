@@ -48,7 +48,8 @@ LOGPID=$!
 #   8/10 zoom +/-, 14 double + (satellite), 20 double + (3D), 26 double - (map), 32 double - (2D),
 #   38 unmapped switch (BUG MARK), 58 zoom - in route choice, 64 double + (start route),
 #   98 double + (start the shared place's route)
-python3 tools/dashemu/dash_emulator.py --out "$OUT" --duration 420 --every 3 \
+#   72-84: the dash stops answering pictures but keeps sending speed (bike, ride logs 2026-12-29/30)
+python3 tools/dashemu/dash_emulator.py --out "$OUT" --duration 420 --every 3 --stall 72:12 \
   --script "8:51,10:52,14:51,14.2:51,20:51,20.2:51,26:52,26.2:52,32:52,32.2:52,38:99,58:52,64:51,64.2:51,98:51,98.2:51" \
   > "$OUT/emulator.txt" 2>&1 &
 EMUPID=$!

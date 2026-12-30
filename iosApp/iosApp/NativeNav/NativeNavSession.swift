@@ -1381,18 +1381,48 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         engine.queue.async { if self.engine.has("setStreaming") { self.engine.callIfPresent("setStreaming", [on]) } }
     }
 
-    private func handshake() throws {
+    /// Set when a session was resumed without the dash's hello (see handshake); cleared at the first IMAGE_ACK.
+    private var resumed = false
+
+    /// [gotHello]: the dash's hello (svc 66) was already read (it came in the middle of a stream).
+    private func handshake(gotHello: Bool = false) throws {
         guard let conn = conn else { return }
-        var f = try conn.readFrame(timeout: 12); while f.svc != 66 { f = try conn.readFrame(timeout: 12) }
+        resumed = false
+        if !gotHello {
+            let deadline = Date().addingTimeInterval(12)
+            do {
+                var f = try conn.readFrame(timeout: 12)
+                while f.svc != 66 {
+                    if Date() > deadline { throw NSError(domain: "nativenav", code: 2, userInfo: [NSLocalizedDescriptionKey: "no hello from the dash"]) }
+                    f = try conn.readFrame(timeout: max(0.1, deadline.timeIntervalSinceNow))
+                }
+            } catch {
+                // Ride logs 2026-12-29/30: on a link reopened while the bike stays on, the dash never says hello
+                // again (every retry timed out until the bike was switched off). It may still be logged in from
+                // the last link: send the setup and pictures as before; LinkWatch drops it if nothing answers.
+                let saved = UserDefaults.standard.string(forKey: "nativenav.lastCCU") ?? ""
+                guard !conn.isClosed, !saved.isEmpty else { throw error }
+                navLog("no hello from the dash on this link: resuming the last login (\(saved), unverified on the bike)")
+                dash = NaviLite.dashSize(ccuPartNumber: saved)
+                sendSetup(conn)
+                resumed = true
+                return
+            }
+        }
         conn.write(NaviLite.frame(6, 81, 0, [1, 0]))
         conn.write(NaviLite.frame(6, 33, 1, NaviLite.hexB("1c07000100000000")))
-        f = try conn.readFrame(timeout: 12); while f.svc != 83 { f = try conn.readFrame(timeout: 12) }
+        var f = try conn.readFrame(timeout: 12); while f.svc != 83 { f = try conn.readFrame(timeout: 12) }
         conn.write(NaviLite.frame(6, 84, 1, NaviLite.secDataAckPayload(f.payload)))
         let ccu = NaviLite.partNumber(f.payload)
         dash = NaviLite.dashSize(ccuPartNumber: ccu)
+        UserDefaults.standard.set(ccu, forKey: "nativenav.lastCCU")
+        navLog("CCU \(ccu) — dash \(Int(dash.width))x\(Int(dash.height))")
+        sendSetup(conn)
+    }
+
+    private func sendSetup(_ conn: DashConn) {
         let homeSet: UInt8 = (UserDefaults.standard.string(forKey: "nativenav.home") ?? "").isEmpty ? 0 : 1
         let workSet: UInt8 = (UserDefaults.standard.string(forKey: "nativenav.work") ?? "").isEmpty ? 0 : 1
-        navLog("CCU \(ccu) — dash \(Int(dash.width))x\(Int(dash.height))")
         let setup: [(UInt8, UInt8, [UInt8])] = [
             // 10 / 11: Home / Office saved (enables the dash's Home / Office actions).
             (2, 0, [0, 0]), (31, 0, [1, 0]), (10, 0, [homeSet, 0]), (11, 0, [workSet, 0]), (13, 0, [1, 0]), (12, 0, [0, 0]),
@@ -1517,6 +1547,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         var lastInfo = Date.distantPast
         var lastBlank = Date.distantPast
         var consecutiveTimeouts = 0
+        var watch = LinkWatch(now: Date())
         var ahead: Prepared?
         var aheadPending = false
         let aheadReady = DispatchSemaphore(value: 0)
@@ -1617,7 +1648,10 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             renderQueue.async { ahead = self.prepare(Date()); aheadReady.signal() }
             // Wait for IMAGE_ACKs until fewer than `depth` frames are in flight (depth 1 = stop-and-wait).
             while outstanding >= depth && running {
-                if awaitAck(conn, timeout: 2) {
+                if awaitAck(conn, timeout: 2, &watch) {
+                    if resumed { resumed = false; navLog("resumed: the dash is taking pictures again without a new login") }
+                    if watch.stalled { navLog("dash taking pictures again") }
+                    watch.acked(at: Date())
                     acks += 1; st.acks += 1; consecutiveTimeouts = 0
                     outstanding -= 1
                     let sent = sentAt.isEmpty ? wroteAt : sentAt.removeFirst()
@@ -1639,7 +1673,12 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
                         navLog("pipelining: the dash did not keep up — back to stop-and-wait")
                         break
                     }
-                    if consecutiveTimeouts >= 3 { navLog("link presumed dead"); return }
+                    // Dropped only when the dash has gone silent: a reopened link gets no hello from it (LinkWatch).
+                    switch watch.missedAck(at: Date()) {
+                    case .dead: navLog("link presumed dead (nothing from the dash for \(Int(watch.silentFor(at: Date()))) s)"); return
+                    case .stalled: navLog("dash not taking pictures but still talking: keeping the link, sending on")
+                    case .wait: break
+                    }
                     outstanding = max(0, outstanding - 1); if !sentAt.isEmpty { sentAt.removeFirst() }
                 }
             }
@@ -1675,13 +1714,20 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         }
     }
 
-    private func awaitAck(_ conn: DashConn, timeout: TimeInterval) -> Bool {
+    private func awaitAck(_ conn: DashConn, timeout: TimeInterval, _ watch: inout LinkWatch) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while running {
             let left = deadline.timeIntervalSinceNow
             if left <= 0 { return false }
             guard let f = try? conn.readFrame(timeout: left) else { return false }
+            watch.received(at: Date())
             if f.svc == 80 { return true }
+            if f.svc == 66 {
+                // The dash started over on this link (hello again): log in again and carry on streaming.
+                navLog("dash said hello again: logging in again")
+                do { try handshake(gotHello: true) } catch { navLog("login again failed: \((error as NSError).localizedDescription)") }
+                return false
+            }
             handleDashCommand(f)
         }
         return false

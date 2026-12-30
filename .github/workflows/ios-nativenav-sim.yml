@@ -49,6 +49,8 @@ jobs:
         run: swiftc -o /tmp/pacer-test iosApp/Shared/FramePacer.swift tools/swift/pacer/main.swift && /tmp/pacer-test
       - name: Swift unit test (share request queue)
         run: swiftc -o /tmp/pendingqueue-test iosApp/Shared/PendingRequests.swift tools/swift/pendingqueue/main.swift && /tmp/pendingqueue-test
+      - name: Swift unit test (dash link watch)
+        run: swiftc -o /tmp/linkwatch-test iosApp/Shared/LinkWatch.swift tools/swift/linkwatch/main.swift && /tmp/linkwatch-test
       - name: Share-flow test (navcore.js, fake network)
         run: node tools/search/share_flow_test.js
       # Advisory: UI tour of the new home screen (-WaypointUITour, HomeTour.swift): a screenshot per step.

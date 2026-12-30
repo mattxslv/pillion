@@ -49,10 +49,12 @@ if slow and log_start:
 perf_early = re.findall(r"early (\d+)", log)
 app_paced = bool(perf_early) and all(e == "0" for e in perf_early)
 
+stall = rep.get("stall")
+unacked = stall["unacked"] if stall else 0
 checks = [
     ("App connected and passed the dash's login (auth)", rep["auth_ok"]),
     ("Dash received frames (>= 100)", rep["frames"] >= 100),
-    ("Every frame acknowledged", rep["acks"] >= rep["frames"] - 1),
+    ("Every frame acknowledged (stall excluded)", rep["acks"] >= rep["frames"] - unacked - 1),
     # Default pacing is 8 fps: no two pictures closer than 125 ms at the sender; receive side within 90 ms.
     ("Frame pacing: app never sent two pictures < 125 ms apart (8 fps cap)", app_paced),
     ("All images 480x234 (no 'Connection Error')", rep["bad_size_frames"] == 0),
@@ -80,6 +82,15 @@ checks = [
     ("Offline reroute graph loaded along the route", has(r"offline reroute ready")),
     ("Frames drawn ahead (adaptive JPEG quality reported)", has(r"jpeg=\d+B q=0\.\d\d")),
 ]
+if stall:
+    # Ride logs 2026-12-29/30: the dash stopped answering pictures while still sending speed; the app dropped the
+    # link and the dash never said hello again on the new one (dash dead until the bike was switched off).
+    checks += [
+        (f"Dash stopped answering pictures for {stall['len']:.0f} s: app kept the link (no reconnect)",
+         stall["start"] is not None and stall["reconnects"] == 0),
+        ("Pictures answered again after the stall", stall["acked_after"] is not None
+         and stall["acked_after"] - (stall["start"] + stall["len"]) < 5),
+    ]
 ok = all(v for _, v in checks)
 lines = [f"## Simulator test: {'PASSED' if ok else 'FAILED'}", ""]
 lines += [f"- {'✅' if v else '❌'} {name}" for name, v in checks]

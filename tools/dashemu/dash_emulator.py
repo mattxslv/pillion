@@ -96,10 +96,21 @@ class Session:
         with self.lock:
             self.s.sendall(b)
 
+    def stalling(self, now):
+        st = self.r.get("stall")
+        return st is not None and st["start"] is not None and st["start"] <= now < st["start"] + st["len"]
+
     def run(self):
         self.s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        self.send(frame(66, 1, b"TESTESN0001"))
-        self.r["events"].append([round(time.time() - T0, 2), "connected, sent ESN"])
+        st = self.r.get("stall")
+        now = time.time() - T0
+        if st is not None and st["start"] is not None and st["start"] <= now < st["start"] + st["len"] + 30:
+            # Like the bike (ride logs 2026-12-29/30): a link reopened during / just after a stall gets no hello.
+            st["reconnects"] += 1
+            self.r["events"].append([round(now, 2), "phone reconnected during the stall: no hello (like the bike)"])
+        else:
+            self.send(frame(66, 1, b"TESTESN0001"))
+            self.r["events"].append([round(time.time() - T0, 2), "connected, sent ESN"])
         live_log("phone connected")
         with LIVE_LOCK:
             LIVE["session"] = self
@@ -160,6 +171,10 @@ class Session:
             self.r["auth_ok"] = ok
             self.state = "authed" if ok else "auth_failed"
             self.auth_t = now
+            st = self.r.get("stall")
+            if ok and st is not None and st["start"] is None:
+                st["start"] = round(now + st["at"], 2)
+                threading.Thread(target=self.stall_speed, daemon=True).start()
             self.r["events"].append([round(now, 2), "authenticated" if ok else "AUTH FAILED"])
             live_log("login OK" if ok else "LOGIN FAILED")
         elif svc == 2 and pl:
@@ -223,6 +238,14 @@ class Session:
             LIVE["sizes"].append(len(jpeg))
             del LIVE["times"][:-100]
             del LIVE["sizes"][:-100]
+        if self.stalling(now):
+            # Stall (--stall): the dash stops answering pictures but keeps sending its speed (svc 65).
+            self.r["stall"]["unacked"] += 1
+            return
+        st = self.r.get("stall")
+        if st is not None and st["start"] is not None and now >= st["start"] + st["len"] and st["acked_after"] is None:
+            st["acked_after"] = round(now, 2)
+            self.r["events"].append([round(now, 2), "stall over: picture answered again"])
         if self.a.web:                          # desk testing: live view only, no frame files
             self.ack()
             return
@@ -238,6 +261,18 @@ class Session:
         time.sleep(0.055)                       # dash JPEG decode time
         self.send(frame(80, 0, b"\x01"))
         self.r["acks"] += 1
+
+    def stall_speed(self):
+        st = self.r["stall"]
+        while time.time() - T0 < st["start"]:
+            time.sleep(0.05)
+        self.r["events"].append([round(time.time() - T0, 2), f"stall: no picture answers for {st['len']} s, speed frames go on"])
+        while self.stalling(time.time() - T0):
+            try:
+                self.send(frame(65, 0, b"\x00\x00\x00"))
+            except OSError:
+                return
+            time.sleep(1.0)
 
     def buttons(self):
         """Press the scripted 'handlebar switches' (dash -> phone requests) after authentication."""
@@ -358,6 +393,8 @@ def main():
     ap.add_argument("--script", default="", help="comma list of <seconds after auth>:<service id>")
     ap.add_argument("--lan", action="store_true", help="accept the phone over Wi-Fi (bind 0.0.0.0, not 127.0.0.1)")
     ap.add_argument("--web", type=int, default=0, help="serve the live dash screen + switch buttons on this port")
+    ap.add_argument("--stall", default="", help="<seconds after auth>:<length>: stop answering pictures (keep sending"
+                    " speed) like the bike did; a link reopened then gets no hello")
     a = ap.parse_args()
     if a.web and a.duration == 150:
         a.duration = 10 ** 9                    # desk testing: run until the window is closed
@@ -366,6 +403,9 @@ def main():
     report = {"auth_ok": False, "frames": 0, "acks": 0, "bytes": 0, "first_frame_s": None, "longest_gap_s": 0.0,
               "longest_gap_at_s": None, "rejected_frames": 0, "bad_size_frames": 0, "crc_errors": 0,
               "services_seen": {}, "road_names": [], "buttons_sent": [], "saved": [], "events": [], "sessions": 0}
+    if a.stall:
+        at, ln = (float(x) for x in a.stall.split(":"))
+        report["stall"] = {"at": at, "len": ln, "start": None, "unacked": 0, "acked_after": None, "reconnects": 0}
     T0 = time.time()
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
