@@ -25,6 +25,9 @@ c=[x for r,l in d.items() if 'iOS' in r for x in l if x['name'].startswith('iPho
 print(c[-1]['udid'] if c else '')")
 [ -n "$UDID" ] || { echo "no iPhone simulator available"; exit 1; }
 echo "simulator $UDID"
+# The advisory UI tour before this step can time out with its xcodebuild still running; that build holds the
+# build database ("database is locked", 2026-12-30: this test never ran). End it first.
+pkill -f xcodebuild 2>/dev/null && sleep 5 || true
 xcodebuild -project iosApp.xcodeproj -scheme iosApp -configuration Debug \
   -destination "id=$UDID" -derivedDataPath build/sim -clonedSourcePackagesDirPath build/spm \
   CODE_SIGNING_ALLOWED=NO build > ../"$OUT"/xcodebuild.log 2>&1 || { tail -60 ../"$OUT"/xcodebuild.log; exit 1; }
