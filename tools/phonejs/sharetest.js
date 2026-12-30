@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const dir = process.argv[2] || path.join(__dirname, '..', '..', 'phonejs');
 
-function app({ key, resolveTo, google, geocode }) {
+function app({ key, resolveTo, google, geocode, noFix }) {
   const prefs = new Map(key ? [['googleKey', key]] : []), posts = [], logs = [], geos = [];
   const later = f => setTimeout(f, 0);
   const ctx = { NavHost: {
@@ -19,7 +19,7 @@ function app({ key, resolveTo, google, geocode }) {
   vm.runInContext(fs.readFileSync(path.join(dir, 'navcore.js'), 'utf8'), ctx);
   const nav = new ctx.navcore.app.pillion.nav.js.PhoneNav();
   nav.load(fs.readFileSync(path.join(dir, 'qc.roads.txt'), 'utf8'), fs.readFileSync(path.join(dir, 'qc.route.txt'), 'utf8'));
-  nav.onLocation(Date.now(), 14.6760, 121.0437, 0, -1, 10, -1);          // rider near Quezon Memorial Circle
+  if (!noFix) nav.onLocation(Date.now(), 14.6760, 121.0437, 0, -1, 10, -1);          // rider near Quezon Memorial Circle
   return { nav, posts, logs, geos };
 }
 const settle = async nav => { for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 5)); nav.frame(Date.now(), 480, 234); } };
@@ -40,6 +40,15 @@ const tests = [
       ['pin within 5 m of Google\'s geocode', near(pos(i), PABLO, 5), JSON.stringify(pos(i))],
       ['one geocoding request with the address', a.geos.length === 1 && decodeURIComponent(a.geos[0]).includes('73 Pablo Roman'), a.geos[0]],
       ['no Routes request', a.posts.length === 0, a.posts.length],
+    ] },
+  { name: 'Cold start from the share (no GPS fix yet): still Google\'s pin, not "Not found"',
+    share: 'Eton Centris\nhttps://maps.app.goo.gl/eton7', submit: true,
+    opts: { key: 'test-key', noFix: true, resolveTo: 'https://maps.google.com/?q=Eton+Centris,+EDSA,+Diliman,+Quezon+City&ftid=0x1:0x2&entry=gps',
+      google: googleAt(...ETON), geocode: geoAt(...ETON) },
+    check: (i, a) => [
+      ['state confirmed', i.state === 'confirmed', i.state + ' ' + JSON.stringify(i.error)],
+      ['pin within 5 m of Google\'s geocode', near(pos(i), ETON, 5), JSON.stringify(pos(i))],
+      ['one geocoding request', a.geos.length === 1, a.geos.length],
     ] },
   { name: 'Geocoding not enabled for the key: Routes road spot instead',
     share: 'Eton Centris\nhttps://maps.app.goo.gl/eton9',
@@ -89,7 +98,8 @@ const tests = [
   let failed = 0, total = 0;
   for (const t of tests) {
     const a = app(t.opts);
-    a.nav.navigateShared(t.share, 14.6760, 121.0437, false);
+    if (t.submit) a.nav.submitRequest('r1', t.share, NaN, NaN, NaN, 'url');   // what the app does (no fix: NaN)
+    else a.nav.navigateShared(t.share, 14.6760, 121.0437, false);
     await settle(a.nav);
     const i = info(a.nav);
     console.log('\n' + t.name);

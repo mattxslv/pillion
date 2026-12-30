@@ -169,6 +169,13 @@
  .ropts button.on { background:color-mix(in srgb, var(--accent) 14%, transparent); color:var(--accent); }
  .ropts button .ms { font-size:16px; font-weight:700; display:none; } .ropts button.on .ms { display:inline-block; }
  .iconbtn { width:44px; flex:none !important; padding:9px 0 !important; }
+ /* stops on the way (Add stop) */
+ #dstops { margin-top:10px; display:flex; flex-direction:column; gap:6px; }
+ #dstops .stop { display:flex; align-items:center; gap:8px; font-size:15px; color:var(--text); }
+ #dstops .stop .ms { color:var(--sub); font-size:18px; flex:none; }
+ #dstops .stop span.n { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+ #dstops .stop button { border:0; background:var(--line); color:var(--text); width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; cursor:pointer; flex:none; }
+ #dstops .stop button .ms { color:var(--text); font-size:16px; }
  /* trip card: round close at the top right, actions row only for Start */
  #destcard { position:relative; }
  #sheet.trip #dend { position:absolute; top:14px; right:14px; width:34px; height:34px; padding:0 !important; border-radius:50%; flex:none; background:var(--line); color:var(--text); }
@@ -344,7 +351,9 @@
  #navbar .x { width:46px; height:46px; border-radius:50%; border:0; background:var(--line); color:var(--text); display:flex; align-items:center; justify-content:center; cursor:pointer; flex:none; }
  #navbar .nt { font-size:26px; font-weight:700; color:#188038; line-height:1.1; } body.dark #navbar .nt { color:#7be0d6; }
  #navbar .nk { color:var(--sub); font-size:15px; }
- body.navmode #top, body.navmode #sheet, body.navmode #btns { display:none !important; }
+ body.navmode:not(.stoppick) #top, body.navmode:not(.stoppick) #sheet, body.navmode #btns { display:none !important; }
+ /* Add stop during a trip: the search and its sheet come back over the navigation view until a stop is picked */
+ body.navmode.stoppick #navtop, body.navmode.stoppick #navbar, body.navmode.stoppick #navspeed, body.navmode.stoppick #recenter { display:none !important; }
  body.navmode #navtop, body.navmode #navbar, body.navmode #navspeed { display:flex; }
  .navarrow { width:0; height:0; }
  .navarrow svg { transform:translate(-50%,-50%); filter:drop-shadow(0 2px 3px rgba(0,0,0,.4)); }
@@ -430,9 +439,11 @@
      <div class="cap" id="derr" style="display:none;margin-top:6px;color:#d93025;font-size:14px"></div>
      <div class="tripline" id="dtrip" style="display:none"></div>
      <div class="rchoices" id="dchoices" style="display:none"></div>
+     <div id="dstops" style="display:none"></div>
      <div class="ropts" id="dopts"><button id="optTolls"><span class="ms">check</span>Avoid tolls</button><button id="optHwy"><span class="ms">check</span>Avoid expressways</button></div>
      <div class="row" id="dactions" style="margin-top:12px;gap:10px">
       <button class="btn start" style="flex:2;display:none" id="dstart"><span class="ms">navigation</span>Start</button>
+      <button class="btn grey" style="flex:1;display:none" id="dstop"><span class="ms">add_location_alt</span>Add stop</button>
       <button class="btn" style="flex:1" id="dcheck"><span class="ms">map</span>Details</button>
       <button class="btn redtext" style="flex:1" id="dend"><span class="ms">close</span><span id="dendt">Not this</span></button>
      </div>
@@ -570,7 +581,7 @@
   </div>
   <div id="navspeed"><b id="nvspd">0</b><small>km/h</small></div>
   <button id="recenter"><span class="ms">navigation</span>Re-centre</button>
-  <div id="navbar"><span class="sp"></span>
+  <div id="navbar"><button class="x" id="nvstop" title="Add stop"><span class="ms">add_location_alt</span></button>
    <div class="mid"><div class="nt" id="nvtime"></div><div class="nk" id="nvsub"></div></div>
    <button class="x" id="nvend" title="End"><span class="ms">close</span></button></div>
   <div id="editor">
@@ -1243,7 +1254,8 @@ function slow() {
     $('destcard').classList.toggle('loading', loading && !pendingTrip && !routeActive);
     $('dname').classList.toggle('ph', !qn && !sel && !pendingTrip);
     if (loading) $('dcap').innerHTML = '<span class="spin"></span>Finding the place';
-    else $('dcap').textContent = failed ? 'Not found' : approx && !routeActive ? 'Approximate location' : { needs_choice: 'Choose the branch', needs_confirmation: 'Is this the place?',
+    // no internet / offline packs not ready: the app retries by itself, so not "Not found" (owner 2026-12-30)
+    else $('dcap').textContent = failed && ['network_unavailable', 'initializing'].includes(inf.error && inf.error.code) ? 'Waiting for internet · retrying' : failed ? 'Not found' : approx && !routeActive ? 'Approximate location' : { needs_choice: 'Choose the branch', needs_confirmation: 'Is this the place?',
       choosing: 'Is this the place?', confirmed: 'Confirmed', navigating: 'On the way to' }[st0] || 'Destination';
     $('dbanner').innerHTML = approx ? '<span class="ms">warning</span> <span></span>' : '<span class="ms">warning</span> Check destination';
     if (approx) $('dbanner').lastChild.textContent = 'Exact address not on the map. Pin is near ' + near;
@@ -1260,6 +1272,8 @@ function slow() {
     $('dkm').style.display = trip ? 'none' : '';
     $('dtrip').style.display = trip ? '' : 'none';
     $('dstart').style.display = trip && routeActive && overlay.choice ? '' : 'none';
+    $('dstop').style.display = trip && routeActive && overlay.choice && typeof nav.addStop === 'function' ? '' : 'none';
+    renderStops(trip && routeActive);
     $('dcheck').style.display = trip ? 'none' : ''; $('dend').classList.toggle('iconbtn', trip);
     $('dcap').style.display = trip ? 'none' : '';   // the trip line says "to <place>" already
     $('dactions').classList.toggle('empty', trip && !(routeActive && overlay.choice));
@@ -1576,10 +1590,58 @@ $('q').addEventListener('input', () => { updateClear(); clearTimeout(st); st = s
 function setSearchPage(on) {
   document.body.classList.toggle('searching', on);
   $('sicon').textContent = on ? 'arrow_back_ios_new' : 'search';
-  $('q').placeholder = on ? 'Search here' : 'Where to?';
+  $('q').placeholder = stopMode ? 'Add a stop' : on ? 'Search here' : 'Where to?';
 }
+// ---- stops on the way (Add stop, like Google Maps): search a place, its card says "Add stop"; navcore puts it
+// where it adds the least detour and routes again (route choice or running trip).
+let stopMode = false, stopList = [], stopKey = '', stopMarkers = [], gStopPins = [];
+function startStopPick() {
+  if (typeof nav.addStop !== 'function') return;
+  stopMode = true; document.body.classList.add('stoppick'); appLog('add stop: search');
+  if (navMode) setNavFollow(false);
+  closePlace(); closeResults(); setQuery('');
+  syncSheet(); $('q').focus();
+}
+function endStopPick() {
+  if (!stopMode) return;
+  stopMode = false; document.body.classList.remove('stoppick');
+  $('q').placeholder = 'Where to?';
+  if (pv) renderPlace();
+  if (navMode) { closePlace(); closeResults(); setQuery(''); navGlide(700); }
+  syncSheet();
+}
+function addStopAt(p) {
+  const name = p.name && p.name !== 'Dropped pin' ? p.name : (p.addr || 'Stop').split(',')[0];
+  const err = nav.addStop(p.lat, p.lon, name) || '';
+  appLog('add stop: ' + (err || 'added'));
+  closePlace(); closeResults(); setQuery(''); endStopPick();
+  if (err) alert(err);
+  slow();
+}
+function renderStops(show) {
+  let list = [];
+  try { if (typeof nav.stopsInfo === 'function') list = JSON.parse(nav.stopsInfo() || '[]'); } catch (e) {}
+  stopList = list;
+  const box = $('dstops'), key = (show ? '1' : '0') + JSON.stringify(list);
+  if (key === stopKey) return; stopKey = key;
+  box.style.display = show && list.length ? '' : 'none';
+  box.innerHTML = '';
+  // the stops on the phone map (orange pins), both map kinds
+  stopMarkers.forEach(m => m.remove()); stopMarkers = []; gStopPins.forEach(m => gDrop(m)); gStopPins = [];
+  if (show) list.forEach(st => { stopMarkers.push(pinMarker('#f29900', [st.lon, st.lat])); if (G.on) gStopPins.push(gRedPin(st.lat, st.lon, '#f29900')); });
+  list.forEach((st, i) => {
+    const row = document.createElement('div'); row.className = 'stop';
+    row.innerHTML = '<span class="ms">radio_button_checked</span><span class="n"></span><button title="Remove stop"><span class="ms">close</span></button>';
+    row.querySelector('.n').textContent = st.name || 'Stop';
+    row.querySelector('button').onclick = () => { const err = nav.removeStop(i); appLog('remove stop ' + i + ': ' + (err || 'ok')); stopKey = ''; slow(); };
+    box.appendChild(row);
+  });
+}
+$('dstop').onclick = () => startStopPick();
+$('nvstop').onclick = () => startStopPick();
 $('q').addEventListener('focus', () => { searchOpen = true; setSearchPage(true); suggest(); });
-$('q').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('q')) { searchOpen = false; setSearchPage(false); $('sugg').style.display = 'none'; } }, 200));
+$('q').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('q')) { searchOpen = false; setSearchPage(false); $('sugg').style.display = 'none';
+  if (stopMode && !pv && !resultsQuery) endStopPick(); } }, 200));
 $('sicon').addEventListener('mousedown', e => { if (document.body.classList.contains('searching')) { e.preventDefault(); $('q').blur(); } });
 $('q').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
 // ✕: clears the search; open results / a place card close (the map stays where it is). The field keeps the focus.
@@ -1871,6 +1933,7 @@ async function openPlace(lat, lon, name, cat, address, google) {
 }
 function renderPlace() {
   if (!pv) return;
+  $('pvgo').innerHTML = stopMode ? '<span class="ms">add_location_alt</span>Add stop' : '<span class="ms">directions</span>Directions';
   const e = savedEntry(pv.lat, pv.lon);
   $('pvname').textContent = e ? e.name : pv.name;
   $('pvmeta').textContent = [catName(pv.cat), pv.km >= 0 ? (pv.km < 10 ? pv.km.toFixed(1) : Math.round(pv.km)) + ' km away' : ''].filter(Boolean).join(' · ');
@@ -1895,8 +1958,8 @@ function pvLabel() {
   const rest = pv.addr.split(',').map(t => t.trim()).filter(t => t && t !== pv.name).slice(0, 2).join(', ');
   return rest ? pv.name + ', ' + rest : pv.name;
 }
-$('pvclose').onclick = () => closePlace();   // the map stays where it is; the sheet goes down
-$('pvgo').onclick = () => { const p = pv; directions({ name: p.name, lat: p.lat, lon: p.lon, address: p.addr }); };
+$('pvclose').onclick = () => { closePlace(); if (stopMode) endStopPick(); };   // the map stays where it is; the sheet goes down
+$('pvgo').onclick = () => { const p = pv; if (stopMode) { addStopAt(p); return; } directions({ name: p.name, lat: p.lat, lon: p.lon, address: p.addr }); };
 $('pvnote').onclick = () => { const e = pv && savedEntry(pv.lat, pv.lon); if (e) openEditor(e); };
 $('pvsave').onclick = () => {
   const e = savedEntry(pv.lat, pv.lon);
@@ -1959,7 +2022,7 @@ function closeResults() {
   $('results').style.display = 'none'; if (!pv) $('homebody').style.display = 'block';
   syncSheet();
 }
-$('rclose').onclick = () => { closeResults(); setQuery(''); };
+$('rclose').onclick = () => { closeResults(); setQuery(''); if (stopMode) endStopPick(); };
 // Recent searches: 6 at most, newest first, no duplicates (case does not matter).
 let recents = JSON.parse(ls.wpRecent || '[]');
 function addRecent(v) {
@@ -2304,7 +2367,8 @@ function navTick() {
   if (ni.remainS != null) {
     const min = Math.max(1, Math.round(ni.remainS / 60)), eta = new Date(Date.now() + ni.remainS * 1000);
     $('nvtime').textContent = fmtMin(min);
-    $('nvsub').textContent = fmtDist(ni.remainM) + ' · ' + eta.getHours() + ':' + String(eta.getMinutes()).padStart(2, '0');
+    const nStops = stopList.length;
+    $('nvsub').textContent = fmtDist(ni.remainM) + ' · ' + eta.getHours() + ':' + String(eta.getMinutes()).padStart(2, '0') + (nStops ? ' · ' + nStops + (nStops > 1 ? ' stops' : ' stop') : '');
   }
 }
 let navName = '';   // the trip's destination (a share during the trip changes the destination card, not this)

@@ -205,7 +205,20 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
     /// Main thread: something needs the app running in the background (a route, a destination being found).
     private func rideWork() -> Bool {
         let m = HomeModel.shared
-        return m.navMode || m.routeActive || m.pendingTrip != nil || backgroundTask != .invalid
+        lock.lock(); let sr = scriptRoute; lock.unlock()
+        // scriptRoute: the web screens (default) don't fill HomeModel, so a running route was not seen and the app
+        // went to sleep mid-trip after 2 min with the bike off (review 2026-12-30).
+        return sr || m.navMode || m.routeActive || m.pendingTrip != nil || backgroundTask != .invalid
+    }
+    /// The script has a route or a route choice (read by the session thread while waiting for the dash).
+    private var scriptRoute = false   // guarded by lock
+    /// Session thread / any thread off engine.queue.
+    private func checkScriptRoute() {
+        let r: Bool = engine.queue.sync {
+            guard engine.isReady else { return false }
+            return engine.navInfo.contains("\"nav\":true") || engine.mapOverlay.contains("\"choice\":true")
+        }
+        lock.lock(); scriptRoute = r; lock.unlock()
     }
 
     /// App launch (main thread): start by itself when Auto start is on.
@@ -961,11 +974,27 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         })
         observeAppState()
         let m = mode, n = themeMode
-        engine.queue.async { self.engine.load(fetch: true); self.publishScriptInfo(); self.applyModeOnQueue(m, n); self.engineDidLoad() }
+        // The saved copy first (no waiting for the network: the dash showed a test screen and a share waited up to
+        // ~36 s on a weak signal), then the download; the new copy replaces it only while no trip or request runs.
+        engine.queue.async {
+            if !self.engine.isReady { self.engine.load(fetch: false); self.publishScriptInfo() }
+            self.applyModeOnQueue(m, n); self.engineDidLoad()
+            DispatchQueue.global(qos: .utility).async {
+                guard self.engine.downloadFiles() else { navLog("script: download failed, using the saved copy"); return }
+                self.engine.queue.async {
+                    guard self.running else { return }
+                    if self.engineIdle() {
+                        self.engine.load(fetch: false); self.publishScriptInfo(); self.applyModeOnQueue(m, n); self.engineDidLoad()
+                        navLog("script: downloaded copy loaded")
+                    } else { navLog("script: downloaded copy saved, used next start (a trip or request is running)") }
+                }
+            }
+        }
         UIApplication.shared.isIdleTimerDisabled = false // we WANT the phone to lock for the test
         setStatus("starting")
         navLog("started; location auth=\(lm.authorizationStatus.rawValue)")
-        Thread.detachNewThread { [weak self] in self?.sessionLoop() }
+        lock.lock(); sessionGen += 1; let gen = sessionGen; lock.unlock()
+        Thread.detachNewThread { [weak self] in self?.sessionLoop(gen) }
     }
 
     func stop() {
@@ -1004,6 +1033,15 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
                 DispatchQueue.main.async { self.scriptUpdate = msg }
             }
         }
+    }
+
+    /// engine.queue: no route, route choice or destination request in the script (safe to swap the script).
+    private func engineIdle() -> Bool {
+        guard engine.isReady else { return true }
+        if engine.navInfo.contains("\"nav\":true") || engine.mapOverlay.contains("\"choice\":true") { return false }
+        let o = (try? JSONSerialization.jsonObject(with: Data(engine.destinationInfo.utf8))) as? [String: Any]
+        let st = o?["state"] as? String ?? "idle"
+        return st == "idle" && requestStore?.all().isEmpty != false
     }
 
     /// engine.queue, right after a script load: requests that waited for the engine go now.
@@ -1181,7 +1219,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             }
             if img != nil { return img }
         }
-        return pocImage(now: now)
+        return currentMode == .poc ? pocImage(now: now) : startingImage()
     }
 
     private var lastPreview = Date.distantPast
@@ -1198,6 +1236,8 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         func on(_ name: Notification.Name, _ state: String) {
             observers.append(nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 guard let self = self else { return }
+                // Unlocking the phone into ANOTHER app is not "on screen" (it kept full GPS and drew previews).
+                let state = state == "unlocked" && UIApplication.shared.applicationState == .background ? "background" : state
                 self.lock.lock(); self.appState = state; self.lock.unlock()
                 navLog("app state -> \(state)")
             })
@@ -1265,9 +1305,15 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
         #endif
     }
 
-    private func sessionLoop() {
+    /// Bumped by start(): an older session thread (still sleeping after a quick Stop -> Start) ends instead of
+    /// running next to the new one (two loops fought over the dash connection).
+    private var sessionGen = 0   // guarded by lock
+    private func isCurrent(_ gen: Int) -> Bool { lock.lock(); defer { lock.unlock() }; return gen == sessionGen }
+
+    private func sessionLoop(_ gen: Int) {
         var waitingLogged = false
-        while running {
+        var openFailures = 0
+        while running && isCurrent(gen) {
             let accs = EAAccessoryManager.shared().connectedAccessories
             var c: DashConn?
             let pc = UserDefaults.standard.string(forKey: "nativenav.pcDash") ?? ""
@@ -1283,6 +1329,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
                 setStatus("waiting for bike: dash in NAV mode, StreetCross closed, mirroring stopped")
                 lock.lock(); let st = appState; let seen = lastDashSeen; let awake = awakeUntil; lock.unlock()
                 let onScreen = st == "foreground" || st == "unlocked"
+                if !onScreen && Date().timeIntervalSince(seen) > Self.idleAfterDash && Date() > awake { checkScriptRoute() }
                 if onScreen {
                     // App on screen (searching a destination before the ride): accurate GPS.
                     DispatchQueue.main.async { if !self.riding { self.setPower(riding: true, why: "app on screen") } }
@@ -1310,7 +1357,7 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             sessions += 1
             seq = 1
             do {
-                try next.connect()
+                do { try next.connect(); openFailures = 0 } catch { openFailures += 1; throw error }
                 try handshake()
                 setStatus("streaming to dash \(Int(dash.width))x\(Int(dash.height))")
                 setScriptStreaming(true)
@@ -1321,7 +1368,10 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             setScriptStreaming(false)
             next.close()
             lock.lock(); lastDashSeen = Date(); lock.unlock()
-            if running { setStatus("reconnecting…"); navLog("session ended — retrying in 1.5 s"); Thread.sleep(forTimeInterval: 1.5) }
+            // The connection could not even be opened (another app such as Y-Connect holds it): wait longer each
+            // time (up to 6 s) instead of retrying every 1.5 s forever.
+            let wait = openFailures > 1 ? min(6.0, 1.5 * Double(openFailures)) : 1.5
+            if running && isCurrent(gen) { setStatus("reconnecting…"); navLog("session ended — retrying in \(wait) s"); Thread.sleep(forTimeInterval: wait) }
         }
     }
 
@@ -1704,6 +1754,29 @@ final class NativeNavSession: NSObject, ObservableObject, CLLocationManagerDeleg
             CGImageDestinationAddImage(dest, img, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
             guard CGImageDestinationFinalize(dest) else { return nil }
             return [UInt8](data as Data)
+        }
+    }
+
+    /// Live mode while the script loads: a plain "Waypoint · starting" picture (was the PoC test screen).
+    private func startingImage() -> CGImage? {
+        autoreleasepool {
+            let w = Int(dash.width), h = Int(dash.height)
+            guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+            ctx.translateBy(x: 0, y: CGFloat(h)); ctx.scaleBy(x: 1, y: -1)
+            UIGraphicsPushContext(ctx)
+            defer { UIGraphicsPopContext() }
+            UIColor(white: 0.08, alpha: 1).setFill()
+            UIRectFill(CGRect(x: 0, y: 0, width: w, height: h))
+            func center(_ s: String, _ y: CGFloat, _ size: CGFloat, bold: Bool, _ c: UIColor) {
+                let a: [NSAttributedString.Key: Any] = [.font: bold ? UIFont.boldSystemFont(ofSize: size) : UIFont.systemFont(ofSize: size), .foregroundColor: c]
+                let sz = (s as NSString).size(withAttributes: a)
+                (s as NSString).draw(at: CGPoint(x: (CGFloat(w) - sz.width) / 2, y: y), withAttributes: a)
+            }
+            center("Waypoint", CGFloat(h) / 2 - 34, 34, bold: true, .white)
+            center("starting…", CGFloat(h) / 2 + 10, 20, bold: false, UIColor(white: 0.7, alpha: 1))
+            return ctx.makeImage()
         }
     }
 

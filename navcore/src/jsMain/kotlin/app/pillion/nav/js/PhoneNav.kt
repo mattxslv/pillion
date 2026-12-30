@@ -240,6 +240,8 @@ class PhoneNav {
     private var previewArrival: app.pillion.nav.route.ArrivalCandidate? = null
     private var areaCenter: LatLng? = null
     private var areaBusy = false
+    /** The roads along a new route are downloading (the area map waits for it). */
+    private var corridorBusy = false
     /** Human-readable progress of the online destination flow (shown in the app panel). */
     var status: String = "idle"
         private set
@@ -536,6 +538,7 @@ class PhoneNav {
         dest?.let { r -> if (r.state != "idle") { r.state = "idle"; r.clearError(); busy(null); shareChoices = "" } }
         afterFix = null
         target = null; preview = null; viaPoints = ArrayList()
+        clearTrip()
         say(if (toast == "Arrived") "arrived: live map" else "navigation stopped")
         renderer?.showToast(toast)
         freeRide()
@@ -572,7 +575,9 @@ class PhoneNav {
                 lastAreaCheck = Date.now() + 12000
                 return@area
             }
-            if (target == null && preview == null) useNetwork(got)
+            val rd = roads; val here = lastPos ?: pos
+            val bare = rd == null || rd.nodes.none { app.pillion.nav.geo.Geo.distance(it, here) < 400 }
+            if ((target == null && preview == null) || bare) useNetwork(got)
         }
     }
 
@@ -769,8 +774,10 @@ class PhoneNav {
             // is, so the pin lands where Google Maps shows it, with no open-data search and no "Is this the place?".
             // Falls back to the open-data search when there is no key or Google has no answer.
             val googleText = if (linkText.length > shared.length) linkText else shared
+            // No GPS fix yet (the share cold-started the app) is fine: Geocoding needs no origin (owner 2026-12-30:
+            // the first share said "can't find", the second, with GPS running, worked).
             val from = near ?: lastPos
-            if (link?.provider == MapLinks.Provider.GOOGLE && !r.googleTried && from != null && meaningful(googleText) && Online.hasGoogleKey()) {
+            if (link?.provider == MapLinks.Provider.GOOGLE && !r.googleTried && meaningful(googleText) && Online.hasGoogleKey()) {
                 r.googleTried = true
                 say("asking Google for \"${name.take(40)}\"…")
                 Online.googlePlace(from, googleText) { gp, why ->
@@ -1134,7 +1141,84 @@ class PhoneNav {
     private var viaPoints: MutableList<LatLng> = ArrayList()
 
     private fun passVia(pos: LatLng) {
-        if (viaPoints.isNotEmpty() && app.pillion.nav.geo.Geo.distance(viaPoints[0], pos) < 80) viaPoints.removeAt(0)
+        if (viaPoints.isNotEmpty() && app.pillion.nav.geo.Geo.distance(viaPoints[0], pos) < 80) {
+            val p = viaPoints.removeAt(0)
+            val n = stopNames.remove(p)
+            if (target != null) { renderer?.showToast(if (n.isNullOrEmpty()) "Stop reached" else "Stop reached: ${n.substringBefore(",")}"); saveTrip() }
+        }
+    }
+
+    // ---- stops on the way (phone "Add stop", like Google Maps) ----
+    /** Names of the rider's stops (shared directions' stops have none). */
+    private val stopNames = HashMap<LatLng, String>()
+    private var stopGen = 0
+
+    /**
+     * Adds a stop to the route choice or the running route, where it adds the least detour (straight-line), and
+     * routes again through it. "" = being added; otherwise why not.
+     */
+    fun addStop(lat: Double, lon: Double, name: String): String {
+        val p = LatLng(lat, lon)
+        val dest = (if (preview != null) previewTarget else target) ?: return "No route: choose a destination first"
+        if (viaPoints.size >= 8) return "Up to 8 stops"
+        val from = lastPos ?: previewFrom ?: return "No GPS position yet"
+        val g = app.pillion.nav.geo.Geo
+        if (g.distance(from, p) < 100) return "That place is where you are now"
+        if (g.distance(dest, p) < 50) return "That's the destination"
+        val pts = listOf(from) + viaPoints + listOf(dest)
+        var best = viaPoints.size; var bestAdd = Double.MAX_VALUE
+        for (i in 0..viaPoints.size) {
+            val add = g.distance(pts[i], p) + g.distance(p, pts[i + 1]) - g.distance(pts[i], pts[i + 1])
+            if (add < bestAdd) { bestAdd = add; best = i }
+        }
+        viaPoints.add(best, p); stopNames[p] = name
+        NavHost.log("nav: stop added (${viaPoints.size} now, position ${best + 1})")
+        rerouteForStops("Stop added: ${name.substringBefore(",").ifEmpty { "stop" }}") { viaPoints.remove(p); stopNames.remove(p) }
+        return ""
+    }
+
+    /** Removes stop [index] (order of [stopsInfo]) and routes again. */
+    fun removeStop(index: Int): String {
+        if (index !in viaPoints.indices) return "No such stop"
+        val p = viaPoints.removeAt(index); val n = stopNames.remove(p)
+        NavHost.log("nav: stop removed (${viaPoints.size} left)")
+        rerouteForStops("Stop removed") { viaPoints.add(minOf(index, viaPoints.size), p); if (n != null) stopNames[p] = n }
+        return ""
+    }
+
+    /** The stops still ahead: JSON [{name,lat,lon}]. */
+    fun stopsInfo(): String {
+        val arr = js("[]")
+        for (p in viaPoints) { val o: dynamic = js("({})"); o.name = stopNames[p] ?: "Stop"; o.lat = p.lat; o.lon = p.lon; arr.push(o) }
+        return JSON.stringify(arr)
+    }
+
+    private fun rerouteForStops(okToast: String, undo: () -> Unit) {
+        val gen = ++stopGen
+        val dest = (if (preview != null) previewTarget else target) ?: return
+        val from = lastPos ?: previewFrom ?: return
+        val via = viaPoints.toList()
+        val choosing = preview != null
+        say("routing via ${via.size} stop${if (via.size == 1) "" else "s"}…")
+        fun failed(msg: String) {
+            undo(); say("stop: $msg"); renderer?.showToast("Couldn't route via that stop")
+        }
+        if (choosing) {
+            Online.routes(from, dest, lastHeading, 2, via, previewArrival) { routes, msg ->
+                if (gen != stopGen || preview == null) return@routes
+                if (routes.isEmpty()) { failed(msg); return@routes }
+                preview = routes; previewSel = 0; previewFrom = from
+                renderer?.showToast(okToast)
+                say("${routes.size} route${if (routes.size > 1) "s" else ""} to ${targetName.substringBefore(",")} via ${via.size} stop(s): choose, then Go / Start")
+            }
+        } else {
+            Online.route(from, dest, lastHeading, via) { route, msg ->
+                if (gen != stopGen || target == null) return@route
+                if (route == null) { failed(msg); return@route }
+                startOnlineRoute(route, firstStart = false)
+                renderer?.showToast(okToast)
+            }
+        }
     }
 
     /** Runs once the first GPS fix arrives (a share or search that came before it); see [waitForFix]. */
@@ -1407,6 +1491,7 @@ class PhoneNav {
 
     private fun startOnlineRoute(route: Route, firstStart: Boolean) {
         parked = false
+        saveTrip()
         fasterOffer = null; fasterNextAt = Date.now() + FASTER_EVERY_MS
         val km = (route.length / 100).toInt() / 10.0
         if (firstStart) {
@@ -1424,7 +1509,9 @@ class PhoneNav {
         say("${if (firstStart) "route" else "rerouted"}: $km km to $targetName, downloading map…")
         // Roads 800 m either side: the auto zoom shows up to about 770 m to each side when it zooms out for a
         // turn ahead (300 m left the edges of the picture empty). Parks and water stay at 300 m (smaller answer).
+        corridorBusy = true
         Online.corridor(route, 800, 300) { net, msg ->
+            corridorBusy = false
             if (net == null) { say("$km km to $targetName ($msg; no map, guidance still works)"); return@corridor }
             useNetwork(net)
             say("navigating: $km km to $targetName (${net.ways.size} roads)")
@@ -1565,6 +1652,42 @@ class PhoneNav {
         parked = false
         target = null; preview = null
         freeRide(); say("map only: set a destination to navigate")
+        restoreTrip()
+    }
+
+    // ---- trip restore: iOS ending the app mid-ride (or a script reload) no longer drops the route ----
+    private var tripSavedAt = 0.0
+    private val TRIP_FRESH_MS = 20 * 60_000.0
+    /** Saved when a route starts and every minute while riding (a real ride only, not a demo). */
+    private fun saveTrip() {
+        val t = target ?: return
+        if (simulateOnline || demo != null) return
+        val o: dynamic = js("({})")
+        o.lat = t.lat; o.lon = t.lon; o.name = targetName; o.at = Date.now()
+        o.via = viaPoints.map { arrayOf(it.lat, it.lon) }.toTypedArray()
+        o.viaNames = viaPoints.map { stopNames[it] ?: "" }.toTypedArray()
+        Prefs.set("activeTrip", JSON.stringify(o)); tripSavedAt = Date.now()
+    }
+    private fun clearTrip() { if (tripSavedAt != 0.0 || !Prefs.get("activeTrip").isNullOrEmpty()) Prefs.set("activeTrip", ""); tripSavedAt = 0.0 }
+    /** A trip saved less than 20 min ago (the app was ended mid-ride): the route starts again by itself. */
+    private fun restoreTrip(): Boolean {
+        val txt = Prefs.get("activeTrip")
+        if (txt.isNullOrEmpty()) return false
+        try {
+            val o: dynamic = JSON.parse<dynamic>(txt)
+            val age = Date.now() - (o.at as Number).toDouble()
+            if (age > TRIP_FRESH_MS || age < 0) { clearTrip(); return false }
+            val dest = LatLng((o.lat as Number).toDouble(), (o.lon as Number).toDouble())
+            val name = (o.name as String?) ?: "Destination"
+            val via = ArrayList<LatLng>()
+            val v = o.via
+            if (v != null) for (i in 0 until (v.length as Int)) via += LatLng((v[i][0] as Number).toDouble(), (v[i][1] as Number).toDouble())
+            val vn = o.viaNames
+            if (vn != null) for (i in via.indices) { val n = vn[i] as String?; if (!n.isNullOrEmpty()) stopNames[via[i]] = n }
+            NavHost.log("nav: resuming the trip to $name (saved ${(age / 60000).toInt()} min ago, ${via.size} stops)")
+            navigateDirect(via, dest, null, false, name)
+            return true
+        } catch (e: Throwable) { NavHost.log("nav: saved trip unreadable: ${e.message}"); clearTrip(); return false }
     }
 
     /** Simulated ride along the test route with NO guidance (map-only demo for parked tests). */
@@ -1774,9 +1897,12 @@ class PhoneNav {
                 headingDeg = if (shownHead.isNaN()) s0.headingDeg else shownHead)
         } else { shownHead = Double.NaN; s0 }
         lastState = s
+        if (s.route != null && target != null && preview == null && Date.now() - tripSavedAt > 60_000) saveTrip()
         checkArrived(s, nowMs)
         checkFaster(s)
-        lastPos?.let { if (!ensureOfflineMap(it) && s.route == null) ensureAreaMap(it) }
+        // On a route the corridor download brings the map; if it failed (busy map servers) or the rider is off it,
+        // the area around the rider instead (owner 2026-12-30: only the route line on the dash, no other roads).
+        lastPos?.let { if (!ensureOfflineMap(it) && (s.route == null || !corridorBusy)) ensureAreaMap(it) }
         // Index the next map area a slice per frame (same budget as reading it); the current one stays on screen.
         if (skipIndexFrame && renderer != null) skipIndexFrame = false
         else stepPendingMap(if (renderer == null) 250.0 else if (mapFar) 120.0 else (1000.0 / kotlin.math.max(measuredFps, 4.0) / 5).coerceIn(8.0, 30.0))

@@ -359,12 +359,14 @@ object Online {
      * ends the route. Cheapest Routes tier (DRIVE, no traffic, no options: "Compute Routes Essentials"), counted in
      * the daily Google requests. cb(null, why) when there is no key, no answer, or the spot is implausibly far.
      */
-    fun googlePlace(from: LatLng, text: String, cb: (LatLng?, String) -> Unit) {
+    fun googlePlace(from: LatLng?, text: String, cb: (LatLng?, String) -> Unit) {
         val key = googleKey() ?: run { cb(null, "no Google key"); return }
         // Google's exact pin first (Geocoding API, owner OK 2026-12-28: free 10,000 a month, then $5 per 1,000);
         // the Routes API's road spot only when Geocoding is not enabled for the key or has no precise answer.
         googleGeocode(key, from, text) { p, why ->
             if (p != null) { NavHost.log("nav: share: Google's pin (Geocoding)"); cb(p, "ok"); return@googleGeocode }
+            // Routes needs an origin: without a GPS fix yet (cold start from a share) Geocoding is the only try.
+            if (from == null) { cb(null, why); return@googleGeocode }
             NavHost.log("nav: share: Geocoding: $why, asking Routes")
             googleRouteEnd(key, from, text, cb)
         }
@@ -381,7 +383,7 @@ object Online {
      * precise answer counts (a building, a place, a street address, an exact house): a town or region centre
      * is no pin. cb(null, why) otherwise.
      */
-    private fun googleGeocode(key: String, from: LatLng, text: String, cb: (LatLng?, String) -> Unit) {
+    private fun googleGeocode(key: String, from: LatLng?, text: String, cb: (LatLng?, String) -> Unit) {
         if (geocodeUsedToday() >= 100) { cb(null, "daily geocoding cap (100) used up"); return }
         Prefs.set("geocodeDay", "${today()} ${geocodeUsedToday() + 1}")
         val url = "https://maps.googleapis.com/maps/api/geocode/json?region=ph&language=en&address=${enc(text)}&key=${enc(key)}"
@@ -396,7 +398,7 @@ object Online {
             if (coarse) { cb(null, "only a town / area (${types.joinToString()})"); return@fetchWithin }
             val ll = r.geometry.location
             val pos = LatLng((ll.lat as Number).toDouble(), (ll.lng as Number).toDouble())
-            if (Geo.distance(from, pos) > 300_000) { cb(null, "too far"); return@fetchWithin }
+            if (from != null && Geo.distance(from, pos) > 300_000) { cb(null, "too far"); return@fetchWithin }
             cb(pos, "ok")
         }
     }
