@@ -80,5 +80,5 @@ sleep 35; xcrun simctl io "$UDID" screenshot "$OUT/app-end.png" || true
 
 wait $EMUPID
 kill $LOGPID 2>/dev/null
-mkdir -p "$OUT/crashes"; find ~/Library/Logs/DiagnosticReports -newer "$OUT/emulator.txt" -iname "iosApp*" -exec cp {} "$OUT/crashes/" ; 2>/dev/null; ls "$OUT/crashes"
+mkdir -p "$OUT/crashes"; find ~/Library/Logs/DiagnosticReports -newer "$OUT/emulator.txt" -iname "iosApp*" -exec cp {} "$OUT/crashes/" \; 2>/dev/null; ls "$OUT/crashes"
 python3 tools/dashemu/checks.py "$OUT"
