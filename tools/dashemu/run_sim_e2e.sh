@@ -58,7 +58,8 @@ python3 tools/dashemu/dash_emulator.py --out "$OUT" --duration 420 --every 3 --s
 EMUPID=$!
 sleep 2
 
-xcrun simctl launch "$UDID" "$BUNDLE" -autotest
+touch "$OUT/.t0"   # crash reports newer than this are the app's (emulator.txt keeps changing)
+xcrun simctl launch --stdout="$OUT/stdout1.txt" --stderr="$OUT/stderr1.txt" "$UDID" "$BUNDLE" -autotest
 sleep 25; xcrun simctl io "$UDID" screenshot "$OUT/app-25s.png" || true
 sleep 60
 # Share a place the way the share extension does: drop the shared text, then post its Darwin notification
@@ -75,10 +76,10 @@ xcrun simctl terminate "$UDID" "$BUNDLE" || true
 printf 'Dropped pin\nhttps://www.google.com/maps/search/14.653100,+121.049000?entry=tts' > "$DATA/Documents/navshare.txt"
 echo "app restarted with a pending share at $(date +%T)" >> "$OUT/emulator.txt"
 date +%T > "$OUT/restart_at"
-xcrun simctl launch "$UDID" "$BUNDLE"
+xcrun simctl launch --stdout="$OUT/stdout2.txt" --stderr="$OUT/stderr2.txt" "$UDID" "$BUNDLE"
 sleep 35; xcrun simctl io "$UDID" screenshot "$OUT/app-end.png" || true
 
 wait $EMUPID
 kill $LOGPID 2>/dev/null
-mkdir -p "$OUT/crashes"; find ~/Library/Logs/DiagnosticReports -newer "$OUT/emulator.txt" -iname "iosApp*" -exec cp {} "$OUT/crashes/" \; 2>/dev/null; ls "$OUT/crashes"
+mkdir -p "$OUT/crashes"; find ~/Library/Logs/DiagnosticReports -newer "$OUT/.t0" -iname "iosApp*" -exec cp {} "$OUT/crashes/" \; 2>/dev/null; ls "$OUT/crashes"
 python3 tools/dashemu/checks.py "$OUT"
